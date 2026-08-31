@@ -1,0 +1,36 @@
+name: Plugin version bump
+
+# Blocks a PR that changes a plugin's packaged files — its own directory, or a
+# shared skill it symlinks in — without bumping `version` in that plugin's
+# `.claude-plugin/plugin.json`. Consumers pin to a plugin version, so a
+# content change with no version bump is invisible to them until they happen
+# to reinstall.
+#
+# Runs a Python script that resolves each plugin's own symlinks to find what
+# it actually depends on, rather than guessing from directory conventions.
+# PR-only: there's nothing left to block once a change has landed on main.
+
+on:
+  pull_request:
+    paths:
+      - "plugins/**"
+      - "skills/**"
+      - "scripts/check-plugin-version-bump.py"
+      - ".github/workflows/plugin-version-bump.yml"
+
+jobs:
+  version-bump:
+    name: Touched plugins bump their version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check plugin version bumps
+        run: |
+          python scripts/check-plugin-version-bump.py \
+            "${{ github.event.pull_request.base.sha }}" \
+            "${{ github.event.pull_request.head.sha }}"
