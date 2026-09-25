@@ -1,0 +1,48 @@
+name: Plugin validate
+
+# Validates the Claude Code plugin marketplace: the root marketplace.json against
+# its schema, every listed plugin's own plugin.json and local skills, agents, and
+# commands, and the shared top-level skills/ tree that plugins symlink into
+# (plugin validation doesn't follow symlinks, so those need checking separately).
+#
+# `claude plugin validate .` only validates marketplace.json's schema — it does
+# NOT recurse into the plugins it lists, so each plugin is validated explicitly.
+#
+# Runs fully offline; no ANTHROPIC_API_KEY or login is needed for validation.
+
+on:
+  pull_request:
+    paths:
+      - "plugins/**"
+      - "skills/**"
+      - ".claude-plugin/**"
+      - ".github/workflows/plugin-validate.yml"
+  push:
+    branches: [main]
+    paths:
+      - "plugins/**"
+      - "skills/**"
+      - ".claude-plugin/**"
+      - ".github/workflows/plugin-validate.yml"
+
+jobs:
+  validate:
+    name: Validate marketplace and plugins
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate marketplace manifest
+        run: npx --yes @anthropic-ai/claude-code plugin validate .
+      - name: Validate each plugin
+        run: |
+          set -e
+          for dir in plugins/*/; do
+            echo "::group::$dir"
+            npx --yes @anthropic-ai/claude-code plugin validate "$dir"
+            echo "::endgroup::"
+          done
+      - name: Validate shared skills
+        run: npx --yes @anthropic-ai/claude-code plugin validate skills/
