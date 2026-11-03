@@ -36,6 +36,12 @@ class FakePublisher
                   { 'path' => 'repro-runs/unchanged.md', 'url' => "https://github.com/acme/shop/blob/#{P}/repro-runs/unchanged.md?plain=1" }] }
   end
 
+  RUN_NAMES = { 'subject' => 'affected commit', 'unchanged' => 'affected commit, as it is' }.freeze
+
+  def run_name(label, removal:) = removal && label == 'subject' ? 'affected commit, code removed' : RUN_NAMES.fetch(label, label)
+
+  def site_record(record, repo_url:) = record.merge('run_files' => record['runs'].reject { |label, run| label == 'x' || run.nil? }.transform_values { "# #{repo_url}\n" })
+
   def publish(number, fid, sha)
     @calls << [:publish, number, fid, sha]
     raise GenerateReviewArtifact::ReproPublisherError, publish_error if publish_error

@@ -17,11 +17,13 @@ module GenerateReviewArtifact
   # A verb gets the arguments after its name, unparsed, the Site, and a lambda that returns a
   # GitHub client for "owner/repo". It prints its own output and may raise Commands::Refused
   # (exit 1) or Site::Unreachable (exit 3). A repro publisher answers `preview(number, finding)`
-  # and `publish(number, finding, sha)` with a Hash and raises ReproPublisherError to refuse.
+  # and `publish(number, finding, sha)` with a Hash and raises ReproPublisherError to refuse. It also
+  # answers `run_name(label, removal:)`, the text a comment shows for a run, and
+  # `site_record(record, repo_url:)`, the record as the page should store it.
   module Registry
     Verb = Struct.new(:name, :usage, :handler)
 
-    CORE_VERBS = %w[build publish sync repro threads answer serve settings run-file].freeze
+    CORE_VERBS = %w[build publish sync threads answer serve settings].freeze
 
     class << self
       attr_accessor :repro_publisher

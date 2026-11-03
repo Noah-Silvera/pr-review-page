@@ -8,19 +8,16 @@ require_relative 'sync'
 require_relative 'site'
 require_relative 'serve'
 require_relative 'commands'
-require_relative 'run_file'
 require_relative 'registry'
 
 USAGE = <<~TEXT.freeze
   usage: generate-review-artifact build --findings <findings.json> --out <dir> [--previous <old review-data.json>]
          generate-review-artifact publish --dir <dir> [--replace [--no-sync]]
          generate-review-artifact sync --key <owner/repo/n> [--out <dir>] [--apply private] [--apply public --confirm <hash>]
-         generate-review-artifact repro --key <owner/repo/n> --dir <state dir>
          generate-review-artifact threads --key <owner/repo/n>
          generate-review-artifact answer --key <owner/repo/n> --thread <id> --text-file <file>
          generate-review-artifact serve start|stop|status
          generate-review-artifact settings [get [<key>]|set <key> yes|no|<n>]
-         generate-review-artifact run-file --record <repro record.json> --label <run> [--repo-url <https://github.com/owner/repo>]
          generate-review-artifact sync --dump <dir> --out <dir> [--apply private] [--apply public --confirm <hash>]
   build writes <out>/review-data.json (publish beside the page) and <out>/writes.json (seed the db). --previous carries
   commits the PR no longer has (and their findings) into rewritten_commits.
@@ -29,11 +26,9 @@ USAGE = <<~TEXT.freeze
   --no-sync skips the sync.
   sync --key reads the site, compares it with GitHub, applies what --apply allows and writes the db updates back to the
   site (and <out>/plan.json). sync --dump is the legacy form for claude.ai pages: it reads a db dump and writes <out>/writes.json.
-  repro writes each <dir>/repro/<finding>.json to the site doc repro/<finding> (never a finding doc); safe to re-run.
   serve runs a local review-site on 127.0.0.1 for you (a port it keeps across restarts, 15 minutes idle exit, state in ~/.local/state/framework-review-page): start prints its URL, status exits 0 running or 1 stopped.
   With no site_url (config file or REVIEW_SITE_URL), publish, sync and the rest start it by themselves. The binary is REVIEW_SITE_BIN, server_bin in the config file, ~/.local/bin/review-site, or review-site on PATH.
   settings reads or changes the review server's settings (repro_on_request, repro_attempts, repro_eager); they apply to every review on that server, and a server that cannot be asked is exit 3, never a default.
-  run-file prints one run of a repro record as Markdown (the repro-runs/<run>.md file).
   threads prints the question threads; answer appends Claude's reply to one. The site address, the address in printed links and the terms list come from site_url, page_url and terms_file in ~/.config/framework-review-page/config.json ($XDG_CONFIG_HOME if set); REVIEW_SITE_URL, REVIEW_SITE_PAGE_URL and GENERATE_REVIEW_ARTIFACT_LOCAL_TERMS override them.
   Extensions (config file `extensions`, or REVIEW_PAGE_EXTENSIONS) can add verbs and a repro publisher; see registry.rb.
   Exit 0 ok, 1 refused, 2 usage, 3 could not check (gh failed or the site is unreachable).
@@ -68,9 +63,6 @@ parser = OptionParser.new do |o|
   o.on('--key KEY') { options[:key] = it }
   o.on('--thread ID') { options[:thread] = it }
   o.on('--text-file FILE') { options[:text_file] = it }
-  o.on('--record FILE') { options[:record] = it }
-  o.on('--label RUN') { options[:label] = it }
-  o.on('--repo-url URL') { options[:repo_url] = it }
 end
 extension_verb = GenerateReviewArtifact::Registry.verbs[command]
 begin
@@ -101,9 +93,6 @@ begin
   when 'publish'
     usage! unless options[:dir]
     GenerateReviewArtifact::Commands.publish(site, options[:dir], github: github_for, replace: options[:replace] || false, sync: options[:sync] != false)
-  when 'repro'
-    usage! unless options[:key] && options[:dir]
-    GenerateReviewArtifact::Commands.repro(site, options[:key], options[:dir])
   when 'threads'
     usage! unless options[:key]
     GenerateReviewArtifact::Commands.threads(site, options[:key])
@@ -130,11 +119,6 @@ begin
     verb = arguments[0] || 'get'
     usage! unless (verb == 'get' && arguments.size <= 2) || (verb == 'set' && arguments.size == 3)
     puts GenerateReviewArtifact::Commands.settings(site, verb, arguments[1], arguments[2])
-  when 'run-file'
-    usage! unless options[:record] && options[:label]
-    record = JSON.parse(File.read(options[:record]))
-    usage! unless record.fetch('runs', {}).key?(options[:label])
-    print GenerateReviewArtifact::RunFile.new(record, options[:label], repo_url: options[:repo_url]).to_s
   when 'sync'
     usage! if options[:apply] == 'public' && options[:confirm].nil?
     if options[:key]

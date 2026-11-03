@@ -5,7 +5,6 @@ require_relative 'anchor'
 require_relative 'schema'
 require_relative 'local_terms'
 require_relative 'registry'
-require_relative 'run_file'
 
 module GenerateReviewArtifact
   class Sync
@@ -356,6 +355,8 @@ module GenerateReviewArtifact
       block&.include?(REPRO_SPEC_SUMMARY) || false
     end
 
+    def run_name(label, removal:) = @publisher ? @publisher.run_name(label, removal:) : label
+
     def repro_links(fid, preview)
       removal = preview['removal']
       verb = if removal then 'Tried without the code by'
@@ -364,7 +365,7 @@ module GenerateReviewArtifact
       runs = preview['files'].select { it['path'].start_with?('repro-runs/') }.map do |file|
         label = File.basename(file['path'], '.md')
         run = preview.dig('runs', label) || {}
-        "- [#{RunFile.name(label, removal: !removal.nil?)} `#{run['commit'].to_s[0, 10]}`: #{run['status']}](#{file['url']})"
+        "- [#{run_name(label, removal: !removal.nil?)} `#{run['commit'].to_s[0, 10]}`: #{run['status']}](#{file['url']})"
       end
       removed = removal ? ['', "What was removed: [#{removal['title']}](#{removal['commit_url']})"] : []
       ["<!-- repro:start #{fid} -->", "#{verb} [#{preview['title']}](#{preview['commit_url']})", *removed, '', *runs, "<!-- repro:end #{fid} -->"].join("\n")
@@ -457,7 +458,7 @@ module GenerateReviewArtifact
           @problems << "#{fid}: publishing its repro failed, so its comment stays held: #{e.message}"
           return
         end
-        @published[fid] = RunFile.site_record(record, repo_url: "https://github.com/#{pr['repo']}")
+        @published[fid] = @publisher.site_record(record, repo_url: "https://github.com/#{pr['repo']}")
         @repro_bodies[fid] = @findings.dig(fid, 'body').to_s.sub(repro_block(fid)) { action['block'] }
       when 'add_to_review'
         review_id = state.dig('pending_review', 'id') || start_review(state)
