@@ -1,0 +1,51 @@
+name: Review page tests
+
+# Runs the review page's two test suites: the Ruby CLI (Minitest, no gems, Ruby 3.4+)
+# and the Rust server (cargo test), on Linux and macOS, the platforms the plugin supports.
+
+on:
+  pull_request:
+    paths:
+      - "lib/review-page/**"
+      - "servers/review-page/**"
+      - "plugins/framework-review-page/**"
+      - ".github/workflows/review-page-tests.yml"
+  push:
+    branches: [main]
+    paths:
+      - "lib/review-page/**"
+      - "servers/review-page/**"
+      - "plugins/framework-review-page/**"
+      - ".github/workflows/review-page-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  ruby:
+    name: Ruby CLI (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-14]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+      - name: Test
+        run: ruby lib/review-page/test/run_all.rb
+
+  server:
+    name: Rust server (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-14]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        working-directory: servers/review-page
+        run: cargo test --locked
