@@ -1,0 +1,4 @@
+#!/usr/bin/env ruby
+# Runs the review page CLI. The pinned server build in ../server.json is fetched on first use.
+ENV['REVIEW_PAGE_SERVER_JSON'] ||= File.expand_path('../server.json', __dir__)
+load File.expand_path('../lib/main.rb', __dir__)

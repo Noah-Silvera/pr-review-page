@@ -6,6 +6,7 @@ require 'time'
 require 'timeout'
 require_relative 'config'
 require_relative 'site'
+require_relative 'server_binary'
 
 module GenerateReviewArtifact
   class Serve
@@ -27,8 +28,15 @@ module GenerateReviewArtifact
     end
 
     def binary
-      @binary ||= [ENV['REVIEW_SITE_BIN'], Config.values['server_bin'], File.expand_path('~/.local/bin/review-site'), which('review-site')]
+      @binary ||= configured_binary || pinned_binary || [File.expand_path('~/.local/bin/review-site'), which('review-site')]
                   .compact.find { File.executable?(it) && !File.directory?(it) }
+    end
+
+    def configured_binary = [ENV['REVIEW_SITE_BIN'], Config.values['server_bin']].compact.find { File.executable?(it) && !File.directory?(it) }
+
+    def pinned_binary
+      manifest = ENV['REVIEW_PAGE_SERVER_JSON']
+      ServerBinary.new(manifest_path: manifest, state_dir:).path if manifest && File.file?(manifest)
     end
 
     def status

@@ -148,6 +148,22 @@ class ServeTest < Minitest::Test
     ENV.delete('REVIEW_SITE_BIN')
   end
 
+  def test_a_pinned_manifest_is_used_when_nothing_is_configured
+    manifest = File.join(@dir, 'server.json')
+    File.write(manifest, '{}')
+    seen = nil
+    klass = GenerateReviewArtifact::ServerBinary
+    original = klass.method(:new)
+    klass.define_singleton_method(:new) { |**args| seen = args; Struct.new(:path).new('/pinned/review-site') }
+    ENV['REVIEW_PAGE_SERVER_JSON'] = manifest
+
+    assert_equal '/pinned/review-site', Serve.new(state_dir: @state).binary
+    assert_equal manifest, seen[:manifest_path]
+  ensure
+    klass.define_singleton_method(:new, original)
+    ENV.delete('REVIEW_PAGE_SERVER_JSON')
+  end
+
   def test_the_state_dir_follows_xdg_state_home
     ENV['XDG_STATE_HOME'] = @dir
     assert_equal File.join(@dir, 'framework-review-page'), Serve.new(binary: @bin).state_dir
