@@ -614,3 +614,74 @@ fn settings_page_is_served_and_linked_from_the_dashboard() {
     }
     assert!(get(&s, "/").body.contains("href=\"/settings\""));
 }
+
+#[cfg(target_os = "linux")]
+mod socket_activation {
+    use super::*;
+    use std::os::unix::io::AsRawFd;
+    use std::os::unix::process::CommandExt;
+
+    extern "C" {
+        fn dup2(old: i32, new: i32) -> i32;
+        fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+    }
+
+    fn activated(listener: &TcpListener, bind_port: u16, dir: &std::path::Path) -> Child {
+        let fd = listener.as_raw_fd();
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", "LISTEN_PID=$$ LISTEN_FDS=1 exec \"$0\" \"$@\"", env!("CARGO_BIN_EXE_review-site")])
+            .args(["--bind", &format!("127.0.0.1:{bind_port}"), "--db"])
+            .arg(dir.join("t.sqlite3"))
+            .args(["--allow-host", HOST, "--idle-exit", "1"])
+            .stderr(Stdio::null());
+        unsafe {
+            cmd.pre_exec(move || {
+                // Duplicate first: if the listener is already fd 3, dup2 would keep its close-on-exec flag.
+                let high = fcntl(fd, 0, 10);
+                if high < 0 || dup2(high, 3) < 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        cmd.spawn().unwrap()
+    }
+
+    fn health(port: u16) -> String {
+        let mut c = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        c.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        c.write_all(format!("GET /healthz HTTP/1.1\r\nHost: {HOST}\r\nConnection: close\r\n\r\n").as_bytes()).unwrap();
+        let mut buf = Vec::new();
+        c.read_to_end(&mut buf).unwrap();
+        String::from_utf8_lossy(&buf).to_string()
+    }
+
+    #[test]
+    fn an_inherited_socket_is_served_and_the_idle_exit_leaves_it_usable() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let dir = std::env::temp_dir().join(format!("review-site-act-{}-{port}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut first = activated(&listener, port, &dir);
+        assert!(health(port).contains("200"));
+        assert_eq!(wait_exit(&mut first, 6).and_then(|s| s.code()), Some(0));
+        let mut second = activated(&listener, port, &dir);
+        assert!(health(port).contains("200"), "the same port answers again after an idle exit");
+        let _ = second.kill();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_inherited_socket_on_another_port_is_refused() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let other = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let dir = std::env::temp_dir().join(format!("review-site-act2-{}-{port}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut child = activated(&listener, other, &dir);
+        let code = wait_exit(&mut child, 6).and_then(|s| s.code());
+        let _ = child.kill();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(code, Some(2));
+    }
+}

@@ -1,7 +1,7 @@
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Map, Value};
 use std::io::{Cursor, Read};
-use std::net::SocketAddr;
+use std::net::{SocketAddr, TcpListener};
 use std::process::exit;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -145,6 +145,59 @@ fn usage() -> ! {
     exit(2);
 }
 
+// A service manager (systemd socket activation, launchd) can open the port itself and start this
+// process on the first request. Then the socket is inherited and must be on the same loopback
+// address as --bind; otherwise we bind --bind ourselves.
+fn listener(addr: SocketAddr) -> Result<Server, Box<dyn std::error::Error + Send + Sync>> {
+    match inherited_socket() {
+        Some(l) => {
+            let got = l.local_addr()?;
+            if got.ip() != addr.ip() || got.port() != addr.port() {
+                eprintln!("the inherited socket is on {got}, not --bind {addr}; refusing to serve it");
+                exit(2);
+            }
+            Server::from_listener(l, None)
+        }
+        None => Server::http(addr),
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn inherited_socket() -> Option<TcpListener> {
+    use std::os::unix::io::FromRawFd;
+    let for_us = std::env::var("LISTEN_PID").ok()?.parse::<u32>().ok()? == std::process::id();
+    let fds = std::env::var("LISTEN_FDS").ok()?.parse::<i32>().ok()?;
+    if for_us && fds == 1 {
+        std::env::remove_var("LISTEN_PID");
+        std::env::remove_var("LISTEN_FDS");
+        Some(unsafe { TcpListener::from_raw_fd(3) })
+    } else {
+        None
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn inherited_socket() -> Option<TcpListener> {
+    use std::os::raw::{c_char, c_int};
+    use std::os::unix::io::FromRawFd;
+    extern "C" {
+        fn launch_activate_socket(name: *const c_char, fds: *mut *mut c_int, cnt: *mut usize) -> c_int;
+    }
+    let mut fds: *mut c_int = std::ptr::null_mut();
+    let mut count = 0usize;
+    let rc = unsafe { launch_activate_socket(b"Listeners\0".as_ptr() as *const c_char, &mut fds, &mut count) };
+    if rc == 0 && count == 1 && !fds.is_null() {
+        Some(unsafe { TcpListener::from_raw_fd(*fds) })
+    } else {
+        None
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn inherited_socket() -> Option<TcpListener> {
+    None
+}
+
 fn open_db(path: &str) -> rusqlite::Result<Connection> {
     let conn = Connection::open(path)?;
     conn.busy_timeout(Duration::from_millis(5000))?;
@@ -159,7 +212,7 @@ fn main() {
         eprintln!("cannot open database {db}: {e}");
         exit(1);
     }
-    let server = match Server::http(addr) {
+    let server = match listener(addr) {
         Ok(s) => Arc::new(s),
         Err(e) => {
             eprintln!("cannot bind {addr}: {e}");
