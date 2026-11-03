@@ -7,6 +7,7 @@ require 'timeout'
 require_relative 'config'
 require_relative 'site'
 require_relative 'server_binary'
+require_relative 'service'
 
 module GenerateReviewArtifact
   class Serve
@@ -71,7 +72,45 @@ module GenerateReviewArtifact
       end
     end
 
-    def ensure_running = start[:url]
+    def service
+      @service ||= Service.new(port: stable_port, command: [RbConfig.ruby, File.expand_path('main.rb', __dir__)])
+    end
+
+    def ensure_running
+      return start[:url] unless service_installed?
+
+      service.refresh
+      url = "http://127.0.0.1:#{stable_port}"
+      raise Error, "the installed review page service did not answer at #{url}; run `serve uninstall` to go back to starting on demand" unless healthy?(stable_port)
+
+      url
+    end
+
+    def install_service
+      FileUtils.mkdir_p(state_dir)
+      raise Error, 'no review-site binary to run: see the config keys server_bin / REVIEW_SITE_BIN' unless binary
+      stop
+      wait_port_free
+      service.install
+      url = "http://127.0.0.1:#{stable_port}"
+      raise Error, "the service was installed but did not answer at #{url}: #{log_tail}" unless wait_healthy(stable_port)
+
+      url
+    end
+
+    def uninstall_service = service.uninstall
+
+    def service_installed?
+      Service.new(port: 0, command: []).installed?
+    rescue Service::Unavailable
+      false
+    end
+
+    def exec_server
+      bin = binary or raise Error, 'no review-site binary found: set REVIEW_SITE_BIN or server_bin in the config file, or put review-site in ~/.local/bin'
+      FileUtils.mkdir_p(state_dir)
+      exec(bin, *server_args(stable_port))
+    end
 
     def stop
       info = read_record
@@ -127,13 +166,25 @@ module GenerateReviewArtifact
       raise Error, "no review-site binary found: set REVIEW_SITE_BIN or server_bin in the config file, or put review-site in ~/.local/bin" unless bin && File.executable?(bin)
       port = stable_port
       File.write(log_path, '')
-      pid = Process.spawn(bin, '--bind', "127.0.0.1:#{port}", '--allow-host', "127.0.0.1:#{port}", '--allow-host', "localhost:#{port}",
-                          '--idle-exit', @idle.to_s, '--db', File.join(state_dir, 'reviews.sqlite3'),
-                          in: :close, out: log_path, err: [log_path, 'a'], pgroup: true)
+      pid = Process.spawn(bin, *server_args(port), in: :close, out: log_path, err: [log_path, 'a'], pgroup: true)
       Process.detach(pid)
       wait_ready(pid, port)
       File.write(record_path, JSON.generate('port' => port, 'pid' => pid, 'started_at' => Time.now.utc.iso8601, 'binary' => bin))
       { port:, pid:, url: "http://127.0.0.1:#{port}" }
+    end
+
+    def server_args(port)
+      ['--bind', "127.0.0.1:#{port}", '--allow-host', "127.0.0.1:#{port}", '--allow-host', "localhost:#{port}",
+       '--idle-exit', @idle.to_s, '--db', File.join(state_dir, 'reviews.sqlite3')]
+    end
+
+    def wait_healthy(port)
+      READY_TRIES.times do
+        return true if healthy?(port)
+
+        sleep 0.05
+      end
+      false
     end
 
     def wait_ready(pid, port)
@@ -159,10 +210,21 @@ module GenerateReviewArtifact
 
     def stable_port
       saved = File.read(port_path).to_i if File.file?(port_path)
-      port = saved if saved&.positive? && port_free?(saved)
+      port = saved if saved&.positive? && (service_installed? || port_free?(saved))
       port ||= free_port
       File.write(port_path, port.to_s)
       port
+    end
+
+    def wait_port_free
+      saved = File.read(port_path).to_i if File.file?(port_path)
+      return unless saved&.positive?
+
+      50.times do
+        return if port_free?(saved)
+
+        sleep 0.1
+      end
     end
 
     def port_free?(port)

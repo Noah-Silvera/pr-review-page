@@ -202,6 +202,32 @@ class ServeTest < Minitest::Test
     ENV['PATH'] = path
   end
 
+  def test_an_installed_service_keeps_the_saved_port_even_while_it_is_held
+    held = TCPServer.new('127.0.0.1', 0)
+    port = held.addr[1]
+    FileUtils.mkdir_p(@state)
+    File.write(File.join(@state, 'port'), port.to_s)
+    s = Serve.new(state_dir: @state, binary: @bin)
+    s.define_singleton_method(:service_installed?) { true }
+
+    assert_equal port, s.send(:stable_port)
+    assert_equal port.to_s, File.read(File.join(@state, 'port'))
+  ensure
+    held&.close
+  end
+
+  def test_a_taken_saved_port_is_still_replaced_when_no_service_is_installed
+    held = TCPServer.new('127.0.0.1', 0)
+    FileUtils.mkdir_p(@state)
+    File.write(File.join(@state, 'port'), held.addr[1].to_s)
+    s = Serve.new(state_dir: @state, binary: @bin)
+    s.define_singleton_method(:service_installed?) { false }
+
+    refute_equal held.addr[1], s.send(:stable_port)
+  ensure
+    held&.close
+  end
+
   def test_the_state_dir_follows_xdg_state_home
     ENV['XDG_STATE_HOME'] = @dir
     assert_equal File.join(@dir, 'framework-review-page'), Serve.new(binary: @bin).state_dir

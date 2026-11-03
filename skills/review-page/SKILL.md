@@ -76,7 +76,7 @@ Run this on first use (when `review-page config show` prints no value for any ke
 
 1. Run `review-page config show` and, if the server answers, `review-page settings get`. Tell the user the current values and where each comes from. A value that comes from an environment variable cannot be changed here: say so.
 2. Go through the options one at a time. For each, say in a sentence what it does and what happens if it is left alone, give the current value, and ask. Skip an option the user does not care about; never ask about all of them in one message.
-   - **Server** (`site_url`, `page_url`): the default is a private server started on `127.0.0.1` when needed and stopped after 15 idle minutes; links work on this machine only. Ask only whether the user already runs a shared server; if so, set `site_url` to its address, and `page_url` only if links should show a different address.
+   - **Server** (`site_url`, `page_url`): the default is a private server started on `127.0.0.1` when needed and stopped after 15 idle minutes; links work on this machine only. If no `site_url` is set, also offer `review-page serve install` (see Links that keep working) so old links survive idle exits and reboots. Ask only whether the user already runs a shared server; if so, set `site_url` to its address, and `page_url` only if links should show a different address.
    - **Local server binary** (`server_bin`): the default downloads the pinned release. Ask only if the user builds the server themselves.
    - **Terms file** (`terms_file`): a file listing words that must never appear in a comment, such as internal project names. The default checks nothing.
    - **Extensions** (`extensions`): ask only if the user mentions one.
@@ -99,6 +99,15 @@ The config file is `~/.config/framework-review-page/config.json` (`$XDG_CONFIG_H
 - `extensions` (`REVIEW_PAGE_EXTENSIONS`): Ruby files loaded at startup that can add verbs and a repro publisher. running `review-page` with no arguments lists the verbs they add, and `lib/registry.rb` documents the contract.
 
 `review-page serve start|stop|status` controls the local server directly.
+
+### Links that keep working
+
+The local server keeps the same port across restarts, but it exits after 15 idle minutes, so an old link dies unless something starts it again.
+
+- Before you hand out a link to an existing page (the user asks for it again, or you mention it after a pause), run `review-page serve ensure`. It prints the server's address and starts the server if needed. `publish` and `sync` already do this.
+- When the page shows "The review server has stopped", run `review-page serve ensure` and tell the user to reload.
+- `review-page serve install` makes the user's own service manager (systemd user units on Linux, a launchd agent on macOS) hold the port and start the server on the first request, so links survive idle exits and reboots, and nothing runs while the page is unused. `serve uninstall` removes it. It only touches the user's own account and only listens on `127.0.0.1`. Offer it in guided setup when `site_url` is not set, say plainly what it installs, and run it only on a yes. If no user service manager answers, it says so and the server keeps starting on demand.
+- Links work on the machine that runs the server. Sharing a page with someone else needs a shared server (`site_url`).
 
 ## Does not
 

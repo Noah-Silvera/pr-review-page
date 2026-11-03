@@ -19,7 +19,7 @@ USAGE = <<~TEXT.freeze
          generate-review-artifact findings from-code-review --input <report.json> --repo <owner/name> --pr <n> --out <findings.json> [--tag blocking|non-blocking|if-minor]
          generate-review-artifact threads --key <owner/repo/n>
          generate-review-artifact answer --key <owner/repo/n> --thread <id> --text-file <file>
-         generate-review-artifact serve start|stop|status
+         generate-review-artifact serve start|stop|status|ensure|install|uninstall
          generate-review-artifact config show|set <key> <value>|unset <key>
          generate-review-artifact settings [get [<key>]|set <key> yes|no|<n>]
          generate-review-artifact sync --dump <dir> --out <dir> [--apply private] [--apply public --confirm <hash>]
@@ -30,6 +30,7 @@ USAGE = <<~TEXT.freeze
   --no-sync skips the sync.
   sync --key reads the site, compares it with GitHub, applies what --apply allows and writes the db updates back to the
   site (and <out>/plan.json). sync --dump is the legacy form for claude.ai pages: it reads a db dump and writes <out>/writes.json.
+  serve ensure prints the server's URL, starting it if needed; serve install makes the user's service manager (systemd user units, launchd) own the port and start the server on the first request, so links survive restarts and idle exits (serve exec is what that service runs); serve uninstall goes back to starting on demand.
   serve runs a local review-site on 127.0.0.1 for you (a port it keeps across restarts, 15 minutes idle exit, state in ~/.local/state/framework-review-page): start prints its URL, status exits 0 running or 1 stopped.
   With no site_url (config file or REVIEW_SITE_URL), publish, sync and the rest start it by themselves. The binary is REVIEW_SITE_BIN, server_bin in the config file, ~/.local/bin/review-site, or review-site on PATH.
   config shows each config-file key with where its value comes from, and sets or removes one key without touching the others (extensions takes several paths).
@@ -120,6 +121,15 @@ begin
       warn(info[:started] ? "started review-site pid #{info[:pid]}" : "already running, pid #{info[:pid]}")
     when 'stop'
       puts(serve.stop ? 'stopped' : 'not running')
+    when 'ensure'
+      puts serve.ensure_running
+    when 'install'
+      puts serve.install_service
+      warn 'installed: the review server now starts by itself when a link is opened'
+    when 'uninstall'
+      warn(serve.uninstall_service ? 'uninstalled: the server starts on demand again' : 'not installed')
+    when 'exec'
+      serve.exec_server
     when 'status'
       info = serve.status
       puts(info ? "running #{info[:url]} pid #{info[:pid]}" : 'stopped')
