@@ -15,7 +15,7 @@ class FakePublisher
 
   def preview(number, fid)
     @calls << [:preview, number, fid]
-    raise GenerateReviewArtifact::ReproPublisher::Error, preview_error if preview_error
+    raise GenerateReviewArtifact::ReproPublisherError, preview_error if preview_error
 
     return removal_preview(number, fid) if removal
 
@@ -38,7 +38,7 @@ class FakePublisher
 
   def publish(number, fid, sha)
     @calls << [:publish, number, fid, sha]
-    raise GenerateReviewArtifact::ReproPublisher::Error, publish_error if publish_error
+    raise GenerateReviewArtifact::ReproPublisherError, publish_error if publish_error
 
     SyncTest.repro_record.merge('published' => [{ 'sha' => sha, 'branch' => "alice/repro/#{number}/#{fid}-1" }])
   end

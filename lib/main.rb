@@ -9,12 +9,12 @@ require_relative 'site'
 require_relative 'serve'
 require_relative 'commands'
 require_relative 'run_file'
+require_relative 'registry'
 
 USAGE = <<~TEXT.freeze
   usage: generate-review-artifact build --findings <findings.json> --out <dir> [--previous <old review-data.json>]
          generate-review-artifact publish --dir <dir> [--replace [--no-sync]]
          generate-review-artifact sync --key <owner/repo/n> [--out <dir>] [--apply private] [--apply public --confirm <hash>]
-         generate-review-artifact round --dir <dir> --round N --stack up|static|static_after_wait --assess <assess.json> [--findings <findings.json>]
          generate-review-artifact repro --key <owner/repo/n> --dir <state dir>
          generate-review-artifact threads --key <owner/repo/n>
          generate-review-artifact answer --key <owner/repo/n> --thread <id> --text-file <file>
@@ -26,21 +26,30 @@ USAGE = <<~TEXT.freeze
   commits the PR no longer has (and their findings) into rewritten_commits.
   publish puts <dir>/build on the review site (refuses when the page exists), seeds its docs, syncs once, writes <dir>/url.
   publish --replace swaps the files of an existing page: only review/meta is rewritten, missing docs are created, the reviewer's docs stay;
-  --no-sync skips the sync (unattended rounds).
+  --no-sync skips the sync.
   sync --key reads the site, compares it with GitHub, applies what --apply allows and writes the db updates back to the
   site (and <out>/plan.json). sync --dump is the legacy form for claude.ai pages: it reads a db dump and writes <out>/writes.json.
-  round records one re-review round on the site (assess docs, new findings, then the round doc last); safe to re-run.
   repro writes each <dir>/repro/<finding>.json to the site doc repro/<finding> (never a finding doc); safe to re-run.
   serve runs a local review-site on 127.0.0.1 for you (a port it keeps across restarts, 15 minutes idle exit, state in ~/.local/state/framework-review-page): start prints its URL, status exits 0 running or 1 stopped.
   With no site_url (config file or REVIEW_SITE_URL), publish, sync and the rest start it by themselves. The binary is REVIEW_SITE_BIN, server_bin in the config file, ~/.local/bin/review-site, or review-site on PATH.
   settings reads or changes the review server's settings (repro_on_request, repro_attempts, repro_eager); they apply to every review on that server, and a server that cannot be asked is exit 3, never a default.
   run-file prints one run of a repro record as Markdown (the repro-runs/<run>.md file).
   threads prints the question threads; answer appends Claude's reply to one. The site address, the address in printed links and the terms list come from site_url, page_url and terms_file in ~/.config/framework-review-page/config.json ($XDG_CONFIG_HOME if set); REVIEW_SITE_URL, REVIEW_SITE_PAGE_URL and GENERATE_REVIEW_ARTIFACT_LOCAL_TERMS override them.
+  Extensions (config file `extensions`, or REVIEW_PAGE_EXTENSIONS) can add verbs and a repro publisher; see registry.rb.
   Exit 0 ok, 1 refused, 2 usage, 3 could not check (gh failed or the site is unreachable).
 TEXT
 
 def usage!
   warn USAGE
+  extra = GenerateReviewArtifact::Registry.usage_lines
+  warn "  from extensions: #{extra.join("\n                   ")}" if extra.any?
+  exit 2
+end
+
+begin
+  GenerateReviewArtifact::Registry.load_extensions
+rescue GenerateReviewArtifact::ExtensionError, GenerateReviewArtifact::Config::Invalid => e
+  warn "generate-review-artifact: #{e.message}"
   exit 2
 end
 
@@ -58,16 +67,14 @@ parser = OptionParser.new do |o|
   o.on('--no-sync') { options[:sync] = false }
   o.on('--key KEY') { options[:key] = it }
   o.on('--thread ID') { options[:thread] = it }
-  o.on('--round N', Integer) { options[:round] = it }
-  o.on('--stack STACK', %w[up static static_after_wait]) { options[:stack] = it }
-  o.on('--assess FILE') { options[:assess] = it }
   o.on('--text-file FILE') { options[:text_file] = it }
   o.on('--record FILE') { options[:record] = it }
   o.on('--label RUN') { options[:label] = it }
   o.on('--repo-url URL') { options[:repo_url] = it }
 end
+extension_verb = GenerateReviewArtifact::Registry.verbs[command]
 begin
-  parser.parse!(arguments)
+  parser.parse!(arguments) unless extension_verb
 rescue OptionParser::ParseError => e
   warn e.message
   usage!
@@ -94,11 +101,6 @@ begin
   when 'publish'
     usage! unless options[:dir]
     GenerateReviewArtifact::Commands.publish(site, options[:dir], github: github_for, replace: options[:replace] || false, sync: options[:sync] != false)
-  when 'round'
-    usage! unless options[:dir] && options[:round] && options[:stack] && options[:assess]
-    GenerateReviewArtifact::Commands.round(site, options[:dir], number: options[:round], stack: options[:stack],
-                                           assess: JSON.parse(File.read(options[:assess])),
-                                           findings: options[:findings] && JSON.parse(File.read(options[:findings])))
   when 'repro'
     usage! unless options[:key] && options[:dir]
     GenerateReviewArtifact::Commands.repro(site, options[:key], options[:dir])
@@ -148,7 +150,8 @@ begin
       exit 1 if result['refused']
     end
   else
-    usage!
+    usage! unless extension_verb
+    extension_verb.handler.call(arguments, site:, github_for:)
   end
 rescue GenerateReviewArtifact::Build::Refused, GenerateReviewArtifact::Sync::Refused, GenerateReviewArtifact::Commands::Refused => e
   warn "generate-review-artifact: refused: #{e.message}"

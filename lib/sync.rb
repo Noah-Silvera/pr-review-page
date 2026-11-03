@@ -4,7 +4,7 @@ require 'digest'
 require_relative 'anchor'
 require_relative 'schema'
 require_relative 'local_terms'
-require_relative 'repro_publisher'
+require_relative 'registry'
 require_relative 'run_file'
 
 module GenerateReviewArtifact
@@ -24,7 +24,7 @@ module GenerateReviewArtifact
           reviewThreads(first:100){nodes{id isResolved comments(first:1){nodes{databaseId}}}}}}}
     GRAPHQL
 
-    def initialize(store, github, clock: -> { Time.now.utc.iso8601 }, terms: LocalTerms.load, publisher: ReproPublisher.configured)
+    def initialize(store, github, clock: -> { Time.now.utc.iso8601 }, terms: LocalTerms.load, publisher: Registry.repro_publisher)
       @store = store
       @github = github
       @clock = clock
@@ -322,13 +322,13 @@ module GenerateReviewArtifact
         end
 
         held << fid
-        raise ReproPublisher::Error, 'repro publishing is not configured' unless @publisher
+        raise ReproPublisherError, 'repro publishing is not configured' unless @publisher
 
         preview = @publisher.preview(pr['number'], fid)
         actions << { 'kind' => 'publish_repro', 'finding' => fid, 'branch' => preview['branch'], 'sha' => preview['sha'],
                      'parent' => preview['parent'], 'files' => preview['files'].map { it['path'] }, 'message' => preview['message'],
                      'removal' => preview['removal'], 'block' => repro_links(fid, preview) }
-      rescue ReproPublisher::Error => e
+      rescue ReproPublisherError => e
         @problems << "#{fid}: its repro cannot be published, so its comment is held: #{e.message}"
       end
     end
@@ -453,7 +453,7 @@ module GenerateReviewArtifact
         fid = action['finding']
         begin
           record = @publisher.publish(pr['number'], fid, action['sha'])
-        rescue ReproPublisher::Error => e
+        rescue ReproPublisherError => e
           @problems << "#{fid}: publishing its repro failed, so its comment stays held: #{e.message}"
           return
         end

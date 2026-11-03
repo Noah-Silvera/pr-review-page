@@ -8,6 +8,7 @@ require_relative 'site'
 require_relative 'schema'
 require_relative 'local_terms'
 require_relative 'run_file'
+require_relative 'registry'
 
 module GenerateReviewArtifact
   module Commands
@@ -16,15 +17,9 @@ module GenerateReviewArtifact
     PAGE_DIR = File.expand_path('page', __dir__)
     DUMPED = %w[review findings gh github assess gh_reply repro].freeze
     MAX_TRIES = 3
-    VERDICTS = ['addressed', 'partly', 'pushed back: sound', 'pushed back: unsound', 'asks you a question', 'untouched', "outdated, can't tell"].freeze
     REPRO_VERDICTS = %w[reproduced not_reproduced could_not_check not_attempted].freeze
     REPRO_QUALIFIERS = %w[introduced pre_existing unknown].freeze
     REPRO_LEVELS = %w[request system unit].freeze
-    SPECS = ['red→green', 'still red', 'not run', 'n/a'].freeze
-    STACKS = %w[up static static_after_wait].freeze
-    STATIC_REASONS = { 'up' => nil, 'static' => 'replies only, no new code', 'static_after_wait' => 'the stack was busy for over an hour' }.freeze
-    COUNT_KEYS = { 'addressed' => 'addressed', 'partly' => 'partly', 'pushed back: sound' => 'pushed_back', 'pushed back: unsound' => 'pushed_back',
-                   'asks you a question' => 'question', 'untouched' => 'untouched', "outdated, can't tell" => 'outdated' }.freeze
 
     module_function
 
@@ -52,7 +47,7 @@ module GenerateReviewArtifact
 
     def key_for(data) = "#{data['pr']['repo']}/#{data['pr']['number']}"
 
-    def publish(site, dir, github:, replace: false, sync: true, repro_publish: !ReproPublisher.configured.nil?)
+    def publish(site, dir, github:, replace: false, sync: true, repro_publish: !Registry.repro_publisher.nil?)
       build = File.join(dir, 'build')
       files = %w[index.html review-data.json].to_h { [it, File.read(File.join(build, it))] }
       key = key_for(JSON.parse(files['review-data.json']))
@@ -162,92 +157,6 @@ module GenerateReviewArtifact
         end
       end
       raise Refused, "the page kept changing under the sync (#{MAX_TRIES} tries); run it again"
-    end
-
-    def round(site, dir, number:, stack:, assess:, findings: nil, terms: LocalTerms.load, clock: -> { Time.now.utc.iso8601 })
-      review = JSON.parse(File.read(File.join(dir, 'build', 'review-data.json')))
-      key = key_for(review)
-      verdicts, summary = round_verdicts(assess, stack)
-      new_findings = round_findings(findings, review, number)
-      own_text = -> { [review['pr']['title'], *Array(review['commits']).map { it['message'] }, *review['blobs']&.values].join("\n") }
-      entries = verdicts.flat_map { |v| [["assess/r#{number}-#{v['index']} evidence", v['evidence']], ["assess/r#{number}-#{v['index']} draft_reply", v['draft_reply']]] }
-      entries += [["summary", summary]] + new_findings.map { [it['id'], it['body']] }
-      leaks = LocalTerms.problems(entries, terms, own_text)
-      raise Refused, leaks.join("\n") if leaks.any?
-
-      if site.doc(key, 'round', number.to_s)
-        puts "round #{number} already recorded"
-        return
-      end
-      counts = round_counts(verdicts, new_findings)
-      docs = verdicts.map { |v| ["assess/r#{number}-#{v['index']}", v.except('index').merge('round' => number)] } +
-             new_findings.map { ["findings/#{it['id']}", it] }
-      docs.each { |path, data| create_once(site, key, path, data) }
-      round_doc = { 'round' => number, 'stack' => stack, 'static' => stack != 'up', 'static_reason' => STATIC_REASONS.fetch(stack),
-                    'counts' => counts, 'summary' => summary, 'created_at' => clock.call }
-      if create_once(site, key, "round/#{number}", round_doc)
-        puts "round #{number}: #{counts.map { |name, n| "#{n} #{name}" }.join(', ')} (#{stack})"
-      else
-        puts "round #{number} already recorded"
-      end
-      puts "#{site.page_base}/r/#{key}/"
-    end
-
-    def round_verdicts(assess, stack)
-      errors = []
-      list = Array(assess['verdicts']).each_with_index.map do |verdict, i|
-        where = "verdicts[#{i}]"
-        errors << "#{where}.thread is required" if verdict['thread'].to_s.strip.empty?
-        errors << "#{where}.verdict #{verdict['verdict'].inspect} not in #{VERDICTS.join('|')}" unless VERDICTS.include?(verdict['verdict'])
-        errors << "#{where}.specs #{verdict['specs'].inspect} not in #{SPECS.join('|')}" unless verdict['specs'].nil? || SPECS.include?(verdict['specs'])
-        specs = stack == 'up' || ['not run', 'n/a'].include?(verdict['specs']) ? verdict['specs'] : 'not run'
-        verdict.slice('thread', 'verdict', 'evidence', 'draft_reply').merge('specs' => specs, 'index' => i + 1)
-      end
-      raise Refused, errors.join("\n") if errors.any?
-
-      [list, assess['summary'].to_s]
-    end
-
-    def round_findings(findings, review, number)
-      return [] unless findings
-
-      doc = { 'pr' => review['pr'], 'findings' => findings['findings'] }
-      errors = Schema.problems(doc)
-      Array(findings['findings']).each do |finding|
-        errors << "#{finding['id']}: id must be r#{number}-f<k>" unless finding['id'].to_s.match?(/\Ar#{number}-f\d+\z/)
-      end
-      raise Refused, errors.join("\n") if errors.any?
-
-      Array(findings['findings']).map do |finding|
-        body = Schema.body_for(finding)
-        finding.slice('id', 'label', 'tag', 'confidence', 'subject', 'discussion', 'suggestion', 'suggestion_code', 'file', 'line', 'commit', 'line_text').merge(
-          'line_text' => finding['line_text'] || head_line(review, finding['file'], finding['line'])
-        ).merge(
-          'source' => 'claude', 'author' => nil, 'decision' => 'open', 'body' => body, 'claude_body' => body, 'reason' => nil, 'round' => number
-        )
-      end
-    end
-
-    def head_line(review, path, line)
-      blob = Array(review.dig('head', 'files')).find { it['path'] == path }&.dig('blob')
-      text = blob && review.dig('blobs', blob)
-      text && line ? text.split("\n")[line.to_i - 1] : nil
-    end
-
-    def round_counts(verdicts, new_findings)
-      counts = COUNT_KEYS.values.uniq.to_h { [it, 0] }
-      verdicts.each { counts[COUNT_KEYS.fetch(it['verdict'])] += 1 }
-      counts.merge('new_findings' => new_findings.size)
-    end
-
-    def create_once(site, key, path, data)
-      collection, id = path.split('/', 2)
-      site.write(key, [{ 'op' => 'create', 'collection' => collection, 'id' => id, 'data' => data }])
-      true
-    rescue Site::Error => e
-      raise unless e.code == 'exists'
-
-      false
     end
 
     def repro(site, key, dir)
