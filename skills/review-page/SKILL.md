@@ -1,11 +1,96 @@
 ---
 name: review-page
-description: Publish findings from a pull request review as a private page where the reviewer edits findings, asks about any line and builds the GitHub review, then sync the page with GitHub. Use when asked to publish the review, sync the review, or answer questions on the review page.
+description: Publish the findings of a pull request review as a private page where the reviewer edits them, asks about any line and builds the GitHub review, then sync the page with GitHub. Use when asked to publish the review, open the review page, sync the review, post the review, or answer the questions asked on the review page.
 license: MIT
 ---
 
 # Review page
 
-Work in progress: this skill is rewritten in a later commit of this PR once the CLI, the server wrapper and the findings schema are in place.
+The page is the reviewer's, GitHub is the truth, and Claude only moves between them. The CLI is `review-page` (the plugin's `bin/`, Ruby 3.4+, `gh` signed in). It talks to a small local server that holds the page; with no `site_url` configured it starts one on `127.0.0.1` by itself and stops it after 15 idle minutes. Exit codes: 0 ok, 1 refused (the message says what to fix), 2 usage, 3 could not check (GitHub or the server is unreachable). Quote an exit 3, never treat it as a pass.
 
-The CLI lives in `lib/review-page/main.rb` (`ruby lib/review-page/main.rb --help`).
+A page's key is `<owner>/<repo>/<number>`. Work in one directory per PR, for example `.review/<number>/`, holding `findings.json`, `build/` and the `url` that `publish` writes. Keep it out of the repository.
+
+## The model
+
+- Each finding has a **decision** that the page sets: `open`, `approved` (goes into the reviewer's pending review), `post_now` (a single public comment) or `dropped`. `gh/<id>` holds what GitHub has for it (`none`, `pending`, `posted`). `sync` makes GitHub match the decisions and never touches a comment that is already posted.
+- A **parked** finding (`parked: true`) is treated as `open` by sync: it is never added or posted and its pending comment is removed, but its decision and text stay for a later review. A **finalized** finding (`finalized: true`) is locked: the page stops editing its text and Claude never rewrites it.
+- **Private** actions (adding to, editing in, or removing from the reviewer's pending review) only touch a review that nobody else can see, so `sync --apply private` runs them without asking.
+- **Public** actions (`post_single`, `submit_review`, and a repro publish when an extension provides one) run only with `--apply public --confirm <hash>`, and only after the reviewer says to go in chat for the exact text `sync` printed. A click on the page is never that sign-off.
+- Comments already on the PR, the reviewer's own or anyone else's, are imported. The reviewer may also submit the pending review on GitHub; the next sync marks it posted.
+- The page cannot read GitHub. "Live" means the last sync.
+
+## Publish (once per PR)
+
+1. Get the findings from whatever review you ran (a code review of the whole diff, a commit-by-commit pass, or both). One entry per issue; mark it `verified` only if you checked it against the code.
+2. Write `findings.json`:
+
+   ```json
+   {
+     "pr": { "repo": "owner/name", "number": 123 },
+     "commits": [{ "sha": "<full sha>", "verdict": "one line on the commit" }],
+     "findings": [{
+       "id": "f1",
+       "commit": "<full sha of the PR commit that last touched the line>",
+       "label": "issue",
+       "tag": "blocking",
+       "confidence": "verified",
+       "file": "app/models/order.rb",
+       "line": 42,
+       "subject": "One line naming the problem",
+       "discussion": "What is wrong, how it fails, and why it matters.",
+       "suggestion": "Optional prose.",
+       "suggestion_code": "Optional: the full replacement line(s), rendered as a GitHub suggestion block."
+     }],
+     "dropped": [{ "subject": "Something considered and rejected", "reason": "why" }]
+   }
+   ```
+
+   Labels: `issue suggestion nitpick question thought praise chore commit`. Tags: `blocking non-blocking if-minor`. Confidence: `verified plausible reproduced not_reproduced` (the last two come from a repro, see Extensions). `id` matches `[a-z0-9-]+` and is unique. `commit` is the PR commit that last touched `file:line` (`git blame`), and `line` is a line of the PR's head.
+3. `review-page build --findings findings.json --out build/`. Exit 1 lists the schema problems, or a finding that names something the repository itself never mentions but that appears in the configured terms file: reword it. Re-run until it is clean.
+4. `review-page publish --dir <working dir>` uploads the page, seeds the findings, runs one sync so the reviewer's pending review and the PR's comments come in, writes `url` and prints the link. It refuses when the PR already has a page. Give the reviewer the link.
+
+Replacing a page after the author pushes: ask first, then rebuild into a fresh directory with `build --findings findings.json --out build2/ --previous build/review-data.json` and run `publish --dir <dir> --replace`. The reviewer's findings and decisions stay; only the page's metadata is rewritten, missing docs are created, and findings on commits a force-push removed are kept under "Rewritten commits". `--no-sync` skips the sync that follows.
+
+## Sync (when the reviewer says "sync", and before anything is posted)
+
+1. `review-page sync --key <owner>/<repo>/<number> --apply private`. It reads the page, applies the private actions, re-reads GitHub, writes the result back pinned by version (it retries by itself if the reviewer edits meanwhile), and prints what it applied, any problems, and any public actions with their full text and a hash.
+2. Show every public action to the reviewer verbatim: kind, `file:line`, body, and for a submit the event and summary. Only after an explicit "go" in chat, run `sync --key ... --apply public --confirm <hash>`. A changed plan refuses with a new hash: show it again. A submit also lists the parked findings it leaves out; show that line too.
+3. A refusal saying the page changed after GitHub was updated: run `sync --key ...` without `--apply` to record what happened. Never re-run the apply.
+4. A comment that GitHub shows but the page does not know is imported on the next sync; a pending comment deleted on GitHub sets its finding to `dropped` (or back to `open` with a problem line when the whole review is gone).
+
+## Questions
+
+The reviewer asks about a line, a range or a finding on the page. Questions are held until the reviewer presses "Copy prompt for N questions", which marks them `sent` and copies a prompt to paste into a Claude session. A thread is `{anchor: {kind: line|finding, commit, path, start, end, line_text?, finding_id?}, status: held|sent|answered|resolved, messages: [{who: reviewer|claude, text, at}]}`.
+
+1. `review-page threads --key <owner>/<repo>/<number>` prints the threads. Answer every `sent` one and ignore `held` ones.
+2. Answer from the code at `anchor.commit` (`git show <sha>:<path>`, `git grep <sha>`), citing `file:line`. A question that needs a sweep of the codebase gets the sweep.
+3. A message that asks for a repro ("can you reproduce this", "write a spec that shows it") is a repro request. Ask the server first: `review-page settings get repro_on_request` and `settings get repro_attempts`. Exit 3 means it could not be asked: say so in the answer and attempt nothing. If `repro_on_request` is yes, attempt it up to `repro_attempts` times with whatever repro verb an extension provides; if there is none, or it is no, say in the thread that thread repros are off and still answer the rest of the question. A repro needs a finding: a thread anchored on a line has none, so offer one first.
+4. Write the answer to a temporary file and run `review-page answer --key ... --thread <id> --text-file <file>`. "Changed" means the reviewer added to the thread meanwhile: re-read it and answer the whole thread.
+5. A question that turns up a real issue: offer it as a new finding in chat, and on a yes add it to `findings.json`, rebuild, and ask before replacing the page.
+6. Never set `resolved`; the reviewer resolves. Summarise the answers in chat, one line each.
+
+## Settings
+
+`review-page settings get [<key>]` and `settings set <key> yes|no|<n>` read and change the server's settings: `repro_on_request` (answer repro requests in threads), `repro_attempts` (attempts per finding) and `repro_eager` (stamp new pages as expecting a repro for every finding). They apply to every review on that server. A server that cannot be asked is exit 3, never a default.
+
+## Configuration and extensions
+
+The config file is `~/.config/framework-review-page/config.json` (`$XDG_CONFIG_HOME` if set). Its keys, with the environment variable that overrides each:
+
+- `site_url` (`REVIEW_SITE_URL`): an existing server to use instead of starting one.
+- `page_url` (`REVIEW_SITE_PAGE_URL`): the address printed in links, when it differs from `site_url`.
+- `server_bin` (`REVIEW_SITE_BIN`): a local server binary. Otherwise the pinned release is downloaded on first use.
+- `terms_file` (`GENERATE_REVIEW_ARTIFACT_LOCAL_TERMS`): a file of terms that must not appear in a comment, one per line. Build and sync refuse a comment that contains one unless the PR itself uses it.
+- `extensions` (`REVIEW_PAGE_EXTENSIONS`): Ruby files loaded at startup that can add verbs and a repro publisher. running `review-page` with no arguments lists the verbs they add, and `lib/registry.rb` documents the contract.
+
+`review-page serve start|stop|status` controls the local server directly.
+
+## Does not
+
+Approve or request changes unless the reviewer chose that verdict on the page and said to go; edit or delete anyone's posted comment; post from a page action without the chat confirmation; put anything about the reviewer's machine or setup into a comment.
+
+## Known gaps
+
+- `post_single` uses the REST comment endpoint and is untested while the reviewer also has a pending review; GitHub may refuse with 422. If it does, the error is printed: offer to add the comment to the review instead.
+- Only the first 100 review threads are read. A reply edited on GitHub is overwritten by the page's text on the next `update_reply`.
+- Nothing pushes a sent batch of questions into a session: the button only copies the prompt.
