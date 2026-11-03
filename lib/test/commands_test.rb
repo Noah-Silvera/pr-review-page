@@ -49,6 +49,20 @@ class CommandsTest < Minitest::Test
     end
   end
 
+  def test_a_first_sync_that_fails_leaves_the_page_and_says_how_to_finish
+    site = FakeSite.new
+    failing = ->(_repo) { raise GenerateReviewArtifact::GitHubError, 'gh api: not logged in' }
+    Dir.mktmpdir do |dir|
+      build_dir(dir)
+      error = assert_raises(GenerateReviewArtifact::GitHubError) { Commands.publish(site, dir, github: failing) }
+
+      assert_includes error.message, 'not logged in'
+      assert_includes error.message, "sync --key #{KEY} --apply private"
+      assert_equal 'https://pages.fake/r/acme/shop/7/', File.read(File.join(dir, 'url'))
+      assert site.page?(KEY)
+    end
+  end
+
   def test_publish_seeds_create_only_and_writes_the_url
     site = FakeSite.new
     Dir.mktmpdir do |dir|

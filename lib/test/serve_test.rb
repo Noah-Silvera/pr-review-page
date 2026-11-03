@@ -164,6 +164,44 @@ class ServeTest < Minitest::Test
     ENV.delete('REVIEW_PAGE_SERVER_JSON')
   end
 
+  def with_unpinned_manifest
+    manifest = File.join(@dir, 'server.json')
+    File.write(manifest, '{}')
+    klass = GenerateReviewArtifact::ServerBinary
+    original = klass.method(:new)
+    klass.define_singleton_method(:new) { |**| raise GenerateReviewArtifact::ServerBinary::Unpinned, 'server.json pins no checksum' }
+    ENV['REVIEW_PAGE_SERVER_JSON'] = manifest
+    yield
+  ensure
+    klass.define_singleton_method(:new, original)
+    ENV.delete('REVIEW_PAGE_SERVER_JSON')
+  end
+
+  def test_a_manifest_with_no_checksum_falls_back_to_a_local_binary
+    home = ENV['HOME']
+    FileUtils.mkdir_p(File.join(@dir, 'home', '.local', 'bin'))
+    local = File.join(@dir, 'home', '.local', 'bin', 'review-site')
+    FileUtils.cp(@bin, local)
+    ENV['HOME'] = File.join(@dir, 'home')
+    with_unpinned_manifest { assert_equal local, Serve.new(state_dir: @state).binary }
+  ensure
+    ENV['HOME'] = home
+  end
+
+  def test_a_manifest_with_no_checksum_and_no_local_binary_still_says_so
+    home = ENV['HOME']
+    ENV['HOME'] = File.join(@dir, 'empty')
+    path = ENV['PATH']
+    ENV['PATH'] = ''
+    with_unpinned_manifest do
+      error = assert_raises(GenerateReviewArtifact::ServerBinary::Unpinned) { Serve.new(state_dir: @state).binary }
+      assert_match(/pins no checksum/, error.message)
+    end
+  ensure
+    ENV['HOME'] = home
+    ENV['PATH'] = path
+  end
+
   def test_the_state_dir_follows_xdg_state_home
     ENV['XDG_STATE_HOME'] = @dir
     assert_equal File.join(@dir, 'framework-review-page'), Serve.new(binary: @bin).state_dir

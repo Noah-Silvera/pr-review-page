@@ -62,9 +62,13 @@ module GenerateReviewArtifact
       end
       ops = replace_ops(site, key, ops) if replace
       site.write(key, ops) if ops.any?
-      site_sync(site, key, github:) if sync
       url = "#{site.page_base}/r/#{key}/"
       File.write(File.join(dir, 'url'), url)
+      begin
+        site_sync(site, key, github:) if sync
+      rescue GitHubError, Site::Unreachable => e
+        raise e.class, "#{e.message}\nthe page was created at #{url} but its first sync did not run: fix the above, then run `sync --key #{key} --apply private` (publish would refuse, the page exists)"
+      end
       puts url
     end
 

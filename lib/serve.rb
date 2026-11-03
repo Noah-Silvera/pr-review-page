@@ -28,8 +28,22 @@ module GenerateReviewArtifact
     end
 
     def binary
-      @binary ||= configured_binary || pinned_binary || [File.expand_path('~/.local/bin/review-site'), which('review-site')]
-                  .compact.find { File.executable?(it) && !File.directory?(it) }
+      @binary ||= configured_binary || pinned_or_local_binary
+    end
+
+    def pinned_or_local_binary
+      unpinned = nil
+      pinned = begin
+        pinned_binary
+      rescue ServerBinary::Unpinned => e
+        unpinned = e
+        nil
+      end
+      pinned || local_binary || (raise unpinned if unpinned)
+    end
+
+    def local_binary
+      [File.expand_path('~/.local/bin/review-site'), which('review-site')].compact.find { File.executable?(it) && !File.directory?(it) }
     end
 
     def configured_binary = [ENV['REVIEW_SITE_BIN'], Config.values['server_bin']].compact.find { File.executable?(it) && !File.directory?(it) }

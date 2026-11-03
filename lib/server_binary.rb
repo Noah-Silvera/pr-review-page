@@ -10,6 +10,8 @@ module GenerateReviewArtifact
   class ServerBinary
     class Error < Site::Unreachable; end
 
+    class Unpinned < Error; end
+
     ASSET = 'review-site'.freeze
 
     def initialize(manifest_path:, state_dir:, target: self.class.detect_target, runner: self.class.method(:run_gh))
@@ -59,7 +61,7 @@ module GenerateReviewArtifact
     end
 
     def expected_sha
-      manifest.dig('sha256', target) or raise Error, "server.json pins no checksum for #{target} at #{version}: refusing to download an unchecked binary"
+      manifest.dig('sha256', target) or raise Unpinned, "server.json pins no checksum for #{target} at #{version}: refusing to download an unchecked binary"
     end
 
     def verified?(file) = Digest::SHA256.file(file).hexdigest == expected_sha
