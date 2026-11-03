@@ -1,0 +1,353 @@
+require 'minitest/autorun'
+require 'tmpdir'
+require 'json'
+require_relative '../commands'
+require_relative 'fake_github'
+require_relative 'fake_site'
+
+class CommandsTest < Minitest::Test
+  KEY = 'acme/shop/7'.freeze
+  META = { 'pr' => { 'number' => 7, 'repo' => 'acme/shop', 'head_sha' => 'h1' } }.freeze
+  FILE = "a\nb\ntarget\nc\n".freeze
+  PATCH = "@@ -1,3 +1,4 @@\n a\n b\n+target\n c".freeze
+  Commands = GenerateReviewArtifact::Commands
+
+  def finding(**overrides)
+    { 'id' => 'f1', 'source' => 'claude', 'file' => 'app.rb', 'line' => 3, 'line_text' => 'target', 'commit' => 'h1',
+      'decision' => 'open', 'body' => 'claude text', 'claude_body' => 'claude text', 'label' => 'issue', 'subject' => 's' }.merge(overrides)
+  end
+
+  def github
+    @github = FakeGitHub.new(texts: { 'app.rb' => FILE }, patches: { 'app.rb' => PATCH })
+    ->(_repo) { @github }
+  end
+
+  def seeded_site(**finding_overrides)
+    FakeSite.new.tap do |site|
+      site.put_page(KEY, {})
+      site.touch(KEY, 'review/meta', META)
+      site.touch(KEY, 'findings/f1', finding(**finding_overrides))
+    end
+  end
+
+  def build_dir(dir)
+    FileUtils.mkdir_p(File.join(dir, 'build'))
+    File.write(File.join(dir, 'build', 'index.html'), '<html></html>')
+    File.write(File.join(dir, 'build', 'review-data.json'), JSON.generate(META))
+    Commands.write_docs(File.join(dir, 'build'), { 'review/meta' => META, 'findings/f1' => finding })
+  end
+
+  def test_publish_refuses_when_the_page_exists
+    site = seeded_site
+    Dir.mktmpdir do |dir|
+      build_dir(dir)
+      error = assert_raises(Commands::Refused) { Commands.publish(site, dir, github:) }
+
+      assert_match(/page exists/, error.message)
+      assert_empty site.writes
+      refute File.exist?(File.join(dir, 'url'))
+    end
+  end
+
+  def test_publish_seeds_create_only_and_writes_the_url
+    site = FakeSite.new
+    Dir.mktmpdir do |dir|
+      build_dir(dir)
+      out, = capture_io { Commands.publish(site, dir, github:) }
+
+      assert_equal 'https://pages.fake/r/acme/shop/7/', File.read(File.join(dir, 'url'))
+      assert_equal "https://pages.fake/r/acme/shop/7/\n", out.lines.last
+      assert_equal %w[create], site.writes.first.map { it['op'] }.uniq
+      assert_equal 2, site.writes.first.size
+      assert_equal 'claude text', site.doc(KEY, 'findings', 'f1')['data']['body']
+      assert_equal 1, site.doc(KEY, 'review', 'meta')['version']
+      assert site.doc(KEY, 'github', 'snapshot')
+    end
+  end
+
+  def test_publish_stamps_repro_publish_on_the_meta_only_when_a_publisher_is_configured
+    [true, false].each do |stamped|
+      configured = stamped
+      site = FakeSite.new
+      Dir.mktmpdir do |dir|
+        build_dir(dir)
+        capture_io { Commands.publish(site, dir, github:, repro_publish: configured) }
+
+        stamped ? assert_equal(true, site.doc(KEY, 'review', 'meta')['data']['repro_publish']) : assert_nil(site.doc(KEY, 'review', 'meta')['data']['repro_publish'])
+      end
+    end
+  end
+
+  def test_replace_keeps_the_stamp_on_the_meta
+    site = seeded_site
+    Dir.mktmpdir do |dir|
+      replace_dir(dir)
+      capture_io { Commands.publish(site, dir, github:, replace: true, sync: false, repro_publish: true) }
+
+      assert_equal true, site.doc(KEY, 'review', 'meta')['data']['repro_publish']
+    end
+  end
+
+  def test_publish_stamps_repro_on_the_meta_from_the_eager_setting
+    [true, false].each do |eager|
+      site = FakeSite.new
+      site.stored_settings = site.stored_settings.merge('repro_eager' => eager)
+      Dir.mktmpdir do |dir|
+        build_dir(dir)
+        capture_io { Commands.publish(site, dir, github:) }
+
+        assert_equal eager, site.doc(KEY, 'review', 'meta')['data']['repro']
+      end
+    end
+  end
+
+  def test_publish_with_a_site_that_cannot_be_asked_creates_nothing
+    site = FakeSite.new
+    site.settings_down = true
+    Dir.mktmpdir do |dir|
+      build_dir(dir)
+
+      assert_raises(GenerateReviewArtifact::Site::Unreachable) { Commands.publish(site, dir, github:) }
+      refute site.page?(KEY)
+      assert_empty site.writes
+    end
+  end
+
+  def test_replace_keeps_the_repro_the_page_was_published_with
+    [[{ 'repro' => true }, true], [{}, nil]].each do |current, kept|
+      site = FakeSite.new
+      site.put_page(KEY, {})
+      site.touch(KEY, 'review/meta', META.merge(current))
+      site.stored_settings = site.stored_settings.merge('repro_eager' => !kept)
+      Dir.mktmpdir do |dir|
+        replace_dir(dir)
+        capture_io { Commands.publish(site, dir, github:, replace: true, sync: false) }
+
+        kept.nil? ? refute_includes(site.doc(KEY, 'review', 'meta')['data'], 'repro') : assert_equal(kept, site.doc(KEY, 'review', 'meta')['data']['repro'])
+        assert_equal 'new', site.doc(KEY, 'review', 'meta')['data']['built_at']
+      end
+    end
+  end
+
+  def test_settings_get_prints_every_setting_or_one_value
+    site = FakeSite.new
+
+    assert_equal "repro_on_request: yes\nrepro_attempts: 2\nrepro_eager: no", Commands.settings(site, 'get')
+    assert_equal 'no', Commands.settings(site, 'get', 'repro_eager')
+    assert_equal '2', Commands.settings(site, 'get', 'repro_attempts')
+    assert_raises(Commands::Refused) { Commands.settings(site, 'get', 'nope') }
+  end
+
+  def test_settings_set_changes_one_key_by_the_type_it_already_has
+    site = FakeSite.new
+    Commands.settings(site, 'set', 'repro_eager', 'yes')
+    Commands.settings(site, 'set', 'repro_attempts', '4')
+
+    assert_equal({ 'repro_on_request' => true, 'repro_attempts' => 4, 'repro_eager' => true }, site.settings)
+  end
+
+  def test_settings_set_refuses_what_it_cannot_read
+    site = FakeSite.new
+    [%w[nope yes], %w[repro_eager maybe], %w[repro_attempts two]].each do |key, value|
+      assert_raises(Commands::Refused) { Commands.settings(site, 'set', key, value) }
+    end
+    assert_equal false, site.settings['repro_eager']
+  end
+
+  def test_settings_with_a_site_that_cannot_be_asked_does_not_answer_with_a_default
+    site = FakeSite.new
+    site.settings_down = true
+
+    assert_raises(GenerateReviewArtifact::Site::Unreachable) { Commands.settings(site, 'get') }
+    assert_raises(GenerateReviewArtifact::Site::Unreachable) { Commands.settings(site, 'set', 'repro_eager', 'yes') }
+  end
+
+  def replace_dir(dir, meta: META.merge('built_at' => 'new'))
+    FileUtils.mkdir_p(File.join(dir, 'build'))
+    File.write(File.join(dir, 'build', 'index.html'), '<html>new</html>')
+    File.write(File.join(dir, 'build', 'review-data.json'), JSON.generate(META))
+    Commands.write_docs(File.join(dir, 'build'), { 'review/meta' => meta, 'findings/f1' => finding, 'findings/f2' => finding.merge('id' => 'f2') })
+  end
+
+  def test_replace_refuses_without_a_page
+    site = FakeSite.new
+    Dir.mktmpdir do |dir|
+      replace_dir(dir)
+      error = assert_raises(Commands::Refused) { Commands.publish(site, dir, github:, replace: true) }
+
+      assert_equal 'no page to replace', error.message
+      assert_empty site.writes
+    end
+  end
+
+  def test_replace_without_sync_only_sets_meta_and_creates_missing_docs
+    site = seeded_site
+    site.touch(KEY, 'findings/f1', finding.merge('subject' => 'her edit'))
+    site.touch(KEY, 'threads/t1', { 'id' => 't1' })
+    Dir.mktmpdir do |dir|
+      replace_dir(dir)
+      out, = capture_io { Commands.publish(site, dir, github:, replace: true, sync: false) }
+
+      assert_equal "https://pages.fake/r/acme/shop/7/\n", out
+      assert_equal '<html>new</html>', site.pages[KEY]['index.html']
+      assert_equal 'new', site.doc(KEY, 'review', 'meta')['data']['built_at']
+      assert_equal 2, site.doc(KEY, 'review', 'meta')['version']
+      assert_equal 'her edit', site.doc(KEY, 'findings', 'f1')['data']['subject']
+      assert_equal 2, site.doc(KEY, 'findings', 'f1')['version']
+      assert_equal 1, site.doc(KEY, 'threads', 't1')['version']
+      assert_equal 1, site.doc(KEY, 'findings', 'f2')['version']
+      sets = site.writes.flatten.select { it['op'] == 'set' }
+      assert_equal [%w[review meta]], sets.map { [it['collection'], it['id']] }
+      assert_equal 1, sets.first['if_version']
+      assert_equal %w[findings/f2], site.writes.flatten.select { it['op'] == 'create' }.map { "#{it['collection']}/#{it['id']}" }
+      assert File.exist?(File.join(dir, 'url'))
+    end
+  end
+
+  def test_replace_with_sync_syncs_once_and_a_second_sync_only_refreshes_the_snapshot
+    site = seeded_site
+    Dir.mktmpdir do |dir|
+      replace_dir(dir)
+      capture_io { Commands.publish(site, dir, github:, replace: true) }
+      before = site.writes.size
+      capture_io { Commands.site_sync(site, KEY, github:) }
+
+      assert_equal before + 1, site.writes.size
+      assert_equal %w[github/snapshot], site.writes.last.map { "#{it['collection']}/#{it['id']}" }
+    end
+  end
+
+  def test_replace_retries_a_meta_version_conflict
+    site = seeded_site
+    site.before_write = -> { site.touch(KEY, 'review/meta', META) }
+    Dir.mktmpdir do |dir|
+      replace_dir(dir)
+      capture_io { Commands.publish(site, dir, github:, replace: true, sync: false) }
+
+      metas = site.writes.select { |ops| ops.any? { it['op'] == 'set' } }
+      assert_equal [1, 2], metas.map { it.first['if_version'] }
+      assert_equal 3, site.doc(KEY, 'review', 'meta')['version']
+    end
+  end
+
+  def test_replace_gives_up_after_three_meta_conflicts
+    site = seeded_site
+    site.define_singleton_method(:write) { |_key, _ops| raise GenerateReviewArtifact::Site::Error.new('version_conflict', 'x', current: 9) }
+    Dir.mktmpdir do |dir|
+      replace_dir(dir)
+      assert_raises(Commands::Refused) { Commands.publish(site, dir, github:, replace: true, sync: false) }
+    end
+  end
+
+  def test_sync_writes_pinned_sets
+    site = seeded_site
+    capture_io { Commands.site_sync(site, KEY, github:) }
+
+    ops = site.writes.last
+    assert_equal ['set'], ops.map { it['op'] }.uniq
+    assert_equal({ 'github/snapshot' => 0 }, ops.to_h { ["#{it['collection']}/#{it['id']}", it['if_version']] })
+  end
+
+  def test_sync_retries_when_a_doc_changed_meanwhile
+    site = seeded_site(decision: 'open')
+    comment = { 'id' => 'N1', 'databaseId' => 1, 'path' => 'app.rb', 'line' => 3, 'body' => 'my text', 'review' => 'R1',
+                'state' => 'PENDING', 'author' => 'viewer', 'commit' => 'h1' }
+    gh = FakeGitHub.new(comments: [comment], texts: { 'app.rb' => FILE }, patches: { 'app.rb' => PATCH })
+    site.before_write = -> { site.touch(KEY, 'findings/f1', finding(subject: 'edited meanwhile')) }
+    capture_io { Commands.site_sync(site, KEY, github: ->(_) { gh }) }
+
+    assert_equal 2, site.writes.size
+    assert_equal 1, site.writes.first.find { it['collection'] == 'findings' }['if_version']
+    assert_equal 2, site.writes.last.find { it['collection'] == 'findings' }['if_version']
+    assert_equal 'approved', site.doc(KEY, 'findings', 'f1')['data']['decision']
+    assert_equal 'edited meanwhile', site.doc(KEY, 'findings', 'f1')['data']['subject']
+  end
+
+  def test_sync_gives_up_after_three_conflicts
+    site = seeded_site
+    site.define_singleton_method(:write) { |key, ops| raise GenerateReviewArtifact::Site::Error.new('version_conflict', 'x', current: 9) }
+    assert_raises(Commands::Refused) { capture_io { Commands.site_sync(site, KEY, github:) } }
+  end
+
+  def test_sync_with_apply_does_not_rerun_after_github_changed
+    site = seeded_site(decision: 'approved')
+    gh = github.call(nil)
+    site.before_write = -> { site.touch(KEY, 'gh/f1', {}) }
+    error = assert_raises(Commands::Refused) { capture_io { Commands.site_sync(site, KEY, github: ->(_) { gh }, apply: 'private') } }
+
+    assert_match(/not re-running/, error.message)
+    assert_equal %w[addPullRequestReview addPullRequestReviewThread], gh.mutations
+    assert_equal 1, site.writes.size
+  end
+
+  def test_sync_with_apply_retries_when_nothing_was_applied
+    site = seeded_site
+    site.before_write = -> { site.touch(KEY, 'github/snapshot', {}) }
+    capture_io { Commands.site_sync(site, KEY, github:, apply: 'private') }
+
+    assert_equal 2, site.writes.size
+  end
+
+  def test_answer_appends_and_marks_answered
+    site = seeded_site
+    site.touch(KEY, 'threads/t1', { 'id' => 't1', 'status' => 'sent', 'messages' => [{ 'who' => 'reviewer', 'text' => 'why?', 'at' => 'x' }] })
+    capture_io { Commands.answer(site, KEY, 't1', 'because', clock: -> { 'now' }) }
+
+    data = site.doc(KEY, 'threads', 't1')['data']
+    assert_equal 'answered', data['status']
+    assert_equal({ 'who' => 'claude', 'text' => 'because', 'at' => 'now' }, data['messages'].last)
+    assert_equal 2, data['messages'].size
+    assert_equal 2, site.doc(KEY, 'threads', 't1')['version']
+  end
+
+  def test_answer_refuses_when_the_thread_changed
+    site = seeded_site
+    site.touch(KEY, 'threads/t1', { 'id' => 't1', 'status' => 'sent', 'messages' => [] })
+    site.before_write = -> { site.touch(KEY, 'threads/t1', { 'id' => 't1', 'status' => 'held', 'messages' => [{ 'who' => 'reviewer' }] }) }
+    error = assert_raises(Commands::Refused) { capture_io { Commands.answer(site, KEY, 't1', 'because') } }
+
+    assert_equal 'thread t1 changed; re-read it with threads and answer the whole thread', error.message
+    assert_equal 'held', site.doc(KEY, 'threads', 't1')['data']['status']
+  end
+
+  def test_threads_lists_id_version_and_data
+    site = seeded_site
+    site.touch(KEY, 'threads/t1', { 'id' => 't1' })
+    out, = capture_io { Commands.threads(site, KEY) }
+
+    assert_equal [{ 'id' => 't1', 'version' => 1, 'data' => { 'id' => 't1' } }], JSON.parse(out)
+  end
+
+  def test_write_docs_entries_carry_an_absolute_path_and_inline_data
+    Dir.mktmpdir do |dir|
+      Dir.chdir(dir) do
+        Commands.write_docs('out', { 'findings/f1' => finding })
+        entry = JSON.parse(File.read('out/writes.json')).first
+
+        assert_equal File.join(File.realpath(dir), 'out/db/findings/f1.json'), File.realpath(entry['file_path'])
+        assert entry['file_path'].start_with?('/')
+        assert_equal finding, entry['data']
+      end
+    end
+  end
+
+  def test_built_page_inlines_the_shim
+    page = Commands.render_page('pr' => { 'number' => 7 })
+
+    refute_includes page, '<!-- site-shim -->'
+    refute_includes page, 'data-comment-target'
+    assert_includes page, '<title>PR #7 Review</title>'
+    assert_includes page, File.read(File.join(Commands::PAGE_DIR, 'site-shim.js'))
+    assert_operator page.index('window.claude = {'), :<, page.index("const S = {\n  data: null")
+  end
+
+  def test_built_page_inlines_the_vendored_markdown_libraries_before_the_app
+    page = Commands.render_page('pr' => { 'number' => 7 })
+    vendored = Dir[File.join(Commands::PAGE_DIR, 'vendor', '*.js')].sort
+
+    assert_equal %w[marked-15.0.12.min.js purify-3.2.6.min.js], vendored.map { File.basename(it) }
+    refute_includes page, '<!-- vendor -->'
+    refute_match %r{<script src=}, page
+    vendored.each { assert_operator page.index(File.read(it)), :<, page.index("const S = {\n  data: null") }
+  end
+end

@@ -1,0 +1,1185 @@
+<title>PR Review Workspace</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout: a sticky commits-and-comments sidebar beside one view at a time (a commit, a finding, a round, the review). */
+:root {
+  --bg: #F4F5F7; --surface: #FFFFFF; --surface-2: #FAFBFC; --line: #D9DDE3; --line-strong: #C3C9D2;
+  --fg: #16181D; --fg-2: #3A404C; --muted: #586070; --chip: #EEF0F3;
+  --accent: #1F5FD1; --accent-ink: #16479E; --accent-soft: #E7F0FF; --sel: #EAF1FD;
+  --ok: #17703D; --ok-soft: #E4F4EA; --edit: #8A4300; --edit-soft: #FFF3E0;
+  --del: #A1271F; --del-soft: #FBE9E9; --purple: #5B3BA8; --purple-soft: #EFE9FB; --on-accent: #FFFFFF;
+  --font-ui: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-code: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0F1115; --surface: #171A20; --surface-2: #1C2027; --line: #2A2F38; --line-strong: #3A404C;
+  --fg: #E7E9EE; --fg-2: #C3C8D2; --muted: #9AA2B1; --chip: #232831;
+  --accent: #6E9BFF; --accent-ink: #9DBBFF; --accent-soft: #1A2742; --sel: #1A2742;
+  --ok: #5CC98A; --ok-soft: #15301F; --edit: #F0A65C; --edit-soft: #33240F;
+  --del: #F08A80; --del-soft: #3A1A1A; --purple: #B79CFF; --purple-soft: #2A2142; --on-accent: #0F1115;
+  color-scheme: dark;
+} }
+:root[data-theme="dark"] {
+  --bg: #0F1115; --surface: #171A20; --surface-2: #1C2027; --line: #2A2F38; --line-strong: #3A404C;
+  --fg: #E7E9EE; --fg-2: #C3C8D2; --muted: #9AA2B1; --chip: #232831;
+  --accent: #6E9BFF; --accent-ink: #9DBBFF; --accent-soft: #1A2742; --sel: #1A2742;
+  --ok: #5CC98A; --ok-soft: #15301F; --edit: #F0A65C; --edit-soft: #33240F;
+  --del: #F08A80; --del-soft: #3A1A1A; --purple: #B79CFF; --purple-soft: #2A2142; --on-accent: #0F1115;
+  color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font: 400 14px/1.5 var(--font-ui); }
+a { color: var(--accent); } a:hover { color: var(--accent-ink); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wrap { max-width: 1480px; margin: 0 auto; padding-block: 0 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.shell { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 28px; align-items: start; }
+.shell > .main { min-width: 0; display: flex; flex-direction: column; gap: 20px; padding-top: 10px; }
+.side { position: sticky; top: env(safe-area-inset-top, 0px); max-height: calc(100vh - env(safe-area-inset-top, 0px)); overflow-y: auto; padding: 20px 4px 20px 0; display: flex; flex-direction: column; gap: 2px; }
+.side .eyebrow { padding: 0 10px 8px; }
+.side-c { display: grid; grid-template-columns: 24px 1fr auto; gap: 8px; align-items: start; padding: 8px 10px; border-radius: 8px; color: var(--fg); text-decoration: none; }
+.side-c .n { font: 600 12px/20px var(--font-code); color: var(--muted); text-align: center; border: 1px solid var(--line-strong); border-radius: 6px; height: 22px; box-sizing: border-box; }
+.side-c .tt { font-weight: 600; font-size: 13px; line-height: 1.35; min-width: 0; overflow-wrap: anywhere; }
+.side-c .ct { font-size: 12px; line-height: 20px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.side-c[aria-current] { background: var(--sel); }
+.side-c[aria-current] .n { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.side-f { display: grid; grid-template-columns: 10px 1fr; gap: 8px; align-items: baseline; padding: 4px 10px 4px 42px; border-radius: 6px; font-size: 12.5px; line-height: 1.4; color: var(--fg-2); text-decoration: none; }
+.side-f .s { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-f.blk .s { font-weight: 600; color: var(--fg); }
+.side-f.parked { grid-template-columns: 10px 1fr auto; opacity: .6; }
+.side-f.fin { grid-template-columns: 10px 1fr auto; }
+.side-f.fin.parked { grid-template-columns: 10px 1fr auto auto; }
+.side-f[aria-current] { background: var(--accent-soft); color: var(--accent-ink); }
+.side-c:hover, .side-f:hover { background: var(--chip); color: var(--fg); }
+.side-gap { height: 8px; flex: none; }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: var(--muted); transform: translateY(-1px); }
+.dot.issue { background: var(--del); } .dot.suggestion { background: var(--accent); } .dot.question { background: var(--purple); } .dot.praise { background: var(--ok); }
+.dot.ask { background: transparent; border: 2px solid var(--purple); width: 8px; height: 8px; box-sizing: border-box; }
+.legend { margin-top: 12px; padding: 12px 10px 0; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11.5px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.btn.navtoggle { display: none; }
+@media (max-width: 860px) {
+  .shell { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .side { display: none; position: static; max-height: none; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .side.open { display: flex; }
+  .btn.navtoggle { display: flex; justify-content: space-between; width: 100%; margin-top: 12px; }
+}
+.crumb-pr { min-width: 0; max-width: 46ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--fg); text-decoration: none; }
+.filechips { display: flex; flex-wrap: wrap; gap: 6px; }
+.filechips button { font: 12px var(--font-code); padding: 3px 8px; border-radius: 6px; border: 0; background: var(--chip); color: var(--fg-2); cursor: pointer; min-height: 26px; }
+.filechips button b { color: var(--del); margin-left: 4px; }
+.mono { font-family: var(--font-code); }
+.muted { color: var(--muted); }
+h1 { margin: 0; font-size: 26px; line-height: 1.25; font-weight: 700; text-wrap: balance; }
+h2 { margin: 0; font-size: 17px; font-weight: 600; text-wrap: balance; }
+.eyebrow { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 0; }
+.row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.stack { display: flex; flex-direction: column; gap: 12px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.pad { padding: 16px 20px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--chip); color: var(--fg-2); }
+.pill.accent { background: var(--accent-soft); color: var(--accent-ink); }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.edit { background: var(--edit-soft); color: var(--edit); }
+.pill.purple { background: var(--purple-soft); color: var(--purple); }
+.pill.del { background: var(--del-soft); color: var(--del); }
+.pill.outline { background: transparent; border: 1px solid var(--line); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: 8px; font: 600 14px var(--font-ui); cursor: pointer; text-decoration: none; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
+.btn:hover { border-color: var(--line-strong); color: var(--fg); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.good { background: var(--ok); border-color: var(--ok); color: var(--on-accent); }
+.btn.quiet { border-color: transparent; background: transparent; color: var(--accent); }
+.btn.small { min-height: 32px; padding: 0 10px; font-size: 13px; }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+label.field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; color: var(--fg-2); }
+.input { font: 400 14px var(--font-ui); color: var(--fg); border: 1px solid var(--line-strong); border-radius: 8px; padding: 9px 12px; background: var(--surface); min-height: 40px; box-sizing: border-box; width: 100%; }
+textarea.input { resize: vertical; line-height: 1.55; }
+textarea.code { font: 400 13px/1.6 var(--font-code); }
+.banner { padding: 10px 14px; border-radius: 8px; font-size: 13px; background: var(--edit-soft); color: var(--edit); }
+.banner.info { background: var(--accent-soft); color: var(--accent-ink); }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+.crumbbar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding-block: 10px; margin-top: -10px; background: var(--bg); border-bottom: 1px solid var(--line); font-size: 14px; }
+.btn.ask { background: var(--purple); border-color: var(--purple); color: var(--on-accent); }
+.thread { margin: 6px 16px 10px; padding: 10px 12px; border: 1px solid var(--line); border-left: 3px solid var(--purple); border-radius: 8px; background: var(--surface); display: flex; flex-direction: column; gap: 8px; font: 400 13px/1.5 var(--font-ui); white-space: normal; color: var(--fg); }
+.thread .who { font-size: 12px; font-weight: 600; color: var(--muted); }
+.thread .claude .who { color: var(--purple); }
+.thread .gh { border: 0; padding: 0; font-size: 13px; gap: 6px; }
+.code-scroll .thread { position: sticky; left: 16px; max-width: min(900px, calc(100vw - 96px)); box-sizing: border-box; }
+.thread.done { flex-direction: row; flex-wrap: wrap; align-items: center; color: var(--muted); border-left-color: var(--line-strong); }
+.actions { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; }
+@media (max-width: 760px) { .actions { position: sticky; bottom: 0; z-index: 4; padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)); box-shadow: 0 -6px 16px color-mix(in srgb, var(--fg) 10%, transparent); } }
+.split { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+.split > main { flex: 999 1 600px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.split > aside { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.code-card { overflow: hidden; }
+.code-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
+.code-scroll { overflow-x: auto; padding: 4px 0; }
+.code-scroll table { border-collapse: collapse; min-width: 100%; font: 400 13px/22px var(--font-code); }
+.code-scroll td { padding: 0; white-space: pre; vertical-align: top; }
+.ln { width: 1%; text-align: right; color: var(--muted); user-select: none; }
+.ln button { all: unset; cursor: pointer; display: block; padding: 0 10px 0 12px; min-width: 32px; }
+.ln button:hover, .code-scroll tr:hover .ln button { color: var(--accent-ink); background: var(--accent-soft); border-radius: 4px; }
+.mk { width: 18px; text-align: center; color: var(--muted); user-select: none; }
+.src { padding-right: 16px; }
+tr.add { background: var(--ok-soft); } tr.add .mk { color: var(--ok); }
+tr.rem { background: var(--del-soft); } tr.rem .mk { color: var(--del); }
+tr.focus td { box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--accent) 10%, transparent); }
+tr.sel td { background: var(--sel); } tr.sel .ln { color: var(--accent-ink); font-weight: 500; }
+tr.hunk td { color: var(--muted); background: var(--surface-2); padding: 2px 12px; }
+tr.note td { white-space: normal; font: 500 12px var(--font-ui); padding: 2px 12px 4px; }
+.expander { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 0 16px; border: 0; background: var(--sel); color: var(--accent-ink); font: 500 13px var(--font-ui); cursor: pointer; text-align: left; }
+.selbar { margin: 6px 16px 10px; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); display: flex; flex-direction: column; gap: 10px; font-family: var(--font-ui); white-space: normal; }
+.tabs { display: flex; gap: 4px; background: var(--chip); border-radius: 8px; padding: 3px; }
+.tabs button { border: 0; border-radius: 6px; background: transparent; padding: 5px 12px; font: 500 13px var(--font-ui); color: var(--fg-2); cursor: pointer; min-height: 30px; }
+.tabs button[aria-selected="true"] { background: var(--surface); color: var(--fg); font-weight: 600; }
+.gh { border: 1px solid var(--line); border-radius: 6px; padding: 12px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.55; min-width: 0; overflow-wrap: anywhere; }
+.gh p { margin: 0; }
+.msg { border-left: 3px solid var(--line-strong); padding: 2px 0 2px 14px; display: flex; flex-direction: column; gap: 6px; }
+.msg .gh { border: 0; padding: 0; color: var(--fg-2); }
+.msg-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; font-size: 13px; color: var(--muted); }
+.msg-head strong { color: var(--fg); }
+.reply-box { border-top: 1px solid var(--line); padding-top: 14px; }
+.gh ul, .gh ol { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; }
+.gh h1, .gh h2, .gh h3, .gh h4, .gh h5, .gh h6 { margin: 4px 0 0; font-size: 15px; line-height: 1.35; }
+.gh h1, .gh h2 { font-size: 16px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+.gh table { border-collapse: collapse; display: block; overflow-x: auto; max-width: 100%; font-size: 13px; }
+.gh th, .gh td { border: 1px solid var(--line); padding: 4px 10px; text-align: left; }
+.gh th { background: var(--surface-2); }
+.gh img { max-width: 100%; height: auto; vertical-align: middle; }
+.gh hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100%; }
+.gh li > p { margin: 0; }
+.gh details > summary { cursor: pointer; }
+.gh details > :not(summary) { margin-top: 8px; }
+.gh pre code { background: none; padding: 0; font: inherit; }
+.gh blockquote {margin: 0; padding: 0 0 0 12px; border-left: 3px solid var(--line); color: var(--muted); display: flex; flex-direction: column; gap: 6px; }
+.gh code {font: 12px var(--font-code); background: var(--chip); padding: 1px 5px; border-radius: 4px; }
+.gh pre { margin: 0; overflow-x: auto; background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font: 12px/1.6 var(--font-code); }
+.sugg { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.sugg > div:first-child { padding: 5px 10px; font-size: 12px; font-weight: 600; background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.sugg pre { border: 0; border-radius: 0; margin: 0; white-space: pre; }
+.sugg .r { background: var(--del-soft); } .sugg .a { background: var(--ok-soft); }
+.diffline { font: 12px/1.6 var(--font-code); white-space: pre-wrap; overflow-wrap: anywhere; padding: 0 8px; }
+.diffline.a { background: var(--ok-soft); } .diffline.r { background: var(--del-soft); text-decoration: line-through; }
+details > summary { cursor: pointer; font-weight: 600; min-height: 28px; }
+.empty { padding: 24px; text-align: center; color: var(--muted); }
+.sr { position: absolute; left: -9999px; }
+@media (prefers-reduced-motion: no-preference) { .btn, .side-c, .side-f { transition: border-color .12s, background-color .12s; } }
+</style>
+
+<div class="wrap" id="app">
+  <div class="card pad empty" id="boot">Loading the review…</div>
+</div>
+
+<!-- site-shim -->
+<!-- vendor -->
+<script>
+(() => {
+'use strict';
+const S = {
+  data: null, meta: null, findings: {}, gh: {}, snapshot: null, submit: null,
+  db: null, user: null, canEdit: false, threads: {}, rounds: {}, assess: {}, ghReply: {},
+  sel: null, navOpen: false, msgOpen: false, fieldsOpen: false,
+  expand: {}, bodyTab: 'edit', wholeFile: {}, flash: '', errors: [],
+  repro: {}, reproOpen: false,
+};
+const app = document.getElementById('app');
+
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (k === 'text') el.textContent = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid instanceof Node ? kid : String(kid));
+  return el;
+}
+const short = (sha) => (sha || '').slice(0, 10);
+const pr = () => S.meta?.pr || S.data?.pr || {};
+const ghUrl = (path) => `https://github.com/${pr().repo}/${path}`;
+const fileUrl = (ref, path, a, b) => ghUrl(`blob/${ref}/${path.split('/').map(encodeURIComponent).join('/')}${a ? `#L${a}${b && b !== a ? `-L${b}` : ''}` : ''}`);
+async function diffAnchor(path) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(path));
+  return 'diff-' + [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+function prDiffLink(path, line, label) {
+  const a = h('a', { href: ghUrl(`pull/${pr().number}/files`), target: '_blank', rel: 'noopener' }, label);
+  diffAnchor(path).then((id) => { a.href = ghUrl(`pull/${pr().number}/files#${id}${line ? `R${line}` : ''}`); });
+  return a;
+}
+
+const allCommits = () => [...(S.data?.commits || []), ...(S.data?.rewritten_commits || [])];
+function commitOf(sha) { return allCommits().find((c) => c.sha === sha); }
+function commitIndex(sha) { return allCommits().findIndex((c) => c.sha === sha); }
+function textAt(sha, path) {
+  const commit = commitOf(sha);
+  const file = commit?.files.find((f) => f.path === path);
+  if (file?.blob) return S.data.blobs[file.blob];
+  if (sha === S.data?.head?.sha || !commit) return headText(path);
+  if (commitIndex(sha) >= S.data.commits.length) return null;
+  for (let i = commitIndex(sha); i >= 0; i--) {
+    const f = S.data.commits[i].files.find((x) => x.path === path);
+    if (f) return f.blob ? S.data.blobs[f.blob] : null;
+  }
+  return baseText(path);
+}
+function headText(path) { const f = S.data?.head.files.find((x) => x.path === path); return f?.blob ? S.data.blobs[f.blob] : null; }
+function baseText(path) { const f = S.data?.head.files.find((x) => x.path === path); return f?.base_blob ? S.data.blobs[f.base_blob] : null; }
+
+function list() {
+  const at = (f) => { const i = commitIndex(f.commit); return i < 0 ? Infinity : i; };
+  return Object.entries(S.findings).map(([id, f]) => ({ id, ...f }))
+    .sort((a, b) => at(a) - at(b) || String(a.file).localeCompare(String(b.file)) || (a.line || 0) - (b.line || 0));
+}
+const reviewCount = () => list().filter((f) => ['pending', 'queued', 'leaving'].includes(status(f).key)).length;
+function ghState(f) { return S.gh[f.id]?.state || 'none'; }
+function status(f) {
+  const actual = ghState(f);
+  if (actual === 'posted') return { key: 'posted', text: 'Posted', cls: 'ok' };
+  if (actual === 'pending') {
+    if (f.parked) return { key: 'leaving', text: 'Leaves your review on sync (parked)', cls: 'edit' };
+    if (f.decision === 'open' || f.decision === 'dropped') return { key: 'leaving', text: 'Leaves your review on sync', cls: 'edit' };
+    if (f.body !== S.gh[f.id].body_synced) return { key: 'pending', text: 'In your review · edit syncs', cls: 'edit' };
+    return { key: 'pending', text: 'In your review', cls: 'accent' };
+  }
+  if (f.source === 'github') return { key: 'external', text: 'On GitHub', cls: 'outline' };
+  if (f.parked) return { key: 'parked', text: 'Parked · stays out of this review', cls: 'outline' };
+  if (f.decision === 'approved') return { key: 'queued', text: 'Joins your review on sync', cls: 'accent' };
+  if (f.decision === 'post_now') return { key: 'post_now', text: 'Posts on sync, after you confirm', cls: 'edit' };
+  if (f.decision === 'dropped') return { key: 'dropped', text: f.deleted_on_github_at ? `Dropped · deleted on GitHub ${fmtTime(f.deleted_on_github_at)}` : 'Dropped', cls: '' };
+  return { key: 'open', text: 'Open', cls: 'outline' };
+}
+const replyText = (a) => a.reply_body ?? a.draft_reply ?? '';
+function replyStatus(id, a) {
+  const g = S.ghReply[id]?.state || 'none';
+  const d = a.reply_decision || 'open';
+  if (g === 'posted') return { key: 'posted', text: 'Replied on GitHub', cls: 'ok' };
+  if (g === 'pending') {
+    if (d !== 'approved') return { key: 'leaving', text: 'Leaves your review on sync', cls: 'edit' };
+    if (replyText(a) !== S.ghReply[id].body_synced) return { key: 'pending', text: 'In your review · edit syncs', cls: 'edit' };
+    return { key: 'pending', text: 'In your review', cls: 'accent' };
+  }
+  if (d === 'approved') return { key: 'queued', text: 'Joins your review on sync', cls: 'accent' };
+  if (d === 'dropped') return { key: 'dropped', text: a.deleted_on_github_at ? `Dropped · gone from your pending review ${fmtTime(a.deleted_on_github_at)}` : 'Dropped', cls: '' };
+  return { key: 'open', text: 'Draft', cls: 'outline' };
+}
+const queuedReplies = () => Object.entries(S.assess).filter(([, a]) => a && replyText(a) && a.reply_decision === 'approved')
+  .map(([id, a]) => ({ id, ...a })).filter((a) => (S.ghReply[a.id]?.state || 'none') !== 'posted')
+  .sort((x, y) => Number(x.round) - Number(y.round) || (parseInt(x.id.split('-').pop(), 10) || 0) - (parseInt(y.id.split('-').pop(), 10) || 0));
+const findingForThread = (thread) => (S.findings[thread] ? thread : Object.keys(S.gh).find((id) => S.findings[id] && S.gh[id]?.thread_id === thread) || null);
+const repliesFor = (f) => Object.entries(S.assess).filter(([, a]) => a && findingForThread(a.thread) === f.id)
+  .map(([id, a]) => ({ id, ...a })).sort((x, y) => (Number(x.round) || Infinity) - (Number(y.round) || Infinity) || x.id.localeCompare(y.id));
+function replyEditor(a) {
+  const st = replyStatus(a.id, a);
+  const g = S.ghReply[a.id];
+  const locked = !S.canEdit || st.key === 'posted';
+  const set = (reply_decision) => write(`assess/${a.id}`, { reply_decision });
+  const d = a.reply_decision || 'open';
+  return h('div', { class: 'stack', style: 'gap: 6px' },
+    h('div', { class: 'row', style: 'gap: 6px' }, h('label', { class: 'eyebrow', for: `rep-${a.id}` }, a.draft_reply ? 'Draft reply' : 'Your reply'),
+      st.key === 'posted' && g?.url ? h('a', { class: `pill ${st.cls}`, href: g.url, target: '_blank', rel: 'noopener' }, st.text) : h('span', { class: `pill ${st.cls}` }, st.text)),
+    h('textarea', { class: 'input code', id: `rep-${a.id}`, rows: '5', disabled: locked, maxlength: '60000',
+      oninput: (e) => saveSoon(`assess/${a.id}`, { reply_body: e.target.value }) }, replyText(a)),
+    !locked ? h('div', { class: 'row' },
+      d === 'approved' ? h('button', { class: 'btn good', onclick: () => set('open') }, '✓ In review')
+        : h('button', { class: 'btn primary', disabled: !replyText(a).trim(), onclick: () => set('approved') }, 'Add reply to review'),
+      d === 'dropped' ? h('button', { class: 'btn', onclick: () => write(`assess/${a.id}`, { reply_decision: 'open', deleted_on_github_at: null }) }, 'Restore') : h('button', { class: 'btn', onclick: () => set('dropped') }, 'Drop')) : null,
+    h('p', { class: 'muted', style: 'margin: 0; font-size: 12px' }, 'Replies go into your pending review, never on their own; Claude shows them before anything is submitted.'));
+}
+function newReply(f) {
+  const n = repliesFor(f).length + 1;
+  const aid = `reply-${f.id}-${n}`;
+  return h('div', { class: 'stack', style: 'gap: 6px' },
+    h('label', { class: 'eyebrow', for: `rep-${aid}` }, 'Your reply'),
+    h('textarea', { class: 'input code', id: `rep-${aid}`, rows: '4', maxlength: '60000', placeholder: 'Reply in this thread…',
+      oninput: (e) => saveSoon(`assess/${aid}`, { thread: f.id, reply_body: e.target.value, reply_decision: 'open' }, (p, data) => write(p, data, 'set')) }),
+    h('p', { class: 'muted', style: 'margin: 0; font-size: 12px' }, 'Saved as you type. Add it to your review once it reads right.'));
+}
+function threadMessage(author, body, url, pill) {
+  return h('article', { class: 'msg' },
+    h('div', { class: 'msg-head' }, h('strong', {}, `@${author || 'unknown'}`), pill || null,
+      url ? h('a', { href: url, target: '_blank', rel: 'noopener' }, 'Open on GitHub ↗') : null),
+    mdLite(body));
+}
+function postedThread(f) {
+  const gh = S.gh[f.id] || {};
+  const mine = repliesFor(f);
+  const sent = mine.filter((a) => replyStatus(a.id, a).key === 'posted');
+  const open = mine.filter((a) => replyStatus(a.id, a).key !== 'posted');
+  return h('section', { class: 'card pad stack', id: 'f-thread', style: 'gap: 14px' },
+    h('h2', { style: 'font-size: 15px' }, 'Thread on GitHub'),
+    threadMessage(gh.author || f.author, gh.body_synced ?? f.body, gh.url),
+    (gh.replies || []).map((r) => threadMessage(r.author, r.body, r.url)),
+    sent.map((a) => threadMessage(S.snapshot?.viewer, replyText(a), S.ghReply[a.id]?.url)),
+    open.length || S.canEdit ? h('div', { class: 'reply-box stack', style: 'gap: 14px' }, open.length ? open.map(replyEditor) : newReply(f)) : null);
+}
+const LABEL_CLS = { issue: 'del', suggestion: 'accent', commit: 'purple', praise: 'ok', question: 'edit' };
+const labelPill = (f) => h('span', { class: `pill mono ${LABEL_CLS[f.label] || ''}` }, f.label || 'comment');
+const LABELS = ['issue', 'suggestion', 'nitpick', 'question', 'thought', 'praise', 'chore', 'commit'];
+const TAGS = ['non-blocking', 'blocking', 'if-minor'];
+
+async function write(path, data, mode = 'update', opts) {
+  if (!S.db || !S.canEdit) return flash('Saving is off in this view: you need edit access to this page.');
+  try { await S.db.doc(path)[mode](data, opts); }
+  catch (e) { flash(e?.code === 'quota_exceeded' ? 'The page store is full; ask Claude to prune it.' : e?.code === 'version_conflict' ? 'This thread changed meanwhile: read the new message, then reply again.' : `Not saved (${e?.code || 'error'}). Try again.`); }
+}
+function flash(text) { S.flash = text; render(); setTimeout(() => { if (S.flash === text) { S.flash = ''; render(); } }, 5000); }
+const debounced = {};
+function saveSoon(path, data, save = write) {
+  clearTimeout(debounced[path]);
+  debounced[path] = setTimeout(() => save(path, data), 600);
+}
+function writeSubmit(_path, data) {
+  return S.submit ? write('review/submit', data) : write('review/submit', { want: 'none', event: 'COMMENT', body: '', ...data }, 'set');
+}
+
+const PURIFY = { ADD_ATTR: ['target'], FORBID_TAGS: ['style', 'form', 'input', 'button', 'textarea', 'select'] };
+if (window.DOMPurify) DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+  if (node.tagName === 'A' && node.getAttribute('href')) { node.setAttribute('target', '_blank'); node.setAttribute('rel', 'noopener noreferrer'); }
+});
+function mdLite(text, f) {
+  const src = String(text || '').replace(/\r\n?/g, '\n');
+  if (!window.marked?.parse || !window.DOMPurify?.sanitize) return mdFallback(src, f);
+  const out = h('div', { class: 'gh' });
+  out.innerHTML = DOMPurify.sanitize(marked.parse(src, { gfm: true, breaks: true }), PURIFY);
+  out.querySelectorAll('pre > code.language-suggestion').forEach((code) => {
+    code.parentElement.replaceWith(h('div', { class: 'sugg' }, h('div', {}, 'Suggested change'),
+      f?.line_text != null ? h('pre', { class: 'r' }, f.line_text) : null, h('pre', { class: 'a' }, code.textContent.replace(/\n$/, ''))));
+  });
+  return out;
+}
+function mdFallback(text, f) {
+  const out = h('div', { class: 'gh' });
+  let host = out;
+  const blocks = String(text || '').split(/```/);
+  blocks.forEach((block, i) => {
+    if (i % 2 === 1) {
+      const nl = block.indexOf('\n');
+      const lang = nl < 0 ? block : block.slice(0, nl);
+      const code = nl < 0 ? '' : block.slice(nl + 1).replace(/\n$/, '');
+      if (lang.trim() === 'suggestion') {
+        host.append(h('div', { class: 'sugg' }, h('div', {}, 'Suggested change'),
+          f?.line_text != null ? h('pre', { class: 'r' }, f.line_text) : null, h('pre', { class: 'a' }, code)));
+      } else host.append(h('pre', {}, code));
+      return;
+    }
+    block.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean).forEach((p) => {
+      const rest = p.split('\n').filter((line) => {
+        const t = line.trim(), d = /^<details><summary>(.*)<\/summary>$/.exec(t);
+        if (d) {
+          host = h('div', { style: 'display: flex; flex-direction: column; gap: 10px; margin-top: 8px' });
+          out.append(h('details', {}, h('summary', {}, d[1]), host));
+        } else if (t === '</details>') host = out;
+        return !d && t !== '</details>' && !/^<!-- repro:(start|end) .* -->$/.test(t);
+      }).join('\n').trim();
+      if (rest) host.append(...paragraph(rest));
+    });
+  });
+  return out;
+}
+function paragraph(p) {
+  const els = [];
+  let list = null, text = [], quote = [];
+  const flushQuote = () => { if (quote.length) els.push(h('blockquote', {}, ...paragraph(quote.join('\n')))); quote = []; };
+  const flush = () => { flushQuote(); if (text.length) els.push(inline(text.join('\n'))); text = []; };
+  p.split('\n').forEach((line) => {
+    const q = /^\s*>\s?(.*)$/.exec(line);
+    if (q) {
+      if (text.length) flush();
+      list = null;
+      quote.push(q[1]);
+      return;
+    }
+    flushQuote();
+    const item = /^\s*(\d+\.|[-*])\s+(.*)$/.exec(line);
+    if (item) {
+      flush();
+      const tag = /\d/.test(item[1]) ? 'ol' : 'ul';
+      if (list?.tagName.toLowerCase() !== tag) {
+        list = h(tag, tag === 'ol' ? { start: parseInt(item[1], 10) } : {});
+        els.push(list);
+      }
+      list.append(inline(item[2], 'li'));
+    } else if (list && /^\s+\S/.test(line)) {
+      list.lastChild.append(' ', ...inline(line.trim(), 'span').childNodes);
+    } else {
+      list = null;
+      text.push(line);
+    }
+  });
+  flush();
+  return els;
+}
+function inline(p, tag = 'p') {
+  const el = h(tag);
+  p.split(/(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])/).forEach((part) => {
+    const link = /^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/.exec(part);
+    if (/^`[^`]+`$/.test(part)) el.append(h('code', {}, part.slice(1, -1)));
+    else if (/^\*\*[^*]+\*\*$/.test(part)) el.append(h('strong', {}, part.slice(2, -2)));
+    else if (link) el.append(h('a', { href: link[2], target: '_blank', rel: 'noopener noreferrer' }, link[1]));
+    else if (/^https?:\/\//.test(part)) el.append(h('a', { href: part, target: '_blank', rel: 'noopener noreferrer' }, part));
+    else el.append(part);
+  });
+  return el;
+}
+function lineDiff(a, b) {
+  const x = String(a || '').split('\n'), y = String(b || '').split('\n');
+  const dp = Array.from({ length: x.length + 1 }, () => new Array(y.length + 1).fill(0));
+  for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--)
+    dp[i][j] = x[i] === y[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  const rows = []; let i = 0, j = 0;
+  while (i < x.length || j < y.length) {
+    if (i < x.length && j < y.length && x[i] === y[j]) { rows.push(['', x[i]]); i++; j++; }
+    else if (j < y.length && (i >= x.length || dp[i][j + 1] >= dp[i + 1][j])) { rows.push(['a', y[j]]); j++; }
+    else { rows.push(['r', x[i]]); i++; }
+  }
+  return h('div', { class: 'gh', style: 'gap: 0; padding: 8px 0' }, rows.map(([c, t]) => h('div', { class: `diffline ${c}` }, t || ' ')));
+}
+
+/* ---------- code views ---------- */
+function selectLine(ctx, n, shift) {
+  const same = S.sel && S.sel.key === ctx.key;
+  if (shift && same) S.sel = { ...S.sel, start: Math.min(S.sel.anchor, n), end: Math.max(S.sel.anchor, n) };
+  else if (same && S.sel.start === n && S.sel.end === n) S.sel = null;
+  else S.sel = { key: ctx.key, path: ctx.path, commit: ctx.commit, anchor: n, start: n, end: n, text: ctx.text };
+  render();
+}
+function selectionBar(ctx) {
+  const sel = S.sel;
+  const range = sel.start === sel.end ? `line ${sel.start}` : `lines ${sel.start}–${sel.end}`;
+  const q = h('textarea', { class: 'input', rows: '3', id: `ask-${ctx.key}`, placeholder: 'Write a comment, or ask Claude about these lines…', maxlength: '3500' });
+  const kind = h('select', { class: 'input', id: `kind-${ctx.key}`, style: 'width: auto; min-height: 32px; padding: 4px 8px; font-size: 13px' },
+    LABELS.map((l) => h('option', { value: l, selected: l === 'suggestion' }, l)));
+  const box = h('div', { class: 'selbar' },
+    h('div', { class: 'row', style: 'justify-content: space-between' },
+      h('strong', { style: 'font-size: 13px' }, `${ctx.path.split('/').pop()} · ${range}`),
+      h('button', { class: 'btn quiet small', onclick: () => { S.sel = null; render(); } }, 'Clear')),
+    h('label', { class: 'sr', for: `ask-${ctx.key}` }, 'Comment or question'), q,
+    h('div', { class: 'row', style: 'justify-content: flex-end' },
+      S.canEdit ? [h('label', { class: 'sr', for: `kind-${ctx.key}` }, 'Label'), kind,
+        h('button', { class: 'btn primary small', onclick: () => newFindingFromSelection(q.value, kind.value) }, 'Add comment')] : null,
+      S.canEdit ? h('button', { class: 'btn ask small', onclick: () => startThread({ kind: 'line', commit: sel.commit, path: sel.path, start: sel.start, end: sel.end, line_text: String(sel.text || '').split('\n')[sel.end - 1] ?? '' }, q.value) }, 'Ask Claude') : null));
+  return box;
+}
+const threadList = () => Object.entries(S.threads).map(([id, t]) => ({ id, ...t })).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+const byStatus = (status) => threadList().filter((t) => t.status === status);
+const now = () => new Date().toISOString();
+function startThread(anchor, text) {
+  if (!text.trim()) return flash('Write the question first.');
+  const id = 'q-' + Date.now().toString(36);
+  write(`threads/${id}`, { id, anchor, status: 'held', messages: [{ who: 'reviewer', text: text.trim(), at: now() }], created_at: now() }, 'set')
+    .then(() => { S.sel = null; render(); });
+}
+async function sendBatch() {
+  const held = byStatus('held');
+  const prompt = `Answer the review questions on PR #${pr().number}`;
+  const copied = await navigator.clipboard?.writeText(prompt).then(() => true, () => false);
+  if (S.canEdit) await Promise.all(held.map((t) => write(`threads/${t.id}`, { status: 'sent', sent_at: now() })));
+  flash(copied ? `Copied. Paste it into a Claude session: “${prompt}”` : `Could not copy. Paste this into a Claude session: “${prompt}”`);
+}
+function sendButton(big) {
+  const held = byStatus('held').length, sent = byStatus('sent').length;
+  const cls = `btn ask${big ? '' : ' small'}`;
+  if (held && S.canEdit) return h('button', { class: cls, onclick: sendBatch }, `Copy prompt for ${held} question${held === 1 ? '' : 's'}`);
+  if (sent) return h('button', { class: cls, onclick: sendBatch, title: 'Copies the prompt again; nothing is re-sent' }, `${sent} waiting for Claude · Copy prompt`);
+  return null;
+}
+function threadView(t, inline = true) {
+  const style = inline ? null : 'margin: 0';
+  if (t.status === 'resolved') {
+    return h('div', { class: 'thread done', style }, h('span', {}, `✓ ${String(t.messages?.[0]?.text || '').split('\n')[0].slice(0, 90)}`),
+      S.canEdit ? h('button', { class: 'btn quiet small', onclick: () => write(`threads/${t.id}`, { status: 'answered' }) }, 'Reopen') : null);
+  }
+  const reply = h('textarea', { class: 'input', rows: '2', id: `rep-${t.id}`, placeholder: 'Reply…', maxlength: '3500' });
+  return h('div', { class: 'thread', style },
+    (t.messages || []).map((m) => h('div', { class: m.who }, h('div', { class: 'who' }, m.who === 'claude' ? 'Claude' : 'You'), mdLite(m.text))),
+    t.status === 'held' ? h('p', { class: 'muted', style: 'margin: 0; font-size: 12px' }, 'Held: goes with your next “Copy prompt”.') : null,
+    t.status === 'sent' ? h('p', { class: 'muted', style: 'margin: 0; font-size: 12px' }, 'Sent: waiting for Claude.') : null,
+    S.canEdit && t.status === 'held' ? h('div', { class: 'row', style: 'justify-content: flex-end' },
+      h('button', { class: 'btn quiet small', onclick: () => write(`threads/${t.id}`, null, 'delete') }, 'Remove')) : null,
+    S.canEdit && t.status !== 'held' ? [h('label', { class: 'sr', for: `rep-${t.id}` }, 'Reply'), reply,
+      h('div', { class: 'row', style: 'justify-content: flex-end; gap: 6px' },
+        h('button', { class: 'btn small', onclick: () => { if (!reply.value.trim()) return; write(`threads/${t.id}`, { status: t.status === 'sent' ? 'sent' : 'held', messages: [...(t.messages || []), { who: 'reviewer', text: reply.value.trim(), at: now() }] }, 'update', { ifVersion: S.db.doc(`threads/${t.id}`).version?.() }); } }, 'Reply'),
+        h('button', { class: 'btn small', onclick: () => write(`threads/${t.id}`, { status: 'resolved' }) }, 'Resolve'))] : null);
+}
+function threadsAt(commit, path, line) {
+  return threadList().filter((t) => t.anchor?.kind === 'line' && t.anchor.commit === commit && t.anchor.path === path && t.anchor.end === line);
+}
+function newFindingFromSelection(note, label = 'suggestion') {
+  if (!note.trim()) return flash('Write the comment first.');
+  const sel = S.sel;
+  const lines = String(sel.text || '').split('\n');
+  const id = 'n-' + Date.now().toString(36);
+  const doc = {
+    id, label, tag: 'non-blocking', confidence: 'verified', source: 'reviewer', author: null,
+    subject: note.trim().split('\n')[0].slice(0, 120) || 'New comment', discussion: '',
+    commit: sel.commit, file: sel.path, start_line: sel.start === sel.end ? null : sel.start, line: sel.end,
+    line_text: lines[sel.end - 1] ?? '', decision: 'open', body: note.trim(), claude_body: null, reason: null,
+    created_at: new Date().toISOString(),
+  };
+  const onCommit = !location.hash || location.hash.startsWith('#commit-');
+  write(`findings/${id}`, doc, 'set').then(() => {
+    S.sel = null;
+    if (onCommit) { flash('Comment added. It is in the sidebar; open it to edit or add it to your review.'); render(); } else location.hash = `finding-${id}`;
+  });
+}
+
+function codeTable(ctx, rows) {
+  const table = h('table');
+  const body = h('tbody');
+  for (const r of rows) {
+    if (r.hunk) { body.append(h('tr', { class: 'hunk' }, h('td', { colspan: '4' }, r.hunk))); continue; }
+    if (r.note) { body.append(h('tr', { class: 'note' }, h('td', { colspan: '4' }, r.note))); continue; }
+    const n = r.n;
+    const selected = n && S.sel && S.sel.key === ctx.key && n >= S.sel.start && n <= S.sel.end;
+    const cls = [r.type === '+' ? 'add' : r.type === '-' ? 'rem' : '', r.focus ? 'focus' : '', selected ? 'sel' : ''].join(' ');
+    body.append(h('tr', { class: cls, 'data-line': n || '' },
+      h('td', { class: 'ln' }, r.old != null && r.type === '-' ? h('span', { style: 'padding: 0 10px 0 12px' }, r.old) : ''),
+      h('td', { class: 'ln' }, n ? h('button', { 'aria-label': `Select line ${n}`, title: 'Select to ask or comment; shift-click for a range', onclick: (e) => selectLine(ctx, n, e.shiftKey) }, n) : ''),
+      h('td', { class: 'mk' }, r.type === '+' ? '+' : r.type === '-' ? '−' : ''),
+      h('td', { class: 'src' }, r.text)));
+    if (selected && n === S.sel.end) body.append(h('tr', {}, h('td', { colspan: '4', style: 'white-space: normal' }, selectionBar(ctx))));
+  }
+  table.append(body);
+  return h('div', { class: 'code-scroll' }, table);
+}
+function excerpt(f) {
+  const text = textAt(f.commit, f.file) ?? headText(f.file);
+  if (text == null) return h('p', { class: 'muted pad', style: 'margin: 0' }, 'This file’s text is not in the review data (binary, too large, or removed).');
+  const all = text.split('\n');
+  const key = `x-${f.id}`;
+  const ex = S.expand[key] || { up: 4, down: 4 };
+  const first = f.start_line || f.line;
+  const from = Math.max(1, first - ex.up), to = Math.min(all.length, f.line + ex.down);
+  const added = addedLines(f.commit, f.file);
+  const ctx = { key, path: f.file, commit: f.commit, text };
+  const rows = [];
+  for (let n = from; n <= to; n++) {
+    rows.push({ n, text: all[n - 1], type: added.has(n) ? '+' : '', focus: n >= first && n <= f.line });
+    for (const t of threadsAt(f.commit, f.file, n)) rows.push({ note: threadView(t) });
+  }
+  return h('div', {},
+    from > 1 ? h('button', { class: 'expander', onclick: () => { S.expand[key] = { ...ex, up: ex.up + 12 }; render(); } }, `↑ Show more above (${Math.max(1, from - 12)}–${from - 1})`) : null,
+    codeTable(ctx, rows),
+    to < all.length ? h('button', { class: 'expander', onclick: () => { S.expand[key] = { ...ex, down: ex.down + 12 }; render(); } }, `↓ Show more below (${to + 1}–${Math.min(all.length, to + 12)})`) : null);
+}
+function addedLines(sha, path) {
+  const file = commitOf(sha)?.files.find((x) => x.path === path) || (sha === S.data?.head.sha ? S.data.head.files.find((x) => x.path === path) : null);
+  const set = new Set();
+  let n = null;
+  for (const row of String(file?.patch || '').split('\n')) {
+    const m = row.match(/^@@ -\d+(?:,\d+)? \+(\d+)/);
+    if (m) { n = +m[1]; continue; }
+    if (n == null || row.startsWith('-') || row.startsWith('\\')) continue;
+    if (row.startsWith('+')) set.add(n);
+    n++;
+  }
+  return set;
+}
+function patchRows(patch, findingsByLine) {
+  const rows = [];
+  let o = 0, n = 0;
+  for (const row of String(patch || '').split('\n')) {
+    const m = row.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)$/);
+    if (m) { o = +m[1]; n = +m[2]; rows.push({ hunk: row }); continue; }
+    if (row.startsWith('\\')) continue;
+    if (row.startsWith('-')) { rows.push({ type: '-', old: o++, text: row.slice(1) }); continue; }
+    const type = row.startsWith('+') ? '+' : '';
+    rows.push({ type, n, text: row.slice(1) });
+    for (const f of findingsByLine.get(n) || []) rows.push({ note: noteFor(f) });
+    if (type !== '+') o++;
+    n++;
+  }
+  return rows;
+}
+function noteFor(f) {
+  if (f.messages) return threadView(f);
+  const st = status(f);
+  return h('a', { href: `#finding-${f.id}`, style: `color: var(--${st.cls === 'ok' ? 'ok' : 'accent'})` }, `↳ ${f.label}: ${f.subject} · ${st.text}`);
+}
+
+/* ---------- views ---------- */
+function crumbs(parts, prev, next) {
+  const n = reviewCount();
+  const p = pr();
+  return h('nav', { class: 'crumbbar', 'aria-label': 'Breadcrumb' },
+    h('a', { class: 'crumb-pr', href: '#', title: `#${p.number} ${p.title}` }, `#${p.number} ${p.title}`),
+    parts.filter(Boolean).map((x) => [h('span', { class: 'muted', 'aria-hidden': 'true' }, '/'), x instanceof Node ? x : h('span', {}, x)]),
+    h('span', { class: 'row', style: 'margin-left: auto; gap: 6px 14px' },
+      roundList().map((r) => h('a', { href: `#round-${r.round}`, title: r.static ? 'Static round' : r.stack === 'up' ? 'Specs ran' : null }, `Round ${r.round}`)),
+      h('a', { href: p.url, target: '_blank', rel: 'noopener' }, 'GitHub ↗'),
+      prev ? h('a', { href: prev }, '← Previous') : null,
+      next ? h('a', { href: next }, 'Next →') : null,
+      sendButton(false),
+      location.hash !== '#review' ? h('a', { class: 'btn primary small', href: '#review' }, n ? `Your review · ${n}` : 'Your review') : null));
+}
+function fmtTime(iso) {
+  if (!iso) return 'never';
+  const d = new Date(iso);
+  return d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+function stale() {
+  const built = S.meta?.built_at, loaded = S.data?.built_at;
+  return !!(built && loaded && Date.parse(built) - Date.parse(loaded) > 10000);
+}
+function banners() {
+  const out = [];
+  if (S.flash) out.push(h('div', { class: 'banner info', role: 'status' }, S.flash));
+  const snap = S.snapshot;
+  if (snap && snap.head_sha && snap.head_sha !== pr().head_sha)
+    out.push(h('div', { class: 'banner' }, `New commits since this review was built (head is now ${short(snap.head_sha)}). Code here shows ${short(pr().head_sha)}; ask Claude to rebuild.`));
+  for (const p of snap?.problems || []) out.push(h('div', { class: 'banner' }, p));
+  if (!S.canEdit && S.db) out.push(h('div', { class: 'banner info' }, 'You can view this review. Only editors can change findings.'));
+  if (!S.db) out.push(h('div', { class: 'banner' }, 'The findings store is not reachable, so findings cannot load.'));
+  return out;
+}
+
+const isDropped = (f) => f.decision === 'dropped' && ghState(f) === 'none';
+const plainLine = (...texts) => texts.map((s) => String(s || '').replace(/<!--[\s\S]*?(-->|$)/g, '').replace(/<[^>]+>/g, '').replace(/[*_`#>]+/g, '')
+  .split('\n').map((x) => x.trim()).find(Boolean)).find(Boolean) || '(no text)';
+function sideComments() {
+  const by = new Map();
+  const add = (i, item) => { if (!by.has(i)) by.set(i, []); by.get(i).push(item); };
+  for (const f of list()) if (!isDropped(f))
+    add(commitIndex(f.commit), { href: `#finding-${f.id}`, id: f.id, kind: f.label, blocking: f.tag === 'blocking', parked: !!f.parked && ghState(f) !== 'posted', finalized: !!f.finalized && f.source !== 'github' && ghState(f) !== 'posted', text: f.source === 'github' ? `@${f.author}: ${plainLine(f.subject, f.body)}` : f.subject, title: `${f.label || 'comment'} · ${status(f).text}` });
+  for (const t of threadList()) if (t.status !== 'resolved' && t.anchor?.kind === 'line')
+    add(commitIndex(t.anchor.commit), { href: `#commit-${commitIndex(t.anchor.commit) + 1}`, kind: 'ask', text: String(t.messages?.[0]?.text || '').split('\n')[0].slice(0, 120), title: `Your question · ${t.status}` });
+  return by;
+}
+function sidebar(active) {
+  const by = sideComments();
+  const commits = allCommits();
+  const main = S.data.commits.length;
+  const item = (x) => h('a', { class: `side-f${x.blocking ? ' blk' : ''}${x.parked ? ' parked' : ''}${x.finalized ? ' fin' : ''}`, href: x.href, title: `${x.title}: ${x.text}`, 'aria-current': x.id && x.id === active.finding ? 'true' : null },
+    h('span', { class: `dot ${x.kind}`, 'aria-hidden': 'true' }), h('span', { class: 's' }, x.text),
+    x.finalized ? h('span', { class: 'muted', title: 'Finalized', 'aria-label': 'Finalized' }, '✓') : null,
+    x.parked ? h('span', { class: 'pill', style: 'padding: 0 6px; font-size: 11px' }, 'parked') : null);
+  const kinds = new Set([...by.values()].flat().map((x) => x.kind));
+  return h('nav', { class: `side${S.navOpen ? ' open' : ''}`, id: 'side', 'aria-label': 'Commits and comments' },
+    h('p', { class: 'eyebrow' }, 'Commits and comments'),
+    commits.map((c, i) => [
+      h('a', { class: 'side-c', href: `#commit-${i + 1}`, 'aria-current': active.commit === i + 1 ? 'page' : null },
+        h('span', { class: 'n' }, i < main ? String(i + 1) : 'R'), h('span', { class: 'tt' }, c.title), h('span', { class: 'ct' }, String((by.get(i) || []).length))),
+      (by.get(i) || []).map(item), h('div', { class: 'side-gap' })]),
+    by.has(-1) ? [h('p', { class: 'eyebrow', style: 'padding-top: 8px' }, 'Not on a commit'), by.get(-1).map(item)] : null,
+    h('div', { class: 'legend' },
+      [['issue', 'issue'], ['suggestion', 'suggestion'], ['question', 'question'], ['commit', 'other'], ['ask', 'your question']]
+        .filter(([k]) => k === 'commit' ? [...kinds].some((x) => !['issue', 'suggestion', 'question', 'ask'].includes(x)) : kinds.has(k))
+        .map(([k, label]) => h('span', {}, h('span', { class: `dot ${k}` }), label)),
+      [...by.values()].flat().some((x) => x.blocking) ? h('span', {}, h('strong', { style: 'color: var(--fg)' }, 'bold'), ' = blocking') : null));
+}
+const roundList = () => Object.values(S.rounds).filter((r) => r && r.round != null).sort((a, b) => Number(b.round) - Number(a.round));
+const VERDICT_CLS = { addressed: 'ok', partly: 'edit', 'pushed back: unsound': 'del', 'pushed back: sound': 'accent', 'asks you a question': 'purple' };
+function roundView(n) {
+  const r = Object.values(S.rounds).find((x) => x && Number(x.round) === n);
+  if (!r) return [crumbs([]), h('div', { class: 'card pad empty' }, 'No such round in this review. ', h('a', { href: '#' }, 'Back to the first commit'))];
+  const c = r.counts || {};
+  const parts = [['addressed', 'addressed'], ['partly', 'partly'], ['pushed_back', 'pushed back'], ['question', 'asking you'], ['untouched', 'untouched'], ['outdated', 'outdated'], ['new_findings', 'new findings']]
+    .filter(([k]) => c[k]).map(([k, label]) => `${c[k]} ${label}`);
+  const queued = queuedReplies().filter((a) => Number(a.round) === n);
+  if (queued.length) parts.push(`${queued.length} ${queued.length === 1 ? 'reply' : 'replies'} queued`);
+  const rows = Object.entries(S.assess).filter(([, a]) => a && Number(a.round) === n)
+    .map(([id, a]) => ({ id, k: parseInt(id.split('-').pop(), 10) || 0, ...a })).sort((a, b) => a.k - b.k);
+  const fresh = list().filter((f) => Number(f.round) === n);
+  const latestGhReply = (thread) => {
+    const rs = S.gh[thread]?.replies;
+    const last = rs?.length ? rs[rs.length - 1] : null;
+    if (!last) return null;
+    return h('p', { class: 'muted', style: 'margin: 0; font-size: 13px; overflow-wrap: anywhere' }, `Latest reply on GitHub, @${last.author}: `,
+      last.url ? h('a', { href: last.url, target: '_blank', rel: 'noopener' }, String(last.body || '').split('\n')[0].slice(0, 200)) : String(last.body || '').split('\n')[0].slice(0, 200));
+  };
+  const verdictCard = (a) => {
+    const fid = findingForThread(a.thread);
+    const f = fid ? list().find((x) => x.id === fid) : null;
+    const specs = r.static && a.specs === 'not run' ? 'specs not run' : a.specs;
+    return h('article', { class: 'card pad stack', style: 'gap: 8px' },
+      h('div', { class: 'row', style: 'gap: 6px' },
+        h('span', { class: `pill ${VERDICT_CLS[a.verdict] || ''}` }, a.verdict),
+        f ? h('a', { href: `#finding-${f.id}` }, f.subject) : h('span', { class: 'mono muted', style: 'font-size: 12px; overflow-wrap: anywhere' }, String(a.thread)),
+        specs ? h('span', { class: `pill ${a.specs === 'red→green' ? 'ok' : a.specs === 'still red' ? 'del' : ''}` }, specs) : null),
+      a.evidence ? mdLite(a.evidence) : null,
+      latestGhReply(fid || a.thread),
+      a.draft_reply ? replyEditor(a) : null);
+  };
+  return [crumbs([`Round ${n}`]),
+    r.static ? h('div', { class: 'banner', role: 'alert' }, h('strong', {}, 'Static round: no specs were run.'), r.static_reason ? ` ${r.static_reason[0].toUpperCase()}${r.static_reason.slice(1)}.` : '') : null,
+    r.stack === 'up' ? h('div', { class: 'banner info' }, 'Specs ran on a dev stack for this round.') : null,
+    ...banners(),
+    r.summary ? h('p', { style: 'margin: 0' }, r.summary) : null,
+    parts.length ? h('p', { class: 'muted', style: 'margin: 0' }, parts.join(' · ')) : null,
+    rows.length ? rows.map(verdictCard) : h('div', { class: 'card pad empty' }, 'No verdicts recorded for this round.'),
+    fresh.length ? h('section', { class: 'card pad stack', style: 'gap: 8px' }, h('h2', {}, 'New findings'),
+      fresh.map((f) => h('div', { class: 'row', style: 'gap: 8px' }, labelPill(f), f.tag === 'blocking' ? h('span', { class: 'pill del' }, 'blocking') : null,
+        h('a', { href: `#finding-${f.id}` }, f.subject)))) : null];
+}
+const REPRO_QUAL = { introduced: 'introduced', pre_existing: 'already failing before', unknown: 'parent unknown' };
+const PARENT_QUAL = { passed: 'introduced', failed: 'already failing before' };
+const RUN_NAMES = { subject: 'affected commit', parent: 'parent of affected commit', base: 'base', head: 'tip of PR',
+  unchanged: 'affected commit, as it is', sensitive: 'affected commit, code removed and mechanism broken' };
+const REMOVAL_RUN_NAMES = { ...RUN_NAMES, subject: 'affected commit, code removed', head: 'tip of PR, code removed' };
+const isRemoval = (r) => r?.mode_kind === 'removal';
+const runName = (r, label) => (isRemoval(r) ? REMOVAL_RUN_NAMES : RUN_NAMES)[label] || label;
+const SENSITIVITY = { shown: 'fails when the mechanism is also removed', not_shown: 'not shown able to fail', none: 'not shown able to fail', errored: 'sensitivity run errored' };
+const publishedFor = (r) => (r.published || []).filter((p) => p.subject === r.subject).at(-1);
+function reproLinks(r, p) {
+  const base = `https://github.com/${pr().repo}`;
+  const runs = (p.files || []).filter((x) => x.startsWith('repro-runs/')).map((x) => {
+    const label = x.slice(11, -3), run = r.runs?.[label] || {};
+    return `- [${runName(r, label)} \`${short(run.commit)}\`: ${run.status}](${base}/blob/${p.sha}/${x})`;
+  });
+  const removed = isRemoval(r) && p.removal ? ['', `What was removed: [${p.removal.title}](${base}/commit/${p.removal.sha})`] : [];
+  const verb = isRemoval(r) ? 'Tried without the code by' : r.verdict === 'reproduced' ? 'Reproduced by' : 'Checked by';
+  return [`${verb} [${p.title || 'this repro'}](${base}/commit/${p.sha})`, ...removed, '', ...runs].join('\n');
+}
+function reproBadge(f) {
+  const r = S.repro[f.id];
+  const quiet = (text) => h('span', { class: 'pill outline', style: 'white-space: normal; color: var(--muted)' }, text);
+  if (!r) return S.meta?.repro && ['issue', 'suggestion'].includes(f.label) && f.source !== 'github'
+    ? quiet(Object.keys(S.repro).length ? 'Not attempted: no reason recorded' : 'Not attempted (static review)') : null;
+  if (r.verdict === 'not_attempted') return quiet(`Not attempted: ${r.reason}`);
+  const x = short(r.commit_x);
+  const old = r.pr_head && r.pr_head !== (pr().head_sha || S.data?.head?.sha) ? ` · at ${short(r.pr_head)}` : '';
+  const control = r.runs?.parent ? ['parent', 'parent of affected commit'] : r.runs?.base ? ['base', 'base'] : null;
+  const qual = !r.runs?.subject ? (REPRO_QUAL[r.qualifier] || REPRO_QUAL.unknown)
+    : !control ? 'no control run'
+    : (PARENT_QUAL[r.runs[control[0]].status] || `${control[1]}: ${r.runs[control[0]].status}`);
+  const [cls, text, title] = isRemoval(r) && r.verdict === 'reproduced' ? [r.sensitivity === 'shown' ? 'ok' : '', `Passes without the code at ${x} · ${r.level} spec · ${SENSITIVITY[r.sensitivity] || SENSITIVITY.none}`]
+    : isRemoval(r) && r.verdict === 'not_reproduced' ? ['del', `Fails without the code at ${x} · ${r.level} spec · the code is needed`]
+    : r.verdict === 'reproduced' ? ['ok', r.runs?.subject ? `Reproduced at ${x} · ${r.level} spec · ${qual}` : `Reproduced · ${r.level} spec · ${qual} at ${x}`]
+    : r.verdict === 'not_reproduced' ? ['del', `Not reproduced · ${r.level} spec · passes at ${x}`]
+    : ['', `Repro could not run: ${reproWhy(r)}`, reproWhy(r)];
+  return h('span', { class: `pill ${cls}`, style: 'white-space: normal', title }, text + old);
+}
+function reproWhy(r) { return r.runs?.x?.reason || r.runs?.x?.failures?.[0]?.class || 'no reason recorded'; }
+function reproNote(r) {
+  if (r.verdict === 'not_attempted') return `No spec was written to check this. ${r.reason[0].toUpperCase()}${r.reason.slice(1)}.`;
+  if (r.verdict === 'could_not_check') return `The spec could not run: ${reproWhy(r)}. No evidence either way.`;
+  if (isRemoval(r) && r.verdict === 'reproduced') return r.sensitivity === 'shown'
+    ? 'The spec passes without the code and fails when the mechanism is also removed, so it can tell the difference.'
+    : 'The spec passes without the code, but it was not shown able to fail: this is weak evidence that the code is unneeded.';
+  if (isRemoval(r)) return 'The spec fails without the code, so the code is needed. The finding may be wrong as described: check the reasoning before posting.';
+  const passed = runRows(r).filter(([k]) => r.runs?.[k]?.status === 'passed').map(([, label]) => (label === 'X' ? `X (${short(r.commit_x)})` : label));
+  return `The spec written to show this passed at ${passed.join(', ') || short(r.commit_x)}. The finding may be wrong as described: check the reasoning before posting.`;
+}
+function reproDefaultOn(f, r) {
+  return Boolean(S.meta?.repro_publish && r.subject && r.verdict === 'reproduced' && (!isRemoval(r) || r.sensitivity === 'shown')
+    && ['approved', 'post_now'].includes(f.parked ? 'open' : f.decision) && f.repro_include !== false && ghState(f) !== 'posted');
+}
+function reproBody(f, r, on) {
+  const start = `<!-- repro:start ${f.id} -->`, end = `<!-- repro:end ${f.id} -->`;
+  const body = String(f.body || '');
+  const pub = r.subject && publishedFor(r);
+  if (on) return `${body.trimEnd()}\n\n${start}\n${pub ? reproLinks(r, pub) : `<details><summary>Spec that reproduces this</summary>\n\n\`\`\`ruby\n${String(r.spec_text || '').replace(/\n+$/, '')}\n\`\`\`\n\n</details>`}\n${end}`;
+  const i = body.indexOf(start), j = body.indexOf(end, i);
+  if (i < 0 || j < 0) return body;
+  return body.slice(0, body.slice(0, i).endsWith('\n\n') ? i - 2 : i) + body.slice(j + end.length);
+}
+const RUN_ROWS = [['x', 'X'], ['parent', 'parent'], ['head', 'head']];
+const RUN_ROWS_NEW = ['subject', 'parent', 'base', 'head'].map((k) => [k, RUN_NAMES[k]]);
+const RUN_ROWS_REMOVAL = ['subject', 'unchanged', 'sensitive', 'head'].map((k) => [k, REMOVAL_RUN_NAMES[k]]);
+const runRows = (r) => (isRemoval(r) ? RUN_ROWS_REMOVAL : r.runs?.subject ? RUN_ROWS_NEW : RUN_ROWS);
+const RUN_CLS = { failed: 'del', passed: 'ok' };
+function reproJudgement(r) {
+  if (!r.runs?.subject) return null;
+  const parts = [`verdict ${String(r.verdict || '').replace('_', ' ')}`];
+  if (r.control && r.control !== 'none') parts.push(`control ${r.control}`);
+  if (isRemoval(r)) { if (r.sanity) parts.push(`as it is ${r.sanity}`); parts.push(`sensitivity ${String(r.sensitivity || 'none').replace('_', ' ')}`); }
+  if (r.head_state) parts.push(`tip of PR ${r.head_state === 'same' ? 'gives the same result' : r.head_state === 'changed' ? 'gives a different result' : 'unknown'}`);
+  return h('p', { class: 'muted', style: 'margin: 0; font-size: 12px' }, parts.join(' · '));
+}
+function reproPublished(r) {
+  const last = (r.published || []).at(-1);
+  if (!last) return null;
+  const base = `https://github.com/${pr().repo}`;
+  const runLinks = (last.files || []).filter((p) => p.startsWith('repro-runs/'))
+    .map((p) => h('a', { href: `${base}/blob/${last.sha}/${p}`, target: '_blank', rel: 'noopener noreferrer' }, runName(r, p.slice(11, -3))));
+  const removal = last.removal ? [' · removal ', h('a', { href: `${base}/commit/${last.removal.sha}`, target: '_blank', rel: 'noopener noreferrer' }, h('span', { class: 'mono' }, short(last.removal.sha)))] : [];
+  return h('p', { style: 'margin: 0; font-size: 12px; overflow-wrap: anywhere' }, 'Published: ',
+    h('a', { href: `${base}/commit/${last.sha}`, target: '_blank', rel: 'noopener noreferrer' }, h('span', { class: 'mono' }, short(last.sha))),
+    ` on ${last.branch}`, ...removal, ...runLinks.flatMap((a) => [' · ', a]));
+}
+function reproCard(f, locked) {
+  const r = S.repro[f.id];
+  if (!r) return null;
+  if (r.verdict === 'not_attempted') return h('div', { class: 'banner' }, reproNote(r));
+  const on = String(f.body || '').includes(`<!-- repro:start ${f.id} -->`) || reproDefaultOn(f, r);
+  const cell = (kids, extra = '') => h('td', { style: `padding: 4px 10px 4px 0; vertical-align: top; border-bottom: 1px solid var(--line); ${extra}` }, kids);
+  const isNew = Boolean(r.runs?.subject);
+  const pub = isNew && publishedFor(r);
+  const views = [];
+  const runs = runRows(r).filter(([k]) => r.runs?.[k]).map(([k, label]) => {
+    const run = r.runs[k], fl = run.failures?.[0], md = r.run_files?.[k];
+    const view = md ? h('div', { hidden: true, style: 'min-width: 0; overflow-wrap: anywhere' }, mdLite(md)) : null;
+    if (view) views.push(view);
+    view?.querySelectorAll('a[href^="../"]').forEach((a) => {
+      if (!pub) { a.replaceWith(...a.childNodes); return; }
+      a.href = `https://github.com/${pr().repo}/blob/${pub.sha}/${a.getAttribute('href').slice(3)}`;
+      a.target = '_blank'; a.rel = 'noopener noreferrer';
+    });
+    const toggle = md ? h('button', { class: 'btn small', 'aria-expanded': 'false', onclick: (e) => {
+      view.hidden = !view.hidden; e.currentTarget.setAttribute('aria-expanded', String(!view.hidden)); e.currentTarget.textContent = view.hidden ? 'View run' : 'Hide run';
+    } }, 'View run') : null;
+    const row = h('tr', {}, cell(label), cell(h('span', { class: 'mono' }, short(run.commit))),
+      cell(h('span', { class: `pill ${RUN_CLS[run.status] || ''}` }, run.status)),
+      isNew ? cell(r.expect?.[k] ? `expected ${r.expect[k]}` : '', 'white-space: nowrap') : null, cell(run.examples),
+      cell(run.status === 'passed' ? '' : fl ? `${fl.class}: ${String(fl.message || '').slice(0, 200)}` : run.reason, 'min-width: 220px; overflow-wrap: anywhere'),
+      isNew ? cell(toggle, 'white-space: nowrap') : null);
+    return row;
+  });
+  const copy = async (e) => {
+    const b = e.currentTarget, label = b.textContent;
+    try { await navigator.clipboard.writeText(`jj new ${r.change_id}`); b.textContent = 'Copied'; setTimeout(() => { b.textContent = label; }, 1500); }
+    catch { flash('Could not copy to the clipboard.'); }
+  };
+  const card = h('details', { class: 'card pad', open: S.reproOpen, ontoggle: (e) => { S.reproOpen = e.target.open; } },
+    h('summary', { style: 'overflow-wrap: anywhere' }, `Repro spec · ${r.level} · ${r.spec_paths?.[0] || ''}`),
+    h('div', { class: 'stack', style: 'margin-top: 12px' },
+      h('div', { class: 'gh', style: 'gap: 0; padding: 8px 0' }, String(r.spec_text || '').replace(/\n+$/, '').split('\n').map((t) => h('div', { class: 'diffline a' }, `+${t}`))),
+      h('div', { style: 'overflow-x: auto' }, h('table', { style: 'border-collapse: collapse; font-size: 12px; width: 100%' }, runs)),
+      ...views,
+      reproJudgement(r),
+      reproPublished(r),
+      pub ? null : h('div', { class: 'row' },
+        h('span', { class: 'mono muted', style: 'font-size: 12px; overflow-wrap: anywhere' }, r.change_id),
+        h('button', { class: 'btn small', onclick: copy }, `Copy jj new ${short(r.change_id)}`)),
+      h('label', { style: 'display: flex; gap: 10px; align-items: center; min-height: 32px' },
+        h('input', { type: 'checkbox', id: 'f-repro', checked: on, disabled: locked, onchange: (e) => write(`findings/${f.id}`, { body: reproBody(f, r, e.target.checked), repro_include: e.target.checked }) }),
+        h('strong', {}, pub ? 'Link the reproduction spec in the comment' : isNew ? 'Publish the repro with this comment' : 'Include spec in comment')),
+      isNew ? h('p', { class: 'muted', style: 'margin: 0; font-size: 12px' }, pub
+        ? 'Already published: the comment links to that commit and its runs, and sync does not push it again.'
+        : 'Sync shows the commit, branch and comment links before anything is pushed; the comment waits for the publish.') : null));
+  return r.verdict === 'reproduced' && !(isRemoval(r) && r.sensitivity !== 'shown') ? card : h('div', { class: 'stack', style: 'gap: 8px' }, h('div', { class: 'banner', role: 'note' }, reproNote(r)), card);
+}
+function findingView(id) {
+  const f = S.findings[id] ? list().find((x) => x.id === id) : null;
+  if (!f) return [crumbs([]), h('div', { class: 'card pad empty' }, 'That finding is not in this review. ', h('a', { href: '#' }, 'Back to the first commit'))];
+  const st = status(f);
+  const gh = S.gh[id];
+  const locked = st.key === 'posted' || f.source === 'github' || !S.canEdit || !!f.finalized;
+  const all = list().filter((x) => x.decision !== 'dropped');
+  const pos = all.findIndex((x) => x.id === id);
+  const restated = !f.discussion || String(f.body || '').includes(f.discussion.trim());
+  const fields = h('details', { class: 'card pad', open: S.fieldsOpen, ontoggle: (e) => { S.fieldsOpen = e.target.open; } },
+    h('summary', {}, h('span', { class: 'row', style: 'display: inline-flex; gap: 8px' }, labelPill(f), reproBadge(f), f.finalized ? h('span', { class: 'pill good' }, 'Finalized') : null,
+      h('span', { class: 'mono muted', style: 'font-size: 13px; font-weight: 400' }, [f.tag, f.confidence].filter(Boolean).join(' · ')))),
+    h('div', { class: 'stack', style: 'margin-top: 12px' },
+      h('div', { class: 'row', style: 'align-items: flex-end' },
+        select('Label', 'f-label', LABELS, f.label, locked, (v) => write(`findings/${id}`, { label: v })),
+        select('Tag', 'f-tag', TAGS, f.tag, locked, (v) => write(`findings/${id}`, { tag: v })),
+        select('Confidence', 'f-conf', ['verified', 'plausible', 'reproduced', 'not_reproduced'], f.confidence, locked, (v) => write(`findings/${id}`, { confidence: v }))),
+      h('label', { class: 'field', for: 'f-subject' }, 'Subject',
+        h('input', { class: 'input', id: 'f-subject', value: f.subject || '', disabled: locked,
+          oninput: (e) => saveSoon(`findings/${id}`, { subject: e.target.value }) })),
+      restated ? null : h('p', { style: 'margin: 0; color: var(--fg-2)' }, f.discussion)));
+  const commit = commitOf(f.commit);
+  const code = f.file ? h('section', { class: 'card code-card' },
+    h('div', { class: 'code-head' },
+      h('span', { class: 'mono', style: 'font-size: 13px; font-weight: 500; overflow-wrap: anywhere; min-width: 0' }, `${f.file} : ${f.start_line ? `${f.start_line}–` : ''}${f.line}`),
+      h('div', { class: 'row', style: 'gap: 4px 14px; font-size: 13px' },
+        prDiffLink(f.file, gh?.line || f.line, 'In PR diff ↗'),
+        commit ? h('a', { href: `#commit-${commitIndex(f.commit) + 1}` }, 'Whole commit') : null)),
+    excerpt(f)) : null;
+  const tabs = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Comment view' },
+    [['edit', 'Edit'], ['preview', 'GitHub preview'], ['changes', 'Changes vs Claude’s draft']].filter(([k]) => k !== 'changes' || f.claude_body)
+      .map(([k, label]) => h('button', { role: 'tab', 'aria-selected': String(S.bodyTab === k), onclick: () => { S.bodyTab = k; render(); } }, label)));
+  const bodyView = S.bodyTab === 'preview' ? mdLite(f.body, f)
+    : S.bodyTab === 'changes' && f.claude_body ? lineDiff(f.claude_body, f.body)
+    : h('div', { class: 'stack', style: 'gap: 6px' }, h('label', { class: 'sr', for: 'f-body' }, 'Comment body'),
+      h('textarea', { class: 'input code', id: 'f-body', rows: '10', disabled: locked, maxlength: '60000', oninput: (e) => saveSoon(`findings/${id}`, { body: e.target.value }) }, f.body || ''));
+  const bodyCard = h('section', { class: 'card pad stack', id: 'f-bodycard' },
+    h('div', { class: 'row', style: 'justify-content: space-between' },
+      h('h2', { class: 'row', style: 'font-size: 15px; gap: 8px' }, st.key === 'posted' ? 'Posted comment' : 'Comment to post',
+        f.claude_body && f.body !== f.claude_body ? h('span', { class: 'pill edit' }, 'edited by you') : null), tabs),
+    bodyView);
+  const prev = all[pos - 1], next = all[pos + 1];
+  const onGithub = st.key === 'posted' || st.key === 'external';
+  const head = onGithub ? h('section', { class: 'card pad row', style: 'gap: 8px' }, labelPill(f), reproBadge(f),
+    h('span', { class: 'mono muted', style: 'font-size: 13px' }, [f.tag, f.confidence].filter(Boolean).join(' · ')),
+    h('span', { style: 'font-weight: 500' }, f.subject)) : fields;
+  return [crumbs([commit ? h('a', { class: 'mono', href: `#commit-${commitIndex(f.commit) + 1}` }, short(f.commit)) : null, pos >= 0 ? `Finding ${pos + 1} of ${all.length}` : 'Finding'],
+    prev && `#finding-${prev.id}`, next && `#finding-${next.id}`),
+    ...banners(), head, code, reproCard(f, locked), ...(onGithub ? [postedThread(f)] : [ghReplies(id), bodyCard]), findingQuestions(f), actionRow(f, st)];
+}
+function ghReplies(id) {
+  const rs = S.gh[id]?.replies;
+  if (!rs?.length) return null;
+  return h('section', { class: 'card pad stack', style: 'gap: 10px' }, h('h2', { style: 'font-size: 15px' }, 'Replies on GitHub'),
+    rs.map((r) => h('div', { class: 'stack', style: 'gap: 4px' },
+      h('div', { class: 'row', style: 'gap: 8px; font-size: 13px' }, h('strong', {}, `@${r.author}`),
+        r.url ? h('a', { href: r.url, target: '_blank', rel: 'noopener' }, 'Open on GitHub ↗') : null),
+      mdLite(r.body))));
+}
+function findingQuestions(f) {
+  const mine = threadList().filter((t) => t.anchor?.kind === 'finding' && t.anchor.finding_id === f.id);
+  const q = h('textarea', { class: 'input', rows: '2', id: `fq-${f.id}`, placeholder: 'Ask Claude about this finding…', maxlength: '3500' });
+  if (!mine.length && !S.canEdit) return null;
+  return h('section', { class: 'card pad stack', style: 'gap: 10px' },
+    mine.map((t) => threadView(t, false)),
+    S.canEdit ? h('div', { class: 'row', style: 'align-items: flex-end; flex-wrap: nowrap' },
+      h('label', { class: 'sr', for: `fq-${f.id}` }, 'Question'), q,
+      h('button', { class: 'btn ask small', onclick: () => startThread({ kind: 'finding', finding_id: f.id, commit: f.commit, path: f.file, start: f.start_line || f.line, end: f.line }, q.value) }, 'Ask')) : null);
+}
+function select(label, id, options, value, disabled, onchange) {
+  return h('label', { class: 'field', for: id }, label,
+    h('select', { class: 'input mono', id, disabled, style: 'min-width: 150px', onchange: (e) => onchange(e.target.value) },
+      options.map((o) => h('option', { value: o, selected: o === value }, o))));
+}
+const ACTION_NOTE = {
+  queued: 'Joins your pending review on the next sync.',
+  post_now: 'Posts on its own after you confirm in chat.',
+  pending: 'In your pending review on GitHub; edits reach it on the next sync.',
+  leaving: 'Leaves your pending review on the next sync.',
+};
+const COMES_BACK = { approved: 'in your review', post_now: 'to post on its own', open: 'open', dropped: 'dropped' };
+const park = (f) => write(`findings/${f.id}`, { parked: true, parked_at: new Date().toISOString() });
+const restore = (f) => write(`findings/${f.id}`, { decision: 'open', deleted_on_github_at: null });
+const unpark = (f, extra = {}) => write(`findings/${f.id}`, { parked: false, parked_at: null, ...extra });
+const finalizeButton = (f) => f.finalized
+  ? h('button', { class: 'btn quiet', onclick: () => write(`findings/${f.id}`, { finalized: false, finalized_at: null }) }, 'Unfinalize')
+  : h('button', { class: 'btn quiet', onclick: () => write(`findings/${f.id}`, { finalized: true, finalized_at: new Date().toISOString() }) }, 'Finalize');
+function actionRow(f, st) {
+  const set = (decision) => write(`findings/${f.id}`, { decision });
+  const url = S.gh[f.id]?.url;
+  let buttons, note = null;
+  if (st.key === 'posted' || f.source === 'github') {
+    buttons = [h('span', {}, f.source === 'github' ? `Written on GitHub by @${f.author}` : 'Posted to the PR'),
+      url ? h('a', { class: 'btn small', href: url, target: '_blank', rel: 'noopener' }, 'Open on GitHub ↗') : null];
+  } else if (!S.canEdit) {
+    buttons = [h('span', {}, st.text)];
+  } else if (f.parked) {
+    buttons = [h('button', { class: 'btn primary', onclick: () => unpark(f) }, 'Un-park'),
+      h('button', { class: 'btn', onclick: () => unpark(f, { decision: 'dropped' }) }, 'Drop'), finalizeButton(f)];
+    note = `Parked: kept here with your edits, not in the review you submit now. Un-parking puts it back ${COMES_BACK[f.decision] || 'open'}.`;
+  } else {
+    buttons = [
+      f.decision === 'approved' ? h('button', { class: 'btn good', onclick: () => set('open') }, '✓ In review') : h('button', { class: 'btn primary', onclick: () => set('approved') }, 'Add to review'),
+      f.decision === 'dropped' ? h('button', { class: 'btn', onclick: () => restore(f) }, 'Restore') : h('button', { class: 'btn', onclick: () => set('dropped') }, 'Drop'),
+      f.decision === 'post_now' ? h('button', { class: 'btn quiet', onclick: () => set('open') }, 'Cancel posting now')
+        : st.key !== 'pending' ? h('button', { class: 'btn quiet', onclick: () => set('post_now') }, 'Post on its own') : null,
+      f.decision !== 'dropped' ? h('button', { class: 'btn quiet', onclick: () => park(f) }, 'Park for later') : null,
+      finalizeButton(f)];
+    note = ACTION_NOTE[st.key];
+  }
+  return h('section', { class: 'card actions' },
+    h('div', { class: 'row' }, buttons),
+    note ? h('p', { class: 'muted', style: 'margin: 0; font-size: 12px' }, note) : null);
+}
+
+function commitView(i) {
+  const c = allCommits()[i - 1];
+  if (!c) return [crumbs([]), h('div', { class: 'card pad empty' }, 'No such commit in this PR. ', h('a', { href: '#' }, 'Back to the first commit'))];
+  const verdict = (S.meta?.commits || []).find((m) => m.sha === c.sha)?.verdict;
+  const byFile = new Map();
+  for (const f of list()) if (f.commit === c.sha && f.file && f.decision !== 'dropped') {
+    if (!byFile.has(f.file)) byFile.set(f.file, new Map());
+    const m = byFile.get(f.file); if (!m.has(f.line)) m.set(f.line, []); m.get(f.line).push(f);
+  }
+  for (const t of threadList()) if (t.anchor?.kind === 'line' && t.anchor.commit === c.sha) {
+    if (!byFile.has(t.anchor.path)) byFile.set(t.anchor.path, new Map());
+    const m = byFile.get(t.anchor.path); if (!m.has(t.anchor.end)) m.set(t.anchor.end, []); m.get(t.anchor.end).push(t);
+  }
+  const files = c.files.map((file, k) => {
+    const key = `c${i}-${file.path}`;
+    const whole = S.wholeFile[key];
+    const text = file.blob ? S.data.blobs[file.blob] : null;
+    const ctx = { key, path: file.path, commit: c.sha, text };
+    let rows;
+    if (whole && text != null) {
+      const added = addedLines(c.sha, file.path);
+      const marks = byFile.get(file.path) || new Map();
+      rows = text.split('\n').flatMap((t, k) => [{ n: k + 1, text: t, type: added.has(k + 1) ? '+' : '' }, ...(marks.get(k + 1) || []).map((f) => ({ note: noteFor(f) }))]);
+    } else rows = patchRows(file.patch, byFile.get(file.path) || new Map());
+    return h('section', { class: 'card code-card', id: `file-${k}` },
+      h('div', { class: 'code-head' },
+        h('span', { class: 'mono', style: 'font-size: 13px; font-weight: 500; overflow-wrap: anywhere; min-width: 0' }, file.path, ' ', h('span', { class: 'pill' }, file.status)),
+        h('div', { class: 'row', style: 'gap: 4px 14px; font-size: 13px' },
+          text != null ? h('button', { class: 'btn quiet small', onclick: () => { S.wholeFile[key] = !whole; render(); } }, whole ? 'Show the diff' : 'Show whole file') : null,
+          h('a', { href: fileUrl(c.sha, file.path), target: '_blank', rel: 'noopener' }, 'File at commit ↗'))),
+      file.patch || whole ? codeTable(ctx, rows) : h('p', { class: 'muted pad', style: 'margin: 0' }, 'No text diff (binary or too large to show).'));
+  });
+  const n = allCommits().length;
+  const label = i > S.data.commits.length ? `Rewritten commit ${i - S.data.commits.length} of ${n - S.data.commits.length}` : `Commit ${i} of ${S.data.commits.length}`;
+  const prevC = allCommits()[i - 2], nextC = allCommits()[i];
+  const chips = c.files.length > 3 ? h('div', { class: 'filechips', 'aria-label': 'Files in this commit' },
+    c.files.map((file, k) => {
+      const notes = [...(byFile.get(file.path)?.values() || [])].flat().length;
+      return h('button', { title: file.path, onclick: () => document.getElementById(`file-${k}`)?.scrollIntoView({ block: 'start' }) },
+        file.path.split('/').pop(), notes ? h('b', {}, String(notes)) : null);
+    })) : null;
+  const dropped = list().filter((f) => f.commit === c.sha && isDropped(f));
+  const snap = S.snapshot;
+  return [crumbs([label], i > 1 && `#commit-${i - 1}`, i < n && `#commit-${i + 1}`), ...banners(),
+    h('header', { class: 'stack', style: 'gap: 6px' },
+      h('a', { class: 'mono', style: 'font-size: 13px', href: ghUrl(`pull/${pr().number}/commits/${c.sha}`), target: '_blank', rel: 'noopener' }, `${short(c.sha)} ↗`),
+      h('h1', {}, c.title)),
+    h('section', { class: 'card pad stack', style: 'gap: 8px' },
+      verdict ? h('p', { style: 'margin: 0' }, h('strong', {}, 'Claude’s verdict: '), verdict) : null,
+      h('details', { open: S.msgOpen, ontoggle: (e) => { S.msgOpen = e.target.open; } },
+        h('summary', { class: 'muted', style: 'font-size: 13px' }, 'Commit message'),
+        h('pre', { class: 'mono', style: 'margin: 8px 0 0; white-space: pre-wrap; font-size: 13px; color: var(--fg-2)' }, c.message.split('\n').slice(1).join('\n').trim() || '(no message body)'))),
+    chips,
+    S.canEdit ? h('p', { class: 'muted', style: 'margin: 0; font-size: 13px' }, 'Click a line number to comment on it or ask Claude; shift-click another to cover a range.') : null,
+    ...files,
+    dropped.length ? h('details', { class: 'card pad' },
+      h('summary', {}, `${dropped.length} dropped on this commit `, h('span', { class: 'muted', style: 'font-weight: 400' }, 'kept with the reason, so you can bring one back')),
+      h('ul', { style: 'margin: 12px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px' },
+        dropped.map((f) => h('li', {}, S.repro[f.id] ? [reproBadge(f), ' '] : null, h('a', { href: `#finding-${f.id}` }, h('strong', {}, f.subject)), ' ', f.reason || '', ' ', f.deleted_on_github_at ? h('span', { class: 'muted' }, `Deleted on GitHub ${fmtTime(f.deleted_on_github_at)} `) : null,
+          S.canEdit ? h('button', { class: 'btn quiet small', onclick: () => restore(f) }, 'Restore') : null)))) : null,
+    h('nav', { class: 'row', style: 'justify-content: space-between', 'aria-label': 'Commits' },
+      prevC ? h('a', { class: 'btn', href: `#commit-${i - 1}` }, `← ${prevC.title}`) : h('span'),
+      nextC ? h('a', { class: 'btn', href: `#commit-${i + 1}` }, `Next: ${nextC.title} →`) : h('a', { class: 'btn primary', href: '#review' }, 'Your review →')),
+    h('p', { class: 'muted', style: 'margin: 0; font-size: 13px' }, snap ? `GitHub state as of ${fmtTime(snap.synced_at)}` : 'Not synced with GitHub yet: say “sync” to Claude')];
+}
+
+function reviewView() {
+  const all = list();
+  const inReview = all.filter((f) => ['pending', 'queued'].includes(status(f).key));
+  const leaving = all.filter((f) => status(f).key === 'leaving');
+  const postNow = all.filter((f) => status(f).key === 'post_now');
+  const parked = all.filter((f) => status(f).key === 'parked');
+  const parkedCount = all.filter((f) => f.parked && ghState(f) !== 'posted').length;
+  const finalizable = all.filter((f) => f.decision !== 'dropped' && ghState(f) !== 'posted' && f.source !== 'github');
+  const replies = queuedReplies();
+  const sub = S.submit || {};
+  const waiting = sub.want === 'submitted' && sub.requested_at && sub.requested_at !== S.snapshot?.last_submit_handled;
+  const pending = S.snapshot?.pending_review;
+  const ev = sub.event || 'COMMENT';
+  const summary = h('textarea', { class: 'input', id: 'r-summary', rows: '5', disabled: !S.canEdit || waiting, maxlength: '60000',
+    oninput: (e) => saveSoon('review/submit', { body: e.target.value }, writeSubmit) }, sub.body || '');
+  const verdict = (value, title) => h('label', { style: 'display: flex; gap: 10px; align-items: center; min-height: 32px' },
+    h('input', { type: 'radio', name: 'r-event', id: `r-${value}`, value, checked: ev === value, disabled: !S.canEdit || waiting,
+      onchange: () => writeSubmit('review/submit', { event: value }) }), h('strong', {}, title));
+  const submitDisabled = !S.canEdit || waiting || (!inReview.length && !replies.length && !(sub.body || '').trim() && ev === 'COMMENT');
+  return [crumbs(['Your review']), ...banners(),
+    h('header', { class: 'stack', style: 'gap: 6px' },
+      h('h1', {}, inReview.length ? `${inReview.length} comment${inReview.length === 1 ? '' : 's'} in your review` : 'Your review is empty'),
+      finalizable.length ? h('p', { class: 'muted', style: 'margin: 0' }, `${finalizable.filter((f) => f.finalized).length} of ${finalizable.length} finalized`) : null,
+      h('p', { class: 'muted', style: 'margin: 0' }, pending ? `A pending review with ${pending.comment_count} comment${pending.comment_count === 1 ? '' : 's'} waits on GitHub; only you can see it.` : 'Nothing is pending on GitHub yet.')),
+    h('div', { class: 'split' },
+      h('main', {},
+        inReview.length ? inReview.map((f) => h('article', { class: 'card' },
+          h('div', { class: 'code-head' }, h('span', { class: 'mono', style: 'font-size: 13px; overflow-wrap: anywhere; min-width: 0' }, `${f.file}:${S.gh[f.id]?.line || f.line}`),
+            h('div', { class: 'row' }, h('span', { class: `pill ${status(f).cls}` }, status(f).text), h('a', { href: `#finding-${f.id}`, style: 'font-size: 13px' }, 'Edit'),
+              S.canEdit ? h('button', { class: 'btn small', onclick: () => write(`findings/${f.id}`, { decision: 'open' }) }, 'Remove') : null)),
+          h('div', { class: 'pad' }, mdLite(f.body, f)))) : h('div', { class: 'card pad empty' }, 'Add findings to your review from their pages. ', h('a', { href: '#' }, 'Go to the findings')),
+        replies.length ? h('section', { class: 'card pad stack' }, h('h2', {}, 'Replies in your review'),
+          h('ul', { style: 'margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px' }, replies.map((a) => h('li', {},
+            h('a', { href: `#round-${a.round}` }, `Round ${a.round}`), ' · ', String(replyText(a)).split('\n')[0].slice(0, 120))))) : null,
+        leaving.length ? h('section', { class: 'card pad stack' }, h('h2', {}, 'Leaving your review on sync'), h('ul', { style: 'margin: 0; padding-left: 20px' }, leaving.map((f) => h('li', {}, h('a', { href: `#finding-${f.id}` }, f.subject))))) : null,
+        postNow.length ? h('section', { class: 'card pad stack' }, h('h2', {}, 'Posting on their own'), h('p', { class: 'muted', style: 'margin: 0' }, 'These go out as single comments, not with the review. Claude shows each in chat before posting.'),
+          h('ul', { style: 'margin: 0; padding-left: 20px' }, postNow.map((f) => h('li', {}, h('a', { href: `#finding-${f.id}` }, f.subject))))) : null,
+        parked.length ? h('section', { class: 'card pad stack' },
+          h('div', { class: 'row', style: 'justify-content: space-between' }, h('h2', {}, `Parked for a later review (${parked.length})`),
+            S.canEdit ? h('button', { class: 'btn small', onclick: () => parked.forEach((f) => unpark(f, { decision: 'approved' })) }, 'Include all') : null),
+          h('p', { class: 'muted', style: 'margin: 0' }, 'Kept with your edits. They stay out of the review you submit now until you include them.'),
+          h('ul', { style: 'margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px' }, parked.map((f) => h('li', {},
+            h('a', { href: `#finding-${f.id}` }, f.subject), ' ',
+            S.canEdit ? h('button', { class: 'btn quiet small', onclick: () => unpark(f, { decision: 'approved' }) }, 'Include in this review') : null)))) : null),
+      h('aside', {},
+        h('section', { class: 'card pad stack' },
+          h('p', { class: 'eyebrow' }, 'Submit'),
+          h('label', { class: 'field', for: 'r-summary' }, 'Summary', summary),
+          verdict('COMMENT', 'Comment'),
+          verdict('APPROVE', 'Approve'),
+          verdict('REQUEST_CHANGES', 'Request changes'),
+          parkedCount ? h('p', { class: 'muted', style: 'margin: 0; font-size: 13px' }, `${parkedCount} parked ${parkedCount === 1 ? 'stays' : 'stay'} out of this review.`) : null,
+          waiting
+            ? h('div', { class: 'stack', style: 'gap: 8px' }, h('div', { class: 'banner info' }, `Submit requested ${fmtTime(sub.requested_at)}. Say “sync” to Claude; it shows you the review and posts after your “go”.`),
+              S.canEdit ? h('button', { class: 'btn', onclick: () => write('review/submit', { want: 'none' }) }, 'Cancel the request') : null)
+            : h('button', { class: 'btn primary', disabled: submitDisabled, onclick: () => writeSubmit('review/submit', { want: 'submitted', event: ev, body: summary.value, requested_at: new Date().toISOString(), finding_ids: inReview.map((f) => f.id) }) },
+              `Submit review${inReview.length ? ` with ${inReview.length} comment${inReview.length === 1 ? '' : 's'}` : ''}${replies.length ? `${inReview.length ? ' and' : ' with'} ${replies.length} ${replies.length === 1 ? 'reply' : 'replies'}` : ''}`)),
+        reviewsCard()))];
+}
+function reviewsCard() {
+  const reviews = S.snapshot?.reviews || [];
+  if (!reviews.length) return null;
+  return h('section', { class: 'card pad stack', style: 'gap: 8px' }, h('p', { class: 'eyebrow' }, 'Reviews on GitHub'),
+    reviews.map((r) => h('div', { class: 'row', style: 'font-size: 13px' }, h('strong', {}, `@${r.author}`), h('span', { class: 'pill' }, r.state.toLowerCase().replace('_', ' ')),
+      r.url ? h('a', { href: r.url, target: '_blank', rel: 'noopener' }, fmtTime(r.submitted_at)) : null)));
+}
+
+function render() {
+  if (!S.data) return;
+  if (stale()) {
+    app.replaceChildren(h('div', { class: 'banner', role: 'alert' }, 'New code for this review, reload the page ',
+      h('button', { class: 'btn small', onclick: () => location.reload() }, 'Reload')));
+    return;
+  }
+  const hash = location.hash.slice(1);
+  const scroll = window.scrollY;
+  const active = document.activeElement;
+  const focusId = active?.id;
+  const typed = active && /^(TEXTAREA|INPUT)$/.test(active.tagName) && !['radio', 'checkbox'].includes(active.type)
+    ? { value: active.value, start: active.selectionStart, end: active.selectionEnd } : null;
+  let view;
+  const nav = { commit: null, finding: null };
+  if (hash.startsWith('finding-')) {
+    view = findingView(hash.slice(8));
+    nav.finding = hash.slice(8);
+    const f = S.findings[nav.finding];
+    if (f && commitIndex(f.commit) >= 0) nav.commit = commitIndex(f.commit) + 1;
+  } else if (hash.startsWith('round-')) view = roundView(parseInt(hash.slice(6), 10));
+  else if (hash === 'review') view = reviewView();
+  else {
+    nav.commit = hash.startsWith('commit-') ? parseInt(hash.slice(7), 10) : 1;
+    view = commitView(nav.commit);
+  }
+  const sideScroll = document.getElementById('side')?.scrollTop || 0;
+  const here = nav.commit ? `Commit ${nav.commit} of ${allCommits().length}` : 'Commits and comments';
+  const toggle = h('button', { class: 'btn navtoggle', 'aria-expanded': String(S.navOpen), 'aria-controls': 'side', onclick: () => { S.navOpen = !S.navOpen; render(); } },
+    h('span', {}, here), h('span', { 'aria-hidden': 'true' }, S.navOpen ? '▴' : '▾'));
+  app.replaceChildren(h('div', { class: 'shell' }, toggle, sidebar(nav), h('div', { class: 'main' }, ...view.flat().filter(Boolean))));
+  const side = document.getElementById('side');
+  if (side) side.scrollTop = sideScroll;
+  const el = focusId && document.getElementById(focusId);
+  if (el) {
+    el.focus({ preventScroll: true });
+    if (typed && !el.disabled) { el.value = typed.value; try { el.setSelectionRange(typed.start, typed.end); } catch { /* not a text field */ } }
+  }
+  window.scrollTo(0, scroll);
+}
+let lastHash = location.hash;
+window.addEventListener('hashchange', () => { S.sel = null; S.navOpen = false; S.bodyTab = 'edit'; render(); if (location.hash !== lastHash) window.scrollTo(0, 0); lastHash = location.hash; });
+
+let pendingRender = 0;
+function soon() {
+  const active = document.activeElement;
+  if (active && /^(TEXTAREA|INPUT)$/.test(active.tagName) && !['radio', 'checkbox'].includes(active.type)) { clearTimeout(pendingRender); pendingRender = setTimeout(soon, 800); return; }
+  render();
+}
+
+async function boot() {
+  try {
+    const res = await fetch('review-data.json');
+    if (!res.ok) throw new Error(String(res.status));
+    S.data = await res.json();
+  } catch (e) {
+    document.getElementById('boot').textContent = 'The review data file did not load. Ask Claude to republish the review.';
+    return;
+  }
+  document.title = `#${S.data.pr.number} review`;
+  render();
+  const claude = window.claude;
+  if (!claude?.use) return;
+  const [db, user] = await Promise.all([claude.use('db'), claude.use('user')]);
+  S.db = db; S.user = user;
+  S.canEdit = !!(user && await user.canEdit());
+  if (!db) { render(); return; }
+  const onErr = (e) => { S.flash = `Live updates stopped (${e?.code}). Reload the page.`; render(); };
+  db.collection('findings').onSnapshot((snap) => { S.findings = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
+  db.collection('threads').onSnapshot((snap) => { S.threads = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
+  db.collection('round').onSnapshot((snap) => { S.rounds = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
+  db.collection('assess').onSnapshot((snap) => { S.assess = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
+  db.collection('gh_reply').onSnapshot((snap) => { S.ghReply = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
+  db.collection('repro').onSnapshot((snap) => { S.repro = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
+  db.collection('gh').onSnapshot((snap) => { S.gh = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
+  db.doc('review/meta').onSnapshot((d) => { S.meta = d.exists ? d.data() : null; soon(); }, onErr);
+  db.doc('review/submit').onSnapshot((d) => { S.submit = d.exists ? d.data() : null; soon(); }, onErr);
+  db.doc('github/snapshot').onSnapshot((d) => { S.snapshot = d.exists ? d.data() : null; soon(); }, onErr);
+  render();
+}
+boot();
+})();
+</script>

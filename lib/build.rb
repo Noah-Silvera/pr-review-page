@@ -1,0 +1,141 @@
+require 'json'
+require 'time'
+require_relative 'schema'
+require_relative 'anchor'
+require_relative 'local_terms'
+
+module GenerateReviewArtifact
+  class Build
+    class Refused < StandardError; end
+
+    def initialize(doc, github, terms: LocalTerms.load, previous: nil)
+      @doc = doc
+      @previous = previous
+      @github = github
+      @terms = terms
+      @blobs = {}
+    end
+
+    def run
+      problems = Schema.problems(@doc)
+      raise Refused, problems.join("\n") if problems.any?
+
+      pr = @github.rest("pulls/#{number}")
+      merge_base = @github.rest("compare/#{pr['base']['sha']}...#{pr['head']['sha']}")['merge_base_commit']['sha']
+      commits = @github.rest_all("pulls/#{number}/commits").map { commit_entry(it) }
+      head_files = @github.rest_all("pulls/#{number}/files").map do |file|
+        entry = file_entry(file, pr['head']['sha'])
+        base_path = file['previous_filename'] || file['filename']
+        entry.merge('base_blob' => file['status'] == 'added' ? nil : store_blob("base:#{base_path}", @github.text_at(base_path, merge_base)))
+      end
+      rewritten = carry_rewritten(commits)
+      findings = Array(@doc['findings']).map { finding_doc(it, commits, rewritten) }
+      own_text = -> { [pr['title'], pr['body'], *commits.map { it['message'] }, *@blobs.values].join("\n") }
+      leaks = LocalTerms.problems(findings.map { [it['id'], it['body']] }, @terms, own_text)
+      raise Refused, leaks.join("\n") if leaks.any?
+      dropped = Array(@doc['dropped']).each_with_index.map { |entry, index| dropped_doc(entry, index) }
+      built_at = Time.now.utc.iso8601
+
+      {
+        'review_data' => {
+          'version' => 1,
+          'pr' => pr_summary(pr, merge_base),
+          'commits' => commits,
+          'head' => { 'sha' => pr['head']['sha'], 'files' => head_files },
+          'blobs' => @blobs,
+          'built_at' => built_at
+        }.merge(@previous ? { 'rewritten_commits' => rewritten } : {}),
+        'docs' => {
+          'review/meta' => meta_doc(pr, merge_base, commits, rewritten, built_at),
+          **(findings + dropped).to_h { ["findings/#{it['id']}", it] }
+        }
+      }
+    end
+
+    private
+
+    def number = @doc['pr']['number']
+
+    def pr_summary(pr, merge_base)
+      {
+        'repo' => @doc['pr']['repo'], 'number' => number, 'title' => pr['title'], 'url' => pr['html_url'],
+        'author' => pr['user']['login'], 'base' => pr['base']['ref'], 'head_ref' => pr['head']['ref'],
+        'head_sha' => pr['head']['sha'], 'merge_base' => merge_base
+      }
+    end
+
+    def carry_rewritten(commits)
+      return [] unless @previous
+
+      kept = commits.map { it['sha'] }
+      old = (Array(@previous['commits']) + Array(@previous['rewritten_commits'])).reject { kept.include?(it['sha']) }.uniq { it['sha'] }
+      old.each do |commit|
+        commit['files'].each do |file|
+          @blobs[file['blob']] ||= @previous['blobs'].fetch(file['blob']) if file['blob']
+        end
+      end
+      old
+    end
+
+    def meta_doc(pr, merge_base, commits, rewritten, built_at)
+      verdicts = Array(@doc['commits']).to_h { [it['sha'], it['verdict']] }
+      {
+        'pr' => pr_summary(pr, merge_base),
+        'commits' => commits.map do |commit|
+          verdict = verdicts.find { |sha, _| commit['sha'].start_with?(sha) }&.last
+          { 'sha' => commit['sha'], 'title' => commit['title'], 'verdict' => verdict }
+        end,
+        'built_at' => built_at
+      }.merge(@previous ? { 'rewritten_commits' => rewritten.map { it.slice('sha', 'title') } } : {})
+    end
+
+    def commit_entry(commit)
+      detail = @github.rest("commits/#{commit['sha']}")
+      {
+        'sha' => commit['sha'], 'title' => commit['commit']['message'].lines.first.chomp,
+        'message' => commit['commit']['message'], 'author' => commit['author']&.dig('login'),
+        'files' => detail['files'].map { file_entry(it, commit['sha']) }
+      }
+    end
+
+    def file_entry(file, ref)
+      blob = file['status'] == 'removed' ? nil : store_blob(file['sha'], @github.text_at(file['filename'], ref))
+      { 'path' => file['filename'], 'status' => file['status'], 'patch' => file['patch'], 'blob' => blob }
+    end
+
+    def store_blob(key, text)
+      return nil if text.nil?
+
+      @blobs[key] ||= text
+      key
+    end
+
+    def finding_doc(finding, commits, rewritten)
+      commit = commits.find { it['sha'].start_with?(finding['commit']) }
+      old = commit.nil? && rewritten.find { it['sha'].start_with?(finding['commit']) }
+      commit ||= old
+      raise Refused, "#{finding['id']}: commit #{finding['commit']} is not in the PR" unless commit
+
+      file = commit['files'].find { it['path'] == finding['file'] }
+      blob = file && file['blob'] ? @blobs[file['blob']] : (old ? nil : @github.text_at(finding['file'], commit['sha']))
+      line_text = Anchor.line_at(blob, finding['line'])
+      raise Refused, "#{finding['id']}: #{finding['file']}:#{finding['line']} does not exist at #{commit['sha'][0, 10]}" if line_text.nil?
+
+      body = Schema.body_for(finding)
+      finding.slice('id', 'label', 'tag', 'confidence', 'subject', 'discussion', 'suggestion', 'suggestion_code', 'file', 'line').merge(
+        'commit' => commit['sha'], 'line_text' => line_text, 'source' => 'claude', 'author' => nil,
+        'decision' => 'open', 'body' => body, 'claude_body' => body, 'reason' => nil
+      ).merge(old ? { 'rewritten' => true } : {})
+    end
+
+    def dropped_doc(entry, index)
+      {
+        'id' => "dropped-#{index + 1}", 'label' => entry['label'] || 'thought', 'tag' => entry['tag'] || 'non-blocking',
+        'confidence' => 'verified', 'subject' => entry['subject'], 'discussion' => entry['discussion'].to_s,
+        'file' => entry['file'], 'line' => entry['line'], 'commit' => nil, 'line_text' => nil,
+        'source' => 'claude', 'author' => nil, 'decision' => 'dropped', 'reason' => entry['reason'],
+        'body' => nil, 'claude_body' => nil
+      }
+    end
+  end
+end

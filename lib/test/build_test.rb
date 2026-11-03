@@ -1,0 +1,91 @@
+require 'minitest/autorun'
+require_relative '../build'
+
+class BuildTest < Minitest::Test
+  Build = GenerateReviewArtifact::Build
+  FILE = "a\nb\ntarget\nc\n".freeze
+  NEW_FILE = "a\nb\nretargeted\nc\n".freeze
+
+  class PrGitHub
+    def initialize(sha:, text:)
+      @sha = sha
+      @text = text
+    end
+
+    def rest(path)
+      case path
+      when 'pulls/7' then { 'title' => 't', 'body' => '', 'html_url' => 'u', 'user' => { 'login' => 'me' }, 'base' => { 'sha' => 'b0', 'ref' => 'main' }, 'head' => { 'sha' => @sha, 'ref' => 'topic' } }
+      when %r{\Acompare/} then { 'merge_base_commit' => { 'sha' => 'b0' } }
+      when %r{\Acommits/} then { 'files' => [file_json] }
+      end
+    end
+
+    def rest_all(path)
+      path.end_with?('/commits') ? [{ 'sha' => @sha, 'commit' => { 'message' => "title #{@sha}\n\nbody" }, 'author' => { 'login' => 'me' } }] : [file_json]
+    end
+
+    def text_at(_path, _ref) = @text
+
+    private
+
+    def file_json = { 'filename' => 'app.rb', 'status' => 'modified', 'patch' => '@@ -1 +1 @@', 'sha' => "blob-#{@sha}" }
+  end
+
+  def doc(commit)
+    { 'pr' => { 'repo' => 'acme/shop', 'number' => 7 }, 'commits' => [],
+      'findings' => [{ 'id' => 'f1', 'commit' => commit, 'label' => 'issue', 'tag' => 'blocking', 'confidence' => 'verified',
+                       'file' => 'app.rb', 'line' => 3, 'subject' => 's', 'discussion' => 'd' }] }
+  end
+
+  def previous
+    Build.new(doc('c1'), PrGitHub.new(sha: 'c1', text: FILE), terms: []).run
+  end
+
+  def rebuild(commit, previous: nil)
+    Build.new(doc(commit), PrGitHub.new(sha: 'c2', text: NEW_FILE), terms: [], previous:).run
+  end
+
+  def test_previous_keeps_a_finding_on_a_rewritten_commit
+    old = previous['review_data']
+    result = rebuild('c1', previous: old)
+    data = result['review_data']
+    finding = result['docs']['findings/f1']
+
+    assert_equal ['c1'], data['rewritten_commits'].map { it['sha'] }
+    assert_equal 'c1', finding['commit']
+    assert_equal 'target', finding['line_text']
+    assert finding['rewritten']
+    assert_equal FILE, data['blobs']['blob-c1']
+    assert_equal ['c2'], data['commits'].map { it['sha'] }
+    assert_equal [{ 'sha' => 'c1', 'title' => 'title c1' }], result['docs']['review/meta']['rewritten_commits']
+    assert_equal data['built_at'], result['docs']['review/meta']['built_at']
+  end
+
+  def test_previous_carries_earlier_rewritten_commits_again
+    first = rebuild('c1', previous: previous['review_data'])['review_data']
+    again = Build.new(doc('c1'), PrGitHub.new(sha: 'c3', text: NEW_FILE), terms: [], previous: first).run
+
+    assert_equal %w[c1 c2], again['review_data']['rewritten_commits'].map { it['sha'] }.sort
+    assert again['docs']['findings/f1']['rewritten']
+  end
+
+  def test_previous_still_refuses_a_commit_in_neither
+    error = assert_raises(Build::Refused) { rebuild('zzz', previous: previous['review_data']) }
+
+    assert_match(/not in the PR/, error.message)
+  end
+
+  def test_without_previous_a_removed_commit_is_refused
+    error = assert_raises(Build::Refused) { rebuild('c1') }
+
+    assert_match(/not in the PR/, error.message)
+  end
+
+  def test_without_previous_the_data_has_no_rewritten_key
+    result = rebuild('c2')
+
+    refute result['review_data'].key?('rewritten_commits')
+    refute result['docs']['review/meta'].key?('rewritten_commits')
+    refute result['docs']['findings/f1'].key?('rewritten')
+  end
+end
