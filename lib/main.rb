@@ -13,16 +13,16 @@ require_relative 'from_code_review'
 require_relative 'config_command'
 
 USAGE = <<~TEXT.freeze
-  usage: generate-review-artifact build --findings <findings.json> --out <dir> [--previous <old review-data.json>]
-         generate-review-artifact publish --dir <dir> [--replace [--no-sync]]
-         generate-review-artifact sync --key <owner/repo/n> [--out <dir>] [--apply private] [--apply public --confirm <hash>]
-         generate-review-artifact findings from-code-review --input <report.json> --repo <owner/name> --pr <n> --out <findings.json> [--tag blocking|non-blocking|if-minor]
-         generate-review-artifact threads --key <owner/repo/n>
-         generate-review-artifact answer --key <owner/repo/n> --thread <id> --text-file <file>
-         generate-review-artifact serve start|stop|status|ensure|install|uninstall
-         generate-review-artifact config show|set <key> <value>|unset <key>
-         generate-review-artifact settings [get [<key>]|set <key> yes|no|<n>]
-         generate-review-artifact sync --dump <dir> --out <dir> [--apply private] [--apply public --confirm <hash>]
+  usage: review-page build --findings <findings.json> --out <dir> [--previous <old review-data.json>]
+         review-page publish --dir <dir> [--replace [--no-sync]]
+         review-page sync --key <owner/repo/n> [--out <dir>] [--apply private] [--apply public --confirm <hash>]
+         review-page findings from-code-review --input <report.json> --repo <owner/name> --pr <n> --out <findings.json> [--tag blocking|non-blocking|if-minor]
+         review-page threads --key <owner/repo/n>
+         review-page answer --key <owner/repo/n> --thread <id> --text-file <file>
+         review-page serve start|stop|status|ensure|install|uninstall
+         review-page config show|set <key> <value>|unset <key>
+         review-page settings [get [<key>]|set <key> yes|no|<n>]
+         review-page sync --dump <dir> --out <dir> [--apply private] [--apply public --confirm <hash>]
   build writes <out>/review-data.json (publish beside the page) and <out>/writes.json (seed the db). --previous carries
   commits the PR no longer has (and their findings) into rewritten_commits.
   publish puts <dir>/build on the review site (refuses when the page exists), seeds its docs, syncs once, writes <dir>/url.
@@ -51,7 +51,7 @@ end
 begin
   GenerateReviewArtifact::Registry.load_extensions
 rescue GenerateReviewArtifact::ExtensionError, GenerateReviewArtifact::Config::Invalid => e
-  warn "generate-review-artifact: #{e.message}"
+  warn "review-page: #{e.message}"
   exit 2
 end
 
@@ -160,15 +160,15 @@ begin
     extension_verb.handler.call(arguments, site:, github_for:)
   end
 rescue GenerateReviewArtifact::Build::Refused, GenerateReviewArtifact::Sync::Refused, GenerateReviewArtifact::Commands::Refused, GenerateReviewArtifact::FromCodeReview::Refused => e
-  warn "generate-review-artifact: refused: #{e.message}"
+  warn "review-page: refused: #{e.message}"
   exit 1
 rescue GenerateReviewArtifact::GitHubError, GenerateReviewArtifact::Site::Unreachable => e
-  warn "generate-review-artifact: could not check: #{e.message}"
+  warn "review-page: could not check: #{e.message}"
   exit 3
 rescue GenerateReviewArtifact::Site::Error => e
-  warn "generate-review-artifact: refused: #{e.code}: #{e.message}"
+  warn "review-page: refused: #{e.code}: #{e.message}"
   exit 1
 rescue GenerateReviewArtifact::Config::Invalid => e
-  warn "generate-review-artifact: config file is not valid JSON: #{e.message}"
+  warn "review-page: config file is not valid JSON: #{e.message}"
   exit 2
 end
