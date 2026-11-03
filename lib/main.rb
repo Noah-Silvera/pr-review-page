@@ -9,11 +9,13 @@ require_relative 'site'
 require_relative 'serve'
 require_relative 'commands'
 require_relative 'registry'
+require_relative 'from_code_review'
 
 USAGE = <<~TEXT.freeze
   usage: generate-review-artifact build --findings <findings.json> --out <dir> [--previous <old review-data.json>]
          generate-review-artifact publish --dir <dir> [--replace [--no-sync]]
          generate-review-artifact sync --key <owner/repo/n> [--out <dir>] [--apply private] [--apply public --confirm <hash>]
+         generate-review-artifact findings from-code-review --input <report.json> --repo <owner/name> --pr <n> --out <findings.json> [--tag blocking|non-blocking|if-minor]
          generate-review-artifact threads --key <owner/repo/n>
          generate-review-artifact answer --key <owner/repo/n> --thread <id> --text-file <file>
          generate-review-artifact serve start|stop|status
@@ -29,6 +31,7 @@ USAGE = <<~TEXT.freeze
   serve runs a local review-site on 127.0.0.1 for you (a port it keeps across restarts, 15 minutes idle exit, state in ~/.local/state/framework-review-page): start prints its URL, status exits 0 running or 1 stopped.
   With no site_url (config file or REVIEW_SITE_URL), publish, sync and the rest start it by themselves. The binary is REVIEW_SITE_BIN, server_bin in the config file, ~/.local/bin/review-site, or review-site on PATH.
   settings reads or changes the review server's settings (repro_on_request, repro_attempts, repro_eager); they apply to every review on that server, and a server that cannot be asked is exit 3, never a default.
+  findings from-code-review maps a code review's reported findings to a findings.json; each finding's commit is the PR commit that last touched its line (git blame in the current checkout, else the last PR commit touching the file).
   threads prints the question threads; answer appends Claude's reply to one. The site address, the address in printed links and the terms list come from site_url, page_url and terms_file in ~/.config/framework-review-page/config.json ($XDG_CONFIG_HOME if set); REVIEW_SITE_URL, REVIEW_SITE_PAGE_URL and GENERATE_REVIEW_ARTIFACT_LOCAL_TERMS override them.
   Extensions (config file `extensions`, or REVIEW_PAGE_EXTENSIONS) can add verbs and a repro publisher; see registry.rb.
   Exit 0 ok, 1 refused, 2 usage, 3 could not check (gh failed or the site is unreachable).
@@ -65,8 +68,9 @@ parser = OptionParser.new do |o|
   o.on('--text-file FILE') { options[:text_file] = it }
 end
 extension_verb = GenerateReviewArtifact::Registry.verbs[command]
+own_parser = command == 'findings'
 begin
-  parser.parse!(arguments) unless extension_verb
+  parser.parse!(arguments) unless extension_verb || own_parser
 rescue OptionParser::ParseError => e
   warn e.message
   usage!
@@ -93,6 +97,9 @@ begin
   when 'publish'
     usage! unless options[:dir]
     GenerateReviewArtifact::Commands.publish(site, options[:dir], github: github_for, replace: options[:replace] || false, sync: options[:sync] != false)
+  when 'findings'
+    usage! unless arguments.shift == 'from-code-review'
+    GenerateReviewArtifact::FromCodeReview.run(arguments, github_for:)
   when 'threads'
     usage! unless options[:key]
     GenerateReviewArtifact::Commands.threads(site, options[:key])
@@ -137,7 +144,7 @@ begin
     usage! unless extension_verb
     extension_verb.handler.call(arguments, site:, github_for:)
   end
-rescue GenerateReviewArtifact::Build::Refused, GenerateReviewArtifact::Sync::Refused, GenerateReviewArtifact::Commands::Refused => e
+rescue GenerateReviewArtifact::Build::Refused, GenerateReviewArtifact::Sync::Refused, GenerateReviewArtifact::Commands::Refused, GenerateReviewArtifact::FromCodeReview::Refused => e
   warn "generate-review-artifact: refused: #{e.message}"
   exit 1
 rescue GenerateReviewArtifact::GitHubError, GenerateReviewArtifact::Site::Unreachable => e

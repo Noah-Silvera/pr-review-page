@@ -1,0 +1,75 @@
+require 'minitest/autorun'
+require 'tmpdir'
+require 'json'
+require_relative '../from_code_review'
+require_relative '../github'
+
+class FromCodeReviewTest < Minitest::Test
+  C1 = '1' * 40
+  C2 = '2' * 40
+  OLD = '0' * 40
+
+  class Gh
+    def rest(path, **)
+      case path
+      when 'pulls/7' then { 'head' => { 'sha' => C2 } }
+      when "commits/#{C1}" then { 'files' => [{ 'filename' => 'a.rb' }] }
+      when "commits/#{C2}" then { 'files' => [{ 'filename' => 'b.rb' }] }
+      end
+    end
+
+    def rest_all(_path) = [{ 'sha' => C1 }, { 'sha' => C2 }]
+  end
+
+  def report(**item)
+    { 'findings' => [{ 'file' => 'b.rb', 'line' => 3, 'short_summary' => 'Total is off', 'summary' => 'It adds twice.',
+                       'failure_scenario' => 'cart of 2 shows 4', 'verdict' => 'CONFIRMED', 'category' => 'correctness' }.merge(item.transform_keys(&:to_s))] }
+  end
+
+  def build(rep = report, blame: ->(_h, _f, _l) { C2 }, tag: 'non-blocking')
+    GenerateReviewArtifact::FromCodeReview.new(Gh.new, rep, repo: 'acme/shop', number: 7, tag:, blamer: blame).run
+  end
+
+  def test_maps_the_reported_fields
+    f = build['findings'].first
+
+    assert_equal({ 'id' => 'f1', 'commit' => C2, 'label' => 'issue', 'tag' => 'non-blocking', 'confidence' => 'verified', 'file' => 'b.rb',
+                   'line' => 3, 'subject' => 'Total is off', 'discussion' => "It adds twice.\n\nFailure scenario: cart of 2 shows 4" }, f)
+    assert_equal({ 'repo' => 'acme/shop', 'number' => 7 }, build['pr'])
+  end
+
+  def test_unconfirmed_is_plausible_and_other_categories_are_suggestions
+    f = build(report(verdict: 'PLAUSIBLE', category: 'simplification'))['findings'].first
+
+    assert_equal %w[plausible suggestion], f.values_at('confidence', 'label')
+  end
+
+  def test_a_line_older_than_the_pr_falls_back_to_the_last_commit_touching_the_file
+    assert_equal C1, build(report(file: 'a.rb'), blame: ->(*) { OLD })['findings'].first['commit']
+  end
+
+  def test_a_failed_blame_with_an_untouched_file_uses_the_last_commit
+    assert_equal C2, build(report(file: 'z.rb'), blame: ->(*) { nil })['findings'].first['commit']
+  end
+
+  def test_a_missing_line_is_refused
+    error = assert_raises(GenerateReviewArtifact::FromCodeReview::Refused) { build(report(line: nil)) }
+
+    assert_match(/line must be a positive integer/, error.message)
+  end
+
+  def test_the_chosen_tag_is_used
+    assert_equal 'blocking', build(tag: 'blocking')['findings'].first['tag']
+  end
+
+  def test_run_writes_the_file
+    Dir.mktmpdir do |dir|
+      File.write(File.join(dir, 'in.json'), JSON.generate(report))
+      gh = Gh.new
+      out = File.join(dir, 'f.json')
+      capture_io { GenerateReviewArtifact::FromCodeReview.run(%W[--input #{dir}/in.json --repo acme/shop --pr 7 --out #{out}], github_for: ->(_) { gh }) }
+
+      assert_equal 1, JSON.parse(File.read(out))['findings'].size
+    end
+  end
+end
