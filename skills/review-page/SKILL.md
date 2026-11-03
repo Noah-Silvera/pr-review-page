@@ -70,13 +70,27 @@ The reviewer asks about a line, a range or a finding on the page. Questions are 
 5. A question that turns up a real issue: offer it as a new finding in chat, and on a yes add it to `findings.json`, rebuild, and ask before replacing the page.
 6. Never set `resolved`; the reviewer resolves. Summarise the answers in chat, one line each.
 
+## Guided setup
+
+Run this on first use (when `review-page config show` prints no value for any key and no config file exists), or whenever the user asks to set up, change or check the review page. Everything has a working default, so a user who wants none of it can say so and nothing is written.
+
+1. Run `review-page config show` and, if the server answers, `review-page settings get`. Tell the user the current values and where each comes from. A value that comes from an environment variable cannot be changed here: say so.
+2. Go through the options one at a time. For each, say in a sentence what it does and what happens if it is left alone, give the current value, and ask. Skip an option the user does not care about; never ask about all of them in one message.
+   - **Server** (`site_url`, `page_url`): the default is a private server started on `127.0.0.1` when needed and stopped after 15 idle minutes; links work on this machine only. Ask only whether the user already runs a shared server; if so, set `site_url` to its address, and `page_url` only if links should show a different address.
+   - **Local server binary** (`server_bin`): the default downloads the pinned release. Ask only if the user builds the server themselves.
+   - **Terms file** (`terms_file`): a file listing words that must never appear in a comment, such as internal project names. The default checks nothing.
+   - **Extensions** (`extensions`): ask only if the user mentions one.
+   - **Repro settings** (`repro_on_request`, `repro_attempts`, `repro_eager`): whether Claude may try to reproduce a finding with a spec when asked in a thread, how many attempts it gets, and whether every new page expects a repro for each finding. These live on the server and apply to every review on it.
+3. Write only the answers the user gave: `review-page config set <key> <value>` (several paths for `extensions`), `review-page config unset <key>` to go back to the default, `review-page settings set <key> yes|no|<n>`. A key the user did not change is never touched, and a value they already have is not rewritten.
+4. Finish by running `review-page config show` again and reading back what changed.
+
 ## Settings
 
 `review-page settings get [<key>]` and `settings set <key> yes|no|<n>` read and change the server's settings: `repro_on_request` (answer repro requests in threads), `repro_attempts` (attempts per finding) and `repro_eager` (stamp new pages as expecting a repro for every finding). They apply to every review on that server. A server that cannot be asked is exit 3, never a default.
 
 ## Configuration and extensions
 
-The config file is `~/.config/framework-review-page/config.json` (`$XDG_CONFIG_HOME` if set). Its keys, with the environment variable that overrides each:
+The config file is `~/.config/framework-review-page/config.json` (`$XDG_CONFIG_HOME` if set); change it with `review-page config`, not by hand. Its keys, with the environment variable that overrides each:
 
 - `site_url` (`REVIEW_SITE_URL`): an existing server to use instead of starting one.
 - `page_url` (`REVIEW_SITE_PAGE_URL`): the address printed in links, when it differs from `site_url`.

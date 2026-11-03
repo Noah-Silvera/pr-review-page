@@ -10,6 +10,7 @@ require_relative 'serve'
 require_relative 'commands'
 require_relative 'registry'
 require_relative 'from_code_review'
+require_relative 'config_command'
 
 USAGE = <<~TEXT.freeze
   usage: generate-review-artifact build --findings <findings.json> --out <dir> [--previous <old review-data.json>]
@@ -19,6 +20,7 @@ USAGE = <<~TEXT.freeze
          generate-review-artifact threads --key <owner/repo/n>
          generate-review-artifact answer --key <owner/repo/n> --thread <id> --text-file <file>
          generate-review-artifact serve start|stop|status
+         generate-review-artifact config show|set <key> <value>|unset <key>
          generate-review-artifact settings [get [<key>]|set <key> yes|no|<n>]
          generate-review-artifact sync --dump <dir> --out <dir> [--apply private] [--apply public --confirm <hash>]
   build writes <out>/review-data.json (publish beside the page) and <out>/writes.json (seed the db). --previous carries
@@ -30,6 +32,7 @@ USAGE = <<~TEXT.freeze
   site (and <out>/plan.json). sync --dump is the legacy form for claude.ai pages: it reads a db dump and writes <out>/writes.json.
   serve runs a local review-site on 127.0.0.1 for you (a port it keeps across restarts, 15 minutes idle exit, state in ~/.local/state/framework-review-page): start prints its URL, status exits 0 running or 1 stopped.
   With no site_url (config file or REVIEW_SITE_URL), publish, sync and the rest start it by themselves. The binary is REVIEW_SITE_BIN, server_bin in the config file, ~/.local/bin/review-site, or review-site on PATH.
+  config shows each config-file key with where its value comes from, and sets or removes one key without touching the others (extensions takes several paths).
   settings reads or changes the review server's settings (repro_on_request, repro_attempts, repro_eager); they apply to every review on that server, and a server that cannot be asked is exit 3, never a default.
   findings from-code-review maps a code review's reported findings to a findings.json; each finding's commit is the PR commit that last touched its line (git blame in the current checkout, else the last PR commit touching the file).
   threads prints the question threads; answer appends Claude's reply to one. The site address, the address in printed links and the terms list come from site_url, page_url and terms_file in ~/.config/framework-review-page/config.json ($XDG_CONFIG_HOME if set); REVIEW_SITE_URL, REVIEW_SITE_PAGE_URL and GENERATE_REVIEW_ARTIFACT_LOCAL_TERMS override them.
@@ -100,6 +103,8 @@ begin
   when 'findings'
     usage! unless arguments.shift == 'from-code-review'
     GenerateReviewArtifact::FromCodeReview.run(arguments, github_for:)
+  when 'config'
+    GenerateReviewArtifact::ConfigCommand.run(arguments)
   when 'threads'
     usage! unless options[:key]
     GenerateReviewArtifact::Commands.threads(site, options[:key])

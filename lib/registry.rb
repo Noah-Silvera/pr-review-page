@@ -23,7 +23,7 @@ module GenerateReviewArtifact
   module Registry
     Verb = Struct.new(:name, :usage, :handler)
 
-    CORE_VERBS = %w[build publish sync threads answer serve settings findings].freeze
+    CORE_VERBS = %w[build publish sync threads answer serve settings findings config].freeze
 
     class << self
       attr_accessor :repro_publisher
