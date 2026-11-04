@@ -21,10 +21,11 @@ module GenerateReviewArtifact
 
     attr_reader :state_dir
 
-    def initialize(state_dir: self.class.default_state_dir, binary: nil, idle: IDLE_SECONDS)
+    def initialize(state_dir: self.class.default_state_dir, binary: nil, idle: IDLE_SECONDS, home: Dir.home)
       @state_dir = state_dir
       @binary = binary
       @idle = idle
+      @home = home
     end
 
     def self.default_state_dir
@@ -58,6 +59,8 @@ module GenerateReviewArtifact
     end
 
     def status
+      return service_status if service_installed?
+
       info = read_record
       return nil unless info && alive?(info['pid']) && healthy?(info['port'], record_host(info))
 
@@ -76,8 +79,10 @@ module GenerateReviewArtifact
     end
 
     def service
-      @service ||= Service.new(port: listen_port, host: listen_host, command: cli_command)
+      @service ||= Service.new(port: listen_port, host: listen_host, command: cli_command, home: @home)
     end
+
+    def service_status = (healthy?(listen_port, listen_host) ? { port: listen_port, pid: nil, url: listen_url, service: true } : nil)
 
     def cli_command = [RbConfig.ruby, File.expand_path('main.rb', __dir__)]
 
@@ -114,7 +119,7 @@ module GenerateReviewArtifact
     def uninstall_service = service.uninstall
 
     def service_installed?
-      Service.new(port: 0, command: []).installed?
+      Service.new(port: 0, command: [], home: @home).installed?
     rescue Service::Unavailable
       false
     end

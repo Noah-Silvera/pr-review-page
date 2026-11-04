@@ -196,7 +196,7 @@ begin
       serve.exec_server
     when 'status'
       info = serve.status
-      puts(info ? "running #{info[:url]} pid #{info[:pid]}" : 'stopped')
+      puts(info ? "running #{info[:url]} #{info[:service] ? '(service)' : "pid #{info[:pid]}"}" : 'stopped')
       exit 1 unless info
     else
       usage!

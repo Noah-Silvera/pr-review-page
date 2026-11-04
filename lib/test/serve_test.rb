@@ -2,6 +2,7 @@ require 'minitest/autorun'
 require 'tmpdir'
 require 'json'
 require 'rbconfig'
+require 'timeout'
 require_relative '../site'
 require_relative '../serve'
 
@@ -59,7 +60,7 @@ class ServeTest < Minitest::Test
 
   def json_arg(name) = JSON.parse(args[/#{Regexp.escape(name)} (\[.*?\])(?= --|\z)/, 1])
 
-  def serve(binary: @bin, **opts) = Serve.new(state_dir: @state, binary:, **opts)
+  def serve(binary: @bin, **opts) = Serve.new(state_dir: @state, binary:, home: @dir, **opts)
 
   def started(serve)
     serve.start.tap { @pids << it[:pid] }
@@ -101,6 +102,18 @@ class ServeTest < Minitest::Test
     info = started(serve)
 
     assert_equal info[:url], serve.status[:url]
+  end
+
+  def test_status_with_the_service_installed_asks_the_configured_address_not_the_record
+    port = free_port
+    configure('server' => { 'bind' => "127.0.0.1:#{port}" })
+    s = serve
+    s.define_singleton_method(:service_installed?) { true }
+    assert_nil s.status
+
+    @pids << spawn(@bin, '--bind', "127.0.0.1:#{port}")
+    Timeout.timeout(5) { sleep 0.05 until s.status }
+    assert_equal({ port:, pid: nil, url: "http://127.0.0.1:#{port}", service: true }, s.status)
   end
 
   def test_stop_ends_the_server_and_forgets_it
