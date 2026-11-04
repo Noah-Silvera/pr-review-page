@@ -1,0 +1,12 @@
+[
+  {
+    "version": "0.6.3",
+    "keys": ["dispatch.round_settle"],
+    "note": "how long a pull request must be quiet before a round is dispatched (default 1800 seconds, 30 minutes; 0 = no wait), so several pushes in a row make one round. Only matters when dispatch_rounds is on."
+  },
+  {
+    "version": "0.6.4",
+    "settings": ["dispatch_reviews_per_day", "dispatch_rounds_per_day"],
+    "note": "daily caps on dispatched reviews (default 5) and rounds (default 4); 0 = no cap. Only matters when dispatch_on or dispatch_rounds is on."
+  }
+]

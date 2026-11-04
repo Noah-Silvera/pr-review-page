@@ -17,6 +17,7 @@ require_relative 'round_command'
 require_relative 'checkout_command'
 require_relative 'findings_merge'
 require_relative 'hook_command'
+require_relative 'setup_command'
 
 USAGE = <<~TEXT.freeze
   usage: review-page build --findings <findings.json> [--out <dir>] [--previous <old review-data.json>]
@@ -26,6 +27,7 @@ USAGE = <<~TEXT.freeze
          review-page findings merge --out <findings.json> <findings.json>...
          review-page checkout up|finish <owner/repo/n | PR URL | n>
          review-page hook session-start
+         review-page setup status [--json] | done
          review-page threads --key <owner/repo/n>
          review-page answer --key <owner/repo/n> --thread <id> --text-file <file>
          review-page serve start|stop|status|ensure|restart|install|uninstall
@@ -68,6 +70,7 @@ USAGE = <<~TEXT.freeze
   findings from-code-review maps a code review's reported findings to a findings.json; each finding's commit is the PR commit that last touched its line (git blame in the current checkout, else the last PR commit touching the file).
   findings merge concatenates the findings of several findings.json files for the same pull request, drops exact duplicates (same file, line and subject), renumbers the ids f1..fN in order and validates the result.
   checkout up makes a checkout of the pull request head and prints its directory (checkout.json in the state dir records it): review.checkout auto adds a detached worktree from your local checkout of the repo (run it inside that checkout), command runs review.checkout_command and takes the last line of its stdout. Running it again at the same head prints the same directory. checkout finish removes the worktree (auto) or runs review.finish_command and forgets the checkout once its directory is gone (command). Keys: review.checkout, review.checkout_command, review.finish_command, review.skills (config show --repo).
+  setup status says what this user still has to do before using the plugin: setup due (nothing set up yet: run the skill's Guided setup), or upgrade due (set up at an older version, and upgrades.json lists keys or settings added since that the user has not set), or nothing due. setup done records this version as set up. Run it first in a session that uses the plugin.
   hook session-start is for the plugin's SessionStart hook: it reads the hook JSON on stdin, exports REVIEW_PAGE_SESSION_ID to CLAUDE_ENV_FILE and, unless REVIEW_PAGE_UNATTENDED=1, prints what is known about the review whose checkout holds the working directory. It never fails: exit 0, with nothing printed on an error.
   threads prints the question threads; answer appends Claude's reply to one. The site address, the address in printed links and the terms list come from site_url, page_url and terms_file in ~/.config/framework-review-page/config.json ($XDG_CONFIG_HOME if set); REVIEW_SITE_URL, REVIEW_SITE_PAGE_URL and GENERATE_REVIEW_ARTIFACT_LOCAL_TERMS override them.
   Extensions (config file `extensions`, or REVIEW_PAGE_EXTENSIONS) can add verbs and a repro publisher; see registry.rb.
@@ -116,7 +119,7 @@ parser = OptionParser.new do |o|
   o.on('--repo REPO') { options[:repo] = it }
 end
 extension_verb = GenerateReviewArtifact::Registry.verbs[command]
-own_parser = %w[findings config repro round checkout].include?(command)
+own_parser = %w[findings config repro round checkout setup].include?(command)
 begin
   parser.parse!(arguments) unless extension_verb || own_parser
 rescue OptionParser::ParseError => e
@@ -164,6 +167,8 @@ begin
   when 'checkout'
     code = GenerateReviewArtifact::CheckoutCommand.run(arguments, github_for:)
     exit code unless code.zero?
+  when 'setup'
+    exit GenerateReviewArtifact::SetupCommand.run(arguments)
   when 'status'
     usage! unless arguments.size == 1
     GenerateReviewArtifact::Commands.status(site, arguments.first, json: options[:json] || false)
