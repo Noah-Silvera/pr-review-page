@@ -32,9 +32,9 @@ class SetupCommandTest < Minitest::Test
     File.write(GenerateReviewArtifact::Config.path, JSON.generate(values))
   end
 
-  def setup_cli(*arguments, version: '0.3.0')
+  def setup_cli(*arguments, version: '0.3.0', update: nil)
     out = StringIO.new
-    code = Setup.run(arguments, out:, version:, upgrades: @upgrades, now: Time.utc(2026, 11, 4, 12))
+    code = Setup.run(arguments, out:, version:, upgrades: @upgrades, update: -> { update }, now: Time.utc(2026, 11, 4, 12))
     [code, out.string]
   end
 
@@ -81,6 +81,22 @@ class SetupCommandTest < Minitest::Test
     assert_equal "setup recorded at 0.3.0\n", text
     assert_equal({ 'version' => '0.3.0', 'at' => '2026-11-04T12:00:00Z' }, JSON.parse(File.read(Setup.record_path)))
     assert_equal "nothing due (0.3.0)\n", setup_cli('status').last
+  end
+
+  def test_an_update_is_reported_with_the_commands_to_run
+    setup_cli('done')
+    update = { 'latest' => '0.4.0', 'version' => '0.3.0', 'commands' => ['/plugin marketplace update acme', '/plugin update framework-review-page@acme'] }
+
+    _, text = setup_cli('status', update:)
+    assert_equal "update available: 0.4.0 (this is 0.3.0). Tell the user to run `/plugin marketplace update acme`, " \
+                 "then `/plugin update framework-review-page@acme`, and to start a new session.\n", text
+    assert_equal update, JSON.parse(setup_cli('status', '--json', update:).last)['update']
+  end
+
+  def test_an_update_is_reported_alongside_setup_due
+    _, text = setup_cli('status', update: { 'latest' => '0.4.0', 'version' => '0.3.0', 'commands' => ['/a', '/b'] })
+
+    assert_match(/\Asetup due: .*\nupdate available: 0\.4\.0/, text)
   end
 
   def test_done_without_a_version_is_a_usage_error

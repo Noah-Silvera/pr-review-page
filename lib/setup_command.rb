@@ -11,11 +11,11 @@ module GenerateReviewArtifact
 
     module_function
 
-    def run(arguments, out: $stdout, version: PluginInfo.version, upgrades: UPGRADES, now: Time.now)
+    def run(arguments, out: $stdout, version: PluginInfo.version, upgrades: UPGRADES, update: -> { PluginInfo.update }, now: Time.now)
       json = arguments.include?('--json')
       case arguments - ['--json']
       when ['status']
-        report = status(version:, upgrades:)
+        report = status(version:, upgrades:).merge('update' => update.call)
         out.puts(json ? JSON.pretty_generate(report) : describe(report))
       when ['done']
         raise ReproUsage, 'setup done: this copy has no plugin version to record' unless version
@@ -51,19 +51,23 @@ module GenerateReviewArtifact
     end
 
     def describe(report)
+      lines = []
       if report['setup_due']
-        return 'setup due: the review page has not been set up for this user. ' \
-               "Run the skill's Guided setup with the user, then `review-page setup done`."
+        lines << 'setup due: the review page has not been set up for this user. ' \
+                 "Run the skill's Guided setup with the user, then `review-page setup done`."
+      elsif report['upgrade'].any?
+        lines << "upgrade due: set up at #{report['set_up_at'] || 'an earlier version'}, now #{report['version']}. " \
+                 'Ask the user about each item below the way Guided setup does, then run `review-page setup done`:'
+        report['upgrade'].each do |entry|
+          names = entry['keys'].map { "key #{it}" } + entry['settings'].map { "setting #{it}" }
+          lines << "  - #{entry['version']}: #{names.join(', ')}: #{entry['note']}"
+        end
       end
-      return "nothing due (#{report['version']})" if report['upgrade'].empty?
-
-      lines = ["upgrade due: set up at #{report['set_up_at'] || 'an earlier version'}, now #{report['version']}. " \
-               'Ask the user about each item below the way Guided setup does, then run `review-page setup done`:']
-      report['upgrade'].each do |entry|
-        names = entry['keys'].map { "key #{it}" } + entry['settings'].map { "setting #{it}" }
-        lines << "  - #{entry['version']}: #{names.join(', ')}: #{entry['note']}"
+      if (update = report['update'])
+        lines << "update available: #{update['latest']} (this is #{update['version']}). Tell the user to run " \
+                 "#{update['commands'].map { "`#{it}`" }.join(', then ')}, and to start a new session."
       end
-      lines.join("\n")
+      lines.empty? ? "nothing due (#{report['version']})" : lines.join("\n")
     end
 
     def record_path = File.join(ENV['XDG_STATE_HOME'] || File.expand_path('~/.local/state'), 'framework-review-page', 'setup.json')
