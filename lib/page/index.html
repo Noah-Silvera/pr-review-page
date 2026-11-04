@@ -608,7 +608,7 @@ function crumbs(parts, prev, next) {
     h('a', { class: 'crumb-pr', href: '#', title: `#${p.number} ${p.title}` }, `#${p.number} ${p.title}`),
     parts.filter(Boolean).map((x) => [h('span', { class: 'muted', 'aria-hidden': 'true' }, '/'), x instanceof Node ? x : h('span', {}, x)]),
     h('span', { class: 'row', style: 'margin-left: auto; gap: 6px 14px' },
-      roundList().map((r) => h('a', { href: `#round-${r.round}`, title: r.static ? 'Static round' : r.stack === 'up' ? 'Specs ran' : null }, `Round ${r.round}`)),
+      roundList().map((r) => h('a', { href: `#round-${r.round}`, title: r.static ? 'Static round' : (r.specs === 'ran' || r.stack === 'up') ? 'Specs ran' : null }, `Round ${r.round}`)),
       h('a', { href: p.url, target: '_blank', rel: 'noopener' }, 'GitHub ↗'),
       prev ? h('a', { href: prev }, '← Previous') : null,
       next ? h('a', { href: next }, 'Next →') : null,
@@ -672,6 +672,16 @@ function sidebar(active) {
 }
 const roundList = () => Object.values(S.rounds).filter((r) => r && r.round != null).sort((a, b) => Number(b.round) - Number(a.round));
 const VERDICT_CLS = { addressed: 'ok', partly: 'edit', 'pushed back: unsound': 'del', 'pushed back: sound': 'accent', 'asks you a question': 'purple' };
+function resumeCard(command) {
+  const code = h('code', { class: 'mono', style: 'overflow-wrap: anywhere' }, command);
+  const copy = h('button', { class: 'btn', type: 'button', onclick: async () => {
+    try { await navigator.clipboard.writeText(command); copy.textContent = 'Copied'; } catch (e) {
+      const range = document.createRange(); range.selectNodeContents(code);
+      const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+    }
+  } }, 'Copy');
+  return h('section', { class: 'card pad stack', style: 'gap: 8px' }, h('h2', {}, 'Continue this round'), h('div', { class: 'row', style: 'gap: 8px' }, code, copy));
+}
 function roundView(n) {
   const r = Object.values(S.rounds).find((x) => x && Number(x.round) === n);
   if (!r) return [crumbs([]), h('div', { class: 'card pad empty' }, 'No such round in this review. ', h('a', { href: '#' }, 'Back to the first commit'))];
@@ -705,7 +715,8 @@ function roundView(n) {
   };
   return [crumbs([`Round ${n}`]),
     r.static ? h('div', { class: 'banner', role: 'alert' }, h('strong', {}, 'Static round: no specs were run.'), r.static_reason ? ` ${r.static_reason[0].toUpperCase()}${r.static_reason.slice(1)}.` : '') : null,
-    r.stack === 'up' ? h('div', { class: 'banner info' }, 'Specs ran on a dev stack for this round.') : null,
+    (r.specs === 'ran' || r.stack === 'up') ? h('div', { class: 'banner info' }, 'Specs ran for this round.') : null,
+    r.resume ? resumeCard(r.resume) : null,
     ...banners(),
     r.summary ? h('p', { style: 'margin: 0' }, r.summary) : null,
     parts.length ? h('p', { class: 'muted', style: 'margin: 0' }, parts.join(' · ')) : null,

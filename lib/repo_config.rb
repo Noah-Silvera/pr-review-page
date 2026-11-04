@@ -19,7 +19,10 @@ module GenerateReviewArtifact
       'repro.publish.trailers' => { kind: :strings, default: [], about: 'lines added last to every published commit message' },
       'repro.publish.skip_ci' => { kind: :bool, default: true, about: 'add [skip ci] to published commit messages' },
       'repro.publish.run_hints' => { kind: :strings, default: ['git'], about: 'how the message tells readers to run the spec: git, jj or both' },
-      'repro.publish.check_command' => { kind: :command, default: nil, about: 'run before every publish with the message file and each published file appended; non-zero refuses' }
+      'repro.publish.check_command' => { kind: :command, default: nil, about: 'run before every publish with the message file and each published file appended; non-zero refuses' },
+      'round.specs' => { kind: :enum, values: %w[auto static], default: 'auto', about: 'auto = a round runs specs when there is new code and a repro runner; static = never' },
+      'round.reviewer_model' => { kind: :string, default: nil, about: "model that re-reviews new code in a round; unset = the session's model" },
+      'round.resume_command' => { kind: :string, default: 'claude --resume {session}', about: 'command shown on a round to continue it, with {session} {key} {number} {dir}' }
     }.freeze
 
     attr_reader :repo

@@ -57,4 +57,16 @@ class ReproJjTest < Minitest::Test
     assert_equal @shas[0], vcs.merge_base(@shas[0], @shas[2])
     assert_equal @shas[2], vcs.resolve(vcs.head_rev)
   end
+
+  def test_jj_reads_a_file_as_of_a_commit
+    vcs = GenerateReviewArtifact::ReproVcs.locate('acme/shop', start: @root)
+
+    assert_equal ["v1\n", "v2\n", nil], [vcs.file_at(@shas[0], 'lib.txt'), vcs.file_at(@shas[1], 'lib.txt'), vcs.file_at(@shas[0], 'other.txt')]
+  end
+
+  def test_jj_file_at_refuses_an_unknown_commit
+    vcs = GenerateReviewArtifact::ReproVcs.locate('acme/shop', start: @root)
+
+    assert_raises(GenerateReviewArtifact::Commands::Refused) { vcs.file_at('f' * 40, 'lib.txt') }
+  end
 end

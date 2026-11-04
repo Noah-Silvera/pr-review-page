@@ -43,6 +43,14 @@ module GenerateReviewArtifact
 
       def merge_base(first, second) = lines('merge-base', first, second).first || raise(Refused, "no merge base between #{first} and #{second}")
 
+      def file_at(sha, path)
+        out, err, status = ReproVcs.capture('git', '-C', root, 'show', "#{resolve(sha)}:#{path}")
+        return out.dup.force_encoding('UTF-8') if status.success?
+        return nil if err.match?(/does not exist|exists on disk, but not in/)
+
+        raise Refused, "git show failed: #{err.strip}"
+      end
+
       def with_checkout(sha, parent)
         holder = Dir.mktmpdir('checkout', parent)
         dir = File.join(holder, 'tree')
@@ -93,6 +101,14 @@ module GenerateReviewArtifact
       def merge_base(first, second)
         found = lines('log', '--no-graph', '-r', "fork_point(#{first} | #{second})", '-T', 'commit_id ++ "\n"', '--ignore-working-copy')
         found.size == 1 ? found.first : raise(Refused, "no single merge base between #{first} and #{second}")
+      end
+
+      def file_at(sha, path)
+        out, err, status = ReproVcs.capture('jj', '-R', root, 'file', 'show', '--ignore-working-copy', '-r', sha, %(root-file:"#{path}"))
+        return out.dup.force_encoding('UTF-8') if status.success?
+        return nil if err.match?(/No such path/i)
+
+        raise Refused, "jj file show failed: #{err.strip.lines.first}"
       end
 
       def with_checkout(sha, parent)
