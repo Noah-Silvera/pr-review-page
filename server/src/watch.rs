@@ -1,4 +1,4 @@
-use super::{html_escape, open_db, repo_part_ok, setting_bool, utc_now, ISO, STAMP};
+use super::{html_escape, open_db, repo_part_ok, setting_bool, setting_int, utc_now, ISO, STAMP};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
 use std::collections::VecDeque;
@@ -132,6 +132,11 @@ impl Dispatcher {
         self.q.lock().unwrap().running = None;
     }
 
+    fn queued(&self, kind: Kind) -> i64 {
+        let q = self.q.lock().unwrap();
+        (q.jobs.iter().chain(q.running.iter()).filter(|j| j.kind == kind).count()) as i64
+    }
+
     pub fn busy(&self) -> bool {
         let q = self.q.lock().unwrap();
         !q.jobs.is_empty() || q.running.is_some()
@@ -169,6 +174,28 @@ pub fn start(cfg: Config, db: &str) -> Arc<Dispatcher> {
         (Err(e), _) | (_, Err(e)) => eprintln!("watch: cannot open database {db}: {e}"),
     }
     disp
+}
+
+fn started_today(conn: &Connection, kind: Kind, finished_only: bool) -> i64 {
+    let sql = if finished_only {
+        "SELECT COUNT(*) FROM dispatches WHERE kind=?1 AND date(started_at)=date('now') AND finished_at IS NOT NULL"
+    } else {
+        "SELECT COUNT(*) FROM dispatches WHERE kind=?1 AND date(started_at)=date('now')"
+    };
+    conn.query_row(sql, [kind.name()], |r| r.get(0)).unwrap_or(0)
+}
+
+fn day_cap(conn: &Connection, kind: Kind) -> i64 {
+    let key = match kind {
+        Kind::Review => "dispatch_reviews_per_day",
+        Kind::Round => "dispatch_rounds_per_day",
+    };
+    setting_int(conn, key).unwrap_or(0)
+}
+
+fn cap_reached(conn: &Connection, disp: &Dispatcher, kind: Kind) -> bool {
+    let cap = day_cap(conn, kind);
+    cap > 0 && started_today(conn, kind, true) + disp.queued(kind) >= cap
 }
 
 fn migrate(conn: &Connection) -> rusqlite::Result<()> {
@@ -324,7 +351,7 @@ fn check_page(sh: &Shared, conn: &Connection, disp: &Dispatcher, key: &str) -> R
         conn.execute("UPDATE watch_seen SET round_pending_at=?2 WHERE key=?1", params![key, now_ms()])?;
     }
     let pending: Option<i64> = conn.query_row("SELECT round_pending_at FROM watch_seen WHERE key=?1", [key], |r| r.get(0))?;
-    if pending.is_some_and(|at| now_ms() - at >= sh.round_settle.as_millis() as i64) {
+    if pending.is_some_and(|at| now_ms() - at >= sh.round_settle.as_millis() as i64) && !cap_reached(conn, disp, Kind::Round) {
         match run_logged(sh, conn, &sh.round_status, "round-status", key, Some(SYNC_TIMEOUT)) {
             Ok(Some(0)) => {
                 disp.enqueue(Job { key: key.to_string(), kind: Kind::Round });
@@ -353,6 +380,9 @@ fn check_repo(sh: &Shared, conn: &Connection, disp: &Dispatcher, owner: &str, re
         )?;
         if known || setting_bool(conn, "dispatch_on") != Some(true) || !sh.review.enabled() {
             continue;
+        }
+        if cap_reached(conn, disp, Kind::Review) {
+            break;
         }
         conn.execute("INSERT INTO dispatched_reviews(key, at) VALUES(?1, ?2)", params![key, utc_now(conn, ISO)])?;
         disp.enqueue(Job { key, kind: Kind::Review });
@@ -475,6 +505,7 @@ pub fn status_html(conn: &Connection) -> String {
         })
         .unwrap_or_default();
     out.push_str("<h2>Recent dispatches</h2>");
+    out.push_str(&usage_html(conn));
     if rows.is_empty() {
         out.push_str("<p class=\"st\">None yet.</p>");
         return out;
@@ -498,4 +529,20 @@ pub fn status_html(conn: &Connection) -> String {
     }
     out.push_str("</table>");
     out
+}
+
+fn usage_line(conn: &Connection, kind: Kind, label: &str) -> (String, bool) {
+    let (cap, used) = (day_cap(conn, kind), started_today(conn, kind, false));
+    if cap == 0 {
+        (format!("{used} {label} (no cap)"), false)
+    } else {
+        (format!("{used} of {cap} {label}"), used >= cap)
+    }
+}
+
+fn usage_html(conn: &Connection) -> String {
+    let (reviews, r_full) = usage_line(conn, Kind::Review, "reviews");
+    let (rounds, o_full) = usage_line(conn, Kind::Round, "rounds");
+    let tail = if r_full || o_full { "; cap reached; the rest wait until 00:00 UTC" } else { "" };
+    format!("<p class=\"st\">Today (UTC): {reviews}, {rounds} started{tail}</p>")
 }

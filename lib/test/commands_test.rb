@@ -172,6 +172,15 @@ class CommandsTest < Minitest::Test
     assert_equal 'no', Commands.settings(site, 'get', 'dispatch_rounds')
   end
 
+  def test_settings_set_changes_a_daily_cap_as_a_number
+    site = FakeSite.new
+    site.stored_settings = site.stored_settings.merge('dispatch_reviews_per_day' => 5)
+    Commands.settings(site, 'set', 'dispatch_reviews_per_day', '0')
+
+    assert_equal '0', Commands.settings(site, 'get', 'dispatch_reviews_per_day')
+    assert_equal 0, site.settings['dispatch_reviews_per_day']
+  end
+
   def test_settings_set_refuses_what_it_cannot_read
     site = FakeSite.new
     [%w[nope yes], %w[repro_eager maybe], %w[repro_attempts two]].each do |key, value|

@@ -220,6 +220,10 @@ fn setting_bool(conn: &Connection, key: &str) -> Option<bool> {
     stored_settings(conn).ok().and_then(|(s, _)| s.get(key).and_then(Value::as_bool))
 }
 
+fn setting_int(conn: &Connection, key: &str) -> Option<i64> {
+    stored_settings(conn).ok().and_then(|(s, _)| s.get(key).and_then(Value::as_i64))
+}
+
 // A service manager (systemd socket activation, launchd) can open the port itself and start this
 // process on the first request. Then the socket is inherited and must be on the same loopback
 // address as --bind; otherwise we bind --bind ourselves.
@@ -904,10 +908,10 @@ fn dashboard(conn: &Connection) -> Res {
     Ok(Out { status: 200, body: page.into_bytes(), ctype: "text/html; charset=utf-8".into(), location: None })
 }
 
-const SETTINGS_KEYS: [&str; 6] = ["repro_on_request", "repro_attempts", "repro_eager", "watch_on", "dispatch_on", "dispatch_rounds"];
+const SETTINGS_KEYS: [&str; 8] = ["repro_on_request", "repro_attempts", "repro_eager", "watch_on", "dispatch_on", "dispatch_rounds", "dispatch_reviews_per_day", "dispatch_rounds_per_day"];
 
 fn default_settings() -> Value {
-    json!({ "repro_on_request": true, "repro_attempts": 2, "repro_eager": false, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false })
+    json!({ "repro_on_request": true, "repro_attempts": 2, "repro_eager": false, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false, "dispatch_reviews_per_day": 5, "dispatch_rounds_per_day": 4 })
 }
 
 fn bad_settings(msg: &str) -> ApiErr {
@@ -923,10 +927,15 @@ fn check_settings(v: &Value) -> Result<(), ApiErr> {
         let x = o.get(k).ok_or_else(|| bad_settings(&format!("{k} is required")))?;
         let ok = match k {
             "repro_attempts" => x.as_i64().is_some_and(|n| (1..=5).contains(&n)),
+            "dispatch_reviews_per_day" | "dispatch_rounds_per_day" => x.as_i64().is_some_and(|n| (0..=50).contains(&n)),
             _ => x.is_boolean(),
         };
         if !ok {
-            let want = if k == "repro_attempts" { "an integer from 1 to 5" } else { "true or false" };
+            let want = match k {
+                "repro_attempts" => "an integer from 1 to 5",
+                "dispatch_reviews_per_day" | "dispatch_rounds_per_day" => "an integer from 0 to 50",
+                _ => "true or false",
+            };
             return Err(bad_settings(&format!("{k} must be {want}")));
         }
     }
@@ -1000,11 +1009,13 @@ table{border-collapse:collapse;width:100%;font-size:.85rem}th,td{text-align:left
 <div class="row"><label><input type="checkbox" id="watch_on"> Watch GitHub for changes</label><p>On: the server checks the pages' pull requests for new commits and updates, refreshes a page when its pull request changed, and stays running instead of exiting when idle. Default: on.</p></div>
 <div class="row"><label><input type="checkbox" id="dispatch_on"> Start reviews for new review requests</label><p>On: a pull request that asks for your review, in a watched repository and with no page yet, gets a review started once. Default: off.</p></div>
 <div class="row"><label><input type="checkbox" id="dispatch_rounds"> Start a new round when a pull request changes</label><p>On (and with the setting above on): an open pull request with a page that changed is checked, and a new round starts when one is due. Default: off.</p></div>
+<div class="row"><label for="dispatch_reviews_per_day">Reviews started per day</label> <input type="number" id="dispatch_reviews_per_day" min="0" max="50" step="1"><p>Most reviews started by the server in one UTC day; more wait for the next day. 0 = no cap. Default: 5.</p></div>
+<div class="row"><label for="dispatch_rounds_per_day">Rounds started per day</label> <input type="number" id="dispatch_rounds_per_day" min="0" max="50" step="1"><p>Most rounds started by the server in one UTC day; more wait for the next day. 0 = no cap. Default: 4.</p></div>
 <button type="submit">Save</button><span id="msg" role="status"></span>
 </form>
 <!--status-->
 <script>
-const KEYS=['repro_on_request','repro_attempts','repro_eager','watch_on','dispatch_on','dispatch_rounds'];
+const KEYS=['repro_on_request','repro_attempts','repro_eager','watch_on','dispatch_on','dispatch_rounds','dispatch_reviews_per_day','dispatch_rounds_per_day'];
 let version=0;
 const msg=document.getElementById('msg');
 function say(t,c){msg.textContent=t;msg.className=c||''}

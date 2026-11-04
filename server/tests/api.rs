@@ -551,21 +551,21 @@ fn settings_default_then_write_and_read_back() {
     assert_eq!(r.status, 200, "{}", r.body);
     let v = r.json();
     assert_eq!(v["version"], 0);
-    assert_eq!(v["settings"], json!({ "repro_on_request": true, "repro_attempts": 2, "repro_eager": false, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false }));
+    assert_eq!(v["settings"], json!({ "repro_on_request": true, "repro_attempts": 2, "repro_eager": false, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false, "dispatch_reviews_per_day": 5, "dispatch_rounds_per_day": 4 }));
     assert_eq!(v["defaults"], v["settings"]);
-    let w = send(&s, "PUT", "/api/settings", json!({ "settings": { "repro_on_request": false, "repro_attempts": 4, "repro_eager": true, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false }, "if_version": 0 }));
+    let w = send(&s, "PUT", "/api/settings", json!({ "settings": { "repro_on_request": false, "repro_attempts": 4, "repro_eager": true, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false, "dispatch_reviews_per_day": 5, "dispatch_rounds_per_day": 4 }, "if_version": 0 }));
     assert_eq!(w.status, 200, "{}", w.body);
     assert_eq!(w.json()["version"], 1);
     let again = get(&s, "/api/settings").json();
     assert_eq!(again["version"], 1);
-    assert_eq!(again["settings"], json!({ "repro_on_request": false, "repro_attempts": 4, "repro_eager": true, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false }));
+    assert_eq!(again["settings"], json!({ "repro_on_request": false, "repro_attempts": 4, "repro_eager": true, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false, "dispatch_reviews_per_day": 5, "dispatch_rounds_per_day": 4 }));
     assert_eq!(again["defaults"]["repro_attempts"], 2);
 }
 
 #[test]
 fn settings_stale_version_is_refused() {
     let s = start();
-    let body = json!({ "settings": { "repro_on_request": true, "repro_attempts": 3, "repro_eager": false, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false } });
+    let body = json!({ "settings": { "repro_on_request": true, "repro_attempts": 3, "repro_eager": false, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false, "dispatch_reviews_per_day": 5, "dispatch_rounds_per_day": 4 } });
     assert_eq!(send(&s, "PUT", "/api/settings", body.clone()).status, 200);
     let mut stale = body.clone();
     stale["if_version"] = json!(0);
@@ -579,14 +579,14 @@ fn settings_stale_version_is_refused() {
 #[test]
 fn settings_unknown_keys_and_bad_values_are_refused_not_stored() {
     let s = start();
-    let ok = json!({ "repro_on_request": true, "repro_attempts": 2, "repro_eager": false, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false });
+    let ok = json!({ "repro_on_request": true, "repro_attempts": 2, "repro_eager": false, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false, "dispatch_reviews_per_day": 5, "dispatch_rounds_per_day": 4 });
     let cases = vec![
-        json!({ "repro_on_request": true, "repro_attempts": 2, "repro_eager": false, "extra": 1, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false }),
-        json!({ "repro_on_request": true, "repro_attempts": 0, "repro_eager": false, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false }),
-        json!({ "repro_on_request": true, "repro_attempts": 6, "repro_eager": false, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false }),
-        json!({ "repro_on_request": true, "repro_attempts": 2.5, "repro_eager": false, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false }),
-        json!({ "repro_on_request": true, "repro_attempts": "2", "repro_eager": false, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false }),
-        json!({ "repro_on_request": "yes", "repro_attempts": 2, "repro_eager": false, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false }),
+        json!({ "repro_on_request": true, "repro_attempts": 2, "repro_eager": false, "extra": 1, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false, "dispatch_reviews_per_day": 5, "dispatch_rounds_per_day": 4 }),
+        json!({ "repro_on_request": true, "repro_attempts": 0, "repro_eager": false, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false, "dispatch_reviews_per_day": 5, "dispatch_rounds_per_day": 4 }),
+        json!({ "repro_on_request": true, "repro_attempts": 6, "repro_eager": false, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false, "dispatch_reviews_per_day": 5, "dispatch_rounds_per_day": 4 }),
+        json!({ "repro_on_request": true, "repro_attempts": 2.5, "repro_eager": false, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false, "dispatch_reviews_per_day": 5, "dispatch_rounds_per_day": 4 }),
+        json!({ "repro_on_request": true, "repro_attempts": "2", "repro_eager": false, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false, "dispatch_reviews_per_day": 5, "dispatch_rounds_per_day": 4 }),
+        json!({ "repro_on_request": "yes", "repro_attempts": 2, "repro_eager": false, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false, "dispatch_reviews_per_day": 5, "dispatch_rounds_per_day": 4 }),
         json!({ "repro_on_request": true, "repro_attempts": 2, "repro_eager": false, "watch_on": true, "dispatch_on": false }),
     ];
     for c in cases {
@@ -603,7 +603,7 @@ fn settings_unknown_keys_and_bad_values_are_refused_not_stored() {
 #[test]
 fn settings_writes_have_the_same_request_protection() {
     let s = start();
-    let body = json!({ "settings": { "repro_on_request": false, "repro_attempts": 2, "repro_eager": false, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false } }).to_string();
+    let body = json!({ "settings": { "repro_on_request": false, "repro_attempts": 2, "repro_eager": false, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false, "dispatch_reviews_per_day": 5, "dispatch_rounds_per_day": 4 } }).to_string();
     let cases: Vec<Vec<(&str, &str)>> = vec![
         vec![("Host", HOST), ("Content-Type", "application/json")],
         vec![("Host", HOST), ("Content-Type", "text/plain"), ("X-Review-Site", "1")],
@@ -814,7 +814,7 @@ mod watching {
         assert_eq!(v["version"], 5);
         assert_eq!(
             v["settings"],
-            json!({ "repro_on_request": false, "repro_attempts": 3, "repro_eager": true, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false })
+            json!({ "repro_on_request": false, "repro_attempts": 3, "repro_eager": true, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false, "dispatch_reviews_per_day": 5, "dispatch_rounds_per_day": 4 })
         );
         settings(&s, json!({ "dispatch_on": true }));
         assert_eq!(get(&s, "/api/settings").json()["settings"]["dispatch_on"], true);
@@ -834,6 +834,72 @@ mod watching {
             }
         }
         assert_eq!(get(&s, "/api/settings").json()["version"], 0);
+    }
+
+    #[test]
+    fn the_daily_caps_accept_zero_to_fifty_and_refuse_the_rest() {
+        let s = start();
+        let ok = get(&s, "/api/settings").json()["settings"].clone();
+        assert_eq!(ok["dispatch_reviews_per_day"], 5);
+        assert_eq!(ok["dispatch_rounds_per_day"], 4);
+        for key in ["dispatch_reviews_per_day", "dispatch_rounds_per_day"] {
+            for bad in [json!(51), json!(-1), json!(1.5), json!("3"), Value::Null] {
+                let mut st = ok.clone();
+                st[key] = bad.clone();
+                let r = send(&s, "PUT", "/api/settings", json!({ "settings": st }));
+                assert_eq!(r.status, 400, "{key} {bad}");
+                assert!(r.body.contains("an integer from 0 to 50"), "{}", r.body);
+            }
+            settings(&s, json!({ key: 0 }));
+            settings(&s, json!({ key: 50 }));
+        }
+    }
+
+    #[test]
+    fn a_review_cap_starts_some_and_leaves_the_rest_undispatched() {
+        let s = start_watch(&["--watch-repo", "acme/shop"]);
+        std::fs::write(s.dir.join("search.json"), r#"{"items":[{"number":9},{"number":8}]}"#).unwrap();
+        settings(&s, json!({ "dispatch_on": true, "dispatch_reviews_per_day": 1 }));
+        assert!(until(5, || count(&s, "cmd-log", "review end") == 1));
+        two_ticks(&s, "search/issues");
+        two_ticks(&s, "search/issues");
+        assert_eq!(count(&s, "cmd-log", "review start"), 1);
+        let c = rusqlite::Connection::open(s.dir.join("t.sqlite3")).unwrap();
+        let rows: i64 = c.query_row("SELECT COUNT(*) FROM dispatched_reviews", [], |r| r.get(0)).unwrap();
+        assert_eq!(rows, 1, "the pull request over the cap is not recorded");
+        assert!(until(5, || get(&s, "/settings").body.contains("1 of 1 reviews")));
+        assert!(get(&s, "/settings").body.contains("cap reached; the rest wait until 00:00 UTC"));
+    }
+
+    #[test]
+    fn a_review_cap_of_zero_starts_them_all() {
+        let s = start_watch(&["--watch-repo", "acme/shop"]);
+        std::fs::write(s.dir.join("search.json"), r#"{"items":[{"number":9},{"number":8},{"number":6}]}"#).unwrap();
+        settings(&s, json!({ "dispatch_on": true, "dispatch_reviews_per_day": 0 }));
+        assert!(until(8, || count(&s, "cmd-log", "review end") == 3));
+        assert!(until(5, || get(&s, "/settings").body.contains("3 reviews (no cap)")));
+    }
+
+    #[test]
+    fn a_round_cap_holds_the_second_round_until_the_cap_allows_it() {
+        let s = start_watch(&[]);
+        settings(&s, json!({ "dispatch_on": true, "dispatch_rounds": true, "dispatch_rounds_per_day": 1 }));
+        std::fs::write(s.dir.join("rs-exit"), "0").unwrap();
+        for n in [7, 8] {
+            pull(&s, n, "t1", "aaa", "open");
+            page(&s, n);
+        }
+        two_ticks(&s, "pulls/8");
+        for n in [7, 8] {
+            pull(&s, n, "t2", "aaa", "open");
+        }
+        assert!(until(5, || count(&s, "cmd-log", "round end") == 1));
+        two_ticks(&s, "pulls/8");
+        two_ticks(&s, "pulls/8");
+        assert_eq!(count(&s, "cmd-log", "round start"), 1);
+        assert_eq!(count(&s, "rs-log", ""), 1, "no round-status call while the cap is reached");
+        settings(&s, json!({ "dispatch_rounds_per_day": 0 }));
+        assert!(until(8, || count(&s, "cmd-log", "round end") == 2), "the held round fires once the cap allows it");
     }
 
     #[test]
