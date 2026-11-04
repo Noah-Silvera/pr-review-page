@@ -9,7 +9,12 @@ module GenerateReviewArtifact
     KEYS = {
       'repro.runner' => { kind: :enum, values: %w[auto command none], default: 'none', about: 'how reproduction specs run; none = off' },
       'repro.classifier' => { kind: :enum, values: %w[rspec exit_code], default: 'exit_code', about: 'how a reproduction run is judged' },
-      'repro.guidance' => { kind: :string, default: nil, about: "where this repo's spec-writing guidance lives" }
+      'repro.guidance' => { kind: :string, default: nil, about: "where this repo's spec-writing guidance lives" },
+      'repro.setup' => { kind: :commands, default: [], about: 'commands run in the temporary checkout before the test, each an argument list' },
+      'repro.test_command' => { kind: :command, default: nil, about: 'auto runner: the test command, with {spec_path} and {json_out}' },
+      'repro.command' => { kind: :command, default: nil, about: 'command runner: one command per run, with {rev} {spec_file} {spec_path} {patch} {json_out} {repo_dir}' },
+      'repro.timeout' => { kind: :int, default: 1800, about: 'seconds a reproduction run may take' },
+      'repro.display_command' => { kind: :string, default: nil, about: 'the test command shown to readers, with {spec_path}' }
     }.freeze
 
     attr_reader :repo
@@ -18,6 +23,33 @@ module GenerateReviewArtifact
       @repo = repo
       @checkout = checkout
       @keys = keys
+    end
+
+    def self.root_of(start)
+      dir = File.expand_path(start)
+      loop do
+        return dir if File.exist?(File.join(dir, '.git')) || File.exist?(File.join(dir, '.jj'))
+
+        parent = File.dirname(dir)
+        return nil if parent == dir
+
+        dir = parent
+      end
+    end
+
+    def self.origin_repo(root)
+      out, status = Open3.capture2e('git', '-C', root, 'remote', 'get-url', 'origin')
+      return nil unless status.success?
+
+      match = out.strip.match(%r{github\.com[:/]([^/\s]+)/([^/\s]+?)(?:\.git)?/?\z})
+      match && "#{match[1]}/#{match[2]}"
+    rescue Errno::ENOENT
+      nil
+    end
+
+    def self.origin_mismatch(root, repo)
+      actual = origin_repo(root)
+      actual && !actual.casecmp?(repo) ? "checkout is #{actual}" : nil
     end
 
     def self.nest(path, value) = path.split('.').reverse.reduce(value) { |inner, part| { part => inner } }
@@ -105,29 +137,8 @@ module GenerateReviewArtifact
       @team_skip = team_path && origin_mismatch
     end
 
-    def checkout_root
-      dir = File.expand_path(@checkout)
-      loop do
-        return dir if File.exist?(File.join(dir, '.git')) || File.exist?(File.join(dir, '.jj'))
+    def checkout_root = self.class.root_of(@checkout)
 
-        parent = File.dirname(dir)
-        return nil if parent == dir
-
-        dir = parent
-      end
-    end
-
-    def origin_mismatch
-      out, status = Open3.capture2e('git', '-C', checkout_root, 'remote', 'get-url', 'origin')
-      return nil unless status.success?
-
-      match = out.strip.match(%r{github\.com[:/]([^/\s]+)/([^/\s]+?)(?:\.git)?/?\z})
-      return nil unless match
-
-      actual = "#{match[1]}/#{match[2]}"
-      actual.casecmp?(repo) ? nil : "checkout is #{actual}"
-    rescue Errno::ENOENT
-      nil
-    end
+    def origin_mismatch = self.class.origin_mismatch(checkout_root, repo)
   end
 end

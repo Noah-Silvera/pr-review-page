@@ -1,0 +1,89 @@
+require 'optparse'
+require_relative 'repro_check'
+require_relative 'repro_run'
+require_relative 'repro_store'
+require_relative 'repro_upload'
+require_relative 'state'
+
+module GenerateReviewArtifact
+  module ReproCommand
+    VERBS = %w[new edit list run check upload skip].freeze
+    CONTENT = { '--spec-path' => :spec_path, '--spec-file' => :spec_file, '--claim-file' => :claim_file, '--without-patch' => :without_patch,
+                '--removal-title' => :removal_title, '--breaks-patch' => :breaks_patch, '--breaks-title' => :breaks_title }.freeze
+    RUN = { '--on' => :on, '--base' => :base, '--head' => :head }.freeze
+    CHECK = { '--repo' => :repo, '--spec-path' => :spec_path, '--pass-file' => :pass_file, '--fail-file' => :fail_file, '--patch' => :patch, '--config' => :config }.freeze
+
+    module_function
+
+    def run(arguments, site:)
+      verb, *rest = arguments
+      raise ReproUsage, "repro takes one of #{VERBS.join(' ')}" unless VERBS.include?(verb)
+
+      send("do_#{verb}", rest, site)
+    end
+
+    def do_new(rest, _site)
+      options, (key, id) = parse(rest, CONTENT, arity: 2)
+      ReproStore.create(state(key), id, options)
+      0
+    end
+
+    def do_edit(rest, _site)
+      options, (key, id) = parse(rest, CONTENT, arity: 2)
+      ReproStore.edit(state(key), id, options)
+      0
+    end
+
+    def do_list(rest, _site)
+      _options, args = parse(rest, {}, arity: 1)
+      ReproStore.list(state(args.first))
+      0
+    end
+
+    def do_skip(rest, _site)
+      options, (key, id) = parse(rest, { '--reason' => :reason }, arity: 2)
+      ReproStore.skip(state(key), id, options[:reason])
+      0
+    end
+
+    def do_upload(rest, site)
+      _options, args = parse(rest, {}, arity: 1)
+      review = state(args.first)
+      ReproUpload.call(site, review.key, review.dir)
+      0
+    end
+
+    def do_check(rest, _site)
+      options, = parse(rest, CHECK, arity: 0)
+      ReproCheck.call(options)
+      0
+    end
+
+    def do_run(rest, _site)
+      options, (key, id) = parse(rest, RUN, arity: 2, repeated: '--expect', flags: %w[--without])
+      state = state(key)
+      repo = state.key.split('/').first(2).join('/')
+      record, path = ReproRun.new(state:, id:, repo:, options:).call
+      detail = record['mode_kind'] ? "sanity #{record['sanity']} · sensitivity #{record['sensitivity']}" : record['qualifier']
+      puts "#{id}: #{record['verdict']} (#{detail}, #{record['level']}) record #{path}"
+      record['verdict'] == 'could_not_check' ? 3 : 0
+    end
+
+    def state(ref) = State.new(State.parse_ref(ref))
+
+    def parse(arguments, valued, arity:, repeated: nil, flags: [])
+      options = {}
+      parser = OptionParser.new do |o|
+        valued.each { |flag, name| o.on("#{flag} VALUE") { options[name] = it } }
+        o.on("#{repeated} VALUE") { (options[:expect] ||= []) << it } if repeated
+        flags.each { |flag| o.on(flag) { options[flag.delete_prefix('--').to_sym] = true } }
+      end
+      rest = parser.parse(arguments)
+      raise ReproUsage, "expected #{arity} argument(s), got #{rest.size}: #{rest.join(' ')}" unless rest.size == arity
+
+      [options, rest]
+    rescue OptionParser::ParseError => e
+      raise ReproUsage, e.message
+    end
+  end
+end

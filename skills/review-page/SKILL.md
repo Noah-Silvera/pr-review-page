@@ -45,7 +45,7 @@ A page's key is `<owner>/<repo>/<number>`. Each review has a state directory, `$
    }
    ```
 
-   Labels: `issue suggestion nitpick question thought praise chore commit`. Tags: `blocking non-blocking if-minor`. Confidence: `verified plausible reproduced not_reproduced` (the last two come from a repro, see Extensions). `id` matches `[a-z0-9-]+` and is unique. `commit` is the PR commit that last touched `file:line` (`git blame`), and `line` is a line of the PR's head.
+   Labels: `issue suggestion nitpick question thought praise chore commit`. Tags: `blocking non-blocking if-minor`. Confidence: `verified plausible reproduced not_reproduced` (the last two come from a repro, see Reproduce findings). `id` matches `[a-z0-9-]+` and is unique. `commit` is the PR commit that last touched `file:line` (`git blame`), and `line` is a line of the PR's head.
    From a code review that reports findings as JSON (`file`, `line`, `short_summary`, `summary`, `failure_scenario`, `category`, `verdict`), write that report to a file and run `review-page findings from-code-review --input report.json --repo owner/name --pr 123 --out findings.json [--tag blocking|non-blocking|if-minor]`. `CONFIRMED` becomes `verified`, anything else `plausible`; a correctness or security category is an `issue`, other categories a `suggestion`. Each finding's `commit` is found by `git blame` in the current checkout (run it at the PR head), falling back to the last PR commit that touched the file. Set `tag` per finding yourself afterwards; the flag only sets the default. A review skill of your own only has to produce the `findings.json` above.
 3. `review-page build --findings findings.json` (writes to the state directory's `build/`; `--out <dir>` picks another place). Exit 1 lists the schema problems, or a finding that names something the repository itself never mentions but that appears in the configured terms file: reword it. Re-run until it is clean.
 4. `review-page publish --key <owner>/<repo>/<number>` (or `--dir <dir>` holding a `build/`) uploads the page, seeds the findings, runs one sync so the reviewer's pending review and the PR's comments come in, writes `url` and prints the link. It refuses when the PR already has a page. If the first sync fails (for example `gh` is not signed in), the page is still created and the error names the `sync --key ... --apply private` to run once it is fixed; a second `publish` would refuse. Give the reviewer the link.
@@ -67,7 +67,7 @@ The reviewer asks about a line, a range or a finding on the page. Questions are 
 
 1. `review-page threads --key <owner>/<repo>/<number>` prints the threads. Answer every `sent` one and ignore `held` ones.
 2. Answer from the code at `anchor.commit` (`git show <sha>:<path>`, `git grep <sha>`), citing `file:line`. A question that needs a sweep of the codebase gets the sweep.
-3. A message that asks for a repro ("can you reproduce this", "write a spec that shows it") is a repro request. Ask the server first: `review-page settings get repro_on_request` and `settings get repro_attempts`. Exit 3 means it could not be asked: say so in the answer and attempt nothing. If `repro_on_request` is yes, attempt it up to `repro_attempts` times with whatever repro verb an extension provides; if there is none, or it is no, say in the thread that thread repros are off and still answer the rest of the question. A repro needs a finding: a thread anchored on a line has none, so offer one first.
+3. A message that asks for a repro ("can you reproduce this", "write a spec that shows it") is a repro request. Ask the server first: `review-page settings get repro_on_request` and `settings get repro_attempts`. Exit 3 means it could not be asked: say so in the answer and attempt nothing. If `repro_on_request` is yes, attempt it up to `repro_attempts` times as described in "Reproduce findings"; if reproductions are not set up for the repository (`repro.runner` is `none`), or it is no, say in the thread that thread repros are off and still answer the rest of the question. A repro needs a finding: a thread anchored on a line has none, so offer one first.
 4. Write the answer to a temporary file and run `review-page answer --key ... --thread <id> --text-file <file>`. "Changed" means the reviewer added to the thread meanwhile: re-read it and answer the whole thread.
 5. A question that turns up a real issue: offer it as a new finding in chat, and on a yes add it to `findings.json`, rebuild, and ask before replacing the page.
 6. Never set `resolved`; the reviewer resolves. Summarise the answers in chat, one line each.
@@ -85,6 +85,46 @@ Run this on first use (when `review-page config show` prints no value for any ke
    - **Repro settings** (`repro_on_request`, `repro_attempts`, `repro_eager`): whether Claude may try to reproduce a finding with a spec when asked in a thread, how many attempts it gets, and whether every new page expects a repro for each finding. These live on the server and apply to every review on it.
 3. Write only the answers the user gave: `review-page config set <key> <value>` (several paths for `extensions`), `review-page config unset <key>` to go back to the default, `review-page settings set <key> yes|no|<n>`. A key the user did not change is never touched, and a value they already have is not rewritten.
 4. Finish by running `review-page config show` again and reading back what changed.
+
+## Set up reproductions
+
+Run this when the user asks to set up reproductions for a repository, or when `review-page repro run` refuses with "reproductions are not set up". It decides how a spec is run at an old commit of that repository. Everything here is read-only until the check passes: run nothing from the repository while investigating.
+
+1. Find the repository's name (`owner/name`) and the checkout. Run `review-page config show --repo owner/name` and report what is already set.
+2. Read, without running anything: the CI workflows, `bin/`, compose files, the Makefile or task runner, the README and contributing docs, the test framework's config, and whether the checkout is git or jj. Note what a test run needs: a database, an `.env` file, services, a build step, installed dependencies.
+3. Propose the settings, each with the file and line that justifies it. Quote the evidence; do not guess a value you cannot trace to a file.
+   - `repro.runner`: `auto` when one test command, run in a fresh checkout after some setup, is enough. `command` when the repository's own tooling must run each revision (a container, a remote runner): then `repro.command` gets one command that receives `{rev}`, `{spec_file}`, `{spec_path}`, `{patch}`, `{json_out}` and `{repo_dir}` and exits 0 for a passing spec, 1 for a failing one and 3 for "could not run".
+   - `repro.setup`: the commands a fresh checkout needs before the test runs (install dependencies, copy an env file). Each is an argument list, run with the checkout as the working directory. Never a shell string.
+   - `repro.test_command`: the command that runs one spec, with `{spec_path}` (repository-relative) and, for the rspec classifier, `{json_out}` (where it writes its JSON report).
+   - `repro.classifier`: `rspec` when the test command can write an RSpec JSON report (a failed example whose exception is an expectation failure counts as the spec failing; anything else is an error), otherwise `exit_code` (0 passes, 1 fails, anything else is an error).
+   - `repro.display_command`: how the test command is written for a reader, with `{spec_path}`.
+   - `repro.timeout` only if the default 1800 seconds is wrong.
+4. Ask the user where the repository's spec-writing guidance lives (a docs file, a skill, a style guide) and set `repro.guidance` to it; "nowhere" is a valid answer.
+5. Write the two probe specs in the repository's own test style, as files outside the checkout: one that passes at the checkout's HEAD commit and one that fails there on an assertion, not on a load or syntax error. Put the candidate settings in a JSON file outside the checkout (`{"repro": {"runner": "auto", ...}}`) and run `review-page repro check --repo owner/name --spec-path <repo-relative path> --pass-file <file> --fail-file <file> --config <candidate.json>`; add `--patch <file>` if the repository will use removal patches. The check runs both specs at HEAD through the proposed runner and classifier and also requires the checkout to be byte-identical afterwards. Explain any refusal from its output, adjust the proposal with the user and run it again.
+6. Only after `repro check: ok`, save the settings with `review-page config set --repo owner/name <key> <value...>` one key at a time, then read them back with `config show --repo owner/name`. If the check never passes, save nothing and say what blocked it.
+
+## Reproduce findings
+
+A finding that claims behaviour ("raises", "can't lower the quantity", a regression) can be tried with one spec, so the page says reproduced or not instead of "argued from reading". `review-page repro` keeps the spec and its runs with the review (`<state>/repro/<id>/`), runs it at old commits through the repository's runner and writes a verdict record.
+
+First ask the server: `review-page settings get repro_eager` and `settings get repro_attempts` (exit 3 is "could not ask": stop and say so, never assume a value). With `repro_eager` no, attempt nothing and say so in the report; a repro asked for in a finding's thread is separate (`repro_on_request`). With it yes, each finding a spec could show gets one spec. If `repro.runner` is `none` for the repository, offer "Set up reproductions" instead of attempting anything.
+
+1. Read the repository's spec-writing guidance (`repro.guidance` in `config show --repo owner/name`) before writing the spec. Write ONE spec at the highest practical level (request, then system, then unit). Assert the behaviour the finding claims would be correct, so the spec FAILS when the finding is right; a "raises" claim is `expect { ... }.not_to raise_error`. Never edit application code. A spec that calls out over HTTP needs an existing recorded response; nothing may record live. Write the claim as one short paragraph saying what goes wrong and when.
+2. `review-page repro new <key> <finding-id> --spec-path <repo-relative path> --spec-file <file> --claim-file <file>`. The finding id is the finding's id on the page (`[a-z0-9-]+`, never ending in `-without`, `-breaks` or `-copy`). `repro edit` replaces only what it is given; `repro list <key>` shows the spec and verdict per finding.
+3. `review-page repro run <key> <finding-id> --on <mode>`, the mode picked by what the finding claims:
+   - a commit introduced it: `--on <finding commit>` (runs it, its parent, the head; the parent is the control). Use `--on first` when the claim is about the PR as a whole but starts in its first commit.
+   - the PR as it stands is wrong, whatever commit did it: `--on head` (the head, then the base; the base passing is the control).
+   - the bug is already on the base and the PR only touches it: `--on base` (the base, then the head).
+   Override a default only when the claim says so, for example `--expect parent=pass` when the parent must pass for the finding to hold. The head defaults to the built review's head and the base to its merge base; `--head` and `--base` override them. Exit 0 is reproduced or not reproduced, exit 3 is "could not check" (say why from the record), exit 1 is refused, exit 2 is usage.
+4. At most `repro_attempts` attempts per finding: when the first is `not_reproduced` or exit 3, `repro edit` the spec and `repro run` again. For every finding you skip, `review-page repro skip <key> <finding-id> --reason "<why>"` (for example "needs production data", "naming claim, not behaviour").
+5. After the page exists: `review-page repro upload <key>`. It checks every record, writes each to the page and prints the page link.
+
+**A claim that code is unneeded** ("this callback can go", "works without X") is not shown by a spec on the PR as it stands: the spec must run with X removed.
+
+- Make a patch that removes X (and only X: no new files, nothing that touches the spec) and pass it as `repro new`/`repro edit --without-patch <file> --removal-title "<title>"`. Optionally a second patch with `--breaks-patch <file> --breaks-title "<title>"` that also removes the mechanism that would still do the job, so the spec has to fail without both.
+- `repro run <key> <id> --on <mode> --without` runs the spec on temporary checkouts: `subject` (X removed, expected pass), `unchanged` (X kept, expected pass), `sensitive` (X and the mechanism removed, expected fail; only with a breaks patch) and `head`. A pass with no `sensitive` run is weak: the spec might pass for any reason, so make the breaks patch unless nothing else could do the job. `--on base` makes no run with `--without`.
+
+A `not_reproduced` finding is not dropped: it shows red on the page and the reviewer decides. A repository without reproductions set up attempts none; the page says "Not attempted" with the recorded reason.
 
 ## Settings
 
@@ -108,7 +148,8 @@ Settings that differ per repository (`review-page config show --repo owner/name`
 
 - `review-page config show --repo owner/name` prints each key with its value and the layer it came from, then ignored keys and the team file that was read (or why not).
 - `review-page config set --repo owner/name <key> <value...>` writes into the config file's `repos.owner/name`; it checks the key and the value. `config unset --repo owner/name <key>` removes it.
-- Keys: `repro.runner` (`auto`, `command` or `none`, default `none`), `repro.classifier` (`rspec` or `exit_code`) and `repro.guidance` (where the repo's spec-writing guidance lives).
+- Keys: `repro.runner` (`auto`, `command` or `none`, default `none`), `repro.classifier` (`rspec` or `exit_code`), `repro.guidance` (where the repo's spec-writing guidance lives), `repro.setup` (commands run in the temporary checkout before the test), `repro.test_command` (auto runner), `repro.command` (command runner), `repro.timeout` (seconds, default 1800) and `repro.display_command` (the test command shown to readers). `config show --repo owner/name` says what each does.
+- A list value (`repro.command`, `repro.test_command`) is one JSON array argument, e.g. `config set --repo acme/shop repro.command '["bin/run","--rev","{rev}"]'`, or several plain arguments; `repro.setup` is a JSON array of arrays. Values may start with `--`.
 
 ### Links that keep working
 

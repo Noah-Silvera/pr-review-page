@@ -83,4 +83,48 @@ class ConfigCommandTest < Minitest::Test
     assert_raises(GenerateReviewArtifact::Config::Invalid) { run_cmd('set', 'site_url', 'http://a.test') }
     assert_equal '{not json', File.read(@file)
   end
+
+  def repo_stored = stored.dig('repos', 'acme/shop', 'repro')
+
+  def test_repo_is_taken_from_the_arguments_themselves
+    run_cmd('set', '--repo', 'acme/shop', 'repro.runner', 'auto')
+    run_cmd('set', 'repro.timeout', '60', '--repo', 'acme/shop')
+
+    assert_equal({ 'runner' => 'auto', 'timeout' => 60 }, repo_stored)
+    assert_match(/repro.runner: "auto"/, run_cmd('show', '--repo', 'acme/shop'))
+    assert_match(/repro.runner removed/, run_cmd('unset', '--repo', 'acme/shop', 'repro.runner'))
+  end
+
+  def test_a_command_value_may_be_one_json_array
+    run_cmd('set', '--repo', 'acme/shop', 'repro.command', '["bin/x","--rev","{rev}"]')
+
+    assert_equal %w[bin/x --rev {rev}], repo_stored['command']
+  end
+
+  def test_command_values_starting_with_dashes_are_kept
+    run_cmd('set', '--repo', 'acme/shop', 'repro.test_command', 'bin/x', '--json', '--repo', '{spec_path}')
+
+    assert_equal %w[bin/x --json --repo {spec_path}], repo_stored['test_command']
+  end
+
+  def test_setup_takes_a_json_array_of_arrays
+    run_cmd('set', '--repo', 'acme/shop', 'repro.setup', '[["bin/a","--x"],["bin/b"]]')
+
+    assert_equal [%w[bin/a --x], %w[bin/b]], repo_stored['setup']
+  end
+
+  def test_json_values_of_the_wrong_shape_are_refused
+    [['repro.setup', '["bin/a"]'], ['repro.setup', 'bin/a'], ['repro.command', '[1]'], ['repro.command', '[]'], ['repro.command', '[nope']].each do |key, value|
+      assert_raises(CC::Refused, "#{key} #{value}") { run_cmd('set', '--repo', 'acme/shop', key, value) }
+    end
+    refute File.exist?(@file)
+  end
+
+  def test_repro_defaults_are_listed
+    out = run_cmd('show', '--repo', 'acme/shop')
+
+    assert_includes out, 'repro.timeout: 1800 [default built in]'
+    assert_includes out, 'repro.setup: [] [default built in]'
+    assert_includes out, 'repro.display_command: (not set)'
+  end
 end

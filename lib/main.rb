@@ -12,6 +12,7 @@ require_relative 'registry'
 require_relative 'from_code_review'
 require_relative 'config_command'
 require_relative 'state'
+require_relative 'repro_command'
 
 USAGE = <<~TEXT.freeze
   usage: review-page build --findings <findings.json> [--out <dir>] [--previous <old review-data.json>]
@@ -23,6 +24,11 @@ USAGE = <<~TEXT.freeze
          review-page serve start|stop|status|ensure|install|uninstall
          review-page config show|set <key> <value>|unset <key>
          review-page config show|set <key> <value...>|unset <key> --repo <owner/name>
+         review-page repro new|edit <key> <id> --spec-path <path> --spec-file <file> [--claim-file F] [--without-patch P [--removal-title T]] [--breaks-patch P [--breaks-title T]]
+         review-page repro run <key> <id> --on <rev|first|head|base> [--base REV] [--head REV] [--expect label=pass|fail|error|any]... [--without]
+         review-page repro list|upload <key>
+         review-page repro skip <key> <id> --reason <text>
+         review-page repro check [--repo <owner/name>] --spec-path <path> --pass-file <file> --fail-file <file> [--patch P] [--config F]
          review-page status <owner/repo/n | PR URL | n> [--json]
          review-page list [--json]
          review-page settings [get [<key>]|set <key> yes|no|<n>]
@@ -40,6 +46,7 @@ USAGE = <<~TEXT.freeze
   With no site_url (config file or REVIEW_SITE_URL), publish, sync and the rest start it by themselves. The binary is REVIEW_SITE_BIN, server_bin in the config file, ~/.local/bin/review-site, or review-site on PATH.
   config shows each config-file key with where its value comes from, and sets or removes one key without touching the others (extensions takes several paths).
   config --repo reads or writes per-repository settings: built-in defaults, then .review-page.json in the checkout's repository root, then the config file's repos.<owner/name>; later layers win and objects merge.
+  repro reproduces a finding with one spec: new/edit keep the spec (and optional patches that remove the code under test) with the review's state, run tests it at the finding's commit, its parent and the PR head (or head and base, or base and head; --without runs it with the code removed) through the repo's runner and writes a verdict record, list shows them, skip records why a finding was not attempted, upload puts the records on the page. check is the setup gate: a passing and a failing spec must be judged right at the checkout's HEAD without changing the checkout. It needs repro.runner set (config show --repo); exit 0 reproduced or not reproduced, 3 could not check, 1 refused, 2 usage.
   status prints what is known about one review (state dir, url, built head, checkout, live run, whether the page exists on the site); exit 0 whenever it could check.
   list prints every review in the state dir without asking the site.
   settings reads or changes the review server's settings (repro_on_request, repro_attempts, repro_eager); they apply to every review on that server, and a server that cannot be asked is exit 3, never a default.
@@ -82,7 +89,7 @@ parser = OptionParser.new do |o|
   o.on('--repo REPO') { options[:repo] = it }
 end
 extension_verb = GenerateReviewArtifact::Registry.verbs[command]
-own_parser = command == 'findings'
+own_parser = %w[findings config repro].include?(command)
 begin
   parser.parse!(arguments) unless extension_verb || own_parser
 rescue OptionParser::ParseError => e
@@ -117,7 +124,10 @@ begin
     usage! unless arguments.shift == 'from-code-review'
     GenerateReviewArtifact::FromCodeReview.run(arguments, github_for:)
   when 'config'
-    GenerateReviewArtifact::ConfigCommand.run(arguments, repo: options[:repo])
+    GenerateReviewArtifact::ConfigCommand.run(arguments)
+  when 'repro'
+    code = GenerateReviewArtifact::ReproCommand.run(arguments, site:)
+    exit code unless code.zero?
   when 'status'
     usage! unless arguments.size == 1
     GenerateReviewArtifact::Commands.status(site, arguments.first, json: options[:json] || false)
@@ -186,6 +196,9 @@ rescue GenerateReviewArtifact::GitHubError, GenerateReviewArtifact::Site::Unreac
 rescue GenerateReviewArtifact::Site::Error => e
   warn "review-page: refused: #{e.code}: #{e.message}"
   exit 1
+rescue GenerateReviewArtifact::ReproUsage => e
+  warn "review-page: #{e.message}"
+  exit 2
 rescue GenerateReviewArtifact::Config::Invalid => e
   warn "review-page: config file is not valid JSON: #{e.message}"
   exit 2

@@ -25,6 +25,7 @@ module GenerateReviewArtifact
     module_function
 
     def run(arguments, repo: nil)
+      arguments, repo = split_repo(arguments) unless repo
       return run_repo(arguments, repo) if repo
 
       verb, key, *values = arguments
@@ -37,6 +38,16 @@ module GenerateReviewArtifact
       raise Refused, "unknown key #{key.inspect}. #{USAGE}" if key && !KEYS.key?(key)
 
       send("do_#{verb}", key, values)
+    end
+
+    def split_repo(arguments)
+      if arguments[1] == '--repo' && arguments.size > 2
+        [[arguments[0], *arguments.drop(3)], arguments[2]]
+      elsif arguments.size > 2 && arguments[-2] == '--repo'
+        [arguments.first(arguments.size - 2), arguments.last]
+      else
+        [arguments, nil]
+      end
     end
 
     def run_repo(arguments, repo)
@@ -93,6 +104,7 @@ module GenerateReviewArtifact
     def repo_value(key, spec, values)
       many = %i[strings command].include?(spec[:kind])
       raise Refused, "#{key} takes one value" if !many && values.size != 1
+      return json_list(key, spec[:kind], values) if values.size == 1 && %i[strings command commands].include?(spec[:kind]) && (values.first.start_with?('[') || spec[:kind] == :commands)
 
       case spec[:kind]
       when :bool then { 'yes' => true, 'true' => true, 'no' => false, 'false' => false }.fetch(values.first) { raise Refused, "#{key}: #{values.first} is not yes or no" }
@@ -101,6 +113,19 @@ module GenerateReviewArtifact
       else many ? values : values.first
       end
     end
+
+    def json_list(key, kind, values)
+      list = JSON.parse(values.first)
+      shape = kind == :commands ? list.is_a?(Array) && list.all? { |entry| string_list?(entry) } : string_list?(list)
+      raise Refused, "#{key} must be #{kind == :commands ? 'a JSON array of arrays of strings' : 'a JSON array of strings'}" unless shape
+      raise Refused, "#{key} must not be empty" if kind == :command && list.empty?
+
+      list
+    rescue JSON::ParserError => e
+      raise Refused, "#{key}: #{e.message}"
+    end
+
+    def string_list?(list) = list.is_a?(Array) && list.all?(String)
 
     def do_show(_key, _values)
       file = Config.values
