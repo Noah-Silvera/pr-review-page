@@ -714,6 +714,10 @@ mod watching {
     }
 
     fn start_watch(extra: &[&str]) -> Srv {
+        start_watch_with(extra, |_| {})
+    }
+
+    fn start_watch_with(extra: &[&str], before: impl FnOnce(&Path)) -> Srv {
         let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         let dir = std::env::temp_dir().join(format!("review-site-watch-{}-{port}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -729,6 +733,7 @@ mod watching {
         script(&dir.join("status.sh"), &format!("#!/bin/sh\necho \"$1\" >> '{d}/rs-log'\nexit $(cat '{d}/rs-exit')\n"));
         std::fs::write(dir.join("rs-exit"), "1").unwrap();
         std::fs::write(dir.join("search.json"), r#"{"items":[]}"#).unwrap();
+        before(&dir);
         let cmd = |name: &str| json!([format!("{d}/cmd.sh"), name, "{key}"]).to_string();
         let child = Command::new(env!("CARGO_BIN_EXE_review-site"))
             .args(["--bind", &format!("127.0.0.1:{port}"), "--db"])
@@ -856,6 +861,65 @@ mod watching {
     }
 
     #[test]
+    fn a_closed_pull_request_is_polled_once_and_an_open_one_every_tick() {
+        let s = start_watch(&[]);
+        pull(&s, 7, "t1", "aaa", "open");
+        pull(&s, 8, "t1", "aaa", "closed");
+        page(&s, 7);
+        page(&s, 8);
+        two_ticks(&s, "pulls/7");
+        two_ticks(&s, "pulls/7");
+        assert_eq!(count(&s, "gh-calls", "pulls/8"), 1);
+    }
+
+    #[test]
+    fn a_watch_seen_table_from_before_the_state_columns_is_upgraded() {
+        let s = start_watch_with(&[], |dir| {
+            let c = rusqlite::Connection::open(dir.join("t.sqlite3")).unwrap();
+            c.execute_batch(
+                "CREATE TABLE watch_seen(key TEXT PRIMARY KEY, updated_at TEXT NOT NULL, head_sha TEXT NOT NULL);
+                 INSERT INTO watch_seen VALUES('acme/shop/8', 't1', 'aaa');",
+            )
+            .unwrap();
+        });
+        pull(&s, 8, "t1", "aaa", "closed");
+        page(&s, 8);
+        assert!(until(5, || count(&s, "gh-calls", "pulls/8") == 1));
+        let c = rusqlite::Connection::open(s.dir.join("t.sqlite3")).unwrap();
+        assert!(until(5, || c.query_row("SELECT state FROM watch_seen WHERE key='acme/shop/8'", [], |r| r.get::<_, Option<String>>(0)).unwrap().as_deref() == Some("closed")));
+        std::thread::sleep(Duration::from_millis(600));
+        assert_eq!(count(&s, "gh-calls", "pulls/8"), 1);
+    }
+
+    #[test]
+    fn a_gh_call_that_outlasts_the_timeout_is_killed_and_reported() {
+        let s = start_watch_with(&["--gh-timeout-ms", "300"], |dir| {
+            script(&dir.join("gh"), &format!("#!/bin/sh\necho \"$*\" >> '{}/gh-calls'\nexec sleep 30\n", dir.display()));
+        });
+        page(&s, 7);
+        assert!(until(10, || get(&s, "/settings").body.contains("timed out after 300ms")), "{}", get(&s, "/settings").body);
+        assert!(until(5, || count(&s, "gh-calls", "pulls/7") >= 2), "the loop keeps going after a timeout");
+    }
+
+    #[test]
+    fn old_dispatch_logs_are_pruned_and_fresh_logs_and_other_files_are_left() {
+        let s = start_watch_with(&[], |dir| {
+            let d = dir.join("state/dispatch");
+            std::fs::create_dir_all(&d).unwrap();
+            let long_ago = std::time::SystemTime::now() - Duration::from_secs(31 * 24 * 3600);
+            for n in ["old-sync-acme-shop-7.log", "old-notes.txt"] {
+                let f = std::fs::File::create(d.join(n)).unwrap();
+                f.set_modified(long_ago).unwrap();
+            }
+            std::fs::write(d.join("fresh-sync-acme-shop-7.log"), "x").unwrap();
+        });
+        let d = s.dir.join("state/dispatch");
+        assert!(until(5, || !d.join("old-sync-acme-shop-7.log").exists()));
+        assert!(d.join("fresh-sync-acme-shop-7.log").exists());
+        assert!(d.join("old-notes.txt").exists());
+    }
+
+    #[test]
     fn a_watch_off_setting_stops_the_checks() {
         let s = start_watch(&[]);
         settings(&s, json!({ "watch_on": false }));
@@ -910,9 +974,12 @@ mod watching {
         assert!(until(5, || count(&s, "cmd-log", "round start acme/shop/7") == 1));
         assert_eq!(lines(&s, "rs-log"), ["acme/shop/7"]);
         assert!(until(3, || count(&s, "cmd-log", "round end") == 1));
-        pull(&s, 7, "t4", "aaa", "closed");
+        pull(&s, 8, "t1", "aaa", "open");
+        page(&s, 8);
+        two_ticks(&s, "pulls/8");
+        pull(&s, 8, "t2", "aaa", "closed");
         assert!(until(5, || count(&s, "cmd-log", "sync start") == 3));
-        two_ticks(&s, "pulls/7");
+        std::thread::sleep(Duration::from_millis(600));
         assert_eq!(count(&s, "rs-log", ""), 1, "a closed pull request is not checked for a round");
         std::fs::write(s.dir.join("rs-exit"), "1").unwrap();
         pull(&s, 7, "t5", "aaa", "open");

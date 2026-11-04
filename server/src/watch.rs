@@ -3,19 +3,23 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::fs::{self, OpenOptions};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 const SYNC_TIMEOUT: Duration = Duration::from_secs(600);
+const GH_TIMEOUT: Duration = Duration::from_secs(60);
+const LOG_KEEP: Duration = Duration::from_secs(30 * 24 * 3600);
 
 type R<T> = Result<T, Box<dyn std::error::Error>>;
 
 pub struct Config {
     pub state_dir: Option<PathBuf>,
     pub gh: String,
+    pub gh_timeout: Duration,
     pub interval: Duration,
     pub repos: Vec<(String, String)>,
     pub sync: Option<Vec<String>>,
@@ -26,7 +30,7 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { state_dir: None, gh: "gh".into(), interval: Duration::from_secs(300), repos: Vec::new(), sync: None, round_status: None, review: None, round: None }
+        Config { state_dir: None, gh: "gh".into(), gh_timeout: GH_TIMEOUT, interval: Duration::from_secs(300), repos: Vec::new(), sync: None, round_status: None, review: None, round: None }
     }
 }
 
@@ -60,6 +64,7 @@ impl Cmd {
 struct Shared {
     state: PathBuf,
     gh: String,
+    gh_timeout: Duration,
     interval: Duration,
     repos: Vec<(String, String)>,
     sync: Cmd,
@@ -136,6 +141,7 @@ pub fn start(cfg: Config, db: &str) -> Arc<Dispatcher> {
     let shared = Arc::new(Shared {
         state,
         gh: cfg.gh,
+        gh_timeout: cfg.gh_timeout,
         interval: cfg.interval,
         repos: cfg.repos,
         sync: Cmd::new("--sync-command", cfg.sync),
@@ -146,6 +152,9 @@ pub fn start(cfg: Config, db: &str) -> Arc<Dispatcher> {
     let disp = Arc::new(Dispatcher { q: Mutex::new(Queue { jobs: VecDeque::new(), running: None }), cv: Condvar::new() });
     match (open_db(db), open_db(db)) {
         (Ok(for_worker), Ok(for_watch)) => {
+            if let Err(e) = migrate(&for_watch) {
+                eprintln!("watch: cannot upgrade watch_seen: {e}");
+            }
             let (s, d) = (shared.clone(), disp.clone());
             std::thread::spawn(move || worker(&s, &for_worker, &d));
             let (s, d) = (shared, disp.clone());
@@ -157,6 +166,16 @@ pub fn start(cfg: Config, db: &str) -> Arc<Dispatcher> {
         (Err(e), _) | (_, Err(e)) => eprintln!("watch: cannot open database {db}: {e}"),
     }
     disp
+}
+
+fn migrate(conn: &Connection) -> rusqlite::Result<()> {
+    let columns: Vec<String> = conn.prepare("SELECT name FROM pragma_table_info('watch_seen')")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    for column in ["state", "last_checked_at"] {
+        if !columns.iter().any(|c| c == column) {
+            conn.execute(&format!("ALTER TABLE watch_seen ADD COLUMN {column} TEXT"), [])?;
+        }
+    }
+    Ok(())
 }
 
 fn record_watch(conn: &Connection, errors: &[String]) {
@@ -192,15 +211,59 @@ fn tick(sh: &Shared, conn: &Connection, disp: &Dispatcher) {
         }
     }
     record_watch(conn, &errors);
+    prune_logs(sh, conn);
+}
+
+fn prune_logs(sh: &Shared, conn: &Connection) {
+    let running: Vec<String> = conn
+        .prepare("SELECT log FROM dispatches WHERE finished_at IS NULL AND log IS NOT NULL")
+        .and_then(|mut st| st.query_map([], |r| r.get(0)).and_then(|rows| rows.collect()))
+        .unwrap_or_default();
+    let Some(cutoff) = SystemTime::now().checked_sub(LOG_KEEP) else {
+        return;
+    };
+    for entry in fs::read_dir(sh.state.join("dispatch")).into_iter().flatten().flatten() {
+        let path = entry.path();
+        let old = entry.metadata().ok().filter(|m| m.is_file()).and_then(|m| m.modified().ok()).is_some_and(|t| t < cutoff);
+        if old && path.extension().is_some_and(|e| e == "log") && !running.contains(&path.display().to_string()) {
+            if let Err(e) = fs::remove_file(&path) {
+                eprintln!("watch: cannot remove {}: {e}", path.display());
+            }
+        }
+    }
 }
 
 fn gh_json(sh: &Shared, args: &[&str]) -> R<Value> {
-    let out = Command::new(&sh.gh).args(args).stdin(Stdio::null()).output()?;
-    if !out.status.success() {
-        let why = String::from_utf8_lossy(&out.stderr);
-        return Err(format!("gh {}: {} {}", args.join(" "), out.status, why.trim().chars().take(200).collect::<String>()).into());
+    let mut child = Command::new(&sh.gh).args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    let drain = |pipe: Option<Box<dyn Read + Send>>| {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            if let Some(mut p) = pipe {
+                let _ = p.read_to_end(&mut buf);
+            }
+            buf
+        })
+    };
+    let stdout = drain(child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
+    let stderr = drain(child.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
+    let started = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        if started.elapsed() > sh.gh_timeout {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!("gh {} timed out after {:?}", args.join(" "), sh.gh_timeout).into());
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    let (out, err) = (stdout.join().unwrap_or_default(), stderr.join().unwrap_or_default());
+    if !status.success() {
+        let why = String::from_utf8_lossy(&err);
+        return Err(format!("gh {}: {} {}", args.join(" "), status, why.trim().chars().take(200).collect::<String>()).into());
     }
-    Ok(serde_json::from_slice(&out.stdout)?)
+    Ok(serde_json::from_slice(&out)?)
 }
 
 fn check_page(sh: &Shared, conn: &Connection, disp: &Dispatcher, key: &str) -> R<()> {
@@ -209,6 +272,17 @@ fn check_page(sh: &Shared, conn: &Connection, disp: &Dispatcher, key: &str) -> R
         return Ok(());
     };
     if !repo_part_ok(owner) || !repo_part_ok(repo) || number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()) {
+        return Ok(());
+    }
+    let settled: bool = conn
+        .query_row(
+            "SELECT COALESCE(state <> 'open' AND last_checked_at > strftime(?2, 'now', '-24 hours'), 0) FROM watch_seen WHERE key=?1",
+            params![key, ISO],
+            |r| r.get(0),
+        )
+        .optional()?
+        .unwrap_or(false);
+    if settled {
         return Ok(());
     }
     let pull = gh_json(sh, &["api", &format!("repos/{owner}/{repo}/pulls/{number}")])?;
@@ -220,8 +294,8 @@ fn check_page(sh: &Shared, conn: &Connection, disp: &Dispatcher, key: &str) -> R
         .optional()?;
     let changed = seen.is_some_and(|(u, h)| u != updated || h != head);
     conn.execute(
-        "INSERT INTO watch_seen(key, updated_at, head_sha) VALUES(?1, ?2, ?3) ON CONFLICT(key) DO UPDATE SET updated_at=?2, head_sha=?3",
-        params![key, updated, head],
+        "INSERT INTO watch_seen(key, updated_at, head_sha, state, last_checked_at) VALUES(?1, ?2, ?3, ?4, ?5) ON CONFLICT(key) DO UPDATE SET updated_at=?2, head_sha=?3, state=?4, last_checked_at=?5",
+        params![key, updated, head, pull["state"].as_str().unwrap_or("open"), utc_now(conn, ISO)],
     )?;
     if !changed {
         return Ok(());

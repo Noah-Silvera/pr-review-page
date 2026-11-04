@@ -168,6 +168,10 @@ fn parse_args() -> Args {
                 Ok(n) if n > 0 => watch.interval = Duration::from_millis(n),
                 _ => usage(),
             },
+            ("--gh-timeout-ms", Some(v)) => match v.parse::<u64>() {
+                Ok(n) if n > 0 => watch.gh_timeout = Duration::from_millis(n),
+                _ => usage(),
+            },
             ("--watch-repo", Some(v)) => match v.split_once('/') {
                 Some((o, r)) if repo_part_ok(o) && repo_part_ok(r) => watch.repos.push((o.to_string(), r.to_string())),
                 _ => usage(),
