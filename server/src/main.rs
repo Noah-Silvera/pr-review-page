@@ -168,6 +168,14 @@ fn parse_args() -> Args {
                 Ok(n) if n > 0 => watch.interval = Duration::from_millis(n),
                 _ => usage(),
             },
+            ("--round-settle", Some(v)) => match v.parse::<u64>() {
+                Ok(n) if n <= 86400 => watch.round_settle = Duration::from_secs(n),
+                _ => usage(),
+            },
+            ("--round-settle-ms", Some(v)) => match v.parse::<u64>() {
+                Ok(n) => watch.round_settle = Duration::from_millis(n),
+                _ => usage(),
+            },
             ("--gh-timeout-ms", Some(v)) => match v.parse::<u64>() {
                 Ok(n) if n > 0 => watch.gh_timeout = Duration::from_millis(n),
                 _ => usage(),
@@ -199,7 +207,7 @@ fn parse_args() -> Args {
 
 fn usage() -> ! {
     eprintln!("usage: review-site --bind <ip:port> --db <path> --allow-host <host[:port]> [--allow-host ...] [--threads N] [--idle-exit SECS]");
-    eprintln!("       [--backup-dir DIR] [--backup-keep N] [--no-backup] [--state-dir DIR] [--gh PATH] [--watch-interval SECS] [--watch-repo owner/name ...]");
+    eprintln!("       [--backup-dir DIR] [--backup-keep N] [--no-backup] [--state-dir DIR] [--gh PATH] [--watch-interval SECS] [--round-settle SECS] [--watch-repo owner/name ...]");
     eprintln!("       [--sync-command JSON] [--round-status-command JSON] [--review-command JSON] [--round-command JSON]");
     exit(2);
 }

@@ -21,6 +21,7 @@ pub struct Config {
     pub gh: String,
     pub gh_timeout: Duration,
     pub interval: Duration,
+    pub round_settle: Duration,
     pub repos: Vec<(String, String)>,
     pub sync: Option<Vec<String>>,
     pub round_status: Option<Vec<String>>,
@@ -30,7 +31,7 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { state_dir: None, gh: "gh".into(), gh_timeout: GH_TIMEOUT, interval: Duration::from_secs(300), repos: Vec::new(), sync: None, round_status: None, review: None, round: None }
+        Config { state_dir: None, gh: "gh".into(), gh_timeout: GH_TIMEOUT, interval: Duration::from_secs(300), round_settle: Duration::from_secs(1800), repos: Vec::new(), sync: None, round_status: None, review: None, round: None }
     }
 }
 
@@ -66,6 +67,7 @@ struct Shared {
     gh: String,
     gh_timeout: Duration,
     interval: Duration,
+    round_settle: Duration,
     repos: Vec<(String, String)>,
     sync: Cmd,
     round_status: Cmd,
@@ -143,6 +145,7 @@ pub fn start(cfg: Config, db: &str) -> Arc<Dispatcher> {
         gh: cfg.gh,
         gh_timeout: cfg.gh_timeout,
         interval: cfg.interval,
+        round_settle: cfg.round_settle,
         repos: cfg.repos,
         sync: Cmd::new("--sync-command", cfg.sync),
         round_status: Cmd::new("--round-status-command", cfg.round_status),
@@ -175,7 +178,14 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
             conn.execute(&format!("ALTER TABLE watch_seen ADD COLUMN {column} TEXT"), [])?;
         }
     }
+    if !columns.iter().any(|c| c == "round_pending_at") {
+        conn.execute("ALTER TABLE watch_seen ADD COLUMN round_pending_at INTEGER", [])?;
+    }
     Ok(())
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 
 fn record_watch(conn: &Connection, errors: &[String]) {
@@ -297,23 +307,32 @@ fn check_page(sh: &Shared, conn: &Connection, disp: &Dispatcher, key: &str) -> R
         "INSERT INTO watch_seen(key, updated_at, head_sha, state, last_checked_at) VALUES(?1, ?2, ?3, ?4, ?5) ON CONFLICT(key) DO UPDATE SET updated_at=?2, head_sha=?3, state=?4, last_checked_at=?5",
         params![key, updated, head, pull["state"].as_str().unwrap_or("open"), utc_now(conn, ISO)],
     )?;
-    if !changed {
-        return Ok(());
-    }
     let mut problem = None;
-    if sh.sync.enabled() {
+    if changed && sh.sync.enabled() {
         match run_logged(sh, conn, &sh.sync, "sync", key, Some(SYNC_TIMEOUT)) {
             Ok(Some(0)) => {}
             Ok(code) => problem = Some(format!("sync exited {}", code.map_or("by signal".to_string(), |c| c.to_string()))),
             Err(e) => problem = Some(format!("sync: {e}")),
         }
     }
-    if open && setting_bool(conn, "dispatch_on") == Some(true) && setting_bool(conn, "dispatch_rounds") == Some(true) && sh.round_status.enabled() && sh.round.enabled() {
+    let rounds_on = open && setting_bool(conn, "dispatch_on") == Some(true) && setting_bool(conn, "dispatch_rounds") == Some(true) && sh.round_status.enabled() && sh.round.enabled();
+    if !rounds_on {
+        conn.execute("UPDATE watch_seen SET round_pending_at=NULL WHERE key=?1", [key])?;
+        return problem.map_or(Ok(()), |p| Err(p.into()));
+    }
+    if changed {
+        conn.execute("UPDATE watch_seen SET round_pending_at=?2 WHERE key=?1", params![key, now_ms()])?;
+    }
+    let pending: Option<i64> = conn.query_row("SELECT round_pending_at FROM watch_seen WHERE key=?1", [key], |r| r.get(0))?;
+    if pending.is_some_and(|at| now_ms() - at >= sh.round_settle.as_millis() as i64) {
         match run_logged(sh, conn, &sh.round_status, "round-status", key, Some(SYNC_TIMEOUT)) {
             Ok(Some(0)) => {
                 disp.enqueue(Job { key: key.to_string(), kind: Kind::Round });
+                conn.execute("UPDATE watch_seen SET round_pending_at=NULL WHERE key=?1", [key])?;
             }
-            Ok(Some(1)) => {}
+            Ok(Some(1)) => {
+                conn.execute("UPDATE watch_seen SET round_pending_at=NULL WHERE key=?1", [key])?;
+            }
             Ok(code) => problem = Some(format!("could not check whether a round is due: {}", code.map_or("signal".to_string(), |c| format!("exit {c}")))),
             Err(e) => problem = Some(format!("could not check whether a round is due: {e}")),
         }

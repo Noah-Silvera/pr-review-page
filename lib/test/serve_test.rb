@@ -326,6 +326,13 @@ class ServeTest < Minitest::Test
     assert_includes args, '--watch-interval 120 --watch-repo acme/shop --watch-repo acme/api'
   end
 
+  def test_the_round_settle_becomes_a_server_argument
+    configure('dispatch' => { 'round_settle' => 0 })
+    started(serve)
+
+    assert_includes args, '--round-settle 0'
+  end
+
   def test_the_default_commands_run_this_cli_and_claude
     started(serve)
     cli = [RbConfig.ruby, File.expand_path('../main.rb', __dir__)]
@@ -336,6 +343,7 @@ class ServeTest < Minitest::Test
     assert_equal ['claude', '-p', '/framework-review-page:review {key}'], json_arg('--review-command')
     assert_equal ['claude', '-p', '/framework-review-page:round {key}'], json_arg('--round-command')
     refute_includes args, '--watch-interval'
+    refute_includes args, '--round-settle'
   end
 
   def test_configured_dispatch_commands_replace_the_defaults

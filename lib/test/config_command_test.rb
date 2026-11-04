@@ -137,11 +137,12 @@ class ConfigCommandTest < Minitest::Test
     run_cmd('set', 'watch.repos', 'acme/shop')
     run_cmd('set', 'watch.interval', '120')
     run_cmd('set', 'dispatch.review_command', '["review-bot","{url}"]')
+    run_cmd('set', 'dispatch.round_settle', '0')
 
     assert_equal({ 'site_url' => 'http://a.test',
                    'server' => { 'bind' => '10.0.0.5:4310', 'backup' => { 'keep' => 30, 'on' => false }, 'allow_hosts' => %w[reviews.example.test localhost:4310] },
                    'watch' => { 'repos' => ['acme/shop'], 'interval' => 120 },
-                   'dispatch' => { 'review_command' => ['review-bot', '{url}'] } }, stored)
+                   'dispatch' => { 'review_command' => ['review-bot', '{url}'], 'round_settle' => 0 } }, stored)
   end
 
   def test_server_keys_are_shown_with_their_source_and_unset_prunes_empty_parents
@@ -156,7 +157,8 @@ class ConfigCommandTest < Minitest::Test
 
   def test_bad_server_values_are_refused
     [['server.bind', 'localhost'], ['server.bind', '10.0.0.5:99999'], ['server.backup.keep', '0'], ['server.backup.keep', '366'],
-     ['server.backup.on', 'maybe'], ['watch.interval', '30'], ['watch.repos', 'acme'], ['dispatch.review_command', '[1]']].each do |key, value|
+     ['server.backup.on', 'maybe'], ['watch.interval', '30'], ['watch.repos', 'acme'], ['dispatch.review_command', '[1]'],
+     ['dispatch.round_settle', '-1'], ['dispatch.round_settle', '86401']].each do |key, value|
       assert_raises(CC::Refused, "#{key} #{value}") { run_cmd('set', key, value) }
     end
     refute File.exist?(@file)

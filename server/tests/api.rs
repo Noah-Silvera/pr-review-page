@@ -744,6 +744,7 @@ mod watching {
             .arg(dir.join("gh"))
             .args(["--sync-command", &cmd("sync"), "--review-command", &cmd("review"), "--round-command", &cmd("round")])
             .args(["--round-status-command", &json!([format!("{d}/status.sh"), "{key}"]).to_string()])
+            .args(["--round-settle", "0"])
             .args(extra)
             .stderr(Stdio::null())
             .spawn()
@@ -991,6 +992,61 @@ mod watching {
         assert!(until(5, || count(&s, "rs-log", "") == 3));
         two_ticks(&s, "pulls/7");
         assert_eq!(count(&s, "cmd-log", "round start"), 1, "any other exit is not a due round");
+    }
+
+    #[test]
+    fn two_changes_inside_the_settle_window_make_one_round_status_call_after_it() {
+        let s = start_watch(&["--round-settle-ms", "1500"]);
+        settings(&s, json!({ "dispatch_on": true, "dispatch_rounds": true }));
+        std::fs::write(s.dir.join("rs-exit"), "0").unwrap();
+        pull(&s, 7, "t1", "aaa", "open");
+        page(&s, 7);
+        two_ticks(&s, "pulls/7");
+        pull(&s, 7, "t2", "aaa", "open");
+        assert!(until(5, || count(&s, "cmd-log", "sync start") == 1));
+        std::thread::sleep(Duration::from_millis(600));
+        pull(&s, 7, "t3", "bbb", "open");
+        assert!(until(5, || count(&s, "cmd-log", "sync start") == 2));
+        std::thread::sleep(Duration::from_millis(900));
+        assert_eq!(count(&s, "rs-log", ""), 0, "still inside the window of the last change");
+        assert!(until(5, || count(&s, "cmd-log", "round start acme/shop/7") == 1));
+        two_ticks(&s, "pulls/7");
+        assert_eq!(lines(&s, "rs-log"), ["acme/shop/7"]);
+        assert_eq!(count(&s, "cmd-log", "round start"), 1);
+    }
+
+    #[test]
+    fn a_change_seen_while_rounds_are_off_never_fires_a_round_later() {
+        let s = start_watch(&["--round-settle-ms", "600"]);
+        settings(&s, json!({ "dispatch_on": true }));
+        std::fs::write(s.dir.join("rs-exit"), "0").unwrap();
+        pull(&s, 7, "t1", "aaa", "open");
+        page(&s, 7);
+        two_ticks(&s, "pulls/7");
+        pull(&s, 7, "t2", "aaa", "open");
+        assert!(until(5, || count(&s, "cmd-log", "sync start") == 1));
+        two_ticks(&s, "pulls/7");
+        settings(&s, json!({ "dispatch_rounds": true }));
+        std::thread::sleep(Duration::from_millis(1200));
+        assert_eq!(count(&s, "rs-log", ""), 0);
+        assert_eq!(count(&s, "cmd-log", "round start"), 0);
+    }
+
+    #[test]
+    fn a_watch_seen_table_from_before_the_round_columns_is_upgraded() {
+        let s = start_watch_with(&[], |dir| {
+            let c = rusqlite::Connection::open(dir.join("t.sqlite3")).unwrap();
+            c.execute_batch(
+                "CREATE TABLE watch_seen(key TEXT PRIMARY KEY, updated_at TEXT NOT NULL, head_sha TEXT NOT NULL, state TEXT, last_checked_at TEXT);
+                 INSERT INTO watch_seen VALUES('acme/shop/7', 't1', 'aaa', 'open', NULL);",
+            )
+            .unwrap();
+        });
+        settings(&s, json!({ "dispatch_on": true, "dispatch_rounds": true }));
+        std::fs::write(s.dir.join("rs-exit"), "0").unwrap();
+        pull(&s, 7, "t2", "aaa", "open");
+        page(&s, 7);
+        assert!(until(5, || count(&s, "cmd-log", "round start acme/shop/7") == 1));
     }
 
     #[test]
