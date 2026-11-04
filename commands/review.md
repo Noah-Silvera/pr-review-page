@@ -5,6 +5,8 @@ argument-hint: <owner/repo/n | PR URL | n> [--static]
 
 Review the pull request `$ARGUMENTS` and publish a review page, following the "Review a PR end to end" section of the review-page skill. The procedure is the same whether a person or a script started it. Post nothing to GitHub: no comment, review, reaction or push.
 
+First run `review-page setup status` and act on it as the skill's "Before anything else" section says.
+
 1. Split `$ARGUMENTS` into the reference and the optional `--static`. Run `review-page status <ref> --json` and keep `key` (`owner/repo/number`). If `url` is set or `page` is true, the page already exists: say so with its link and stop. Never replace a page here.
 2. `review-page checkout up <key>` prints the checkout directory; keep it as `<dir>`, and remember `mode` from `<state dir>/checkout.json`. Run it from inside your local checkout of the repository, or set `local_dir` for the repository (`review-page config set --repo <owner/repo> local_dir <path>`) when it does not run there (the `auto` mode adds a worktree to that repository). Exit 1 or 3 stops the review: quote the message.
 3. `review-page config show --repo <owner/repo>` lists `review.skills` (default `code-review`). Run each skill in it against the pull request, with `<dir>` as the working directory:

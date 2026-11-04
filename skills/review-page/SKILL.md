@@ -10,6 +10,16 @@ The page is the reviewer's, GitHub is the truth, and Claude only moves between t
 
 A page's key is `<owner>/<repo>/<number>`. Each review has a state directory, `$XDG_STATE_HOME/framework-review-page/reviews/<owner>/<repo>/<number>/` (`~/.local/state` by default), that `build` and `publish` use unless told otherwise; it holds `build/` and the `url` that `publish` writes. `findings.json` can live anywhere outside the repository.
 
+## Before anything else
+
+Once per session, before any other `review-page` command, run `review-page setup status`. It prints `nothing due`, or one or more of:
+
+- **setup due**: nobody has set the plugin up for this user. Before their task, run Guided setup with them; it ends with `review-page setup done`. Everything has a default, so if they would rather skip it, run `review-page setup done` and carry on.
+- **upgrade due**: the plugin was set up at an older version, and later versions added the keys or settings it lists. Ask about only those, one at a time the way Guided setup does, write the answers, then run `review-page setup done`.
+- **update available**: a newer version of the plugin is published. Tell the user once, with the commands it prints, and carry on with the installed version.
+
+In an unattended run (`REVIEW_PAGE_UNATTENDED=1`, such as a dispatched review) never ask: say in the final output what is due and carry on. If `setup status` itself fails, say so and carry on.
+
 ## The model
 
 - Each finding has a **decision** that the page sets: `open`, `approved` (goes into the reviewer's pending review), `post_now` (a single public comment) or `dropped`. `gh/<id>` holds what GitHub has for it (`none`, `pending`, `posted`). `sync` makes GitHub match the decisions and never touches a comment that is already posted.
@@ -95,7 +105,7 @@ A round is the follow-up pass after the PR author pushes or replies to the revie
 
 ## Guided setup
 
-Run this on first use (when `review-page config show` prints no value for any key and no config file exists), or whenever the user asks to set up, change or check the review page. Everything has a working default, so a user who wants none of it can say so and nothing is written.
+Run this when `review-page setup status` says setup is due, or whenever the user asks to set up, change or check the review page. Everything has a working default, so a user who wants none of it can say so and nothing is written.
 
 1. Run `review-page config show` and, if the server answers, `review-page settings get`. Tell the user the current values and where each comes from. A value that comes from an environment variable cannot be changed here: say so.
 2. Go through the options one at a time. For each, say in a sentence what it does and what happens if it is left alone, give the current value, and ask. Skip an option the user does not care about; never ask about all of them in one message.
@@ -113,6 +123,7 @@ Run this on first use (when `review-page config show` prints no value for any ke
 3. Write only the answers the user gave: `review-page config set <key> <value>` (several paths for `extensions`), `review-page config unset <key>` to go back to the default, `review-page settings set <key> yes|no|<n>`. A key the user did not change is never touched, and a value they already have is not rewritten.
 4. The server reads its keys (`server.*`, `watch.*`, `dispatch.*`) only when it starts; `page_url` and the rest are read by each command and need no restart. If any of them changed and a server is running, run `review-page serve restart` once now, not after each key (or `serve install` again if `server.bind` changed).
 5. Finish by running `review-page config show` again and reading back what changed.
+6. Run `review-page setup done`, so `setup status` stops asking until a later version adds something.
 
 ## Set up reproductions
 
