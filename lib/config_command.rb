@@ -3,6 +3,7 @@ require 'fileutils'
 require 'tmpdir'
 require_relative 'config'
 require_relative 'commands'
+require_relative 'repo_config'
 
 module GenerateReviewArtifact
   # `config show|set|unset`: reads and writes the keys of the config file, so a person (or Claude
@@ -19,9 +20,13 @@ module GenerateReviewArtifact
     }.freeze
     USAGE = 'config show | config set <key> <value> | config unset <key>   (keys: site_url page_url server_bin terms_file extensions; extensions takes several paths)'.freeze
 
+    REPO_USAGE = 'config show --repo <owner/name> | config set --repo <owner/name> <key> <value...> | config unset --repo <owner/name> <key>'.freeze
+
     module_function
 
-    def run(arguments)
+    def run(arguments, repo: nil)
+      return run_repo(arguments, repo) if repo
+
       verb, key, *values = arguments
       case verb
       when 'show' then raise Refused, USAGE unless key.nil?
@@ -32,6 +37,69 @@ module GenerateReviewArtifact
       raise Refused, "unknown key #{key.inspect}. #{USAGE}" if key && !KEYS.key?(key)
 
       send("do_#{verb}", key, values)
+    end
+
+    def run_repo(arguments, repo)
+      raise Refused, "--repo must be owner/name, not #{repo.inspect}" unless repo.match?(%r{\A[A-Za-z0-9._-]+/[A-Za-z0-9._-]+\z})
+
+      verb, key, *values = arguments
+      case verb
+      when 'show' then raise Refused, REPO_USAGE unless key.nil?
+      when 'set' then raise Refused, REPO_USAGE if key.nil? || values.empty?
+      when 'unset' then raise Refused, REPO_USAGE if key.nil? || !values.empty?
+      else raise Refused, REPO_USAGE
+      end
+      raise Refused, "unknown key #{key.inspect}; known: #{RepoConfig::KEYS.keys.join(' ')}" if key && !RepoConfig::KEYS.key?(key)
+
+      send("repo_#{verb}", repo, key, values)
+    end
+
+    def repo_show(repo, _key, _values)
+      info = RepoConfig.new(repo)
+      explained = info.explain
+      explained[:known].each do |entry|
+        from = entry[:layer] ? "#{entry[:layer]} #{entry[:source]}" : 'default'
+        puts "#{entry[:key]}: #{entry[:value].nil? ? '(not set)' : JSON.generate(entry[:value])} [#{from}] #{entry[:about]}"
+      end
+      explained[:unknown].each { puts "#{it[:key]}: ignored, not a known key (#{it[:layer]})" }
+      puts info.team_note
+    end
+
+    def repo_set(repo, key, values)
+      value = repo_value(key, RepoConfig::KEYS.fetch(key), values)
+      user = Config.values
+      write(user.merge('repos' => RepoConfig.merge(user['repos'].is_a?(Hash) ? user['repos'] : {}, { repo => RepoConfig.nest(key, value) })))
+      puts "#{repo} #{key} set to #{JSON.generate(value)}"
+    end
+
+    def repo_unset(repo, key, _values)
+      user = Config.values
+      repos = user['repos'].is_a?(Hash) ? user['repos'] : {}
+      if RepoConfig.dig(repos[repo] || {}, key).nil?
+        puts "#{repo} #{key} was not set"
+        return
+      end
+      pruned = prune(repos, [repo, *key.split('.')])
+      write(pruned.empty? ? user.except('repos') : user.merge('repos' => pruned))
+      puts "#{repo} #{key} removed"
+    end
+
+    def prune(hash, path)
+      head, *rest = path
+      child = rest.empty? ? nil : prune(hash[head], rest)
+      child.nil? || child.empty? ? hash.except(head) : hash.merge(head => child)
+    end
+
+    def repo_value(key, spec, values)
+      many = %i[strings command].include?(spec[:kind])
+      raise Refused, "#{key} takes one value" if !many && values.size != 1
+
+      case spec[:kind]
+      when :bool then { 'yes' => true, 'true' => true, 'no' => false, 'false' => false }.fetch(values.first) { raise Refused, "#{key}: #{values.first} is not yes or no" }
+      when :int then values.first.match?(/\A\d+\z/) ? values.first.to_i : raise(Refused, "#{key}: #{values.first} is not a whole number")
+      when :enum then spec[:values].include?(values.first) ? values.first : raise(Refused, "#{key} must be one of #{spec[:values].join(', ')}")
+      else many ? values : values.first
+      end
     end
 
     def do_show(_key, _values)

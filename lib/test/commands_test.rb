@@ -4,6 +4,7 @@ require 'json'
 require_relative '../commands'
 require_relative 'fake_github'
 require_relative 'fake_site'
+require_relative '../state'
 
 class CommandsTest < Minitest::Test
   KEY = 'acme/shop/7'.freeze
@@ -363,5 +364,76 @@ class CommandsTest < Minitest::Test
     refute_includes page, '<!-- vendor -->'
     refute_match %r{<script src=}, page
     vendored.each { assert_operator page.index(File.read(it)), :<, page.index("const S = {\n  data: null") }
+  end
+
+  def with_state_home
+    Dir.mktmpdir do |dir|
+      saved = ENV.to_h.slice('XDG_STATE_HOME')
+      ENV['XDG_STATE_HOME'] = dir
+      yield
+    ensure
+      ENV.delete('XDG_STATE_HOME')
+      saved.each { |k, v| ENV[k] = v }
+    end
+  end
+
+  def test_status_prints_the_state_and_whether_the_page_exists
+    with_state_home do
+      state = GenerateReviewArtifact::State.new(KEY)
+      FileUtils.mkdir_p(state.dir)
+      File.write(File.join(state.dir, 'url'), 'http://x/r/acme/shop/7/')
+      File.write(File.join(state.dir, 'live-run.json'), JSON.generate('pid' => Process.pid, 'kind' => 'repro', 'started_at' => 't'))
+      out = capture_io { Commands.status(seeded_site, KEY) }.first
+
+      assert_includes out, "state_dir: #{state.dir}"
+      assert_includes out, 'exists: true'
+      assert_includes out, 'url: http://x/r/acme/shop/7/'
+      assert_includes out, 'built_head: -'
+      assert_includes out, "live_run: pid #{Process.pid} repro since t (alive)"
+      assert_includes out, 'page: true'
+    end
+  end
+
+  def test_status_json_is_one_object_and_resolves_a_bare_number
+    with_state_home do
+      out = capture_io { Commands.status(FakeSite.new, '7', json: true, current_repo: -> { 'acme/shop' }) }.first
+      info = JSON.parse(out)
+
+      assert_equal KEY, info['key']
+      assert_equal false, info['exists']
+      assert_equal false, info['page']
+      assert_nil info['live_run']
+    end
+  end
+
+  def test_status_with_an_unreachable_site_raises_unreachable
+    site = FakeSite.new
+    def site.page?(_key) = raise(GenerateReviewArtifact::Site::Unreachable, 'down')
+
+    with_state_home do
+      assert_raises(GenerateReviewArtifact::Site::Unreachable) { capture_io { Commands.status(site, KEY) } }
+    end
+  end
+
+  def test_status_refuses_a_bad_reference
+    with_state_home do
+      assert_raises(Commands::Refused) { Commands.status(FakeSite.new, 'nonsense') }
+    end
+  end
+
+  def test_list_prints_one_line_per_review_and_nothing_when_empty
+    with_state_home do
+      assert_equal '', capture_io { Commands.list }.first
+      assert_equal [], JSON.parse(capture_io { Commands.list(json: true) }.first)
+
+      state = GenerateReviewArtifact::State.new(KEY)
+      FileUtils.mkdir_p(File.join(state.dir, 'build'))
+      File.write(File.join(state.dir, 'build', 'review-data.json'), JSON.generate('head' => { 'sha' => 'abcdef0123456789' }))
+      File.write(File.join(state.dir, 'url'), 'http://x/r/acme/shop/7/')
+      FileUtils.mkdir_p(GenerateReviewArtifact::State.new('acme/shop/8').dir)
+
+      assert_equal "acme/shop/7  built abcdef0123  url http://x/r/acme/shop/7/  live -\nacme/shop/8  built -  url -  live -\n", capture_io { Commands.list }.first
+      assert_equal %w[acme/shop/7 acme/shop/8], JSON.parse(capture_io { Commands.list(json: true) }.first).map { it['key'] }
+    end
   end
 end

@@ -11,20 +11,25 @@ require_relative 'commands'
 require_relative 'registry'
 require_relative 'from_code_review'
 require_relative 'config_command'
+require_relative 'state'
 
 USAGE = <<~TEXT.freeze
-  usage: review-page build --findings <findings.json> --out <dir> [--previous <old review-data.json>]
-         review-page publish --dir <dir> [--replace [--no-sync]]
+  usage: review-page build --findings <findings.json> [--out <dir>] [--previous <old review-data.json>]
+         review-page publish --dir <dir> | --key <owner/repo/n> [--replace [--no-sync]]
          review-page sync --key <owner/repo/n> [--out <dir>] [--apply private] [--apply public --confirm <hash>]
          review-page findings from-code-review --input <report.json> --repo <owner/name> --pr <n> --out <findings.json> [--tag blocking|non-blocking|if-minor]
          review-page threads --key <owner/repo/n>
          review-page answer --key <owner/repo/n> --thread <id> --text-file <file>
          review-page serve start|stop|status|ensure|install|uninstall
          review-page config show|set <key> <value>|unset <key>
+         review-page config show|set <key> <value...>|unset <key> --repo <owner/name>
+         review-page status <owner/repo/n | PR URL | n> [--json]
+         review-page list [--json]
          review-page settings [get [<key>]|set <key> yes|no|<n>]
          review-page sync --dump <dir> --out <dir> [--apply private] [--apply public --confirm <hash>]
   build writes <out>/review-data.json (publish beside the page) and <out>/writes.json (seed the db). --previous carries
   commits the PR no longer has (and their findings) into rewritten_commits.
+  Without --out, build writes to the review's state dir (<state home>/framework-review-page/reviews/<owner>/<repo>/<n>/build); publish --key publishes from that dir.
   publish puts <dir>/build on the review site (refuses when the page exists), seeds its docs, syncs once, writes <dir>/url.
   publish --replace swaps the files of an existing page: only review/meta is rewritten, missing docs are created, the reviewer's docs stay;
   --no-sync skips the sync.
@@ -34,6 +39,9 @@ USAGE = <<~TEXT.freeze
   serve runs a local review-site on 127.0.0.1 for you (a port it keeps across restarts, 15 minutes idle exit, state in ~/.local/state/framework-review-page): start prints its URL, status exits 0 running or 1 stopped.
   With no site_url (config file or REVIEW_SITE_URL), publish, sync and the rest start it by themselves. The binary is REVIEW_SITE_BIN, server_bin in the config file, ~/.local/bin/review-site, or review-site on PATH.
   config shows each config-file key with where its value comes from, and sets or removes one key without touching the others (extensions takes several paths).
+  config --repo reads or writes per-repository settings: built-in defaults, then .review-page.json in the checkout's repository root, then the config file's repos.<owner/name>; later layers win and objects merge.
+  status prints what is known about one review (state dir, url, built head, checkout, live run, whether the page exists on the site); exit 0 whenever it could check.
+  list prints every review in the state dir without asking the site.
   settings reads or changes the review server's settings (repro_on_request, repro_attempts, repro_eager); they apply to every review on that server, and a server that cannot be asked is exit 3, never a default.
   findings from-code-review maps a code review's reported findings to a findings.json; each finding's commit is the PR commit that last touched its line (git blame in the current checkout, else the last PR commit touching the file).
   threads prints the question threads; answer appends Claude's reply to one. The site address, the address in printed links and the terms list come from site_url, page_url and terms_file in ~/.config/framework-review-page/config.json ($XDG_CONFIG_HOME if set); REVIEW_SITE_URL, REVIEW_SITE_PAGE_URL and GENERATE_REVIEW_ARTIFACT_LOCAL_TERMS override them.
@@ -70,6 +78,8 @@ parser = OptionParser.new do |o|
   o.on('--key KEY') { options[:key] = it }
   o.on('--thread ID') { options[:thread] = it }
   o.on('--text-file FILE') { options[:text_file] = it }
+  o.on('--json') { options[:json] = true }
+  o.on('--repo REPO') { options[:repo] = it }
 end
 extension_verb = GenerateReviewArtifact::Registry.verbs[command]
 own_parser = command == 'findings'
@@ -79,7 +89,6 @@ rescue OptionParser::ParseError => e
   warn e.message
   usage!
 end
-usage! if command == 'build' && !options[:out]
 usage! if command == 'sync' && !options[:key] && !(options[:out] && options[:dump])
 FileUtils.mkdir_p(options[:out]) if options[:out]
 github_for = ->(repo) { GenerateReviewArtifact::GitHub.new(repo) }
@@ -90,22 +99,31 @@ begin
   when 'build'
     usage! unless options[:findings]
     doc = JSON.parse(File.read(options[:findings]))
+    out = options[:out] || File.join(GenerateReviewArtifact::State.new("#{doc.dig('pr', 'repo')}/#{doc.dig('pr', 'number')}").dir, 'build')
+    FileUtils.mkdir_p(out)
     result = GenerateReviewArtifact::Build.new(doc, GenerateReviewArtifact::GitHub.new(doc.dig('pr', 'repo').to_s),
                                                   previous: options[:previous] && JSON.parse(File.read(options[:previous]))).run
     data = result['review_data']
-    File.write(File.join(options[:out], 'review-data.json'), JSON.generate(data))
-    File.write(File.join(options[:out], 'index.html'), GenerateReviewArtifact::Commands.render_page(data))
-    count = GenerateReviewArtifact::Commands.write_docs(options[:out], result['docs'])
+    File.write(File.join(out, 'review-data.json'), JSON.generate(data))
+    File.write(File.join(out, 'index.html'), GenerateReviewArtifact::Commands.render_page(data))
+    count = GenerateReviewArtifact::Commands.write_docs(out, result['docs'])
     puts "built ##{data['pr']['number']} at #{data['head']['sha'][0, 10]}: #{data['commits'].size} commits, " \
          "#{data['head']['files'].size} files, #{data['blobs'].size} texts, #{count} db docs"
   when 'publish'
-    usage! unless options[:dir]
-    GenerateReviewArtifact::Commands.publish(site, options[:dir], github: github_for, replace: options[:replace] || false, sync: options[:sync] != false)
+    usage! unless options[:dir].nil? ^ options[:key].nil?
+    dir = options[:dir] || GenerateReviewArtifact::State.new(options[:key]).dir
+    GenerateReviewArtifact::Commands.publish(site, dir, github: github_for, replace: options[:replace] || false, sync: options[:sync] != false)
   when 'findings'
     usage! unless arguments.shift == 'from-code-review'
     GenerateReviewArtifact::FromCodeReview.run(arguments, github_for:)
   when 'config'
-    GenerateReviewArtifact::ConfigCommand.run(arguments)
+    GenerateReviewArtifact::ConfigCommand.run(arguments, repo: options[:repo])
+  when 'status'
+    usage! unless arguments.size == 1
+    GenerateReviewArtifact::Commands.status(site, arguments.first, json: options[:json] || false)
+  when 'list'
+    usage! unless arguments.empty?
+    GenerateReviewArtifact::Commands.list(json: options[:json] || false)
   when 'threads'
     usage! unless options[:key]
     GenerateReviewArtifact::Commands.threads(site, options[:key])

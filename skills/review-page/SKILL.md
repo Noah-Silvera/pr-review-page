@@ -8,7 +8,7 @@ license: MIT
 
 The page is the reviewer's, GitHub is the truth, and Claude only moves between them. The CLI is `review-page` (the plugin's `bin/`, Ruby 3.4+, `gh` signed in). It talks to a small local server that holds the page; with no `site_url` configured it starts one on `127.0.0.1` by itself and stops it after 15 idle minutes. Exit codes: 0 ok, 1 refused (the message says what to fix), 2 usage, 3 could not check (GitHub or the server is unreachable). Quote an exit 3, never treat it as a pass.
 
-A page's key is `<owner>/<repo>/<number>`. Work in one directory per PR, for example `.review/<number>/`, holding `findings.json`, `build/` and the `url` that `publish` writes. Keep it out of the repository.
+A page's key is `<owner>/<repo>/<number>`. Each review has a state directory, `$XDG_STATE_HOME/framework-review-page/reviews/<owner>/<repo>/<number>/` (`~/.local/state` by default), that `build` and `publish` use unless told otherwise; it holds `build/` and the `url` that `publish` writes. `findings.json` can live anywhere outside the repository.
 
 ## The model
 
@@ -47,8 +47,10 @@ A page's key is `<owner>/<repo>/<number>`. Work in one directory per PR, for exa
 
    Labels: `issue suggestion nitpick question thought praise chore commit`. Tags: `blocking non-blocking if-minor`. Confidence: `verified plausible reproduced not_reproduced` (the last two come from a repro, see Extensions). `id` matches `[a-z0-9-]+` and is unique. `commit` is the PR commit that last touched `file:line` (`git blame`), and `line` is a line of the PR's head.
    From a code review that reports findings as JSON (`file`, `line`, `short_summary`, `summary`, `failure_scenario`, `category`, `verdict`), write that report to a file and run `review-page findings from-code-review --input report.json --repo owner/name --pr 123 --out findings.json [--tag blocking|non-blocking|if-minor]`. `CONFIRMED` becomes `verified`, anything else `plausible`; a correctness or security category is an `issue`, other categories a `suggestion`. Each finding's `commit` is found by `git blame` in the current checkout (run it at the PR head), falling back to the last PR commit that touched the file. Set `tag` per finding yourself afterwards; the flag only sets the default. A review skill of your own only has to produce the `findings.json` above.
-3. `review-page build --findings findings.json --out build/`. Exit 1 lists the schema problems, or a finding that names something the repository itself never mentions but that appears in the configured terms file: reword it. Re-run until it is clean.
-4. `review-page publish --dir <working dir>` uploads the page, seeds the findings, runs one sync so the reviewer's pending review and the PR's comments come in, writes `url` and prints the link. It refuses when the PR already has a page. If the first sync fails (for example `gh` is not signed in), the page is still created and the error names the `sync --key ... --apply private` to run once it is fixed; a second `publish` would refuse. Give the reviewer the link.
+3. `review-page build --findings findings.json` (writes to the state directory's `build/`; `--out <dir>` picks another place). Exit 1 lists the schema problems, or a finding that names something the repository itself never mentions but that appears in the configured terms file: reword it. Re-run until it is clean.
+4. `review-page publish --key <owner>/<repo>/<number>` (or `--dir <dir>` holding a `build/`) uploads the page, seeds the findings, runs one sync so the reviewer's pending review and the PR's comments come in, writes `url` and prints the link. It refuses when the PR already has a page. If the first sync fails (for example `gh` is not signed in), the page is still created and the error names the `sync --key ... --apply private` to run once it is fixed; a second `publish` would refuse. Give the reviewer the link.
+
+`review-page status <ref> [--json]` prints what is known about one review: its state directory, link, the head the page was built at, the checkout it came from, any live run (pid, kind, whether it is still alive) and whether the page exists on the server. `<ref>` is `owner/repo/number`, a pull request URL or a bare number (the current repository). It exits 0 whenever it could check; an unreachable server is exit 3. `review-page list [--json]` lists every review in the state directory without asking the server.
 
 Replacing a page after the author pushes: ask first, then rebuild into a fresh directory with `build --findings findings.json --out build2/ --previous build/review-data.json` and run `publish --dir <dir> --replace`. The reviewer's findings and decisions stay; only the page's metadata is rewritten, missing docs are created, and findings on commits a force-push removed are kept under "Rewritten commits". `--no-sync` skips the sync that follows.
 
@@ -99,6 +101,14 @@ The config file is `~/.config/framework-review-page/config.json` (`$XDG_CONFIG_H
 - `extensions` (`REVIEW_PAGE_EXTENSIONS`): Ruby files loaded at startup that can add verbs and a repro publisher. running `review-page` with no arguments lists the verbs they add, and `lib/registry.rb` documents the contract.
 
 `review-page serve start|stop|status` controls the local server directly.
+
+### Per-repo settings
+
+Settings that differ per repository (`review-page config show --repo owner/name` lists them with what each does) come from three layers, lowest to highest: the built-in defaults, a team file `.review-page.json` in the repository root (the nearest ancestor of the working directory holding `.git` or `.jj`), and the config file's `repos` entry for `owner/name`. Objects merge key by key; lists and scalars are replaced. The team file is skipped when the checkout's `origin` names a different GitHub repository. Keys nobody knows are reported as ignored.
+
+- `review-page config show --repo owner/name` prints each key with its value and the layer it came from, then ignored keys and the team file that was read (or why not).
+- `review-page config set --repo owner/name <key> <value...>` writes into the config file's `repos.owner/name`; it checks the key and the value. `config unset --repo owner/name <key>` removes it.
+- Keys: `repro.runner` (`auto`, `command` or `none`, default `none`), `repro.classifier` (`rspec` or `exit_code`) and `repro.guidance` (where the repo's spec-writing guidance lives).
 
 ### Links that keep working
 

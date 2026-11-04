@@ -8,6 +8,7 @@ require_relative 'site'
 require_relative 'schema'
 require_relative 'local_terms'
 require_relative 'registry'
+require_relative 'state'
 
 module GenerateReviewArtifact
   module Commands
@@ -157,6 +158,29 @@ module GenerateReviewArtifact
         end
       end
       raise Refused, "the page kept changing under the sync (#{MAX_TRIES} tries); run it again"
+    end
+
+    def status(site, ref, json: false, current_repo: State.method(:run_current_repo))
+      key = State.parse_ref(ref, current_repo:)
+      info = State.new(key).to_h.merge('page' => site.page?(key))
+      puts json ? JSON.pretty_generate(info) : info.map { |name, value| "#{name}: #{status_text(name, value)}" }.join("\n")
+    end
+
+    def status_text(name, value)
+      return '-' if value.nil?
+      return value.to_s unless name == 'live_run'
+
+      "pid #{value['pid']} #{value['kind']} since #{value['started_at']} (#{value['alive'] ? 'alive' : 'dead'})"
+    end
+
+    def list(json: false)
+      reviews = State.all.map(&:to_h)
+      return puts(JSON.pretty_generate(reviews)) if json
+
+      reviews.each do |info|
+        live = info['live_run'] ? (info['live_run']['alive'] ? 'yes' : 'no') : '-'
+        puts "#{info['key']}  built #{info['built_head']&.slice(0, 10) || '-'}  url #{info['url'] || '-'}  live #{live}"
+      end
     end
 
     def threads(site, key)
