@@ -93,6 +93,7 @@ module GenerateReviewArtifact
 
         [Socket]
         ListenStream=#{@host.include?(':') ? "[#{@host}]" : @host}:#{@port}
+        FreeBind=yes
 
         [Install]
         WantedBy=sockets.target
@@ -104,10 +105,15 @@ module GenerateReviewArtifact
       <<~UNIT
         [Unit]
         Description=Review page server
+        Requires=#{NAME}.socket
+        After=#{NAME}.socket
 
         [Service]
         #{env.chomp.gsub("\n", "\n        ")}
         ExecStart=#{@command.map { systemd_quote(it) }.join(' ')} serve exec
+
+        [Install]
+        WantedBy=default.target
       UNIT
     end
 
@@ -126,6 +132,7 @@ module GenerateReviewArtifact
           <array>
         #{args.chomp}
           </array>
+          <key>RunAtLoad</key><true/>
           <key>EnvironmentVariables</key>
           <dict>
         #{env.chomp}
@@ -159,6 +166,7 @@ module GenerateReviewArtifact
       when :linux
         sh!('systemctl', '--user', 'daemon-reload')
         sh!('systemctl', '--user', 'enable', '--now', "#{NAME}.socket")
+        sh!('systemctl', '--user', 'enable', '--now', "#{NAME}.service")
       when :macos
         sh('launchctl', 'bootout', "gui/#{@uid}/#{LABEL}")
         sh!('launchctl', 'bootstrap', "gui/#{@uid}", files.keys.first)
@@ -168,8 +176,8 @@ module GenerateReviewArtifact
     def deactivate
       case @platform
       when :linux
+        sh('systemctl', '--user', 'disable', '--now', "#{NAME}.service")
         sh('systemctl', '--user', 'disable', '--now', "#{NAME}.socket")
-        sh('systemctl', '--user', 'stop', "#{NAME}.service")
       when :macos
         sh('launchctl', 'bootout', "gui/#{@uid}/#{LABEL}")
       end
@@ -180,8 +188,9 @@ module GenerateReviewArtifact
     def restart
       case @platform
       when :linux
-        sh('systemctl', '--user', 'restart', "#{NAME}.socket")
         sh('systemctl', '--user', 'stop', "#{NAME}.service")
+        sh('systemctl', '--user', 'restart', "#{NAME}.socket")
+        sh('systemctl', '--user', 'enable', '--now', "#{NAME}.service")
       when :macos
         sh('launchctl', 'bootout', "gui/#{@uid}/#{LABEL}")
         sh('launchctl', 'bootstrap', "gui/#{@uid}", files.keys.first)

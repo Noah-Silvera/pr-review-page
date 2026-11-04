@@ -26,10 +26,14 @@ class ServiceTest < Minitest::Test
 
     assert_includes unit('framework-review-page.socket'), "ListenStream=127.0.0.1:4567\n"
     assert_includes unit('framework-review-page.socket'), 'WantedBy=sockets.target'
+    assert_includes unit('framework-review-page.socket'), "FreeBind=yes\n"
+    assert_includes unit('framework-review-page.service'), "Requires=framework-review-page.socket\nAfter=framework-review-page.socket\n"
+    assert_includes unit('framework-review-page.service'), 'WantedBy=default.target'
     assert_includes unit('framework-review-page.service'), "ExecStart=/usr/bin/ruby /opt/main.rb serve exec\n"
     assert_includes unit('framework-review-page.service'), %(Environment="PATH=/usr/bin:/bin")
     assert_equal [%w[systemctl --user show-environment], %w[systemctl --user daemon-reload],
-                  %w[systemctl --user enable --now framework-review-page.socket]], @calls
+                  %w[systemctl --user enable --now framework-review-page.socket],
+                  %w[systemctl --user enable --now framework-review-page.service]], @calls
   end
 
   def test_a_configured_host_is_what_the_socket_listens_on
@@ -81,6 +85,7 @@ class ServiceTest < Minitest::Test
     assert moved.current?
     assert_includes unit('framework-review-page.service'), '/opt/new/main.rb'
     assert_includes @calls, %w[systemctl --user restart framework-review-page.socket]
+    assert_includes @calls, %w[systemctl --user enable --now framework-review-page.service]
     refute moved.refresh
   end
 
@@ -96,6 +101,7 @@ class ServiceTest < Minitest::Test
     assert service.uninstall
     refute service.installed?
     assert_includes @calls, %w[systemctl --user disable --now framework-review-page.socket]
+    assert_includes @calls, %w[systemctl --user disable --now framework-review-page.service]
     refute service.uninstall
   end
 
@@ -104,6 +110,7 @@ class ServiceTest < Minitest::Test
     plist = File.read(File.join(@home, 'Library', 'LaunchAgents', 'com.framework.review-page.plist'))
 
     assert_includes plist, '<key>Listeners</key>'
+    assert_includes plist, '<key>RunAtLoad</key><true/>'
     assert_includes plist, '<key>SockNodeName</key><string>127.0.0.1</string>'
     assert_includes plist, '<key>SockServiceName</key><string>4567</string>'
     assert_includes plist, '<string>serve</string>'
