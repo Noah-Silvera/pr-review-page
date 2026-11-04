@@ -106,6 +106,57 @@ class CheckoutCommandTest < Minitest::Test
     assert_match(/no git or jj checkout found/, error.message)
   end
 
+  def set_local_dir(dir)
+    file = File.join(ENV['XDG_CONFIG_HOME'], 'framework-review-page', 'config.json')
+    FileUtils.mkdir_p(File.dirname(file))
+    File.write(file, JSON.generate('repos' => { 'acme/shop' => { 'local_dir' => dir } }))
+  end
+
+  def test_up_from_an_unrelated_directory_uses_the_local_dir
+    set_local_dir(@clone)
+
+    assert_equal "#{@checkout}\n", up(start: @tmp)
+    assert_equal @head, sh('git', '-C', @checkout, 'rev-parse', 'HEAD').strip
+  end
+
+  def test_locate_from_an_unrelated_directory_uses_the_local_dir
+    set_local_dir(@clone)
+
+    assert_equal @clone, GenerateReviewArtifact::ReproVcs.locate('acme/shop', start: @tmp).root
+  end
+
+  def test_locate_falls_through_from_a_different_repository_to_the_local_dir
+    other = File.join(@tmp, 'other')
+    sh('git', 'init', '-q', '-b', 'main', other)
+    sh('git', '-C', other, 'remote', 'add', 'origin', 'https://github.com/other/thing.git')
+    set_local_dir(@clone)
+
+    assert_equal @clone, GenerateReviewArtifact::ReproVcs.locate('acme/shop', start: other).root
+  end
+
+  def test_locate_refuses_a_local_dir_that_is_a_checkout_of_another_repository
+    sh('git', '-C', @clone, 'remote', 'set-url', 'origin', 'https://github.com/other/thing.git')
+    set_local_dir(@clone)
+
+    error = assert_raises(Refused) { GenerateReviewArtifact::ReproVcs.locate('acme/shop', start: @tmp) }
+
+    assert_match(/local_dir #{Regexp.escape(@clone)}: checkout is other\/thing, not acme\/shop/, error.message)
+  end
+
+  def test_locate_refuses_a_local_dir_that_is_not_a_checkout
+    set_local_dir(@tmp)
+
+    error = assert_raises(Refused) { GenerateReviewArtifact::ReproVcs.locate('acme/shop', start: @tmp) }
+
+    assert_match(/local_dir #{Regexp.escape(@tmp)} is not a git or jj checkout/, error.message)
+  end
+
+  def test_locate_names_the_local_dir_key_when_nothing_is_found
+    error = assert_raises(Refused) { GenerateReviewArtifact::ReproVcs.locate('acme/shop', start: @tmp) }
+
+    assert_match(/set local_dir: config set --repo acme\/shop local_dir <path>/, error.message)
+  end
+
   def test_finish_removes_the_worktree_and_the_record
     up
     _out, err = finish

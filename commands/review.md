@@ -6,7 +6,7 @@ argument-hint: <owner/repo/n | PR URL | n> [--static]
 Review the pull request `$ARGUMENTS` and publish a review page, following the "Review a PR end to end" section of the review-page skill. The procedure is the same whether a person or a script started it. Post nothing to GitHub: no comment, review, reaction or push.
 
 1. Split `$ARGUMENTS` into the reference and the optional `--static`. Run `review-page status <ref> --json` and keep `key` (`owner/repo/number`). If `url` is set or `page` is true, the page already exists: say so with its link and stop. Never replace a page here.
-2. `review-page checkout up <key>` prints the checkout directory; keep it as `<dir>`, and remember `mode` from `<state dir>/checkout.json`. Run it from inside your local checkout of the repository (the `auto` mode adds a worktree to that repository). Exit 1 or 3 stops the review: quote the message.
+2. `review-page checkout up <key>` prints the checkout directory; keep it as `<dir>`, and remember `mode` from `<state dir>/checkout.json`. Run it from inside your local checkout of the repository, or set `local_dir` for the repository (`review-page config set --repo <owner/repo> local_dir <path>`) when it does not run there (the `auto` mode adds a worktree to that repository). Exit 1 or 3 stops the review: quote the message.
 3. `review-page config show --repo <owner/repo>` lists `review.skills` (default `code-review`). Run each skill in it against the pull request, with `<dir>` as the working directory:
    - The first one in this session.
    - Every further one as an independent background subagent, started together, given only the pull request (`<key>`) and `<dir>`. Never give it the first skill's results or findings.

@@ -7,6 +7,7 @@ module GenerateReviewArtifact
     TEAM_FILE = '.review-page.json'.freeze
 
     KEYS = {
+      'local_dir' => { kind: :path, default: nil, about: 'your clone of this repository, used when a command does not run inside one' },
       'repro.runner' => { kind: :enum, values: %w[auto command none], default: 'none', about: 'how reproduction specs run; none = off' },
       'repro.classifier' => { kind: :enum, values: %w[rspec exit_code], default: 'exit_code', about: 'how a reproduction run is judged' },
       'repro.guidance' => { kind: :string, default: nil, about: "where this repo's spec-writing guidance lives" },

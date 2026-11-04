@@ -13,11 +13,36 @@ module GenerateReviewArtifact
     module_function
 
     def locate(repo, start:, state_checkout: nil)
-      root = RepoConfig.root_of(state_checkout || start) || raise(Refused, "no git or jj checkout found from #{state_checkout || start}")
-      mismatch = RepoConfig.origin_mismatch(root, repo)
+      root = RepoConfig.root_of(state_checkout) if state_checkout
+      mismatch = root && RepoConfig.origin_mismatch(root, repo)
       raise Refused, "#{root}: #{mismatch}, not #{repo}" if mismatch
 
+      root ||= start_root(repo, start) || configured_root(repo, start)
       File.exist?(File.join(root, '.git')) ? Git.new(root) : Jj.new(root)
+    end
+
+    def start_root(repo, start)
+      root = RepoConfig.root_of(start)
+      root if root && !RepoConfig.origin_mismatch(root, repo)
+    end
+
+    def configured_root(repo, start)
+      dir = RepoConfig.new(repo, checkout: start).value('local_dir')
+      return refuse_start(repo, start) if dir.nil?
+
+      root = RepoConfig.root_of(dir)
+      raise Refused, "local_dir #{dir} is not a git or jj checkout" unless root && File.directory?(dir)
+
+      mismatch = RepoConfig.origin_mismatch(root, repo)
+      raise Refused, "local_dir #{dir}: #{mismatch}, not #{repo}" if mismatch
+
+      root
+    end
+
+    def refuse_start(repo, start)
+      root = RepoConfig.root_of(start)
+      what = root ? "#{root}: #{RepoConfig.origin_mismatch(root, repo)}, not #{repo}" : "no git or jj checkout found from #{start}"
+      raise Refused, "#{what}; set local_dir: config set --repo #{repo} local_dir <path>"
     end
 
     def capture(*argv, chdir: nil)

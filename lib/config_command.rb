@@ -122,6 +122,7 @@ module GenerateReviewArtifact
       when :bool then { 'yes' => true, 'true' => true, 'no' => false, 'false' => false }.fetch(values.first) { raise Refused, "#{key}: #{values.first} is not yes or no" }
       when :int then values.first.match?(/\A\d+\z/) ? values.first.to_i : raise(Refused, "#{key}: #{values.first} is not a whole number")
       when :enum then spec[:values].include?(values.first) ? values.first : raise(Refused, "#{key} must be one of #{spec[:values].join(', ')}")
+      when :path then File.expand_path(values.first)
       else many ? values : values.first
       end
     end

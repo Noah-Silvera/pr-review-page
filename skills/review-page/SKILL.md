@@ -161,6 +161,28 @@ Per repository (`config set --repo owner/name <key> <value...>`): `repro.publish
 
 `review-page settings get [<key>]` and `settings set <key> yes|no|<n>` read and change the server's settings: `repro_on_request` (answer repro requests in threads), `repro_attempts` (attempts per finding) and `repro_eager` (stamp new pages as expecting a repro for every finding). They apply to every review on that server. A server that cannot be asked is exit 3, never a default.
 
+## The server: reach, backup, watch and dispatch
+
+The server is configured with `review-page config set <key> <value>` (`config show` lists the current values):
+
+- `server.bind`: `ip:port` it listens on (default `127.0.0.1` and a port it keeps). The installed socket, the printed URL and the health checks all use it; run `serve install` again after changing it. Never bind `0.0.0.0`: the server refuses.
+- `server.allow_hosts`: the Host headers it accepts (default the bind and localhost with its port).
+- `server.db`: the database file. `server.backup.on` (default yes), `server.backup.dir` (default `backups/` next to the database) and `server.backup.keep` (default 14): a daily SQLite backup.
+- `watch.interval` (seconds, default 300) and `watch.repos` (owner/name repositories searched for review requests).
+- `dispatch.review_command` (default `claude -p "/framework-review-page:review {key}"`) and `dispatch.round_command`: what a dispatch starts.
+
+The settings `watch_on` (default on), `dispatch_on` and `dispatch_rounds` (`review-page settings set <key> yes|no`) switch the behaviour. Watching checks the pull request of every page and runs `sync --key <key>` when one changed. Dispatching starts the review command for a pull request that asks for the reviewer's review in a `watch.repos` repository and has no page, and with `dispatch_rounds` the round command when `round status <key>` exits 0. Dispatching spends tokens, so it is off until the reviewer turns it on: ask, never switch it on yourself. One dispatch runs at a time, unattended (`REVIEW_PAGE_UNATTENDED=1`). A dispatched session gets the service's environment (`PATH` and `XDG_*` only), so `claude` and `gh` must be on that `PATH` and logged in.
+
+### Reach it from another machine
+
+Optional: offer it, never force it. Ask which of these the reviewer wants.
+
+1. Local only (the default). Nothing to do.
+2. Tailscale. On the reviewer's yes run `tailscale serve --bg --https=443 http://<bind>`, set `page_url` to the https `ts.net` name it prints, and add that host to `server.allow_hosts`.
+3. Their own reverse proxy. Ask the hostname, set `server.allow_hosts` and `page_url`, and print a Caddy snippet for them to add: `<host> { reverse_proxy <bind> }`. Never write or reload proxy config.
+
+Each ends with `curl -s -o /dev/null -w '%{http_code}' <page_url>/healthz`, which must print 200.
+
 ## Configuration and extensions
 
 The config file is `~/.config/framework-review-page/config.json` (`$XDG_CONFIG_HOME` if set); change it with `review-page config`, not by hand. Its keys, with the environment variable that overrides each:
@@ -179,7 +201,7 @@ Settings that differ per repository (`review-page config show --repo owner/name`
 
 - `review-page config show --repo owner/name` prints each key with its value and the layer it came from, then ignored keys and the team file that was read (or why not).
 - `review-page config set --repo owner/name <key> <value...>` writes into the config file's `repos.owner/name`; it checks the key and the value. `config unset --repo owner/name <key>` removes it.
-- Keys: `repro.runner` (`auto`, `command` or `none`, default `none`), `repro.classifier` (`rspec` or `exit_code`), `repro.guidance` (where the repo's spec-writing guidance lives), `repro.setup` (commands run in the temporary checkout before the test), `repro.test_command` (auto runner), `repro.command` (command runner), `repro.timeout` (seconds, default 1800) and `repro.display_command` (the test command shown to readers), `round.specs` (`auto` or `static`, default `auto`), `round.reviewer_model` (model that re-reviews new code in a round; default the session's) and `round.resume_command` (default `claude --resume {session}`; also `{key}`, `{number}`, `{dir}`). `review.skills` (skills a review runs, default `code-review`), `review.checkout` (`auto` or `command`, default `auto`), `review.checkout_command` (command checkout: prints the directory as its last stdout line; `{key}` `{owner}` `{repo}` `{number}` `{head_ref}` `{head_sha}`) and `review.finish_command` (the same placeholders plus `{dir}`). `config show --repo owner/name` says what each does.
+- Keys: `repro.runner` (`auto`, `command` or `none`, default `none`), `repro.classifier` (`rspec` or `exit_code`), `repro.guidance` (where the repo's spec-writing guidance lives), `repro.setup` (commands run in the temporary checkout before the test), `repro.test_command` (auto runner), `repro.command` (command runner), `repro.timeout` (seconds, default 1800) and `repro.display_command` (the test command shown to readers), `round.specs` (`auto` or `static`, default `auto`), `round.reviewer_model` (model that re-reviews new code in a round; default the session's) and `round.resume_command` (default `claude --resume {session}`; also `{key}`, `{number}`, `{dir}`). `review.skills` (skills a review runs, default `code-review`), `review.checkout` (`auto` or `command`, default `auto`), `review.checkout_command` (command checkout: prints the directory as its last stdout line; `{key}` `{owner}` `{repo}` `{number}` `{head_ref}` `{head_sha}`) and `review.finish_command` (the same placeholders plus `{dir}`). `local_dir` (your clone of the repository, used by `checkout up` and repro runs when the command does not run inside one, such as a review the server dispatches). `config show --repo owner/name` says what each does.
 - A list value (`repro.command`, `repro.test_command`) is one JSON array argument, e.g. `config set --repo acme/shop repro.command '["bin/run","--rev","{rev}"]'`, or several plain arguments; `repro.setup` is a JSON array of arrays. Values may start with `--`.
 
 ### Links that keep working
