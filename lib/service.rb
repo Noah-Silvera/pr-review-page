@@ -15,6 +15,7 @@ module GenerateReviewArtifact
     NAME = 'framework-review-page'.freeze
     LABEL = 'com.framework.review-page'.freeze
     PASS_THROUGH = %w[PATH XDG_STATE_HOME XDG_CONFIG_HOME REVIEW_PAGE_SERVER_JSON REVIEW_SITE_BIN].freeze
+    KEPT = %w[PATH XDG_STATE_HOME XDG_CONFIG_HOME REVIEW_SITE_BIN].freeze
     STAMP = /^(?:# |<!-- )review-page (\S+)(?: -->)?\n/
     MANIFESTS = ['../.claude-plugin/plugin.json', '../../plugins/framework-review-page/.claude-plugin/plugin.json'].freeze
 
@@ -73,6 +74,7 @@ module GenerateReviewArtifact
     def refresh
       return false unless installed? && !current? && takes_over?
 
+      @env = @env.merge(installed_environment.slice(*KEPT))
       check_manager
       files.each { |path, text| File.write(path, text) }
       reload
@@ -119,8 +121,18 @@ module GenerateReviewArtifact
       end
     end
 
+    def installed_environment
+      case @platform
+      when :linux
+        installed_text.scan(/^[ \t]*Environment="(.*)"$/).to_h { |(pair)| pair.gsub('\\"', '"').split('=', 2) }
+      when :macos
+        vars = installed_text[%r{<key>EnvironmentVariables</key>\s*<dict>(.*?)</dict>}m, 1].to_s
+        vars.scan(%r{<key>(.*?)</key><string>(.*?)</string>}).to_h { |key, value| [unxml(key), unxml(value)] }
+      end
+    end
+
     def shape(text)
-      text.sub(STAMP, '').gsub(/^(?:Environment|ExecStart)=.*\n/, '')
+      text.sub(STAMP, '').gsub(/^[ \t]*(?:Environment|ExecStart)=.*\n/, '')
           .gsub(%r{<key>(ProgramArguments|EnvironmentVariables)</key>\s*<(array|dict)>.*?</\2>}m, '')
     end
 
@@ -151,7 +163,7 @@ module GenerateReviewArtifact
         After=#{NAME}.socket
 
         [Service]
-        #{env.chomp.gsub("\n", "\n        ")}
+        #{env.chomp}
         ExecStart=#{@command.map { systemd_quote(it) }.join(' ')} serve exec
 
         [Install]

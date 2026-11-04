@@ -164,6 +164,42 @@ class ServiceTest < Minitest::Test
     assert_includes plist, "<string>#{@home}/newer.rb</string>"
   end
 
+  def test_a_take_over_keeps_the_installed_users_environment
+    service(env: { 'PATH' => '/home/me/bin:/usr/bin', 'XDG_STATE_HOME' => '/home/me/state', 'REVIEW_PAGE_SERVER_JSON' => '/old/server.json' }).install
+    newer = service(command: copy('new.rb'), version: '0.3.0',
+                    env: { 'PATH' => '/usr/bin', 'XDG_STATE_HOME' => '/tmp/state', 'REVIEW_PAGE_SERVER_JSON' => '/new/server.json', 'REVIEW_SITE_BIN' => '/new/rs' })
+
+    assert newer.refresh
+    text = unit('framework-review-page.service')
+    assert_includes text, 'Environment="PATH=/home/me/bin:/usr/bin"'
+    assert_includes text, 'Environment="XDG_STATE_HOME=/home/me/state"'
+    assert_includes text, 'Environment="REVIEW_PAGE_SERVER_JSON=/new/server.json"'
+    assert_includes text, 'Environment="REVIEW_SITE_BIN=/new/rs"'
+    assert_includes text, "#{@home}/new.rb"
+    refute newer.refresh
+  end
+
+  def test_a_take_over_of_a_unit_without_a_path_uses_the_callers
+    service(env: {}).install
+
+    assert service(command: copy('new.rb'), version: '0.3.0', env: { 'PATH' => '/usr/bin' }).refresh
+    assert_includes unit('framework-review-page.service'), 'Environment="PATH=/usr/bin"'
+  end
+
+  def test_install_records_the_callers_environment_again
+    service(env: { 'PATH' => '/old' }).install
+    service(env: { 'PATH' => '/new' }).install
+
+    assert_includes unit('framework-review-page.service'), 'Environment="PATH=/new"'
+  end
+
+  def test_macos_a_take_over_keeps_the_installed_path
+    service(platform: :macos, env: { 'PATH' => '/home/me/bin:/usr/bin' }).install
+
+    assert service(platform: :macos, command: copy('new.rb'), version: '0.3.0', env: { 'PATH' => '/usr/bin' }).refresh
+    assert_includes plist, '<key>PATH</key><string>/home/me/bin:/usr/bin</string>'
+  end
+
   def test_the_plugin_version_is_read_from_the_plugin_manifest
     manifest = File.expand_path('../../../plugins/framework-review-page/.claude-plugin/plugin.json', __dir__)
 
