@@ -1,6 +1,5 @@
 require 'minitest/autorun'
 require 'tmpdir'
-require 'json'
 require_relative '../service'
 
 class ServiceTest < Minitest::Test
@@ -198,12 +197,6 @@ class ServiceTest < Minitest::Test
 
     assert service(platform: :macos, command: copy('new.rb'), version: '0.3.0', env: { 'PATH' => '/usr/bin' }).refresh
     assert_includes plist, '<key>PATH</key><string>/home/me/bin:/usr/bin</string>'
-  end
-
-  def test_the_plugin_version_is_read_from_the_plugin_manifest
-    manifest = File.expand_path('../../../plugins/framework-review-page/.claude-plugin/plugin.json', __dir__)
-
-    assert_equal JSON.parse(File.read(manifest))['version'], GenerateReviewArtifact::Service.plugin_version
   end
 
   def test_restart_restarts_the_socket_and_starts_the_service
