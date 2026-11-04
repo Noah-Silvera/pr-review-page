@@ -15,8 +15,8 @@ class ServiceTest < Minitest::Test
 
   def runner = ->(*args) { @calls << args; [@works ? '' : 'nope', Ok.new(@works)] }
 
-  def service(platform: :linux, port: 4567, command: ['/usr/bin/ruby', '/opt/main.rb'], env: { 'PATH' => '/usr/bin:/bin' })
-    GenerateReviewArtifact::Service.new(port:, command:, platform:, home: @home, env:, runner:, uid: 501)
+  def service(platform: :linux, port: 4567, host: '127.0.0.1', command: ['/usr/bin/ruby', '/opt/main.rb'], env: { 'PATH' => '/usr/bin:/bin' })
+    GenerateReviewArtifact::Service.new(port:, host:, command:, platform:, home: @home, env:, runner:, uid: 501)
   end
 
   def unit(name) = File.read(File.join(@home, '.config', 'systemd', 'user', name))
@@ -30,6 +30,18 @@ class ServiceTest < Minitest::Test
     assert_includes unit('framework-review-page.service'), %(Environment="PATH=/usr/bin:/bin")
     assert_equal [%w[systemctl --user show-environment], %w[systemctl --user daemon-reload],
                   %w[systemctl --user enable --now framework-review-page.socket]], @calls
+  end
+
+  def test_a_configured_host_is_what_the_socket_listens_on
+    service(host: '10.0.0.5').install
+
+    assert_includes unit('framework-review-page.socket'), "ListenStream=10.0.0.5:4567\n"
+  end
+
+  def test_an_ipv6_host_is_bracketed_in_the_socket
+    service(host: '::1').install
+
+    assert_includes unit('framework-review-page.socket'), "ListenStream=[::1]:4567\n"
   end
 
   def test_paths_with_spaces_are_quoted_for_systemd
@@ -97,5 +109,11 @@ class ServiceTest < Minitest::Test
     assert_includes plist, '<string>serve</string>'
     assert_includes plist, '<string>exec</string>'
     assert_includes @calls, ['launchctl', 'bootstrap', 'gui/501', File.join(@home, 'Library', 'LaunchAgents', 'com.framework.review-page.plist')]
+  end
+
+  def test_a_configured_host_is_what_launchd_listens_on
+    service(platform: :macos, host: '10.0.0.5').install
+
+    assert_includes File.read(File.join(@home, 'Library', 'LaunchAgents', 'com.framework.review-page.plist')), '<key>SockNodeName</key><string>10.0.0.5</string>'
   end
 end

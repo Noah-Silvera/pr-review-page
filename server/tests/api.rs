@@ -116,10 +116,26 @@ fn unspecified_bind_refused() {
     }
 }
 
+fn seed_watch_off(dir: &std::path::Path) {
+    let c = rusqlite::Connection::open(dir.join("t.sqlite3")).unwrap();
+    c.execute_batch(
+        "CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL, version INTEGER NOT NULL);
+         INSERT INTO settings VALUES(1, '{\"watch_on\":false}', 1)",
+    )
+    .unwrap();
+}
+
 fn spawn_with(extra: &[&str]) -> (Child, u16, std::path::PathBuf) {
+    spawn_seeded(extra, false)
+}
+
+fn spawn_seeded(extra: &[&str], watch_off: bool) -> (Child, u16, std::path::PathBuf) {
     let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let dir = std::env::temp_dir().join(format!("review-site-test-{}-{port}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
+    if watch_off {
+        seed_watch_off(&dir);
+    }
     let child = Command::new(env!("CARGO_BIN_EXE_review-site"))
         .args(["--bind", &format!("127.0.0.1:{port}"), "--db"])
         .arg(dir.join("t.sqlite3"))
@@ -149,7 +165,7 @@ fn wait_exit(child: &mut Child, secs: u64) -> Option<std::process::ExitStatus> {
 
 #[test]
 fn idle_exit_stops_the_server_after_a_quiet_period() {
-    let (mut child, _port, dir) = spawn_with(&["--idle-exit", "1"]);
+    let (mut child, _port, dir) = spawn_seeded(&["--idle-exit", "1"], true);
     let st = wait_exit(&mut child, 6);
     let _ = child.kill();
     let _ = std::fs::remove_dir_all(&dir);
@@ -158,7 +174,7 @@ fn idle_exit_stops_the_server_after_a_quiet_period() {
 
 #[test]
 fn a_request_resets_the_idle_clock() {
-    let (mut child, port, dir) = spawn_with(&["--idle-exit", "2"]);
+    let (mut child, port, dir) = spawn_seeded(&["--idle-exit", "2"], true);
     for _ in 0..5 {
         std::thread::sleep(Duration::from_millis(800));
         let mut c = TcpStream::connect(("127.0.0.1", port)).expect("server still up");
@@ -535,21 +551,21 @@ fn settings_default_then_write_and_read_back() {
     assert_eq!(r.status, 200, "{}", r.body);
     let v = r.json();
     assert_eq!(v["version"], 0);
-    assert_eq!(v["settings"], json!({ "repro_on_request": true, "repro_attempts": 2, "repro_eager": false }));
+    assert_eq!(v["settings"], json!({ "repro_on_request": true, "repro_attempts": 2, "repro_eager": false, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false }));
     assert_eq!(v["defaults"], v["settings"]);
-    let w = send(&s, "PUT", "/api/settings", json!({ "settings": { "repro_on_request": false, "repro_attempts": 4, "repro_eager": true }, "if_version": 0 }));
+    let w = send(&s, "PUT", "/api/settings", json!({ "settings": { "repro_on_request": false, "repro_attempts": 4, "repro_eager": true, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false }, "if_version": 0 }));
     assert_eq!(w.status, 200, "{}", w.body);
     assert_eq!(w.json()["version"], 1);
     let again = get(&s, "/api/settings").json();
     assert_eq!(again["version"], 1);
-    assert_eq!(again["settings"], json!({ "repro_on_request": false, "repro_attempts": 4, "repro_eager": true }));
+    assert_eq!(again["settings"], json!({ "repro_on_request": false, "repro_attempts": 4, "repro_eager": true, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false }));
     assert_eq!(again["defaults"]["repro_attempts"], 2);
 }
 
 #[test]
 fn settings_stale_version_is_refused() {
     let s = start();
-    let body = json!({ "settings": { "repro_on_request": true, "repro_attempts": 3, "repro_eager": false } });
+    let body = json!({ "settings": { "repro_on_request": true, "repro_attempts": 3, "repro_eager": false, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false } });
     assert_eq!(send(&s, "PUT", "/api/settings", body.clone()).status, 200);
     let mut stale = body.clone();
     stale["if_version"] = json!(0);
@@ -563,15 +579,15 @@ fn settings_stale_version_is_refused() {
 #[test]
 fn settings_unknown_keys_and_bad_values_are_refused_not_stored() {
     let s = start();
-    let ok = json!({ "repro_on_request": true, "repro_attempts": 2, "repro_eager": false });
+    let ok = json!({ "repro_on_request": true, "repro_attempts": 2, "repro_eager": false, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false });
     let cases = vec![
-        json!({ "repro_on_request": true, "repro_attempts": 2, "repro_eager": false, "extra": 1 }),
-        json!({ "repro_on_request": true, "repro_attempts": 0, "repro_eager": false }),
-        json!({ "repro_on_request": true, "repro_attempts": 6, "repro_eager": false }),
-        json!({ "repro_on_request": true, "repro_attempts": 2.5, "repro_eager": false }),
-        json!({ "repro_on_request": true, "repro_attempts": "2", "repro_eager": false }),
-        json!({ "repro_on_request": "yes", "repro_attempts": 2, "repro_eager": false }),
-        json!({ "repro_on_request": true, "repro_attempts": 2 }),
+        json!({ "repro_on_request": true, "repro_attempts": 2, "repro_eager": false, "extra": 1, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false }),
+        json!({ "repro_on_request": true, "repro_attempts": 0, "repro_eager": false, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false }),
+        json!({ "repro_on_request": true, "repro_attempts": 6, "repro_eager": false, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false }),
+        json!({ "repro_on_request": true, "repro_attempts": 2.5, "repro_eager": false, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false }),
+        json!({ "repro_on_request": true, "repro_attempts": "2", "repro_eager": false, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false }),
+        json!({ "repro_on_request": "yes", "repro_attempts": 2, "repro_eager": false, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false }),
+        json!({ "repro_on_request": true, "repro_attempts": 2, "repro_eager": false, "watch_on": true, "dispatch_on": false }),
     ];
     for c in cases {
         let r = send(&s, "PUT", "/api/settings", json!({ "settings": c }));
@@ -587,7 +603,7 @@ fn settings_unknown_keys_and_bad_values_are_refused_not_stored() {
 #[test]
 fn settings_writes_have_the_same_request_protection() {
     let s = start();
-    let body = json!({ "settings": { "repro_on_request": false, "repro_attempts": 2, "repro_eager": false } }).to_string();
+    let body = json!({ "settings": { "repro_on_request": false, "repro_attempts": 2, "repro_eager": false, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false } }).to_string();
     let cases: Vec<Vec<(&str, &str)>> = vec![
         vec![("Host", HOST), ("Content-Type", "application/json")],
         vec![("Host", HOST), ("Content-Type", "text/plain"), ("X-Review-Site", "1")],
@@ -662,6 +678,7 @@ mod socket_activation {
         let port = listener.local_addr().unwrap().port();
         let dir = std::env::temp_dir().join(format!("review-site-act-{}-{port}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
+        seed_watch_off(&dir);
         let mut first = activated(&listener, port, &dir);
         assert!(health(port).contains("200"));
         assert_eq!(wait_exit(&mut first, 6).and_then(|s| s.code()), Some(0));
@@ -683,5 +700,373 @@ mod socket_activation {
         let _ = child.kill();
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(code, Some(2));
+    }
+}
+
+mod watching {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::{Path, PathBuf};
+
+    fn script(path: &Path, body: &str) {
+        std::fs::write(path, body).unwrap();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    fn start_watch(extra: &[&str]) -> Srv {
+        let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let dir = std::env::temp_dir().join(format!("review-site-watch-{}-{port}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let d = dir.display().to_string();
+        script(
+            &dir.join("gh"),
+            &format!("#!/bin/sh\necho \"$*\" >> '{d}/gh-calls'\ncase \"$*\" in\n*search/issues*) cat '{d}/search.json' ;;\n*pulls/*) n=${{2##*/}}; cat \"{d}/pull-$n.json\" ;;\n*) exit 1 ;;\nesac\n"),
+        );
+        script(
+            &dir.join("cmd.sh"),
+            &format!("#!/bin/sh\necho \"$1 start $2 unattended=$REVIEW_PAGE_UNATTENDED\" >> '{d}/cmd-log'\n[ \"$1\" = sync ] || sleep 0.4\necho \"$1 end $2\" >> '{d}/cmd-log'\n"),
+        );
+        script(&dir.join("status.sh"), &format!("#!/bin/sh\necho \"$1\" >> '{d}/rs-log'\nexit $(cat '{d}/rs-exit')\n"));
+        std::fs::write(dir.join("rs-exit"), "1").unwrap();
+        std::fs::write(dir.join("search.json"), r#"{"items":[]}"#).unwrap();
+        let cmd = |name: &str| json!([format!("{d}/cmd.sh"), name, "{key}"]).to_string();
+        let child = Command::new(env!("CARGO_BIN_EXE_review-site"))
+            .args(["--bind", &format!("127.0.0.1:{port}"), "--db"])
+            .arg(dir.join("t.sqlite3"))
+            .args(["--allow-host", HOST, "--watch-interval-ms", "200", "--state-dir"])
+            .arg(dir.join("state"))
+            .args(["--gh"])
+            .arg(dir.join("gh"))
+            .args(["--sync-command", &cmd("sync"), "--review-command", &cmd("review"), "--round-command", &cmd("round")])
+            .args(["--round-status-command", &json!([format!("{d}/status.sh"), "{key}"]).to_string()])
+            .args(extra)
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let srv = Srv { child, port, dir };
+        for _ in 0..100 {
+            if TcpStream::connect(("127.0.0.1", port)).is_ok() {
+                return srv;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        panic!("server did not start");
+    }
+
+    fn until(secs: u64, mut f: impl FnMut() -> bool) -> bool {
+        for _ in 0..secs * 20 {
+            if f() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        false
+    }
+
+    fn lines(s: &Srv, name: &str) -> Vec<String> {
+        std::fs::read_to_string(s.dir.join(name)).unwrap_or_default().lines().map(String::from).collect()
+    }
+
+    fn count(s: &Srv, name: &str, needle: &str) -> usize {
+        lines(s, name).iter().filter(|l| l.contains(needle)).count()
+    }
+
+    fn pull(s: &Srv, n: u32, updated: &str, sha: &str, state: &str) {
+        std::fs::write(s.dir.join(format!("pull-{n}.json")), json!({ "updated_at": updated, "head": { "sha": sha }, "state": state }).to_string()).unwrap();
+    }
+
+    fn page(s: &Srv, n: u32) {
+        let r = send(s, "PUT", &format!("/api/acme/shop/{n}/page"), json!({ "files": { "index.html": "<h1>hi</h1>" } }));
+        assert_eq!(r.status, 201, "{}", r.body);
+    }
+
+    fn settings(s: &Srv, over: Value) {
+        let cur = get(s, "/api/settings").json();
+        let mut st = cur["settings"].clone();
+        for (k, v) in over.as_object().unwrap() {
+            st[k] = v.clone();
+        }
+        let r = send(s, "PUT", "/api/settings", json!({ "settings": st, "if_version": cur["version"] }));
+        assert_eq!(r.status, 200, "{}", r.body);
+    }
+
+    fn two_ticks(s: &Srv, needle: &str) {
+        let before = count(s, "gh-calls", needle);
+        assert!(until(5, || count(s, "gh-calls", needle) >= before + 2), "no two checks of {needle}");
+    }
+
+    #[test]
+    fn a_settings_row_from_before_the_new_keys_loads_with_defaults_under_it() {
+        let s = start();
+        let c = rusqlite::Connection::open(s.dir.join("t.sqlite3")).unwrap();
+        c.execute(
+            "INSERT INTO settings VALUES(1, ?1, 5)",
+            [json!({ "repro_on_request": false, "repro_attempts": 3, "repro_eager": true }).to_string()],
+        )
+        .unwrap();
+        let v = get(&s, "/api/settings").json();
+        assert_eq!(v["version"], 5);
+        assert_eq!(
+            v["settings"],
+            json!({ "repro_on_request": false, "repro_attempts": 3, "repro_eager": true, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false })
+        );
+        settings(&s, json!({ "dispatch_on": true }));
+        assert_eq!(get(&s, "/api/settings").json()["settings"]["dispatch_on"], true);
+    }
+
+    #[test]
+    fn the_new_settings_must_be_booleans() {
+        let s = start();
+        let ok = get(&s, "/api/settings").json()["settings"].clone();
+        for key in ["watch_on", "dispatch_on", "dispatch_rounds"] {
+            for bad in [json!("yes"), json!(1), Value::Null] {
+                let mut st = ok.clone();
+                st[key] = bad.clone();
+                let r = send(&s, "PUT", "/api/settings", json!({ "settings": st }));
+                assert_eq!(r.status, 400, "{key} {bad}");
+                assert_eq!(code(&r), "bad_settings");
+            }
+        }
+        assert_eq!(get(&s, "/api/settings").json()["version"], 0);
+    }
+
+    #[test]
+    fn the_settings_page_has_the_new_checkboxes() {
+        let s = start();
+        let body = get(&s, "/settings").body;
+        for needle in ["watch_on", "dispatch_on", "dispatch_rounds", "Backup:", "Watch:", "Recent dispatches"] {
+            assert!(body.contains(needle), "missing {needle}");
+        }
+    }
+
+    #[test]
+    fn a_page_is_refreshed_only_when_its_pull_request_changed() {
+        let s = start_watch(&[]);
+        pull(&s, 7, "t1", "aaa", "open");
+        page(&s, 7);
+        two_ticks(&s, "pulls/7");
+        assert_eq!(count(&s, "cmd-log", "sync"), 0, "first sight is not a change");
+        assert!(lines(&s, "gh-calls")[0].starts_with("api repos/acme/shop/pulls/7"));
+        pull(&s, 7, "t2", "aaa", "open");
+        assert!(until(5, || count(&s, "cmd-log", "sync start acme/shop/7") == 1));
+        two_ticks(&s, "pulls/7");
+        assert_eq!(count(&s, "cmd-log", "sync start"), 1, "an unchanged pull request is not refreshed again");
+        pull(&s, 7, "t2", "bbb", "open");
+        assert!(until(5, || count(&s, "cmd-log", "sync start acme/shop/7") == 2), "a new head refreshes too");
+    }
+
+    #[test]
+    fn a_watch_off_setting_stops_the_checks() {
+        let s = start_watch(&[]);
+        settings(&s, json!({ "watch_on": false }));
+        std::thread::sleep(Duration::from_millis(500));
+        page(&s, 7);
+        pull(&s, 7, "t1", "aaa", "open");
+        std::thread::sleep(Duration::from_millis(800));
+        assert_eq!(count(&s, "gh-calls", "pulls"), 0);
+    }
+
+    #[test]
+    fn a_new_review_request_starts_one_review_and_only_with_dispatch_on() {
+        let s = start_watch(&["--watch-repo", "acme/shop"]);
+        std::fs::write(s.dir.join("search.json"), r#"{"items":[{"number":9},{"number":7}]}"#).unwrap();
+        pull(&s, 7, "t1", "aaa", "open");
+        page(&s, 7);
+        two_ticks(&s, "search/issues");
+        assert!(lines(&s, "gh-calls").iter().any(|l| l.contains("review-requested:@me repo:acme/shop")));
+        assert_eq!(count(&s, "cmd-log", "review"), 0, "dispatch is off by default");
+        settings(&s, json!({ "dispatch_on": true }));
+        let marker = s.dir.join("state/reviews/acme/shop/9/live-run.json");
+        assert!(until(5, || marker.exists()), "marker while the review runs");
+        let run: Value = serde_json::from_str(&std::fs::read_to_string(&marker).unwrap()).unwrap();
+        assert_eq!(run["kind"], "review");
+        assert!(run["pid"].as_u64().unwrap() > 0);
+        assert!(run["started_at"].as_str().unwrap().ends_with('Z'));
+        assert!(until(5, || count(&s, "cmd-log", "review end acme/shop/9") == 1));
+        assert!(until(2, || !marker.exists()), "marker gone after the review");
+        two_ticks(&s, "search/issues");
+        two_ticks(&s, "search/issues");
+        assert_eq!(count(&s, "cmd-log", "review start"), 1, "once per pull request, and not for the one with a page");
+        assert!(lines(&s, "cmd-log")[0].ends_with("unattended=1"));
+        let body = get(&s, "/settings").body;
+        assert!(body.contains("acme/shop/9"));
+        assert!(body.contains("<td>review</td>"));
+    }
+
+    #[test]
+    fn a_round_starts_only_when_the_round_status_says_one_is_due() {
+        let s = start_watch(&[]);
+        settings(&s, json!({ "dispatch_on": true }));
+        pull(&s, 7, "t1", "aaa", "open");
+        page(&s, 7);
+        two_ticks(&s, "pulls/7");
+        pull(&s, 7, "t2", "aaa", "open");
+        assert!(until(5, || count(&s, "cmd-log", "sync start") == 1));
+        two_ticks(&s, "pulls/7");
+        assert_eq!(count(&s, "rs-log", ""), 0, "rounds are off by default");
+        settings(&s, json!({ "dispatch_rounds": true }));
+        std::fs::write(s.dir.join("rs-exit"), "0").unwrap();
+        pull(&s, 7, "t3", "aaa", "open");
+        assert!(until(5, || count(&s, "cmd-log", "round start acme/shop/7") == 1));
+        assert_eq!(lines(&s, "rs-log"), ["acme/shop/7"]);
+        assert!(until(3, || count(&s, "cmd-log", "round end") == 1));
+        pull(&s, 7, "t4", "aaa", "closed");
+        assert!(until(5, || count(&s, "cmd-log", "sync start") == 3));
+        two_ticks(&s, "pulls/7");
+        assert_eq!(count(&s, "rs-log", ""), 1, "a closed pull request is not checked for a round");
+        std::fs::write(s.dir.join("rs-exit"), "1").unwrap();
+        pull(&s, 7, "t5", "aaa", "open");
+        assert!(until(5, || count(&s, "rs-log", "") == 2));
+        two_ticks(&s, "pulls/7");
+        assert_eq!(count(&s, "cmd-log", "round start"), 1, "exit 1 means nothing is due");
+        std::fs::write(s.dir.join("rs-exit"), "2").unwrap();
+        pull(&s, 7, "t6", "aaa", "open");
+        assert!(until(5, || count(&s, "rs-log", "") == 3));
+        two_ticks(&s, "pulls/7");
+        assert_eq!(count(&s, "cmd-log", "round start"), 1, "any other exit is not a due round");
+    }
+
+    #[test]
+    fn two_queued_dispatches_never_overlap() {
+        let s = start_watch(&[]);
+        settings(&s, json!({ "dispatch_on": true, "dispatch_rounds": true }));
+        std::fs::write(s.dir.join("rs-exit"), "0").unwrap();
+        for n in [7, 8] {
+            pull(&s, n, "t1", "aaa", "open");
+            page(&s, n);
+        }
+        two_ticks(&s, "pulls/8");
+        for n in [7, 8] {
+            pull(&s, n, "t2", "aaa", "open");
+        }
+        assert!(until(8, || count(&s, "cmd-log", "round") == 4));
+        let order: Vec<String> = lines(&s, "cmd-log").into_iter().filter(|l| l.starts_with("round")).map(|l| l.split(' ').take(3).collect::<Vec<_>>().join(" ")).collect();
+        assert_eq!(order, ["round start acme/shop/7", "round end acme/shop/7", "round start acme/shop/8", "round end acme/shop/8"]);
+    }
+
+    #[test]
+    fn no_route_starts_a_sync_or_a_dispatch() {
+        let s = start_watch(&[]);
+        settings(&s, json!({ "watch_on": false, "dispatch_on": true, "dispatch_rounds": true }));
+        page(&s, 7);
+        for path in ["/dispatch", "/sync", "/watch", "/api/dispatch", "/api/sync", "/api/watch", "/api/settings/dispatch", "/api/acme/shop/7/sync", "/api/acme/shop/7/dispatch", "/api/acme/shop/7/round", "/api/acme/shop/7/review", "/r/acme/shop/7/sync"] {
+            for method in ["POST", "PUT"] {
+                let r = send(&s, method, path, json!({ "command": ["touch", "/tmp/x"] }));
+                assert!(r.status == 404 || r.status == 405, "{method} {path} -> {}", r.status);
+            }
+        }
+        std::thread::sleep(Duration::from_millis(800));
+        assert!(lines(&s, "cmd-log").is_empty());
+        assert!(lines(&s, "rs-log").is_empty());
+    }
+
+    fn backup_files(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|e| e.file_name().into_string().ok()).collect();
+        names.sort();
+        names
+    }
+
+    fn start_backup(dir_name: &str, extra: &[&str], before: impl FnOnce(&Path)) -> (Srv, PathBuf) {
+        let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let dir = std::env::temp_dir().join(format!("review-site-backup-{}-{port}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let backups = dir.join(dir_name);
+        before(&dir);
+        let child = Command::new(env!("CARGO_BIN_EXE_review-site"))
+            .args(["--bind", &format!("127.0.0.1:{port}"), "--db"])
+            .arg(dir.join("t.sqlite3"))
+            .args(["--allow-host", HOST, "--backup-dir"])
+            .arg(&backups)
+            .args(extra)
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let srv = Srv { child, port, dir };
+        for _ in 0..100 {
+            if TcpStream::connect(("127.0.0.1", port)).is_ok() {
+                return (srv, backups);
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        panic!("server did not start");
+    }
+
+    #[test]
+    fn a_backup_is_made_at_start_and_passes_the_integrity_check() {
+        let (s, backups) = start_backup("b", &[], |_| {});
+        assert!(until(10, || backup_files(&backups).iter().any(|n| n.starts_with("reviews-") && n.ends_with(".sqlite3"))));
+        let names = backup_files(&backups);
+        assert_eq!(names.len(), 1, "{names:?}");
+        let copy = rusqlite::Connection::open(backups.join(&names[0])).unwrap();
+        let check: String = copy.query_row("PRAGMA integrity_check", [], |r| r.get(0)).unwrap();
+        assert_eq!(check, "ok");
+        let tables: i64 = copy.query_row("SELECT COUNT(*) FROM sqlite_master WHERE name='pages'", [], |r| r.get(0)).unwrap();
+        assert_eq!(tables, 1);
+        assert!(until(5, || get(&s, "/settings").body.contains("Backup: ok at")));
+    }
+
+    #[test]
+    fn old_backups_beyond_keep_are_deleted_and_other_files_are_left() {
+        let old = ["reviews-20200101T000000Z.sqlite3", "reviews-20200102T000000Z.sqlite3", "reviews-20200103T000000Z.sqlite3"];
+        let (_s, backups) = start_backup("b", &["--backup-keep", "2"], |dir| {
+            std::fs::create_dir_all(dir.join("b")).unwrap();
+            let long_ago = std::time::SystemTime::now() - Duration::from_secs(3 * 24 * 3600);
+            for n in old {
+                let f = std::fs::File::create(dir.join("b").join(n)).unwrap();
+                f.set_modified(long_ago).unwrap();
+            }
+            std::fs::write(dir.join("b/reviews-notes.sqlite3"), "keep").unwrap();
+            std::fs::write(dir.join("b/other.txt"), "keep").unwrap();
+        });
+        assert!(until(10, || backup_files(&backups).len() == 4 && !backup_files(&backups).contains(&old[0].to_string())), "{:?}", backup_files(&backups));
+        let names = backup_files(&backups);
+        assert!(names.contains(&old[2].to_string()));
+        assert!(!names.contains(&old[1].to_string()));
+        assert!(names.contains(&"reviews-notes.sqlite3".to_string()) && names.contains(&"other.txt".to_string()));
+    }
+
+    #[test]
+    fn a_fresh_backup_is_not_repeated_at_start() {
+        let (_s, backups) = start_backup("b", &[], |dir| {
+            std::fs::create_dir_all(dir.join("b")).unwrap();
+            std::fs::write(dir.join("b/reviews-20200101T000000Z.sqlite3"), "x").unwrap();
+        });
+        std::thread::sleep(Duration::from_millis(1200));
+        assert_eq!(backup_files(&backups), ["reviews-20200101T000000Z.sqlite3"]);
+    }
+
+    #[test]
+    fn no_backup_makes_none() {
+        let (_s, backups) = start_backup("b", &["--no-backup"], |_| {});
+        std::thread::sleep(Duration::from_millis(1200));
+        assert!(backup_files(&backups).is_empty());
+    }
+
+    #[test]
+    fn a_failed_backup_leaves_no_file_and_shows_the_error() {
+        let (s, backups) = start_backup("blocked", &[], |dir| std::fs::write(dir.join("blocked"), "a file, not a directory").unwrap());
+        assert!(until(10, || get(&s, "/settings").body.contains("Backup: failed at")));
+        assert!(backups.is_file());
+        assert_eq!(std::fs::read_dir(&s.dir).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().contains("reviews-")).count(), 0);
+    }
+
+    #[test]
+    fn a_bad_backup_keep_is_a_usage_error() {
+        for v in ["0", "366", "abc"] {
+            let out = Command::new(env!("CARGO_BIN_EXE_review-site"))
+                .args(["--bind", "127.0.0.1:4997", "--db", "/nonexistent/x.sqlite3", "--allow-host", HOST, "--backup-keep", v])
+                .output()
+                .unwrap();
+            assert_eq!(out.status.code(), Some(2), "--backup-keep {v}");
+        }
+    }
+
+    #[test]
+    fn the_idle_exit_waits_while_watching_and_applies_once_watching_is_off() {
+        let (child, port, dir) = spawn_with(&["--idle-exit", "1"]);
+        let mut s = Srv { child, port, dir };
+        assert!(wait_exit(&mut s.child, 3).is_none(), "watch_on is true, so no idle exit");
+        settings(&s, json!({ "watch_on": false }));
+        assert_eq!(wait_exit(&mut s.child, 6).and_then(|st| st.code()), Some(0));
     }
 }

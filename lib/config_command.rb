@@ -18,7 +18,19 @@ module GenerateReviewArtifact
       'terms_file' => { env: 'GENERATE_REVIEW_ARTIFACT_LOCAL_TERMS', kind: :file, about: 'terms that must not appear in a comment, one per line; unset = no check' },
       'extensions' => { env: 'REVIEW_PAGE_EXTENSIONS', kind: :files, about: 'Ruby files that add verbs or a repro publisher; unset = none' }
     }.freeze
-    USAGE = 'config show | config set <key> <value> | config unset <key>   (keys: site_url page_url server_bin terms_file extensions; extensions takes several paths)'.freeze
+    SERVER_KEYS = {
+      'server.bind' => { kind: :bind, about: 'ip:port the local server listens on; unset = 127.0.0.1 and a port it keeps' },
+      'server.allow_hosts' => { kind: :strings, about: 'Host headers the server accepts; unset = the bind and localhost with its port' },
+      'server.db' => { kind: :path, about: 'the server database file; unset = reviews.sqlite3 in the state directory' },
+      'server.backup.on' => { kind: :bool, about: 'daily database backup; unset = yes' },
+      'server.backup.dir' => { kind: :path, about: 'where backups go; unset = backups next to the database' },
+      'server.backup.keep' => { kind: :int, range: 1..365, about: 'backups kept; unset = 14' },
+      'watch.interval' => { kind: :int, range: 60..86_400, about: 'seconds between GitHub checks of known pages; unset = 300' },
+      'watch.repos' => { kind: :strings, about: 'owner/name repos searched for review requests; unset = none' },
+      'dispatch.review_command' => { kind: :command, about: 'JSON argv started for a new review request ({key} {owner} {repo} {number} {url}); unset = claude -p /framework-review-page:review {key}' },
+      'dispatch.round_command' => { kind: :command, about: 'JSON argv started for a new review round; unset = claude -p /framework-review-page:round {key}' }
+    }.freeze
+    USAGE = 'config show | config set <key> <value> | config unset <key>   (keys: site_url page_url server_bin terms_file extensions server.bind server.allow_hosts server.db server.backup.on server.backup.dir server.backup.keep watch.interval watch.repos dispatch.review_command dispatch.round_command; extensions and the list keys take several values)'.freeze
 
     REPO_USAGE = 'config show --repo <owner/name> | config set --repo <owner/name> <key> <value...> | config unset --repo <owner/name> <key>'.freeze
 
@@ -35,7 +47,7 @@ module GenerateReviewArtifact
       when 'unset' then raise Refused, USAGE if key.nil? || !values.empty?
       else raise Refused, USAGE
       end
-      raise Refused, "unknown key #{key.inspect}. #{USAGE}" if key && !KEYS.key?(key)
+      raise Refused, "unknown key #{key.inspect}. #{USAGE}" if key && !KEYS.key?(key) && !SERVER_KEYS.key?(key)
 
       send("do_#{verb}", key, values)
     end
@@ -134,10 +146,16 @@ module GenerateReviewArtifact
         value = ENV[spec[:env]] || file[name]
         puts "#{name}: #{value.nil? ? '(not set)' : JSON.generate(value)} [#{from}] #{spec[:about]}"
       end
+      SERVER_KEYS.each do |name, spec|
+        value = Config.dig(*name.split('.'))
+        puts "#{name}: #{value.nil? ? '(not set)' : JSON.generate(value)} [#{value.nil? ? 'default' : 'config file'}] #{spec[:about]}"
+      end
       puts "config file: #{Config.path}"
     end
 
     def do_set(key, values)
+      return set_nested(key, values) if SERVER_KEYS.key?(key)
+
       kind = KEYS.fetch(key)[:kind]
       raise Refused, "#{key} takes one value" if kind != :files && values.size != 1
 
@@ -146,8 +164,34 @@ module GenerateReviewArtifact
       puts "#{key} set to #{JSON.generate(value)}"
     end
 
+    def set_nested(key, values)
+      spec = SERVER_KEYS.fetch(key)
+      value = repo_value(key, spec, values)
+      value = File.expand_path(value) if spec[:kind] == :path
+      check_nested(key, spec, value)
+      write(RepoConfig.merge(Config.values, RepoConfig.nest(key, value)))
+      puts "#{key} set to #{JSON.generate(value)}"
+    end
+
+    def check_nested(key, spec, value)
+      case spec[:kind]
+      when :bind then raise Refused, "#{key} must be ip:port, such as 127.0.0.1:4310" unless value.match?(/\A(\[[0-9a-fA-F:.]+\]|[0-9.]+):\d{1,5}\z/) && value.rpartition(':').last.to_i.between?(1, 65_535)
+      when :int then raise Refused, "#{key} must be between #{spec[:range].min} and #{spec[:range].max}" unless spec[:range].cover?(value)
+      end
+      raise Refused, "#{key}: owner/name entries only" if key == 'watch.repos' && !value.all? { it.match?(%r{\A[A-Za-z0-9._-]+/[A-Za-z0-9._-]+\z}) }
+    end
+
     def do_unset(key, _values)
       current = Config.values
+      if SERVER_KEYS.key?(key)
+        if RepoConfig.dig(current, key).nil?
+          puts "#{key} was not set"
+        else
+          write(prune(current, key.split('.')))
+          puts "#{key} removed"
+        end
+        return
+      end
       unless current.key?(key)
         puts "#{key} was not set"
         return

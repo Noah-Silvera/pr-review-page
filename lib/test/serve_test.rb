@@ -31,14 +31,33 @@ class ServeTest < Minitest::Test
     File.chmod(0o755, @bin)
     @args_file = File.join(@dir, 'args.txt')
     ENV['FAKE_ARGS'] = @args_file
+    @config_home = ENV['XDG_CONFIG_HOME']
+    ENV['XDG_CONFIG_HOME'] = File.join(@dir, 'config')
     @pids = []
   end
 
   def teardown
     @pids.each { |pid| Process.kill('KILL', pid) rescue nil }
     ENV.delete('FAKE_ARGS')
+    @config_home ? ENV['XDG_CONFIG_HOME'] = @config_home : ENV.delete('XDG_CONFIG_HOME')
     FileUtils.rm_rf(@dir)
   end
+
+  def configure(hash)
+    FileUtils.mkdir_p(File.join(@dir, 'config', 'framework-review-page'))
+    File.write(File.join(@dir, 'config', 'framework-review-page', 'config.json'), JSON.generate(hash))
+  end
+
+  def free_port
+    server = TCPServer.new('127.0.0.1', 0)
+    server.addr[1]
+  ensure
+    server&.close
+  end
+
+  def args = File.read(@args_file)
+
+  def json_arg(name) = JSON.parse(args[/#{Regexp.escape(name)} (\[.*?\])(?= --|\z)/, 1])
 
   def serve(binary: @bin, **opts) = Serve.new(state_dir: @state, binary:, **opts)
 
@@ -250,5 +269,80 @@ class ServeTest < Minitest::Test
 
     assert_equal 'http://10.0.0.5:4310', site.base
     assert_equal 'https://reviews.example.test', site.page_base
+  end
+
+  def test_a_configured_bind_sets_the_listen_address_the_allowed_hosts_and_the_printed_url
+    port = free_port
+    configure('server' => { 'bind' => "127.0.0.1:#{port}" })
+    info = started(serve)
+
+    assert_equal "http://127.0.0.1:#{port}", info[:url]
+    assert_equal port, info[:port]
+    assert_includes args, "--bind 127.0.0.1:#{port} "
+    assert_includes args, "--allow-host 127.0.0.1:#{port} --allow-host localhost:#{port}"
+    assert_equal "http://127.0.0.1:#{port}", serve.status[:url]
+  end
+
+  def test_configured_allow_hosts_and_db_replace_the_defaults
+    configure('server' => { 'allow_hosts' => ['reviews.example.test', 'acme.example.test:8080'], 'db' => '/data/acme.sqlite3' })
+    started(serve)
+
+    assert_includes args, '--allow-host reviews.example.test --allow-host acme.example.test:8080 --idle-exit'
+    assert_includes args, '--db /data/acme.sqlite3'
+    refute_includes args, 'localhost:'
+  end
+
+  def test_without_a_bind_the_listen_address_is_loopback_on_the_saved_port
+    FileUtils.mkdir_p(@state)
+    assert_equal '127.0.0.1', serve.listen_host
+    assert_equal "http://127.0.0.1:#{serve.listen_port}", serve.listen_url
+  end
+
+  def test_an_ipv6_bind_is_bracketed_in_the_url
+    configure('server' => { 'bind' => '[::1]:4310' })
+
+    assert_equal '::1', serve.listen_host
+    assert_equal 'http://[::1]:4310', serve.listen_url
+  end
+
+  def test_backup_settings_become_server_arguments
+    configure('server' => { 'backup' => { 'dir' => '/data/backups', 'keep' => 30, 'on' => false } })
+    started(serve)
+
+    assert_includes args, '--backup-dir /data/backups --backup-keep 30 --no-backup'
+  end
+
+  def test_backup_arguments_are_left_to_the_server_defaults_when_unset
+    started(serve)
+
+    refute_includes args, '--backup'
+    refute_includes args, '--no-backup'
+  end
+
+  def test_watch_settings_become_server_arguments
+    configure('watch' => { 'interval' => 120, 'repos' => ['acme/shop', 'acme/api'] })
+    started(serve)
+
+    assert_includes args, '--watch-interval 120 --watch-repo acme/shop --watch-repo acme/api'
+  end
+
+  def test_the_default_commands_run_this_cli_and_claude
+    started(serve)
+    cli = [RbConfig.ruby, File.expand_path('../main.rb', __dir__)]
+
+    assert_includes args, "--state-dir #{@state}"
+    assert_equal [*cli, 'sync', '--key', '{key}'], json_arg('--sync-command')
+    assert_equal [*cli, 'round', 'status', '{key}'], json_arg('--round-status-command')
+    assert_equal ['claude', '-p', '/framework-review-page:review {key}'], json_arg('--review-command')
+    assert_equal ['claude', '-p', '/framework-review-page:round {key}'], json_arg('--round-command')
+    refute_includes args, '--watch-interval'
+  end
+
+  def test_configured_dispatch_commands_replace_the_defaults
+    configure('dispatch' => { 'review_command' => ['review-bot', '{url}'], 'round_command' => ['round-bot', '{owner}', '{repo}', '{number}'] })
+    started(serve)
+
+    assert_equal ['review-bot', '{url}'], json_arg('--review-command')
+    assert_equal ['round-bot', '{owner}', '{repo}', '{number}'], json_arg('--round-command')
   end
 end

@@ -161,6 +161,17 @@ class CommandsTest < Minitest::Test
     assert_equal({ 'repro_on_request' => true, 'repro_attempts' => 4, 'repro_eager' => true }, site.settings)
   end
 
+  def test_settings_set_changes_the_watch_and_dispatch_keys
+    site = FakeSite.new
+    site.stored_settings = site.stored_settings.merge('watch_on' => true, 'dispatch_on' => false, 'dispatch_rounds' => false)
+    Commands.settings(site, 'set', 'dispatch_on', 'yes')
+    Commands.settings(site, 'set', 'watch_on', 'no')
+
+    assert_equal 'yes', Commands.settings(site, 'get', 'dispatch_on')
+    assert_equal 'no', Commands.settings(site, 'get', 'watch_on')
+    assert_equal 'no', Commands.settings(site, 'get', 'dispatch_rounds')
+  end
+
   def test_settings_set_refuses_what_it_cannot_read
     site = FakeSite.new
     [%w[nope yes], %w[repro_eager maybe], %w[repro_attempts two]].each do |key, value|

@@ -127,4 +127,44 @@ class ConfigCommandTest < Minitest::Test
     assert_includes out, 'repro.setup: [] [default built in]'
     assert_includes out, 'repro.display_command: (not set)'
   end
+
+  def test_server_keys_are_stored_nested_and_keep_the_other_keys
+    run_cmd('set', 'site_url', 'http://a.test')
+    run_cmd('set', 'server.bind', '10.0.0.5:4310')
+    run_cmd('set', 'server.backup.keep', '30')
+    run_cmd('set', 'server.backup.on', 'no')
+    run_cmd('set', 'server.allow_hosts', 'reviews.example.test', 'localhost:4310')
+    run_cmd('set', 'watch.repos', 'acme/shop')
+    run_cmd('set', 'watch.interval', '120')
+    run_cmd('set', 'dispatch.review_command', '["review-bot","{url}"]')
+
+    assert_equal({ 'site_url' => 'http://a.test',
+                   'server' => { 'bind' => '10.0.0.5:4310', 'backup' => { 'keep' => 30, 'on' => false }, 'allow_hosts' => %w[reviews.example.test localhost:4310] },
+                   'watch' => { 'repos' => ['acme/shop'], 'interval' => 120 },
+                   'dispatch' => { 'review_command' => ['review-bot', '{url}'] } }, stored)
+  end
+
+  def test_server_keys_are_shown_with_their_source_and_unset_prunes_empty_parents
+    run_cmd('set', 'server.backup.keep', '30')
+
+    assert_includes run_cmd('show'), 'server.backup.keep: 30 [config file]'
+    assert_includes run_cmd('show'), 'server.bind: (not set) [default]'
+    assert_match(/server.backup.keep removed/, run_cmd('unset', 'server.backup.keep'))
+    assert_equal({}, stored)
+    assert_match(/was not set/, run_cmd('unset', 'server.backup.keep'))
+  end
+
+  def test_bad_server_values_are_refused
+    [['server.bind', 'localhost'], ['server.bind', '10.0.0.5:99999'], ['server.backup.keep', '0'], ['server.backup.keep', '366'],
+     ['server.backup.on', 'maybe'], ['watch.interval', '30'], ['watch.repos', 'acme'], ['dispatch.review_command', '[1]']].each do |key, value|
+      assert_raises(CC::Refused, "#{key} #{value}") { run_cmd('set', key, value) }
+    end
+    refute File.exist?(@file)
+  end
+
+  def test_a_server_path_is_stored_absolute
+    run_cmd('set', 'server.db', 'data/acme.sqlite3')
+
+    assert_equal File.expand_path('data/acme.sqlite3'), stored.dig('server', 'db')
+  end
 end

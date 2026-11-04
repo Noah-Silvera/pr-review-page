@@ -70,4 +70,13 @@ class ConfigTest < Minitest::Test
       assert_includes error.message, File.join(dir, 'framework-review-page', 'config.json')
     end
   end
+
+  def test_a_nested_value_is_read_by_path_and_a_missing_or_wrong_shaped_one_is_nil
+    with_config('server' => { 'bind' => '127.0.0.1:4310' }, 'watch' => 5) do
+      assert_equal '127.0.0.1:4310', C.dig('server', 'bind')
+      assert_nil C.dig('server', 'db')
+      assert_nil C.dig('watch', 'interval')
+      assert_nil C.dig('dispatch', 'review_command')
+    end
+  end
 end

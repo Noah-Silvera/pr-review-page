@@ -15,6 +15,9 @@ module GenerateReviewArtifact
 
     IDLE_SECONDS = 900
     READY_TRIES = 100
+    DEFAULT_HOST = '127.0.0.1'.freeze
+    REVIEW_COMMAND = ['claude', '-p', '/framework-review-page:review {key}'].freeze
+    ROUND_COMMAND = ['claude', '-p', '/framework-review-page:round {key}'].freeze
 
     attr_reader :state_dir
 
@@ -56,7 +59,7 @@ module GenerateReviewArtifact
 
     def status
       info = read_record
-      return nil unless info && alive?(info['pid']) && healthy?(info['port'])
+      return nil unless info && alive?(info['pid']) && healthy?(info['port'], record_host(info))
 
       info(info)
     end
@@ -73,15 +76,25 @@ module GenerateReviewArtifact
     end
 
     def service
-      @service ||= Service.new(port: stable_port, command: [RbConfig.ruby, File.expand_path('main.rb', __dir__)])
+      @service ||= Service.new(port: listen_port, host: listen_host, command: cli_command)
     end
+
+    def cli_command = [RbConfig.ruby, File.expand_path('main.rb', __dir__)]
+
+    def bind_setting = Config.dig('server', 'bind')
+
+    def listen_host = bind_setting ? bind_setting.rpartition(':').first.delete('[]') : DEFAULT_HOST
+
+    def listen_port = bind_setting ? bind_setting.rpartition(':').last.to_i : stable_port
+
+    def listen_url = url_for(listen_host, listen_port)
 
     def ensure_running
       return start[:url] unless service_installed?
 
       service.refresh
-      url = "http://127.0.0.1:#{stable_port}"
-      raise Error, "the installed review page service did not answer at #{url}; run `serve uninstall` to go back to starting on demand" unless healthy?(stable_port)
+      url = listen_url
+      raise Error, "the installed review page service did not answer at #{url}; run `serve uninstall` to go back to starting on demand" unless healthy?(listen_port, listen_host)
 
       url
     end
@@ -92,8 +105,8 @@ module GenerateReviewArtifact
       stop
       wait_port_free
       service.install
-      url = "http://127.0.0.1:#{stable_port}"
-      raise Error, "the service was installed but did not answer at #{url}: #{log_tail}" unless wait_healthy(stable_port)
+      url = listen_url
+      raise Error, "the service was installed but did not answer at #{url}: #{log_tail}" unless wait_healthy(listen_port, listen_host)
 
       url
     end
@@ -109,13 +122,13 @@ module GenerateReviewArtifact
     def exec_server
       bin = binary or raise Error, 'no review-site binary found: set REVIEW_SITE_BIN or server_bin in the config file, or put review-site in ~/.local/bin'
       FileUtils.mkdir_p(state_dir)
-      exec(bin, *server_args(stable_port))
+      exec(bin, *server_args(listen_host, listen_port))
     end
 
     def stop
       info = read_record
       FileUtils.rm_f(record_path)
-      return false unless info && alive?(info['pid']) && healthy?(info['port'])
+      return false unless info && alive?(info['pid']) && healthy?(info['port'], record_host(info))
 
       Process.kill('TERM', info['pid'])
       true
@@ -134,7 +147,13 @@ module GenerateReviewArtifact
       nil
     end
 
-    def info(record) = { port: record['port'], pid: record['pid'], url: "http://127.0.0.1:#{record['port']}" }
+    def record_host(record) = record['host'] || DEFAULT_HOST
+
+    def authority(host, port) = "#{host.include?(':') ? "[#{host}]" : host}:#{port}"
+
+    def url_for(host, port) = "http://#{authority(host, port)}"
+
+    def info(record) = { port: record['port'], pid: record['pid'], url: url_for(record_host(record), record['port']) }
 
     def alive?(pid)
       Process.kill(0, pid)
@@ -145,8 +164,10 @@ module GenerateReviewArtifact
       true
     end
 
-    def healthy?(port)
-      res = Net::HTTP.start('127.0.0.1', port, open_timeout: 1, read_timeout: 2) { it.get('/healthz', 'Host' => "127.0.0.1:#{port}") }
+    def healthy?(port, host = listen_host)
+      allowed = allow_hosts(host, port)
+      own = authority(host, port)
+      res = Net::HTTP.start(host, port, open_timeout: 1, read_timeout: 2) { it.get('/healthz', 'Host' => allowed.include?(own) ? own : allowed.first) }
       res.is_a?(Net::HTTPSuccess)
     rescue SystemCallError, IOError, Timeout::Error, SocketError
       false
@@ -164,32 +185,58 @@ module GenerateReviewArtifact
     def launch
       bin = binary
       raise Error, "no review-site binary found: set REVIEW_SITE_BIN or server_bin in the config file, or put review-site in ~/.local/bin" unless bin && File.executable?(bin)
-      port = stable_port
+      host = listen_host
+      port = listen_port
       File.write(log_path, '')
-      pid = Process.spawn(bin, *server_args(port), in: :close, out: log_path, err: [log_path, 'a'], pgroup: true)
+      pid = Process.spawn(bin, *server_args(host, port), in: :close, out: log_path, err: [log_path, 'a'], pgroup: true)
       Process.detach(pid)
-      wait_ready(pid, port)
-      File.write(record_path, JSON.generate('port' => port, 'pid' => pid, 'started_at' => Time.now.utc.iso8601, 'binary' => bin))
-      { port:, pid:, url: "http://127.0.0.1:#{port}" }
+      wait_ready(pid, host, port)
+      File.write(record_path, JSON.generate('host' => host, 'port' => port, 'pid' => pid, 'started_at' => Time.now.utc.iso8601, 'binary' => bin))
+      { port:, pid:, url: url_for(host, port) }
     end
 
-    def server_args(port)
-      ['--bind', "127.0.0.1:#{port}", '--allow-host', "127.0.0.1:#{port}", '--allow-host', "localhost:#{port}",
-       '--idle-exit', @idle.to_s, '--db', File.join(state_dir, 'reviews.sqlite3')]
+    def allow_hosts(host, port)
+      configured = Config.dig('server', 'allow_hosts')
+      configured.is_a?(Array) && configured.any? ? configured : [authority(host, port), "localhost:#{port}"]
     end
 
-    def wait_healthy(port)
+    def server_args(host, port)
+      ['--bind', authority(host, port), *allow_hosts(host, port).flat_map { ['--allow-host', it] },
+       '--idle-exit', @idle.to_s, '--db', Config.dig('server', 'db') || File.join(state_dir, 'reviews.sqlite3'),
+       *backup_args, *watch_args, *dispatch_args]
+    end
+
+    def backup_args
+      dir, keep, on = %w[dir keep on].map { Config.dig('server', 'backup', it) }
+      [*(['--backup-dir', dir.to_s] if dir), *(['--backup-keep', keep.to_s] if keep), *('--no-backup' if on == false)]
+    end
+
+    def watch_args
+      interval = Config.dig('watch', 'interval')
+      [*(['--watch-interval', interval.to_s] if interval), *Array(Config.dig('watch', 'repos')).flat_map { ['--watch-repo', it] }]
+    end
+
+    def dispatch_args
+      sync = [*cli_command, 'sync', '--key', '{key}']
+      status = [*cli_command, 'round', 'status', '{key}']
+      review = Config.dig('dispatch', 'review_command') || REVIEW_COMMAND
+      round = Config.dig('dispatch', 'round_command') || ROUND_COMMAND
+      ['--state-dir', state_dir, '--sync-command', JSON.generate(sync), '--round-status-command', JSON.generate(status),
+       '--review-command', JSON.generate(review), '--round-command', JSON.generate(round)]
+    end
+
+    def wait_healthy(port, host = listen_host)
       READY_TRIES.times do
-        return true if healthy?(port)
+        return true if healthy?(port, host)
 
         sleep 0.05
       end
       false
     end
 
-    def wait_ready(pid, port)
+    def wait_ready(pid, host, port)
       READY_TRIES.times do
-        return if healthy?(port)
+        return if healthy?(port, host)
         raise Error, "review-site exited at start: #{log_tail}" unless alive?(pid) && !zombie?(pid)
 
         sleep 0.05
@@ -217,18 +264,18 @@ module GenerateReviewArtifact
     end
 
     def wait_port_free
-      saved = File.read(port_path).to_i if File.file?(port_path)
+      saved = bind_setting ? listen_port : (File.read(port_path).to_i if File.file?(port_path))
       return unless saved&.positive?
 
       50.times do
-        return if port_free?(saved)
+        return if port_free?(saved, listen_host)
 
         sleep 0.1
       end
     end
 
-    def port_free?(port)
-      TCPServer.new('127.0.0.1', port).close
+    def port_free?(port, host = DEFAULT_HOST)
+      TCPServer.new(host, port).close
       true
     rescue SystemCallError
       false

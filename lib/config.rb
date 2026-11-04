@@ -14,6 +14,8 @@ module GenerateReviewArtifact
       ENV[env_var] || values[key] || default
     end
 
+    def dig(*path) = path.reduce(values) { |node, part| node.is_a?(Hash) ? node[part] : nil }
+
     def values
       file = path
       return {} unless File.file?(file)

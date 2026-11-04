@@ -20,8 +20,9 @@ module GenerateReviewArtifact
       [e.message, Struct.new(:success?).new(false)]
     end
 
-    def initialize(port:, command:, platform: self.class.platform, home: Dir.home, env: ENV.to_h, runner: self.class.method(:run), uid: Process.uid)
+    def initialize(port:, command:, host: '127.0.0.1', platform: self.class.platform, home: Dir.home, env: ENV.to_h, runner: self.class.method(:run), uid: Process.uid)
       @port = port
+      @host = host
       @command = command
       @platform = platform
       @home = home
@@ -91,7 +92,7 @@ module GenerateReviewArtifact
         Description=Review page server socket
 
         [Socket]
-        ListenStream=127.0.0.1:#{@port}
+        ListenStream=#{@host.include?(':') ? "[#{@host}]" : @host}:#{@port}
 
         [Install]
         WantedBy=sockets.target
@@ -133,7 +134,7 @@ module GenerateReviewArtifact
           <dict>
             <key>Listeners</key>
             <dict>
-              <key>SockNodeName</key><string>127.0.0.1</string>
+              <key>SockNodeName</key><string>#{xml(@host)}</string>
               <key>SockServiceName</key><string>#{@port}</string>
             </dict>
           </dict>

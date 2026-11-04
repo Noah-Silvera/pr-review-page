@@ -1,3 +1,6 @@
+mod backup;
+mod watch;
+
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Map, Value};
 use std::io::{Cursor, Read};
@@ -16,7 +19,14 @@ CREATE TABLE IF NOT EXISTS docs(key TEXT NOT NULL, collection TEXT NOT NULL, id 
 CREATE TABLE IF NOT EXISTS changes(seq INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT NOT NULL, collection TEXT NOT NULL, id TEXT NOT NULL, deleted INTEGER NOT NULL, version INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS changes_key_seq ON changes(key, seq);
 CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL, version INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS backup_status(id INTEGER PRIMARY KEY CHECK(id=1), at TEXT NOT NULL, file TEXT, ok INTEGER NOT NULL, error TEXT);
+CREATE TABLE IF NOT EXISTS watch_status(id INTEGER PRIMARY KEY CHECK(id=1), at TEXT NOT NULL, ok INTEGER NOT NULL, error TEXT);
+CREATE TABLE IF NOT EXISTS watch_seen(key TEXT PRIMARY KEY, updated_at TEXT NOT NULL, head_sha TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS dispatched_reviews(key TEXT PRIMARY KEY, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS dispatches(id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT NOT NULL, kind TEXT NOT NULL, started_at TEXT NOT NULL, finished_at TEXT, exit_code INTEGER, log TEXT, error TEXT);
 ";
+const ISO: &str = "%Y-%m-%dT%H:%M:%SZ";
+const STAMP: &str = "%Y%m%dT%H%M%SZ";
 
 struct Config {
     hosts: Vec<String>,
@@ -105,14 +115,34 @@ fn make_key(owner: &str, repo: &str, n: &str) -> Result<String, ApiErr> {
     }
 }
 
-fn parse_args() -> (SocketAddr, String, Vec<String>, usize, Option<u64>) {
+struct Args {
+    addr: SocketAddr,
+    db: String,
+    hosts: Vec<String>,
+    threads: usize,
+    idle_exit: Option<u64>,
+    backup: backup::Config,
+    watch: watch::Config,
+}
+
+fn json_argv(v: &str) -> Option<Vec<String>> {
+    serde_json::from_str::<Vec<String>>(v).ok().filter(|a| !a.is_empty())
+}
+
+fn parse_args() -> Args {
     let mut bind = None;
     let mut db = None;
     let mut hosts = Vec::new();
     let mut threads = 1usize;
     let mut idle_exit = None;
+    let mut backup = backup::Config::default();
+    let mut watch = watch::Config::default();
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
+        if a == "--no-backup" {
+            backup.on = false;
+            continue;
+        }
         let v = args.next();
         match (a.as_str(), v) {
             ("--bind", Some(v)) => bind = Some(v),
@@ -123,6 +153,29 @@ fn parse_args() -> (SocketAddr, String, Vec<String>, usize, Option<u64>) {
                 Ok(n) if n > 0 => idle_exit = Some(n),
                 _ => usage(),
             },
+            ("--backup-dir", Some(v)) => backup.dir = Some(v.into()),
+            ("--backup-keep", Some(v)) => match v.parse::<usize>() {
+                Ok(n) if (1..=365).contains(&n) => backup.keep = n,
+                _ => usage(),
+            },
+            ("--state-dir", Some(v)) => watch.state_dir = Some(v.into()),
+            ("--gh", Some(v)) => watch.gh = v,
+            ("--watch-interval", Some(v)) => match v.parse::<u64>() {
+                Ok(n) if n >= 60 => watch.interval = Duration::from_secs(n),
+                _ => usage(),
+            },
+            ("--watch-interval-ms", Some(v)) => match v.parse::<u64>() {
+                Ok(n) if n > 0 => watch.interval = Duration::from_millis(n),
+                _ => usage(),
+            },
+            ("--watch-repo", Some(v)) => match v.split_once('/') {
+                Some((o, r)) if repo_part_ok(o) && repo_part_ok(r) => watch.repos.push((o.to_string(), r.to_string())),
+                _ => usage(),
+            },
+            ("--sync-command", Some(v)) => watch.sync = Some(json_argv(&v).unwrap_or_else(|| usage())),
+            ("--round-status-command", Some(v)) => watch.round_status = Some(json_argv(&v).unwrap_or_else(|| usage())),
+            ("--review-command", Some(v)) => watch.review = Some(json_argv(&v).unwrap_or_else(|| usage())),
+            ("--round-command", Some(v)) => watch.round = Some(json_argv(&v).unwrap_or_else(|| usage())),
             _ => usage(),
         }
     }
@@ -135,14 +188,24 @@ fn parse_args() -> (SocketAddr, String, Vec<String>, usize, Option<u64>) {
         exit(2);
     }
     match db {
-        Some(db) if !hosts.is_empty() && threads > 0 => (addr, db, hosts, threads, idle_exit),
+        Some(db) if !hosts.is_empty() && threads > 0 => Args { addr, db, hosts, threads, idle_exit, backup, watch },
         _ => usage(),
     }
 }
 
 fn usage() -> ! {
     eprintln!("usage: review-site --bind <ip:port> --db <path> --allow-host <host[:port]> [--allow-host ...] [--threads N] [--idle-exit SECS]");
+    eprintln!("       [--backup-dir DIR] [--backup-keep N] [--no-backup] [--state-dir DIR] [--gh PATH] [--watch-interval SECS] [--watch-repo owner/name ...]");
+    eprintln!("       [--sync-command JSON] [--round-status-command JSON] [--review-command JSON] [--round-command JSON]");
     exit(2);
+}
+
+fn utc_now(conn: &Connection, fmt: &str) -> String {
+    conn.query_row("SELECT strftime(?1, 'now')", [fmt], |r| r.get(0)).unwrap_or_default()
+}
+
+fn setting_bool(conn: &Connection, key: &str) -> Option<bool> {
+    stored_settings(conn).ok().and_then(|(s, _)| s.get(key).and_then(Value::as_bool))
 }
 
 // A service manager (systemd socket activation, launchd) can open the port itself and start this
@@ -206,7 +269,7 @@ fn open_db(path: &str) -> rusqlite::Result<Connection> {
 }
 
 fn main() {
-    let (addr, db, hosts, threads, idle_exit) = parse_args();
+    let Args { addr, db, hosts, threads, idle_exit, backup, watch } = parse_args();
     let init = open_db(&db).and_then(|c| c.execute_batch(SCHEMA));
     if let Err(e) = init {
         eprintln!("cannot open database {db}: {e}");
@@ -219,6 +282,8 @@ fn main() {
             exit(1);
         }
     };
+    backup::spawn(&backup, &db);
+    let dispatcher = watch::start(watch, &db);
     let cfg = Arc::new(Config { hosts });
     let last = Arc::new(AtomicU64::new(now_ms()));
     let mut handles = Vec::new();
@@ -226,6 +291,7 @@ fn main() {
         let last = last.clone();
         let server = server.clone();
         let cfg = cfg.clone();
+        let dispatcher = dispatcher.clone();
         let conn = match open_db(&db) {
             Ok(c) => c,
             Err(e) => {
@@ -243,7 +309,10 @@ fn main() {
                     }
                     Ok(None) => {
                         if let Some(limit) = idle_exit {
-                            if now_ms().saturating_sub(last.load(Ordering::Relaxed)) >= limit * 1000 {
+                            if now_ms().saturating_sub(last.load(Ordering::Relaxed)) >= limit * 1000
+                                && !dispatcher.busy()
+                                && setting_bool(&conn, "watch_on") == Some(false)
+                            {
                                 exit(0);
                             }
                         }
@@ -350,7 +419,7 @@ fn route(req: &Request, conn: &Connection, body: &[u8]) -> Res {
     match (method, segs.as_slice()) {
         (Method::Get, ["", "healthz"]) => Ok(Out { status: 200, body: b"ok".to_vec(), ctype: "text/plain".into(), location: None }),
         (Method::Get, ["", ""]) => dashboard(conn),
-        (Method::Get, ["", "settings"]) => Ok(Out { status: 200, body: SETTINGS_PAGE.as_bytes().to_vec(), ctype: "text/html; charset=utf-8".into(), location: None }),
+        (Method::Get, ["", "settings"]) => settings_page(conn),
         (Method::Get, ["", "api", "settings"]) => get_settings(conn),
         (Method::Put, ["", "api", "settings"]) => put_settings(conn, body),
         (m, ["", "api", owner, repo, n, rest @ ..]) => {
@@ -823,10 +892,10 @@ fn dashboard(conn: &Connection) -> Res {
     Ok(Out { status: 200, body: page.into_bytes(), ctype: "text/html; charset=utf-8".into(), location: None })
 }
 
-const SETTINGS_KEYS: [&str; 3] = ["repro_on_request", "repro_attempts", "repro_eager"];
+const SETTINGS_KEYS: [&str; 6] = ["repro_on_request", "repro_attempts", "repro_eager", "watch_on", "dispatch_on", "dispatch_rounds"];
 
 fn default_settings() -> Value {
-    json!({ "repro_on_request": true, "repro_attempts": 2, "repro_eager": false })
+    json!({ "repro_on_request": true, "repro_attempts": 2, "repro_eager": false, "watch_on": true, "dispatch_on": false, "dispatch_rounds": false })
 }
 
 fn bad_settings(msg: &str) -> ApiErr {
@@ -857,7 +926,13 @@ fn stored_settings(conn: &Connection) -> Result<(Value, i64), ApiErr> {
         .query_row("SELECT data, version FROM settings WHERE id=1", [], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()?;
     Ok(match row {
-        Some((data, version)) => (parse_data(&data), version),
+        Some((data, version)) => {
+            let mut merged = default_settings();
+            if let (Some(base), Value::Object(stored)) = (merged.as_object_mut(), parse_data(&data)) {
+                base.extend(stored);
+            }
+            (merged, version)
+        }
         None => (default_settings(), 0),
     })
 }
@@ -902,16 +977,22 @@ h1{font-size:1.4rem;margin:0 0 4px}.sub{color:var(--mut);margin:0 0 20px}
 input[type=number]{width:4rem;font:inherit;padding:4px}
 button{font:inherit;padding:8px 16px;border:0;border-radius:6px;background:var(--acc);color:#fff;cursor:pointer}
 #msg{margin-left:12px}#msg.err{color:var(--err)}#msg.ok{color:var(--ok)}
+.st{color:var(--mut);margin:6px 0}.st.err{color:var(--err)}h2{font-size:1.1rem;margin:24px 0 4px}
+table{border-collapse:collapse;width:100%;font-size:.85rem}th,td{text-align:left;padding:4px 8px 4px 0;border-top:1px solid var(--line);word-break:break-all}
 </style></head><body><main>
 <h1>Review settings</h1><p class="sub">These apply to every review on this server. <a href="/">Back to reviews</a></p>
 <form id="f">
 <div class="row"><label><input type="checkbox" id="repro_on_request"> Try reproductions asked for in a thread</label><p>On: a finding's thread can ask for a repro and it is attempted. Off: the reply says thread repros are off. Default: on.</p></div>
 <div class="row"><label for="repro_attempts">Attempts per finding</label> <input type="number" id="repro_attempts" min="1" max="5" step="1"><p>How many times a finding's repro is tried before the result is recorded, 1 to 5. Default: 2.</p></div>
 <div class="row"><label><input type="checkbox" id="repro_eager"> Try to reproduce whenever a review can</label><p>On: a review attempts a repro for every finding a spec could show. Off: only when asked. Default: off.</p></div>
+<div class="row"><label><input type="checkbox" id="watch_on"> Watch GitHub for changes</label><p>On: the server checks the pages' pull requests for new commits and updates, refreshes a page when its pull request changed, and stays running instead of exiting when idle. Default: on.</p></div>
+<div class="row"><label><input type="checkbox" id="dispatch_on"> Start reviews for new review requests</label><p>On: a pull request that asks for your review, in a watched repository and with no page yet, gets a review started once. Default: off.</p></div>
+<div class="row"><label><input type="checkbox" id="dispatch_rounds"> Start a new round when a pull request changes</label><p>On (and with the setting above on): an open pull request with a page that changed is checked, and a new round starts when one is due. Default: off.</p></div>
 <button type="submit">Save</button><span id="msg" role="status"></span>
 </form>
+<!--status-->
 <script>
-const KEYS=['repro_on_request','repro_attempts','repro_eager'];
+const KEYS=['repro_on_request','repro_attempts','repro_eager','watch_on','dispatch_on','dispatch_rounds'];
 let version=0;
 const msg=document.getElementById('msg');
 function say(t,c){msg.textContent=t;msg.className=c||''}
@@ -930,6 +1011,12 @@ else say((j.error&&j.error.message)||'Not saved.','err')
 });
 load();
 </script></main></body></html>"#;
+
+fn settings_page(conn: &Connection) -> Res {
+    let status = format!("{}{}", backup::status_html(conn), watch::status_html(conn));
+    let page = SETTINGS_PAGE.replace("<!--status-->", &status);
+    Ok(Out { status: 200, body: page.into_bytes(), ctype: "text/html; charset=utf-8".into(), location: None })
+}
 
 fn static_file(conn: &Connection, key: &str, path: &str) -> Res {
     let not_found = || ApiErr::new(404, "not_found", "file not found");
