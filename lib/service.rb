@@ -1,6 +1,8 @@
 require 'fileutils'
+require 'json'
 require 'open3'
 require 'rbconfig'
+require 'shellwords'
 require_relative 'site'
 
 module GenerateReviewArtifact
@@ -13,6 +15,13 @@ module GenerateReviewArtifact
     NAME = 'framework-review-page'.freeze
     LABEL = 'com.framework.review-page'.freeze
     PASS_THROUGH = %w[PATH XDG_STATE_HOME XDG_CONFIG_HOME REVIEW_PAGE_SERVER_JSON REVIEW_SITE_BIN].freeze
+    STAMP = /^(?:# |<!-- )review-page (\S+)(?: -->)?\n/
+    MANIFESTS = ['../.claude-plugin/plugin.json', '../../plugins/framework-review-page/.claude-plugin/plugin.json'].freeze
+
+    def self.plugin_version
+      path = MANIFESTS.map { File.expand_path(it, __dir__) }.find { File.file?(it) }
+      path && JSON.parse(File.read(path))['version']
+    end
 
     def self.run(*args)
       Open3.capture2e(*args)
@@ -20,7 +29,7 @@ module GenerateReviewArtifact
       [e.message, Struct.new(:success?).new(false)]
     end
 
-    def initialize(port:, command:, host: '127.0.0.1', platform: self.class.platform, home: Dir.home, env: ENV.to_h, runner: self.class.method(:run), uid: Process.uid)
+    def initialize(port:, command:, host: '127.0.0.1', platform: self.class.platform, home: Dir.home, env: ENV.to_h, runner: self.class.method(:run), uid: Process.uid, version: self.class.plugin_version)
       @port = port
       @host = host
       @command = command
@@ -29,6 +38,7 @@ module GenerateReviewArtifact
       @env = env
       @runner = runner
       @uid = uid
+      @version = version
     end
 
     def self.platform
@@ -61,7 +71,7 @@ module GenerateReviewArtifact
     end
 
     def refresh
-      return false unless installed? && !current?
+      return false unless installed? && !current? && takes_over?
 
       check_manager
       files.each { |path, text| File.write(path, text) }
@@ -84,10 +94,42 @@ module GenerateReviewArtifact
 
     private
 
+    def takes_over?
+      return true unless installed_command&.all? { File.exist?(it) }
+
+      installed = installed_text[STAMP, 1]
+      return false if installed && (@version.nil? || newer?(installed, @version))
+      return true if @version && (installed.nil? || newer?(@version, installed))
+
+      files.any? { |path, text| shape(File.file?(path) ? File.read(path) : '') != shape(text) }
+    end
+
+    def newer?(left, right) = (left.split('.').map(&:to_i) <=> right.split('.').map(&:to_i)) == 1
+
+    def installed_text = File.file?(files.keys.last) ? File.read(files.keys.last) : ''
+
+    def installed_command
+      case @platform
+      when :linux
+        line = installed_text[/^ExecStart=(.*) serve exec$/, 1]
+        line && Shellwords.split(line)
+      when :macos
+        args = installed_text[%r{<key>ProgramArguments</key>\s*<array>(.*?)</array>}m, 1]
+        args && args.scan(%r{<string>(.*?)</string>}).flatten.map { unxml(it) } - %w[serve exec]
+      end
+    end
+
+    def shape(text)
+      text.sub(STAMP, '').gsub(/^(?:Environment|ExecStart)=.*\n/, '')
+          .gsub(%r{<key>(ProgramArguments|EnvironmentVariables)</key>\s*<(array|dict)>.*?</\2>}m, '')
+    end
+
+    def stamp = @version ? "# review-page #{@version}\n" : ''
+
     def environment = PASS_THROUGH.filter_map { |key| @env[key] && [key, @env[key]] }
 
     def socket_unit
-      <<~UNIT
+      stamp + <<~UNIT
         [Unit]
         Description=Review page server socket
 
@@ -102,7 +144,7 @@ module GenerateReviewArtifact
 
     def service_unit
       env = environment.map { |key, value| %(Environment="#{key}=#{value.gsub('"', '\"')}"\n) }.join
-      <<~UNIT
+      stamp + <<~UNIT
         [Unit]
         Description=Review page server
         Requires=#{NAME}.socket
@@ -125,7 +167,7 @@ module GenerateReviewArtifact
       <<~PLIST
         <?xml version="1.0" encoding="UTF-8"?>
         <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-        <plist version="1.0">
+        #{@version && "<!-- review-page #{@version} -->\n"}<plist version="1.0">
         <dict>
           <key>Label</key><string>#{LABEL}</string>
           <key>ProgramArguments</key>
@@ -151,6 +193,8 @@ module GenerateReviewArtifact
     end
 
     def xml(text) = text.to_s.gsub('&', '&amp;').gsub('<', '&lt;').gsub('>', '&gt;')
+
+    def unxml(text) = text.gsub('&lt;', '<').gsub('&gt;', '>').gsub('&amp;', '&')
 
     def check_manager
       files
