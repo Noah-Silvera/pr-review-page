@@ -158,6 +158,8 @@ First ask the server: `review-page settings get repro_eager` and `settings get r
 4. At most `repro_attempts` attempts per finding: when the first is `not_reproduced` or exit 3, `repro edit` the spec and `repro run` again. For every finding you skip, `review-page repro skip <key> <finding-id> --reason "<why>"` (for example "needs production data", "naming claim, not behaviour").
 5. After the page exists: `review-page repro upload <key>`. It checks every record, writes each to the page and prints the page link.
 
+**A blocked command ends that attempt.** If a hook, guard or permission check blocks a command while you reproduce a finding, do not run the same thing another way (another command, `docker exec`, a copy of the spec somewhere else, a wrapper script). Record `review-page repro skip <key> <finding-id> --reason "blocked: <what blocked it and its message>"`, move on to the next finding, and name the block in your report. The block may be wrong, but deciding that is the user's job.
+
 **A claim that code is unneeded** ("this callback can go", "works without X") is not shown by a spec on the PR as it stands: the spec must run with X removed.
 
 - Make a patch that removes X (and only X: no new files, nothing that touches the spec) and pass it as `repro new`/`repro edit --without-patch <file> --removal-title "<title>"`. Optionally a second patch with `--breaks-patch <file> --breaks-title "<title>"` that also removes the mechanism that would still do the job, so the spec has to fail without both.
