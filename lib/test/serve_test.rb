@@ -116,6 +116,38 @@ class ServeTest < Minitest::Test
     assert_equal({ port:, pid: nil, url: "http://127.0.0.1:#{port}", service: true }, s.status)
   end
 
+  def test_restart_replaces_a_server_started_on_demand_on_the_same_port
+    first = started(serve)
+    url = serve.restart
+    Process.wait(first[:pid]) rescue nil
+    second = serve.status
+    @pids << second[:pid]
+
+    assert_equal first[:url], url
+    refute_equal first[:pid], second[:pid]
+  end
+
+  def test_restart_with_nothing_running_is_refused
+    assert_raises(Serve::Error) { serve.restart }
+  end
+
+  def test_restart_with_the_service_installed_restarts_the_service_and_waits_for_it
+    port = free_port
+    configure('server' => { 'bind' => "127.0.0.1:#{port}" })
+    calls = []
+    bin = @bin
+    pids = @pids
+    fake = Object.new
+    fake.define_singleton_method(:refresh) { calls << :refresh; false }
+    fake.define_singleton_method(:restart) { calls << :restart; pids << Process.spawn(bin, '--bind', "127.0.0.1:#{port}"); true }
+    s = serve
+    s.define_singleton_method(:service_installed?) { true }
+    s.define_singleton_method(:service) { fake }
+
+    assert_equal "http://127.0.0.1:#{port}", s.restart
+    assert_equal %i[refresh restart], calls
+  end
+
   def test_stop_ends_the_server_and_forgets_it
     info = started(serve)
 

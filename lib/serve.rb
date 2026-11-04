@@ -118,6 +118,20 @@ module GenerateReviewArtifact
 
     def uninstall_service = service.uninstall
 
+    def restart
+      if service_installed?
+        service.refresh || service.restart
+        url = listen_url
+        raise Error, "the service was restarted but did not answer at #{url}: #{log_tail}" unless wait_healthy(listen_port, listen_host)
+
+        return url
+      end
+      raise Error, 'no review server is running here: nothing to restart' unless stop
+
+      wait_port_free
+      start[:url]
+    end
+
     def service_installed?
       Service.new(port: 0, command: [], home: @home).installed?
     rescue Service::Unavailable

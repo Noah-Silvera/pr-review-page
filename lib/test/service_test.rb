@@ -89,6 +89,15 @@ class ServiceTest < Minitest::Test
     refute moved.refresh
   end
 
+  def test_restart_restarts_the_socket_and_starts_the_service
+    service.install
+    @calls.clear
+
+    assert service.restart
+    assert_equal [%w[systemctl --user stop framework-review-page.service], %w[systemctl --user restart framework-review-page.socket],
+                  %w[systemctl --user enable --now framework-review-page.service]], @calls
+  end
+
   def test_refresh_does_nothing_when_not_installed
     refute service.refresh
     assert_empty @calls

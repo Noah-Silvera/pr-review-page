@@ -185,6 +185,8 @@ module GenerateReviewArtifact
 
     def reload = (sh('systemctl', '--user', 'daemon-reload') if @platform == :linux)
 
+    public
+
     def restart
       case @platform
       when :linux
@@ -195,7 +197,10 @@ module GenerateReviewArtifact
         sh('launchctl', 'bootout', "gui/#{@uid}/#{LABEL}")
         sh('launchctl', 'bootstrap', "gui/#{@uid}", files.keys.first)
       end
+      true
     end
+
+    private
 
     def sh(*args) = @runner.call(*args).last.success?
 

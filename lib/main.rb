@@ -28,7 +28,7 @@ USAGE = <<~TEXT.freeze
          review-page hook session-start
          review-page threads --key <owner/repo/n>
          review-page answer --key <owner/repo/n> --thread <id> --text-file <file>
-         review-page serve start|stop|status|ensure|install|uninstall
+         review-page serve start|stop|status|ensure|restart|install|uninstall
          review-page config show|set <key> <value>|unset <key>
          review-page config show|set <key> <value...>|unset <key> --repo <owner/name>
          review-page repro new|edit <key> <id> --spec-path <path> --spec-file <file> [--claim-file F] [--title T] [--without-patch P [--removal-title T]] [--breaks-patch P [--breaks-title T]]
@@ -52,9 +52,9 @@ USAGE = <<~TEXT.freeze
   --no-sync skips the sync.
   sync --key reads the site, compares it with GitHub, applies what --apply allows and writes the db updates back to the
   site (and <out>/plan.json). sync --dump is the legacy form for claude.ai pages: it reads a db dump and writes <out>/writes.json.
-  serve ensure prints the server's URL, starting it if needed; serve install makes the user's service manager (systemd user units, launchd) own the port, start the server at login and again on the first request after an idle exit, so links survive restarts and the watch runs after a reboot (serve exec is what that service runs); serve uninstall goes back to starting on demand.
+  serve ensure prints the server's URL, starting it if needed; serve install makes the user's service manager (systemd user units, launchd) own the port, start the server at login and again on the first request after an idle exit, so links survive restarts and the watch runs after a reboot (serve exec is what that service runs); serve uninstall goes back to starting on demand. serve restart restarts the running server (the installed service, or one started on demand) so it reads the config again.
   serve runs a local review-site on 127.0.0.1 for you (a port it keeps across restarts, 15 minutes idle exit, state in ~/.local/state/framework-review-page): start prints its URL, status exits 0 running or 1 stopped.
-  serve exec starts the server for the service manager. It reads the config file's server.bind (ip:port, default 127.0.0.1 and a port it keeps), server.allow_hosts, server.db, server.backup.{dir,keep,on}, watch.interval, watch.repos and dispatch.review_command / dispatch.round_command / dispatch.round_settle (set them with config set). The installed socket, the printed URL and the health checks all use the bind; run serve install again after changing server.bind.
+  serve exec starts the server for the service manager. It reads the config file's server.bind (ip:port, default 127.0.0.1 and a port it keeps), server.allow_hosts, server.db, server.backup.{dir,keep,on}, watch.interval, watch.repos and dispatch.review_command / dispatch.round_command / dispatch.round_settle (set them with config set). The installed socket, the printed URL and the health checks all use the bind; they are read when the server starts, so run serve restart after changing them, and serve install again after changing server.bind.
   The server keeps a daily SQLite backup (14 kept, backups/ next to the database). While the watch_on setting is on (the default) it checks the pull request of every page each watch.interval seconds (default 300; closed ones once a day) and runs sync --key <key> when one changed. With dispatch_on it starts the review command for a pull request that asks for your review in a watch.repos repository and has no page, and with dispatch_rounds the round command when round status <key> exits 0, checked once the pull request has been quiet for dispatch.round_settle seconds (default 1800, 30 minutes; 0 = no wait), so several pushes in a row make one round. One dispatch runs at a time, unattended (REVIEW_PAGE_UNATTENDED=1), logged in <state>/dispatch/. The settings page shows the last backup, the last check and the last 20 dispatches.
   With no site_url (config file or REVIEW_SITE_URL), publish, sync and the rest start it by themselves. The binary is REVIEW_SITE_BIN, server_bin in the config file, ~/.local/bin/review-site, or review-site on PATH.
   config shows each config-file key with where its value comes from, and sets or removes one key without touching the others (extensions takes several paths).
@@ -190,6 +190,9 @@ begin
     when 'install'
       puts serve.install_service
       warn 'installed: the review server now starts by itself when a link is opened'
+    when 'restart'
+      puts serve.restart
+      warn 'restarted: the server has read the config again'
     when 'uninstall'
       warn(serve.uninstall_service ? 'uninstalled: the server starts on demand again' : 'not installed')
     when 'exec'
