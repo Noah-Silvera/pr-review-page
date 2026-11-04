@@ -1,0 +1,234 @@
+require_relative 'repro_fixture'
+require_relative '../checkout_command'
+
+class CheckoutCommandTest < Minitest::Test
+  include ReproFixture
+
+  Refused = GenerateReviewArtifact::Commands::Refused
+  Usage = GenerateReviewArtifact::ReproUsage
+  Checkout = GenerateReviewArtifact::CheckoutCommand
+
+  class StubGitHub
+    def initialize(sha, ref = 'feature') = (@pull = { 'head' => { 'sha' => sha, 'ref' => ref } })
+
+    def rest(_path, **) = @pull
+  end
+
+  def setup
+    setup_repro
+    @work = File.join(@tmp, 'work')
+    sh('git', 'init', '-q', '-b', 'main', @work)
+    @first = commit(@work, 'a.txt' => "one\n")
+    @origin = File.join(@tmp, 'origin.git')
+    sh('git', 'init', '-q', '--bare', @origin)
+    sh('git', '-C', @work, 'push', '-q', @origin, 'HEAD:refs/heads/main')
+    @head = commit(@work, 'a.txt' => "two\n")
+    sh('git', '-C', @work, 'push', '-q', @origin, 'HEAD:refs/pull/7/head')
+    @clone = File.join(@tmp, 'clone')
+    sh('git', 'clone', '-q', @origin, @clone)
+    @checkout = File.join(@state.dir, 'checkout')
+  end
+
+  def teardown = teardown_repro
+
+  def commit(root, files)
+    put(root, files)
+    sh('git', '-C', root, 'add', '-A')
+    sh('git', '-C', root, 'commit', '-q', '-m', 'c')
+    sh('git', '-C', root, 'rev-parse', 'HEAD').strip
+  end
+
+  def up(ref = KEY, sha: @head, start: @clone) = capture_io { Checkout.run(['up', ref], github_for: ->(_repo) { StubGitHub.new(sha) }, start:) }.first
+
+  def finish(start: @clone) = capture_io { Checkout.run(['finish', KEY], start:) }
+
+  def record = JSON.parse(File.read(File.join(@state.dir, 'checkout.json')))
+
+  def write_config(review)
+    file = File.join(ENV['XDG_CONFIG_HOME'], 'framework-review-page', 'config.json')
+    FileUtils.mkdir_p(File.dirname(file))
+    File.write(file, JSON.generate('repos' => { 'acme/shop' => { 'review' => review } }))
+  end
+
+  def command_config(**keys) = write_config({ 'checkout' => 'command' }.merge(keys.transform_keys(&:to_s)))
+
+  def script(name, body)
+    path = File.join(@tmp, name)
+    File.write(path, "#!/bin/sh\n#{body}\n")
+    File.chmod(0o755, path)
+    path
+  end
+
+  def made_directory
+    target = File.join(@tmp, 'made')
+    FileUtils.mkdir_p(target)
+    target
+  end
+
+  def test_up_adds_a_detached_worktree_at_the_pull_request_head
+    out = up
+
+    assert_equal "#{@checkout}\n", out
+    assert_equal @head, sh('git', '-C', @checkout, 'rev-parse', 'HEAD').strip
+    assert_equal "two\n", File.read(File.join(@checkout, 'a.txt'))
+    assert_equal({ 'dir' => @checkout, 'mode' => 'auto', 'head_sha' => @head, 'head_ref' => 'feature' }, record)
+    assert_equal @checkout, GenerateReviewArtifact::State.new(KEY).checkout_dir
+  end
+
+  def test_up_again_at_the_same_head_prints_the_same_directory
+    up
+
+    assert_equal "#{@checkout}\n", up
+    assert_equal 2, sh('git', '-C', @clone, 'worktree', 'list').lines.size
+  end
+
+  def test_up_at_another_head_is_refused_until_finish
+    up
+
+    error = assert_raises(Refused) { up(sha: @first) }
+
+    assert_match(/already checked out at #{@head}.*run checkout finish first/, error.message)
+  end
+
+  def test_up_accepts_a_pull_request_url
+    assert_equal "#{@checkout}\n", up('https://github.com/acme/shop/pull/7')
+  end
+
+  def test_up_refuses_a_head_the_fetch_did_not_bring
+    error = assert_raises(Refused) { up(sha: 'f' * 40) }
+
+    assert_match(%r{is not in .* after fetching pull/7/head}, error.message)
+  end
+
+  def test_up_refuses_outside_a_checkout_of_the_repo
+    error = assert_raises(Refused) { up(start: @tmp) }
+
+    assert_match(/no git or jj checkout found/, error.message)
+  end
+
+  def test_finish_removes_the_worktree_and_the_record
+    up
+    _out, err = finish
+
+    refute File.exist?(@checkout)
+    refute File.exist?(File.join(@state.dir, 'checkout.json'))
+    assert_equal 1, sh('git', '-C', @clone, 'worktree', 'list').lines.size
+    assert_equal '', err
+  end
+
+  def test_finish_works_from_another_directory
+    up
+    finish(start: @tmp)
+
+    refute File.exist?(@checkout)
+  end
+
+  def test_finish_without_a_checkout_only_says_so
+    _out, err = finish
+
+    assert_equal "no checkout recorded for #{KEY}\n", err
+  end
+
+  def test_up_again_after_finish_makes_a_new_worktree
+    up
+    finish
+
+    assert_equal "#{@checkout}\n", up
+    assert File.directory?(@checkout)
+  end
+
+  def test_up_recovers_a_worktree_directory_removed_by_hand
+    up
+    FileUtils.rm_rf(@checkout)
+
+    assert_equal "#{@checkout}\n", up
+    assert_equal @head, sh('git', '-C', @checkout, 'rev-parse', 'HEAD').strip
+  end
+
+  def test_up_uses_the_jj_git_store_of_a_non_colocated_repo
+    skip 'jj is not installed' unless system('jj', '--version', out: File::NULL, err: File::NULL)
+    root = make_jj_repo
+    sh('jj', '-R', root, 'git', 'remote', 'add', 'origin', @origin)
+
+    assert_equal "#{@checkout}\n", up(start: root)
+    assert_equal @head, sh('git', '-C', @checkout, 'rev-parse', 'HEAD').strip
+    finish(start: root)
+
+    refute File.exist?(@checkout)
+  end
+
+  def test_command_mode_fills_placeholders_and_takes_the_last_stdout_line
+    target = made_directory
+    args = File.join(@tmp, 'args')
+    command_config(checkout_command: [script('up.sh', %(echo "chatter"; echo "$@" > #{args}; echo #{target}))] + %w[{key} {owner} {repo} {number} {head_ref} {head_sha}])
+
+    out = up
+
+    assert_equal "#{target}\n", out
+    assert_equal "acme/shop/7 acme shop 7 feature #{@head}\n", File.read(args)
+    assert_equal({ 'dir' => target, 'mode' => 'command', 'head_sha' => @head, 'head_ref' => 'feature' }, record)
+  end
+
+  def test_command_mode_up_again_does_not_run_the_command
+    target = made_directory
+    runs = File.join(@tmp, 'runs')
+    command_config(checkout_command: [script('up.sh', %(echo x >> #{runs}; echo #{target}))])
+    up
+    up
+
+    assert_equal "x\n", File.read(runs)
+  end
+
+  def test_command_mode_refuses_without_a_command
+    command_config
+
+    assert_match(/review.checkout_command is not set/, assert_raises(Refused) { up }.message)
+  end
+
+  def test_command_mode_refuses_a_last_line_that_is_not_a_directory
+    command_config(checkout_command: [script('up.sh', 'echo /nonexistent/dir')])
+
+    assert_match(%r{"/nonexistent/dir" as its last line, which is not a directory}, assert_raises(Refused) { up }.message)
+  end
+
+  def test_command_mode_refuses_a_failing_command
+    command_config(checkout_command: [script('up.sh', 'echo oops >&2; exit 4')])
+
+    assert_match(/review.checkout_command exited 4/, assert_raises(Refused) { capture_io { up } }.message)
+  end
+
+  def test_unknown_mode_is_refused
+    write_config('checkout' => 'worktrees')
+
+    assert_match(/review.checkout is "worktrees"/, assert_raises(Refused) { up }.message)
+  end
+
+  def test_command_mode_finish_runs_the_finish_command_and_forgets_a_removed_directory
+    target = made_directory
+    seen = File.join(@tmp, 'seen')
+    command_config(checkout_command: [script('up.sh', "echo #{target}")],
+                   finish_command: [script('finish.sh', %(echo "$@" > #{seen}; rmdir #{target}))] + %w[{dir} {key} {head_sha} {head_ref}])
+    up
+    finish
+
+    assert_equal "#{target} acme/shop/7 #{@head} feature\n", File.read(seen)
+    refute File.exist?(File.join(@state.dir, 'checkout.json'))
+  end
+
+  def test_command_mode_finish_keeps_the_record_while_the_directory_exists
+    target = made_directory
+    command_config(checkout_command: [script('up.sh', "echo #{target}")])
+    up
+
+    error = assert_raises(Refused) { finish }
+
+    assert_match(/#{Regexp.escape(target)} still exists: checkout.json kept/, error.message)
+    assert_equal target, record['dir']
+  end
+
+  def test_verbs_and_arity_are_usage_errors
+    assert_raises(Usage) { Checkout.run(['frobnicate', KEY]) }
+    assert_raises(Usage) { Checkout.run(['up']) }
+    assert_raises(Usage) { Checkout.run(['finish', KEY, 'extra']) }
+  end
+end

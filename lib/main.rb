@@ -14,12 +14,18 @@ require_relative 'config_command'
 require_relative 'state'
 require_relative 'repro_command'
 require_relative 'round_command'
+require_relative 'checkout_command'
+require_relative 'findings_merge'
+require_relative 'hook_command'
 
 USAGE = <<~TEXT.freeze
   usage: review-page build --findings <findings.json> [--out <dir>] [--previous <old review-data.json>]
          review-page publish --dir <dir> | --key <owner/repo/n> [--replace [--no-sync]]
          review-page sync --key <owner/repo/n> [--out <dir>] [--apply private] [--apply public --confirm <hash>]
          review-page findings from-code-review --input <report.json> --repo <owner/name> --pr <n> --out <findings.json> [--tag blocking|non-blocking|if-minor]
+         review-page findings merge --out <findings.json> <findings.json>...
+         review-page checkout up|finish <owner/repo/n | PR URL | n>
+         review-page hook session-start
          review-page threads --key <owner/repo/n>
          review-page answer --key <owner/repo/n> --thread <id> --text-file <file>
          review-page serve start|stop|status|ensure|install|uninstall
@@ -58,6 +64,9 @@ USAGE = <<~TEXT.freeze
   list prints every review in the state dir without asking the site.
   settings reads or changes the review server's settings (repro_on_request, repro_attempts, repro_eager); they apply to every review on that server, and a server that cannot be asked is exit 3, never a default.
   findings from-code-review maps a code review's reported findings to a findings.json; each finding's commit is the PR commit that last touched its line (git blame in the current checkout, else the last PR commit touching the file).
+  findings merge concatenates the findings of several findings.json files for the same pull request, drops exact duplicates (same file, line and subject), renumbers the ids f1..fN in order and validates the result.
+  checkout up makes a checkout of the pull request head and prints its directory (checkout.json in the state dir records it): review.checkout auto adds a detached worktree from your local checkout of the repo (run it inside that checkout), command runs review.checkout_command and takes the last line of its stdout. Running it again at the same head prints the same directory. checkout finish removes the worktree (auto) or runs review.finish_command and forgets the checkout once its directory is gone (command). Keys: review.checkout, review.checkout_command, review.finish_command, review.skills (config show --repo).
+  hook session-start is for the plugin's SessionStart hook: it reads the hook JSON on stdin, exports REVIEW_PAGE_SESSION_ID to CLAUDE_ENV_FILE and, unless REVIEW_PAGE_UNATTENDED=1, prints what is known about the review whose checkout holds the working directory. It never fails: exit 0, with nothing printed on an error.
   threads prints the question threads; answer appends Claude's reply to one. The site address, the address in printed links and the terms list come from site_url, page_url and terms_file in ~/.config/framework-review-page/config.json ($XDG_CONFIG_HOME if set); REVIEW_SITE_URL, REVIEW_SITE_PAGE_URL and GENERATE_REVIEW_ARTIFACT_LOCAL_TERMS override them.
   Extensions (config file `extensions`, or REVIEW_PAGE_EXTENSIONS) can add verbs and a repro publisher; see registry.rb.
   Exit 0 ok, 1 refused, 2 usage, 3 could not check (gh failed or the site is unreachable).
@@ -68,6 +77,15 @@ def usage!
   extra = GenerateReviewArtifact::Registry.usage_lines
   warn "  from extensions: #{extra.join("\n                   ")}" if extra.any?
   exit 2
+end
+
+if ARGV.first == 'hook'
+  begin
+    exit GenerateReviewArtifact::HookCommand.run(ARGV.drop(1))
+  rescue GenerateReviewArtifact::ReproUsage => e
+    warn "review-page: #{e.message}"
+    exit 2
+  end
 end
 
 begin
@@ -96,7 +114,7 @@ parser = OptionParser.new do |o|
   o.on('--repo REPO') { options[:repo] = it }
 end
 extension_verb = GenerateReviewArtifact::Registry.verbs[command]
-own_parser = %w[findings config repro round].include?(command)
+own_parser = %w[findings config repro round checkout].include?(command)
 begin
   parser.parse!(arguments) unless extension_verb || own_parser
 rescue OptionParser::ParseError => e
@@ -128,8 +146,11 @@ begin
     dir = options[:dir] || GenerateReviewArtifact::State.new(options[:key]).dir
     GenerateReviewArtifact::Commands.publish(site, dir, github: github_for, replace: options[:replace] || false, sync: options[:sync] != false)
   when 'findings'
-    usage! unless arguments.shift == 'from-code-review'
-    GenerateReviewArtifact::FromCodeReview.run(arguments, github_for:)
+    case arguments.shift
+    when 'from-code-review' then GenerateReviewArtifact::FromCodeReview.run(arguments, github_for:)
+    when 'merge' then GenerateReviewArtifact::FindingsMerge.run(arguments)
+    else usage!
+    end
   when 'config'
     GenerateReviewArtifact::ConfigCommand.run(arguments)
   when 'repro'
@@ -137,6 +158,9 @@ begin
     exit code unless code.zero?
   when 'round'
     code = GenerateReviewArtifact::RoundCommand.run(arguments, site:, github_for:)
+    exit code unless code.zero?
+  when 'checkout'
+    code = GenerateReviewArtifact::CheckoutCommand.run(arguments, github_for:)
     exit code unless code.zero?
   when 'status'
     usage! unless arguments.size == 1

@@ -22,7 +22,11 @@ module GenerateReviewArtifact
       'repro.publish.check_command' => { kind: :command, default: nil, about: 'run before every publish with the message file and each published file appended; non-zero refuses' },
       'round.specs' => { kind: :enum, values: %w[auto static], default: 'auto', about: 'auto = a round runs specs when there is new code and a repro runner; static = never' },
       'round.reviewer_model' => { kind: :string, default: nil, about: "model that re-reviews new code in a round; unset = the session's model" },
-      'round.resume_command' => { kind: :string, default: 'claude --resume {session}', about: 'command shown on a round to continue it, with {session} {key} {number} {dir}' }
+      'round.resume_command' => { kind: :string, default: 'claude --resume {session}', about: 'command shown on a round to continue it, with {session} {key} {number} {dir}' },
+      'review.skills' => { kind: :strings, default: ['code-review'], about: 'skills a review runs against the pull request, in order; each result is merged into one page' },
+      'review.checkout' => { kind: :string, default: 'auto', about: 'auto = a detached worktree of the pull request head from your local checkout; command = review.checkout_command makes it' },
+      'review.checkout_command' => { kind: :command, default: nil, about: 'command checkout: prints the checkout directory as its last stdout line; {key} {owner} {repo} {number} {head_ref} {head_sha}' },
+      'review.finish_command' => { kind: :command, default: nil, about: 'command checkout: run by checkout finish; same placeholders plus {dir}' }
     }.freeze
 
     attr_reader :repo
