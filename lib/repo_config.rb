@@ -14,7 +14,12 @@ module GenerateReviewArtifact
       'repro.test_command' => { kind: :command, default: nil, about: 'auto runner: the test command, with {spec_path} and {json_out}' },
       'repro.command' => { kind: :command, default: nil, about: 'command runner: one command per run, with {rev} {spec_file} {spec_path} {patch} {json_out} {repo_dir}' },
       'repro.timeout' => { kind: :int, default: 1800, about: 'seconds a reproduction run may take' },
-      'repro.display_command' => { kind: :string, default: nil, about: 'the test command shown to readers, with {spec_path}' }
+      'repro.display_command' => { kind: :string, default: nil, about: 'the test command shown to readers, with {spec_path}' },
+      'repro.publish.branch_prefix' => { kind: :string, default: nil, about: 'prefix of the branches reproductions are published on; unset = <your GitHub login>/repro/' },
+      'repro.publish.trailers' => { kind: :strings, default: [], about: 'lines added last to every published commit message' },
+      'repro.publish.skip_ci' => { kind: :bool, default: true, about: 'add [skip ci] to published commit messages' },
+      'repro.publish.run_hints' => { kind: :strings, default: ['git'], about: 'how the message tells readers to run the spec: git, jj or both' },
+      'repro.publish.check_command' => { kind: :command, default: nil, about: 'run before every publish with the message file and each published file appended; non-zero refuses' }
     }.freeze
 
     attr_reader :repo

@@ -1,5 +1,6 @@
 require 'optparse'
 require_relative 'repro_check'
+require_relative 'repro_publisher'
 require_relative 'repro_run'
 require_relative 'repro_store'
 require_relative 'repro_upload'
@@ -7,9 +8,9 @@ require_relative 'state'
 
 module GenerateReviewArtifact
   module ReproCommand
-    VERBS = %w[new edit list run check upload skip].freeze
+    VERBS = %w[new edit list run check upload skip clean published].freeze
     CONTENT = { '--spec-path' => :spec_path, '--spec-file' => :spec_file, '--claim-file' => :claim_file, '--without-patch' => :without_patch,
-                '--removal-title' => :removal_title, '--breaks-patch' => :breaks_patch, '--breaks-title' => :breaks_title }.freeze
+                '--removal-title' => :removal_title, '--breaks-patch' => :breaks_patch, '--breaks-title' => :breaks_title, '--title' => :title }.freeze
     RUN = { '--on' => :on, '--base' => :base, '--head' => :head }.freeze
     CHECK = { '--repo' => :repo, '--spec-path' => :spec_path, '--pass-file' => :pass_file, '--fail-file' => :fail_file, '--patch' => :patch, '--config' => :config }.freeze
 
@@ -44,6 +45,26 @@ module GenerateReviewArtifact
       options, (key, id) = parse(rest, { '--reason' => :reason }, arity: 2)
       ReproStore.skip(state(key), id, options[:reason])
       0
+    end
+
+    def do_published(rest, _site)
+      _options, args = parse(rest, {}, arity: 1)
+      ReproStore.published(state(args.first)).each { |id, entry| puts "#{id}  #{entry['branch']}  #{entry['sha'].to_s[0, 10]}  #{entry['at']}" }
+      0
+    end
+
+    def do_clean(rest, _site)
+      options, args = parse(rest, {}, arity: 1, flags: %w[--dry-run])
+      review = state(args.first)
+      refs = ReproPublisher.new(review.key.split('/').first(2).join('/')).clean(review.key.split('/').last, dry_run: options[:'dry-run'] || false)
+      puts refs.empty? ? "no repro branches for #{review.key} on origin" : refs.map { "#{options[:'dry-run'] ? 'would delete' : 'deleted'} #{it}" }
+      0
+    rescue ReproPublisher::PushFailed => e
+      warn "review-page: #{e.message}"
+      4
+    rescue ReproPublisherError => e
+      warn "review-page: refused: #{e.message}"
+      1
     end
 
     def do_upload(rest, site)

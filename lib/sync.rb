@@ -23,7 +23,12 @@ module GenerateReviewArtifact
           reviewThreads(first:100){nodes{id isResolved comments(first:1){nodes{databaseId}}}}}}}
     GRAPHQL
 
-    def initialize(store, github, clock: -> { Time.now.utc.iso8601 }, terms: LocalTerms.load, publisher: Registry.repro_publisher)
+    def self.default_publisher(store)
+      require_relative 'repro_publisher'
+      ReproPublisher.new(store.meta.dig('pr', 'repo').to_s)
+    end
+
+    def initialize(store, github, clock: -> { Time.now.utc.iso8601 }, terms: LocalTerms.load, publisher: Registry.repro_publisher || Sync.default_publisher(store))
       @store = store
       @github = github
       @clock = clock

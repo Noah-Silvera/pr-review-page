@@ -66,14 +66,22 @@ module GenerateReviewArtifact
       check_patch!(texts[:breaks_patch], spec_path, 'breaks') if texts[:breaks_patch]
       raise Refused, '--claim-file is empty' if texts.key?(:claim_file) && texts[:claim_file].strip.empty?
       raise Refused, '--spec-file is empty' if texts.key?(:spec_file) && texts[:spec_file].strip.empty?
+      check_title!(options[:title]) if options[:title]
 
       FileUtils.mkdir_p(item(state, id))
       store_spec(state, id, spec_path, texts[:spec_file])
       PATCHES.each { |name, file| File.write(File.join(item(state, id), file), texts[name]) if texts[name] }
       data = { 'finding' => id, 'spec_path' => spec_path, 'claim' => texts[:claim_file]&.strip || current['claim'],
                'removal_title' => options[:removal_title] || current['removal_title'], 'breaks_title' => options[:breaks_title] || current['breaks_title'] }
+      title = options[:title]&.strip || current['title']
+      data['title'] = title if title
       File.write(File.join(item(state, id), 'meta.json'), JSON.pretty_generate(data))
       puts "#{id}: #{spec_path} saved under #{item(state, id)}"
+    end
+
+    def check_title!(title)
+      raise Refused, '--title is empty' if title.strip.empty?
+      raise Refused, "--title is #{title.strip.length} characters (max 72)" if title.strip.length > 72
     end
 
     def check_removal_options!(state, id, options)
@@ -111,6 +119,11 @@ module GenerateReviewArtifact
         record = load_record(state, id)
         puts "#{id}  #{meta(state, id)&.fetch('spec_path') || '-'}  #{record ? record['verdict'] : 'not run'}"
       end
+    end
+
+    def published(state)
+      ids = Dir.glob('*.json', base: root(state)).map { File.basename(it, '.json') }.sort
+      ids.flat_map { |id| Array(load_record(state, id)&.fetch('published', nil)).map { |entry| [id, entry] } }
     end
 
     def load_record(state, id)

@@ -126,6 +126,16 @@ First ask the server: `review-page settings get repro_eager` and `settings get r
 
 A `not_reproduced` finding is not dropped: it shows red on the page and the reviewer decides. A repository without reproductions set up attempts none; the page says "Not attempted" with the recorded reason.
 
+## Publishing reproductions
+
+A comment can link the spec and each run instead of quoting the spec. For a finding with a run repro, `sync` previews one commit on a new branch of the PR's repository: the subject commit's tree plus the spec and one `repro-runs/<run>.md` file per run (a removal repro adds a commit with the removal beneath it). Give the finding a title first: `review-page repro edit <key> <id> --title "<title>"` (72 characters at most). The commit message is that title, the claim, a line per run, how to run the spec, and the configured trailers.
+
+Nothing is pushed until `sync --apply public --confirm <hash>`, and the reviewer says to go only after seeing the exact commit message, files and the comment text `sync` printed. The branch is `<prefix><n>/<id>-<k>`; it is never moved or reused. Publishing refuses when a local term, an issue or PR reference (`#<n>`) is in the text, when the subject or a commit under it is not on origin, or when `repro.publish.check_command` exits non-zero.
+
+Per repository (`config set --repo owner/name <key> <value...>`): `repro.publish.branch_prefix` (default `<your GitHub login>/repro/`), `repro.publish.trailers` (lines added last), `repro.publish.skip_ci` (default yes), `repro.publish.run_hints` (`git`, `jj` or both; default `git`) and `repro.publish.check_command` (an argument list run with the message file and each published file appended). The test command shown to readers is `repro.display_command`.
+
+`review-page repro published <key>` lists what was published. When the PR is merged or closed, offer `review-page repro clean <key> --dry-run`, and with the reviewer's go-ahead `repro clean <key>`, which deletes those branches from origin.
+
 ## Settings
 
 `review-page settings get [<key>]` and `settings set <key> yes|no|<n>` read and change the server's settings: `repro_on_request` (answer repro requests in threads), `repro_attempts` (attempts per finding) and `repro_eager` (stamp new pages as expecting a repro for every finding). They apply to every review on that server. A server that cannot be asked is exit 3, never a default.

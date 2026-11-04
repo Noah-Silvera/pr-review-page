@@ -24,9 +24,10 @@ USAGE = <<~TEXT.freeze
          review-page serve start|stop|status|ensure|install|uninstall
          review-page config show|set <key> <value>|unset <key>
          review-page config show|set <key> <value...>|unset <key> --repo <owner/name>
-         review-page repro new|edit <key> <id> --spec-path <path> --spec-file <file> [--claim-file F] [--without-patch P [--removal-title T]] [--breaks-patch P [--breaks-title T]]
+         review-page repro new|edit <key> <id> --spec-path <path> --spec-file <file> [--claim-file F] [--title T] [--without-patch P [--removal-title T]] [--breaks-patch P [--breaks-title T]]
          review-page repro run <key> <id> --on <rev|first|head|base> [--base REV] [--head REV] [--expect label=pass|fail|error|any]... [--without]
-         review-page repro list|upload <key>
+         review-page repro list|upload|published <key>
+         review-page repro clean <key> [--dry-run]
          review-page repro skip <key> <id> --reason <text>
          review-page repro check [--repo <owner/name>] --spec-path <path> --pass-file <file> --fail-file <file> [--patch P] [--config F]
          review-page status <owner/repo/n | PR URL | n> [--json]
@@ -47,6 +48,7 @@ USAGE = <<~TEXT.freeze
   config shows each config-file key with where its value comes from, and sets or removes one key without touching the others (extensions takes several paths).
   config --repo reads or writes per-repository settings: built-in defaults, then .review-page.json in the checkout's repository root, then the config file's repos.<owner/name>; later layers win and objects merge.
   repro reproduces a finding with one spec: new/edit keep the spec (and optional patches that remove the code under test) with the review's state, run tests it at the finding's commit, its parent and the PR head (or head and base, or base and head; --without runs it with the code removed) through the repo's runner and writes a verdict record, list shows them, skip records why a finding was not attempted, upload puts the records on the page. check is the setup gate: a passing and a failing spec must be judged right at the checkout's HEAD without changing the checkout. It needs repro.runner set (config show --repo); exit 0 reproduced or not reproduced, 3 could not check, 1 refused, 2 usage.
+  repro published lists the branches each finding's repro was published on. repro clean deletes every branch repro publishing made on origin for the review (exactly <prefix><n>/..., nothing else); --dry-run lists them. Publishing itself happens only in sync --apply public: it pushes the finding's spec and run outputs as one commit (under a removal commit for a removal repro) on a new branch of the PR's repository. A finding needs a repro --title. Keys: repro.publish.branch_prefix, trailers, skip_ci, run_hints, check_command (config show --repo). Exit 4 is a failed delete.
   status prints what is known about one review (state dir, url, built head, checkout, live run, whether the page exists on the site); exit 0 whenever it could check.
   list prints every review in the state dir without asking the site.
   settings reads or changes the review server's settings (repro_on_request, repro_attempts, repro_eager); they apply to every review on that server, and a server that cannot be asked is exit 3, never a default.

@@ -44,7 +44,7 @@ module GenerateReviewArtifact
 
     def key_for(data) = "#{data['pr']['repo']}/#{data['pr']['number']}"
 
-    def publish(site, dir, github:, replace: false, sync: true, repro_publish: !Registry.repro_publisher.nil?)
+    def publish(site, dir, github:, replace: false, sync: true, repro_publish: true)
       build = File.join(dir, 'build')
       files = %w[index.html review-data.json].to_h { [it, File.read(File.join(build, it))] }
       key = key_for(JSON.parse(files['review-data.json']))
