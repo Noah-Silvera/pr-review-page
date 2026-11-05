@@ -37,7 +37,7 @@ module GenerateReviewArtifact
     def do_status(rest, _site, github_for)
       options, (ref,) = parse(rest, {}, arity: 1, flags: %w[--json])
       review = state(ref)
-      result = RoundStatus.new(state: review, github: github_for.call(Round.repo_of(review)), session: ENV['REVIEW_PAGE_SESSION_ID']).call
+      result = RoundStatus.new(state: review, github: github_for.call(Round.repo_of(review))).call
       puts options[:json] ? JSON.generate(result) : "#{result['due'] ? 'due' : 'not due'}: #{result['reason']}"
       result['due'] ? 0 : 1
     end

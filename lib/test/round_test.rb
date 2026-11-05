@@ -211,26 +211,11 @@ class RoundTest < Minitest::Test
     assert_equal [{ 'round' => 2, 'head' => 'h2', 'session' => nil, 'at' => 'first' }], rounds_file['rounds']
   end
 
-  def test_resume_is_filled_only_when_the_session_is_known
-    record_round(number: 1)
-    record_round(number: 2, session: 'S9')
-
-    assert_equal [false, 'claude --resume S9'], [round_doc(1).key?('resume'), round_doc(2)['resume']]
-  end
-
-  def test_resume_command_takes_every_placeholder
-    File.write(File.join(@state.dir, 'checkout.json'), JSON.generate('dir' => '/work/shop'))
-    repo_settings('resume_command' => 'run {session} {key} {number} {dir} {other}')
+  def test_the_session_is_recorded_in_rounds_json_and_the_page_offers_no_resume
     record_round(session: 'S9')
 
-    assert_equal 'run S9 acme/shop/7 7 /work/shop {other}', round_doc['resume']
-  end
-
-  def test_resume_dir_is_empty_without_a_checkout
-    repo_settings('resume_command' => 'cd "{dir}"; go {session}')
-    record_round(session: 'S9')
-
-    assert_equal 'cd ""; go S9', round_doc['resume']
+    assert_equal 'S9', rounds_file['claude_session_id']
+    refute round_doc.key?('resume')
   end
 
   def write_json(name, data)
@@ -249,7 +234,6 @@ class RoundTest < Minitest::Test
     round_cli('record', KEY, '--round', '2', '--specs', 'static', '--head', 'h2', '--assess', write_json('a.json', 'verdicts' => [verdict]))
 
     assert_equal 0, @exit
-    assert_equal 'claude --resume FROM-ENV', round_doc['resume']
     assert_equal 'FROM-ENV', rounds_file['claude_session_id']
   end
 
@@ -388,18 +372,12 @@ class RoundTest < Minitest::Test
     assert_equal ['static', 'no repro runner is configured'], result.values_at('specs', 'static_reason')
   end
 
-  def test_status_reports_model_and_resume_command
+  def test_status_reports_the_reviewer_model
     repo_settings('reviewer_model' => 'big-model')
-    ENV['REVIEW_PAGE_SESSION_ID'] = 'S3'
     result = status(StubGitHub.new, '--json')
 
-    assert_equal ['big-model', 'claude --resume S3'], result.values_at('reviewer_model', 'resume_command')
-  end
-
-  def test_status_leaves_the_session_placeholder_when_no_session_is_known
-    result = status(StubGitHub.new, '--json')
-
-    assert_equal [nil, 'claude --resume {session}'], result.values_at('reviewer_model', 'resume_command')
+    assert_equal 'big-model', result['reviewer_model']
+    refute result.key?('resume_command')
   end
 
   def test_status_asks_github_about_the_pull_request_number

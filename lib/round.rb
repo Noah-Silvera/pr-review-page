@@ -46,7 +46,6 @@ module GenerateReviewArtifact
       now = clock.call
       round_doc = { 'round' => number, 'specs' => specs, 'static' => specs == 'static', 'static_reason' => specs == 'static' ? (static_reason.to_s.strip.then { it.empty? ? STATIC_REASON : it }) : nil,
                     'counts' => counts, 'summary' => summary, 'created_at' => now }
-      round_doc['resume'] = fill(resume_template(state), session:, state:) if session
       created = create_once(site, key, "round/#{number}", round_doc)
       update_rounds(state, number:, head:, session:, at: now)
       puts created ? "round #{number}: #{counts.map { |name, n| "#{n} #{name}" }.join(', ')} (specs #{specs})" : "round #{number} already recorded"
@@ -140,12 +139,5 @@ module GenerateReviewArtifact
     def repo_of(state) = state.key.split('/').first(2).join('/')
 
     def config_of(state) = RepoConfig.new(repo_of(state), checkout: state.checkout_dir || Dir.pwd)
-
-    def resume_template(state) = config_of(state).value('round.resume_command')
-
-    def fill(template, session:, state:)
-      values = { 'session' => session, 'key' => state.key, 'number' => state.key.split('/').last, 'dir' => state.checkout_dir.to_s }.compact
-      template.gsub(/\{(\w+)\}/) { values.fetch(Regexp.last_match(1)) { Regexp.last_match(0) } }
-    end
   end
 end

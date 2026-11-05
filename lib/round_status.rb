@@ -6,10 +6,9 @@ module GenerateReviewArtifact
     Refused = Commands::Refused
     BUILT_FIELDS = %w[built_at generated_at created_at].freeze
 
-    def initialize(state:, github:, session: nil)
+    def initialize(state:, github:)
       @state = state
       @github = github
-      @session = session
       @config = Round.config_of(state)
     end
 
@@ -28,8 +27,7 @@ module GenerateReviewArtifact
         'due' => state == 'open' && (new_commits || activity.positive?), 'reason' => reason(state, new_commits, activity, since, head, after),
         'state' => state, 'since' => since, 'head' => head, 'new_commits' => new_commits, 'author_activity' => activity,
         'next_round' => Round.next_round(log), 'specs' => specs, 'static_reason' => static_reason,
-        'reviewer_model' => @config.value('round.reviewer_model'),
-        'resume_command' => Round.fill(@config.value('round.resume_command'), session: @session, state: @state)
+        'reviewer_model' => @config.value('round.reviewer_model')
       }
     end
 
