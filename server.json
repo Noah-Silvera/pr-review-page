@@ -3,9 +3,9 @@
   "tag_prefix": "review-page-server-v",
   "version": "0.1.0",
   "sha256": {
-    "x86_64-unknown-linux-musl": null,
-    "aarch64-unknown-linux-musl": null,
-    "x86_64-apple-darwin": null,
-    "aarch64-apple-darwin": null
+    "x86_64-unknown-linux-musl": "0e83c2b7ed12c963d2773818f3ca50c773e65c117940943bcc0e86eafa2884fd",
+    "aarch64-unknown-linux-musl": "e485405849deb02467804bbb44d2dad03727a308532b5cc2e23bb7586cb54edd",
+    "x86_64-apple-darwin": "e4074d8aef675c81c25831fb1b901d8db38768454f3dd14c90b3fa21766ff815",
+    "aarch64-apple-darwin": "28241d6589b7438737f2f6edb9a26717987e7fde3605f99dca1d442f58ecbf2d"
   }
 }
