@@ -169,7 +169,13 @@ module GenerateReviewArtifact
 
     def kept_review?(link, state) = link['state'] == 'pending' && link['review_id'] && state['review_ids'].include?(link['review_id'])
 
-    def node_exists?(node_id) = !@github.graphql('query($id:ID!){node(id:$id){id}}', id: node_id)['node'].nil?
+    def node_exists?(node_id)
+      !@github.graphql('query($id:ID!){node(id:$id){id}}', id: node_id)['node'].nil?
+    rescue GitHubError => e
+      raise unless e.message.include?('Could not resolve to a node')
+
+      false
+    end
 
     def reconcile_replies(by_id, state)
       @assess = @store.assess.transform_values(&:dup)

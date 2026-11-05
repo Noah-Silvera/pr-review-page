@@ -1,4 +1,5 @@
 require 'set'
+require_relative '../github'
 
 class FakeGitHub
   attr_reader :owner, :name, :calls
@@ -22,7 +23,10 @@ class FakeGitHub
     @calls << [query[/\A\s*(query|mutation)[^{]*\{\s*(\w+)/, 2], variables]
     case @calls.last.first
     when 'viewer' then read_state
-    when 'node' then { 'node' => @comments.any? { it['id'] == variables[:id] } ? { 'id' => variables[:id] } : nil }
+    when 'node'
+      raise GenerateReviewArtifact::GitHubError, "gh api graphql --input -: gh: Could not resolve to a node with the global id of '#{variables[:id]}'." if @comments.none? { it['id'] == variables[:id] }
+
+      { 'node' => { 'id' => variables[:id] } }
     when 'addPullRequestReview'
       return { 'addPullRequestReview' => { 'pullRequestReview' => { 'id' => 'R-new', 'url' => 'u' } } } unless variables[:commit]
 
