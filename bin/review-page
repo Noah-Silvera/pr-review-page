@@ -1,4 +1,8 @@
 #!/usr/bin/env ruby
 # Runs the review page CLI. The pinned server build in ../server.json is fetched on first use.
+if Gem::Version.new(RUBY_VERSION) < Gem::Version.new('3.4')
+  abort "review-page: needs Ruby 3.4 or later, but the ruby on your PATH is #{RUBY_VERSION}. " \
+        'Install a newer Ruby (for example with Homebrew, asdf or rbenv), put it first on PATH, and start a new session.'
+end
 ENV['REVIEW_PAGE_SERVER_JSON'] ||= File.expand_path('../server.json', __dir__)
 load File.expand_path('../lib/main.rb', __dir__)

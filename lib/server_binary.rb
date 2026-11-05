@@ -61,7 +61,10 @@ module GenerateReviewArtifact
     end
 
     def expected_sha
-      manifest.dig('sha256', target) or raise Unpinned, "server.json pins no checksum for #{target} at #{version}: refusing to download an unchecked binary"
+      manifest.dig('sha256', target) or raise Unpinned,
+                                             "server.json pins no checksum for #{target} at #{version}: refusing to download an unchecked binary. " \
+                                             'No server release is published for this plugin version yet; build one with `cargo build --release` ' \
+                                             'in servers/review-page of a fw-ai checkout, then `review-page config set server_bin <checkout>/servers/review-page/target/release/review-site`'
     end
 
     def verified?(file) = Digest::SHA256.file(file).hexdigest == expected_sha
