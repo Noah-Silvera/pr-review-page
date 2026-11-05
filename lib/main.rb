@@ -101,7 +101,7 @@ rescue GenerateReviewArtifact::ExtensionError, GenerateReviewArtifact::Config::I
 end
 
 command, *arguments = ARGV
-unless command.nil? || %w[setup config settings serve status hook].include?(command)
+if %w[build publish findings repro round checkout list threads answer sync].include?(command) || GenerateReviewArtifact::Registry.verbs.key?(command)
   gated = GenerateReviewArtifact::SetupCommand.gate
   exit gated unless gated.zero?
 end

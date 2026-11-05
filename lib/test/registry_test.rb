@@ -28,7 +28,9 @@ class RegistryTest < Minitest::Test
   end
 
   def cli(*args, extensions: [])
-    env = { 'REVIEW_PAGE_EXTENSIONS' => extensions.join(File::PATH_SEPARATOR), 'XDG_CONFIG_HOME' => @dir, 'REVIEW_SITE_URL' => 'http://127.0.0.1:9' }
+    env = { 'REVIEW_PAGE_EXTENSIONS' => extensions.join(File::PATH_SEPARATOR), 'XDG_CONFIG_HOME' => @dir, 'XDG_STATE_HOME' => @dir,
+            'REVIEW_SITE_URL' => 'http://127.0.0.1:9', 'REVIEW_PAGE_UNATTENDED' => nil }
+    Open3.capture3(env, RbConfig.ruby, MAIN, 'setup', 'done')
     out, err, status = Open3.capture3(env, RbConfig.ruby, MAIN, *args)
     [out, err, status.exitstatus]
   end
