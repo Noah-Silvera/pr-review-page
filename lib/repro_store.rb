@@ -79,6 +79,11 @@ module GenerateReviewArtifact
       puts "#{id}: #{spec_path} saved under #{item(state, id)}"
     end
 
+    def write_title(state, id, title)
+      current = meta(state, id) || raise(Refused, "no reproduction #{id} on #{state.key}; create it with repro new")
+      File.write(File.join(item(state, id), 'meta.json'), JSON.pretty_generate(current.merge('title' => title)))
+    end
+
     def check_title!(title)
       raise Refused, '--title is empty' if title.strip.empty?
       raise Refused, "--title is #{title.strip.length} characters (max 72)" if title.strip.length > 72

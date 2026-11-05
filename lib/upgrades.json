@@ -8,5 +8,10 @@
     "version": "0.6.4",
     "settings": ["dispatch_reviews_per_day", "dispatch_rounds_per_day"],
     "note": "daily caps on dispatched reviews (default 5) and rounds (default 4); 0 = no cap. Only matters when dispatch_on or dispatch_rounds is on."
+  },
+  {
+    "version": "0.6.21",
+    "keys": ["repro.publish.auto"],
+    "note": "publishes each reproduced repro to its branch when repro upload runs, without waiting for a sync, so you never see an unpublished reproduction. Default off. Review comments and review submits still go out only through sync."
   }
 ]

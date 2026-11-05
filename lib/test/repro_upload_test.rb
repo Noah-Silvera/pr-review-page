@@ -15,7 +15,45 @@ class ReproUploadTest < Minitest::Test
     %w[alpha beta].each { @site.touch(KEY, "findings/#{it}", { 'title' => it }) }
   end
 
-  def teardown = teardown_repro
+  def teardown
+    GenerateReviewArtifact::Registry.repro_publisher = nil
+    teardown_repro
+  end
+
+  class AutoPublisher
+    attr_reader :calls
+    attr_accessor :fail_on
+
+    def initialize(state)
+      @state = state
+      @calls = []
+    end
+
+    def preview(number, id)
+      @calls << [:preview, number, id]
+      raise GenerateReviewArtifact::ReproPublisherError, 'checks failed' if id == fail_on
+
+      { 'sha' => 'a' * 40 }
+    end
+
+    def publish(number, id, sha)
+      @calls << [:publish, number, id, sha]
+      record = GenerateReviewArtifact::ReproStore.load_record(@state, id)
+      record.merge('published' => [{ 'sha' => sha, 'branch' => "tester/repro/#{number}/#{id}-1", 'subject' => record['subject'] }])
+    end
+  end
+
+  def auto_publisher
+    @publisher = AutoPublisher.new(@state)
+    GenerateReviewArtifact::Registry.repro_publisher = @publisher
+  end
+
+  def enable_auto(on = true) = auto_config('publish' => { 'auto' => on })
+
+  def titled_run(id = 'alpha', title: 'Show the total is off')
+    new_repro(id, extra: title ? ['--title', title] : [])
+    rcommand('run', KEY, id, '--on', @shas[1])
+  end
 
   def stored(id) = @site.doc(KEY, 'repro', id)
 
@@ -86,6 +124,103 @@ class ReproUploadTest < Minitest::Test
 
   def test_upload_without_records_is_refused
     assert_match(/no repro records/, assert_raises(Refused) { rcommand('upload', KEY) }.message)
+  end
+
+  def test_upload_does_not_publish_when_auto_is_off
+    auto_publisher
+    titled_run
+
+    rcommand('upload', KEY)
+
+    assert_empty @publisher.calls
+  end
+
+  def test_upload_publishes_a_reproduced_record_and_sends_the_published_entry
+    enable_auto
+    auto_publisher
+    titled_run
+
+    out = rcommand('upload', KEY)
+
+    assert_equal [[:preview, '7', 'alpha'], [:publish, '7', 'alpha', 'a' * 40]], @publisher.calls
+    assert_includes out, "repro/alpha: published tester/repro/7/alpha-1 #{'a' * 10}\n"
+    assert_equal ['tester/repro/7/alpha-1'], stored('alpha')['data']['published'].map { it['branch'] }
+  end
+
+  def test_upload_does_not_publish_a_record_already_published_for_its_subject
+    enable_auto
+    auto_publisher
+    titled_run
+    path = File.join(@state.dir, 'repro', 'alpha.json')
+    data = JSON.parse(File.read(path))
+    File.write(path, JSON.generate(data.merge('published' => [{ 'sha' => 'b' * 40, 'subject' => data['subject'] }])))
+
+    rcommand('upload', KEY)
+
+    assert_empty @publisher.calls
+  end
+
+  def test_upload_does_not_publish_a_record_that_did_not_reproduce
+    enable_auto
+    auto_publisher
+    titled_run
+    path = File.join(@state.dir, 'repro', 'alpha.json')
+    File.write(path, JSON.generate(JSON.parse(File.read(path)).merge('verdict' => 'not_reproduced')))
+
+    rcommand('upload', KEY)
+
+    assert_empty @publisher.calls
+  end
+
+  def test_upload_does_not_publish_a_removal_record_without_shown_sensitivity
+    enable_auto
+    auto_publisher
+    titled_run
+    path = File.join(@state.dir, 'repro', 'alpha.json')
+    File.write(path, JSON.generate(JSON.parse(File.read(path)).merge('mode_kind' => 'removal', 'sensitivity' => 'not_shown')))
+
+    rcommand('upload', KEY)
+
+    assert_empty @publisher.calls
+  end
+
+  def test_upload_titles_an_untitled_record_with_the_finding_subject
+    enable_auto
+    auto_publisher
+    titled_run(title: nil)
+    @site.touch(KEY, 'findings/alpha', { 'title' => 'alpha', 'subject' => 'Total ignores the discount' })
+
+    rcommand('upload', KEY)
+
+    assert_equal 'Total ignores the discount', GenerateReviewArtifact::ReproStore.meta(@state, 'alpha')['title']
+    assert_equal 2, @publisher.calls.size
+  end
+
+  def test_upload_leaves_an_untitled_record_unpublished_when_the_subject_is_too_long
+    enable_auto
+    auto_publisher
+    titled_run(title: nil)
+    @site.touch(KEY, 'findings/alpha', { 'title' => 'alpha', 'subject' => 'x' * 73 })
+
+    error = assert_raises(Refused) { rcommand('upload', KEY) }
+
+    assert_includes error.message, 'repro/alpha: not published: no title'
+    assert_empty @publisher.calls
+    assert stored('alpha')
+  end
+
+  def test_upload_uploads_every_record_then_refuses_naming_the_one_that_failed_to_publish
+    enable_auto
+    auto_publisher
+    titled_run('alpha')
+    titled_run('beta')
+    @publisher.fail_on = 'alpha'
+
+    error = assert_raises(Refused) { rcommand('upload', KEY) }
+
+    assert_equal 'repro/alpha: not published: checks failed', error.message
+    assert_nil stored('alpha')['data']['published']
+    assert_equal ['tester/repro/7/beta-1'], stored('beta')['data']['published'].map { it['branch'] }
   end
 
   def run_file(record, label, **) = GenerateReviewArtifact::RunFile.new(record, label, **).to_s

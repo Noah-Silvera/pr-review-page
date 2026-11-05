@@ -51,6 +51,13 @@ class RepoConfigTest < Minitest::Test
     assert_nil config.value('none')
   end
 
+  def test_repro_publish_auto_is_a_bool_that_defaults_to_off
+    git_root
+
+    assert_equal false, config(keys: RC::KEYS).value('repro.publish.auto')
+    assert_equal :bool, RC::KEYS.dig('repro.publish.auto', :kind)
+  end
+
   def test_layers_apply_in_order_and_objects_deep_merge
     git_root
     team('a' => { 'b' => 'team' }, 'list' => %w[y z])

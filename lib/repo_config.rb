@@ -19,6 +19,7 @@ module GenerateReviewArtifact
       'repro.publish.branch_prefix' => { kind: :string, default: nil, about: 'prefix of the branches reproductions are published on; unset = <your GitHub login>/repro/' },
       'repro.publish.trailers' => { kind: :strings, default: [], about: 'lines added last to every published commit message' },
       'repro.publish.skip_ci' => { kind: :bool, default: true, about: 'add [skip ci] to published commit messages' },
+      'repro.publish.auto' => { kind: :bool, default: false, about: 'publish each reproduced repro to its branch when repro upload runs, without waiting for a sync' },
       'repro.publish.run_hints' => { kind: :strings, default: ['git'], about: 'how the message tells readers to run the spec: git, jj or both' },
       'repro.publish.check_command' => { kind: :command, default: nil, about: 'run before every publish with the message file and each published file appended; non-zero refuses' },
       'round.specs' => { kind: :enum, values: %w[auto static], default: 'auto', about: 'auto = a round runs specs when there is new code and a repro runner; static = never' },

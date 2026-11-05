@@ -1,7 +1,12 @@
 require 'json'
 require_relative 'commands'
+require_relative 'registry'
+require_relative 'repo_config'
+require_relative 'repro_publisher'
+require_relative 'repro_store'
 require_relative 'run_file'
 require_relative 'site'
+require_relative 'state'
 
 module GenerateReviewArtifact
   module ReproUpload
@@ -13,7 +18,7 @@ module GenerateReviewArtifact
 
     module_function
 
-    def call(site, key, dir)
+    def call(site, key, dir, publisher: nil)
       files = Dir.glob(File.join(dir, 'repro', '*.json')).sort
       raise Refused, "no repro records in #{dir}/repro" if files.empty?
 
@@ -21,12 +26,49 @@ module GenerateReviewArtifact
       errors = records.flat_map { |id, record| problems(site, key, id, record) }
       raise Refused, errors.join("\n") if errors.any?
 
+      unpublished = auto_publish(site, key, records, publisher)
       records.each do |id, record|
         write(site, key, id, RunFile.site_record(record, repo_url: "https://github.com/#{key.split('/')[0, 2].join('/')}"))
         detail = record['verdict'] == 'not_attempted' ? record['reason'] : "#{record['qualifier']}, #{record['level']}"
         puts "repro/#{id}: #{record['verdict']} (#{detail})"
       end
       puts "#{site.page_base}/r/#{key}/"
+      raise Refused, unpublished.join("\n") if unpublished.any?
+    end
+
+    def auto_publish(site, key, records, publisher)
+      repo = key.split('/')[0, 2].join('/')
+      state = State.new(key)
+      return [] unless RepoConfig.new(repo, checkout: state.checkout_dir || Dir.pwd).value('repro.publish.auto')
+
+      publisher ||= Registry.repro_publisher || ReproPublisher.new(repo)
+      number = key.split('/').last
+      records.each_with_object([]) do |entry, unpublished|
+        id, record = entry
+        next unless auto_publishable?(record)
+
+        title_for(site, key, state, id)
+        preview = publisher.preview(number, id)
+        entry[1] = publisher.publish(number, id, preview['sha'])
+        published = entry[1]['published'].last
+        puts "repro/#{id}: published #{published['branch']} #{published['sha'].to_s[0, 10]}"
+      rescue ReproPublisherError, Refused => e
+        unpublished << "repro/#{id}: not published: #{e.message}"
+      end
+    end
+
+    def auto_publishable?(record)
+      record['subject'] && record['verdict'] == 'reproduced' && (record['mode_kind'] != 'removal' || record['sensitivity'] == 'shown') &&
+        Array(record['published']).none? { it['subject'] == record['subject'] }
+    end
+
+    def title_for(site, key, state, id)
+      return unless ReproStore.meta(state, id)&.dig('title').to_s.strip.empty?
+
+      subject = site.doc(key, 'findings', id)&.dig('data', 'subject').to_s.strip
+      raise Refused, "no title: repro edit #{key} #{id} --title \"...\"" if subject.empty? || subject.length > ReproPublisher::TITLE_MAX
+
+      ReproStore.write_title(state, id, subject)
     end
 
     def problems(site, key, id, record)
