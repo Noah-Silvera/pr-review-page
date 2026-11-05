@@ -484,6 +484,16 @@ fn dashboard_lists_review_pages() {
     page("octo/repo/9");
     doc("octo/repo/9", "review", "meta", meta("Newer open", "ddd", "2026-03-01T00:00:00Z"));
     page("octo/repo/10");
+    page("octo/repo/11");
+    doc("octo/repo/11", "review", "meta", meta("Merged with parked", "fff", "2026-01-01T00:00:00Z"));
+    doc("octo/repo/11", "github", "snapshot", json!({ "head_sha": "ggg", "pr_state": "MERGED" }));
+    doc("octo/repo/11", "findings", "f1", json!({ "decision": "approved", "parked": true }));
+    doc("octo/repo/11", "findings", "f2", json!({ "decision": "approved", "parked": true }));
+    doc("octo/repo/11", "findings", "f3", json!({ "decision": "dropped", "parked": true }));
+    page("octo/repo/12");
+    doc("octo/repo/12", "review", "meta", meta("Merged unparked", "hhh", "2026-01-01T00:00:00Z"));
+    doc("octo/repo/12", "github", "snapshot", json!({ "head_sha": "iii", "pr_state": "CLOSED" }));
+    doc("octo/repo/12", "findings", "f1", json!({ "decision": "approved", "parked": false }));
 
     let body = get(&s, "/").body;
     assert!(body.contains("&lt;b&gt;Open one&lt;/b&gt;") && !body.contains("<b>Open one"));
@@ -492,8 +502,13 @@ fn dashboard_lists_review_pages() {
     assert!(body.contains("https://github.com/octo/repo/pull/7"));
     assert!(!body.contains("/r/octo/repo/10/") && !body.contains("Other pages"));
     let pos = |needle: &str| body.find(needle).unwrap_or_else(|| panic!("missing {needle}"));
-    assert!(pos("Newer open") < pos("Open one") && pos("Open one") < pos("Archived (1)") && pos("Archived (1)") < pos("Merged one"));
+    assert!(pos("Newer open") < pos("Open one") && pos("Open one") < pos("Merged with parked") && pos("Merged with parked") < pos("Archived (2)"));
+    assert!(pos("Archived (2)") < pos("Merged one") && pos("Archived (2)") < pos("Merged unparked"));
     assert!(pos("<details class=\"archived\">") < pos("Merged one") && pos("Merged one") < pos("</details>"));
+    assert!(pos("<details class=\"archived\">") < pos("Merged unparked") && pos("Merged unparked") < pos("</details>"));
+    assert!(body.contains("merged · 2 findings"));
+    assert_eq!(body.matches("2 parked comments to look at").count(), 1);
+    assert_eq!(body.matches("to look at").count(), 1);
 
     let entry_page = |key: &str, entry: Value| {
         page(key);

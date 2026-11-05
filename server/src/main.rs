@@ -729,13 +729,27 @@ struct DashRow {
     built_at: String,
     findings: i64,
     pending: i64,
+    parked: i64,
     head_moved: bool,
+}
+
+impl DashRow {
+    fn closed(&self) -> bool {
+        self.state == "MERGED" || self.state == "CLOSED"
+    }
+
+    fn archived(&self) -> bool {
+        self.closed() && self.parked == 0
+    }
 }
 
 fn dash_rows(conn: &Connection) -> Result<Vec<DashRow>, ApiErr> {
     let mut st = conn.prepare(
         "SELECT p.key, m.data, s.data,
                 (SELECT COUNT(*) FROM docs f WHERE f.key=p.key AND f.collection='findings'
+                   AND COALESCE(json_extract(f.data, '$.decision'), '') != 'dropped'),
+                (SELECT COUNT(*) FROM docs f WHERE f.key=p.key AND f.collection='findings'
+                   AND json_extract(f.data, '$.parked') = 1
                    AND COALESCE(json_extract(f.data, '$.decision'), '') != 'dropped')
          FROM pages p
          JOIN docs m ON m.key=p.key AND m.collection='review' AND m.id='meta'
@@ -743,11 +757,11 @@ fn dash_rows(conn: &Connection) -> Result<Vec<DashRow>, ApiErr> {
          WHERE p.key LIKE '%/%/%'",
     )?;
     let rows = st.query_map([], |r| {
-        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, i64>(3)?))
+        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, i64>(3)?, r.get::<_, i64>(4)?))
     })?;
     let mut out = Vec::new();
     for row in rows {
-        let (key, meta, snap, findings) = row?;
+        let (key, meta, snap, findings, parked) = row?;
         let meta = parse_data(&meta);
         let snap = snap.map(|s| parse_data(&s)).unwrap_or(Value::Null);
         let text = |v: &Value, path: &str| v.pointer(path).and_then(Value::as_str).unwrap_or("").to_string();
@@ -760,14 +774,14 @@ fn dash_rows(conn: &Connection) -> Result<Vec<DashRow>, ApiErr> {
             state: text(&snap, "/pr_state"),
             built_at: text(&meta, "/built_at"),
             findings,
+            parked,
             pending: snap.pointer("/pending_review/comment_count").and_then(Value::as_i64).unwrap_or(0),
             head_moved: !built_head.is_empty() && !snap_head.is_empty() && built_head != snap_head,
             key,
         });
     }
     out.sort_by(|a, b| {
-        let open = |r: &DashRow| r.state != "MERGED" && r.state != "CLOSED";
-        open(b).cmp(&open(a)).then_with(|| b.built_at.cmp(&a.built_at))
+        a.archived().cmp(&b.archived()).then_with(|| b.built_at.cmp(&a.built_at))
     });
     Ok(out)
 }
@@ -875,7 +889,6 @@ fn dashboard(conn: &Connection) -> Res {
     let mut archived = String::new();
     let mut archived_count = 0;
     for r in &rows {
-        let closed = r.state == "MERGED" || r.state == "CLOSED";
         let mut meta = vec![format!("#{}", html_escape(&r.number))];
         if !r.author.is_empty() {
             meta.push(html_escape(&r.author));
@@ -888,18 +901,24 @@ fn dashboard(conn: &Connection) -> Res {
             meta.push(format!("{} pending comments", r.pending));
         }
         meta.push(format!("built {}", html_escape(&r.built_at)));
-        let moved = if r.head_moved && !closed { " <span class=\"w\">· head moved since this review</span>" } else { "" };
+        let moved = if r.head_moved && !r.closed() { " <span class=\"w\">· head moved since this review</span>" } else { "" };
+        let parked = if r.parked > 0 {
+            format!(" <span class=\"w\">· {} parked {} to look at</span>", r.parked, if r.parked == 1 { "comment" } else { "comments" })
+        } else {
+            String::new()
+        };
         let title = if r.title.is_empty() { format!("PR {}", html_escape(&r.number)) } else { html_escape(&r.title) };
         let item = format!(
-            "<li><div class=\"t\"><a href=\"/r/{}/\">{}</a></div><div class=\"m\">{}{} · <a href=\"https://github.com/{}/pull/{}\">GitHub</a></div></li>",
+            "<li><div class=\"t\"><a href=\"/r/{}/\">{}</a></div><div class=\"m\">{}{}{} · <a href=\"https://github.com/{}/pull/{}\">GitHub</a></div></li>",
             html_escape(&r.key),
             title,
             meta.join(" · "),
             moved,
+            parked,
             html_escape(r.key.rsplit_once('/').map_or("", |(repo, _)| repo)),
             html_escape(&r.number),
         );
-        if closed {
+        if r.archived() {
             archived.push_str(&item);
             archived_count += 1;
         } else {
@@ -918,7 +937,7 @@ fn dashboard(conn: &Connection) -> Res {
     };
     let commits = entry_sections(conn)?;
     let page = format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>PR Reviews</title><style>{DASH_CSS}</style></head><body><main><h1>PR reviews</h1><p class=\"sub\">Latest review page for each pull request. Merged and closed ones are archived below.</p><ul>{body}</ul>{archived}{commits}<p class=\"sub\"><a href=\"/settings\">Settings</a></p></main></body></html>"
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>PR Reviews</title><style>{DASH_CSS}</style></head><body><main><h1>PR reviews</h1><p class=\"sub\">Latest review page for each pull request. Merged and closed ones are archived below, unless they still have parked comments.</p><ul>{body}</ul>{archived}{commits}<p class=\"sub\"><a href=\"/settings\">Settings</a></p></main></body></html>"
     );
     Ok(Out { status: 200, body: page.into_bytes(), ctype: "text/html; charset=utf-8".into(), location: None })
 }
