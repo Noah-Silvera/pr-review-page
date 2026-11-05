@@ -70,7 +70,7 @@ USAGE = <<~TEXT.freeze
   findings from-code-review maps a code review's reported findings to a findings.json; each finding's commit is the PR commit that last touched its line (git blame in the current checkout, else the last PR commit touching the file).
   findings merge concatenates the findings of several findings.json files for the same pull request, drops exact duplicates (same file, line and subject), renumbers the ids f1..fN in order and validates the result.
   checkout up makes a checkout of the pull request head and prints its directory (checkout.json in the state dir records it): review.checkout auto adds a detached worktree from your local checkout of the repo (run it inside that checkout), command runs review.checkout_command and takes the last line of its stdout. Running it again at the same head prints the same directory. checkout finish removes the worktree (auto) or runs review.finish_command and forgets the checkout once its directory is gone (command). Keys: review.checkout, review.checkout_command, review.finish_command, review.skills (config show --repo).
-  setup status says what this user still has to do before using the plugin: setup due (nothing set up yet: run the skill's Guided setup), or upgrade due (set up at an older version, and upgrades.json lists keys or settings added since that the user has not set), or nothing due. setup done records this version as set up. Run it first in a session that uses the plugin.
+  setup status says what this user still has to do before using the plugin: setup due (nothing set up yet: run the skill's Guided setup), or upgrade due (set up at an older version, and upgrades.json lists keys or settings added since that the user has not set), or nothing due. setup done records this version as set up. Run it first in a session that uses the plugin. While setup or an upgrade is due, every command except setup, config, settings, serve, status and hook exits 4 (blocked) and prints the same list, unless REVIEW_PAGE_UNATTENDED=1.
   hook session-start is for the plugin's SessionStart hook: it reads the hook JSON on stdin, exports REVIEW_PAGE_SESSION_ID to CLAUDE_ENV_FILE and, unless REVIEW_PAGE_UNATTENDED=1, prints what is known about the review whose checkout holds the working directory. It never fails: exit 0, with nothing printed on an error.
   threads prints the question threads; answer appends Claude's reply to one. The site address, the address in printed links and the terms list come from site_url, page_url and terms_file in ~/.config/framework-review-page/config.json ($XDG_CONFIG_HOME if set); REVIEW_SITE_URL, REVIEW_SITE_PAGE_URL and GENERATE_REVIEW_ARTIFACT_LOCAL_TERMS override them.
   Extensions (config file `extensions`, or REVIEW_PAGE_EXTENSIONS) can add verbs and a repro publisher; see registry.rb.
@@ -101,6 +101,10 @@ rescue GenerateReviewArtifact::ExtensionError, GenerateReviewArtifact::Config::I
 end
 
 command, *arguments = ARGV
+unless command.nil? || %w[setup config settings serve status hook].include?(command)
+  gated = GenerateReviewArtifact::SetupCommand.gate
+  exit gated unless gated.zero?
+end
 options = {}
 parser = OptionParser.new do |o|
   o.on('--findings FILE') { options[:findings] = it }

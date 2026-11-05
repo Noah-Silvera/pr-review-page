@@ -3,6 +3,8 @@ require 'tmpdir'
 require 'fileutils'
 require 'json'
 require 'stringio'
+require 'open3'
+require 'rbconfig'
 require_relative '../setup_command'
 
 class SetupCommandTest < Minitest::Test
@@ -105,6 +107,57 @@ class SetupCommandTest < Minitest::Test
 
   def test_anything_else_is_a_usage_error
     assert_raises(GenerateReviewArtifact::ReproUsage) { setup_cli('start') }
+  end
+
+  def gate(env: {}, version: '0.3.0')
+    err = StringIO.new
+    [Setup.gate(env:, out: err, version:, upgrades: @upgrades), err.string]
+  end
+
+  def test_the_gate_blocks_while_setup_is_due
+    code, text = gate
+
+    assert_equal 4, code
+    assert_match(/\Areview-page: blocked: .*`review-page setup done`.*\nsetup due: /, text)
+  end
+
+  def test_the_gate_blocks_while_an_upgrade_is_due_and_lists_it
+    config({})
+    setup_cli('done', version: '0.2.0')
+
+    code, text = gate
+    assert_equal 4, code
+    assert_includes text, '  - 0.3.0: setting dispatch_on: dispatch'
+  end
+
+  def test_the_gate_opens_once_setup_is_done
+    setup_cli('done')
+
+    assert_equal [0, ''], gate
+  end
+
+  def test_the_gate_never_blocks_an_unattended_run
+    assert_equal [0, ''], gate(env: { 'REVIEW_PAGE_UNATTENDED' => '1' })
+  end
+
+  def cli(*arguments, env: {})
+    Open3.capture3({ 'XDG_CONFIG_HOME' => ENV['XDG_CONFIG_HOME'], 'XDG_STATE_HOME' => ENV['XDG_STATE_HOME'], 'REVIEW_PAGE_UNATTENDED' => nil }.merge(env),
+                   RbConfig.ruby, File.expand_path('../main.rb', __dir__), *arguments)
+  end
+
+  def test_the_cli_refuses_review_commands_until_setup_is_done
+    _, err, status = cli('list')
+
+    assert_equal 4, status.exitstatus
+    assert_match(/\Areview-page: blocked: /, err)
+    assert_equal 0, cli('list', env: { 'REVIEW_PAGE_UNATTENDED' => '1' }).last.exitstatus
+  end
+
+  def test_the_cli_leaves_the_commands_needed_to_answer_open
+    assert_equal 0, cli('config', 'show').last.exitstatus
+    assert_equal 0, cli('setup', 'status').last.exitstatus
+    assert_equal 0, cli('setup', 'done').last.exitstatus
+    assert_equal 0, cli('list').last.exitstatus
   end
 
   def test_the_shipped_release_notes_are_ordered_up_to_this_version_and_explain_themselves

@@ -6,7 +6,7 @@ license: MIT
 
 # Review page
 
-The page is the reviewer's, GitHub is the truth, and Claude only moves between them. The CLI is `review-page` (the plugin's `bin/`, Ruby 3.4+, `gh` signed in). It talks to a small local server that holds the page; with no `site_url` configured it starts one on `127.0.0.1` by itself and stops it after 15 idle minutes. Exit codes: 0 ok, 1 refused (the message says what to fix), 2 usage, 3 could not check (GitHub or the server is unreachable). Quote an exit 3, never treat it as a pass.
+The page is the reviewer's, GitHub is the truth, and Claude only moves between them. The CLI is `review-page` (the plugin's `bin/`, Ruby 3.4+, `gh` signed in). It talks to a small local server that holds the page; with no `site_url` configured it starts one on `127.0.0.1` by itself and stops it after 15 idle minutes. Exit codes: 0 ok, 1 refused (the message says what to fix), 2 usage, 3 could not check (GitHub or the server is unreachable), 4 blocked until setup or an upgrade is done (see Before anything else). Quote an exit 3, never treat it as a pass.
 
 A page's key is `<owner>/<repo>/<number>`. Each review has a state directory, `$XDG_STATE_HOME/framework-review-page/reviews/<owner>/<repo>/<number>/` (`~/.local/state` by default), that `build` and `publish` use unless told otherwise; it holds `build/` and the `url` that `publish` writes. `findings.json` can live anywhere outside the repository.
 
@@ -15,10 +15,12 @@ A page's key is `<owner>/<repo>/<number>`. Each review has a state directory, `$
 Once per session, before any other `review-page` command, run `review-page setup status`. It prints `nothing due`, or one or more of:
 
 - **setup due**: nobody has set the plugin up for this user. Before their task, run Guided setup with them; it ends with `review-page setup done`. Everything has a default, so if they would rather skip it, run `review-page setup done` and carry on.
-- **upgrade due**: the plugin was set up at an older version, and later versions added the keys or settings it lists. Ask about only those, one at a time the way Guided setup does, write the answers, then run `review-page setup done`.
+- **upgrade due**: the plugin was set up at an older version, and later versions added the keys or settings it lists. Ask about only those, one at a time the way Guided setup does, write the answers, then run `review-page setup done`. Ask even about an item that looks irrelevant to how they work today: say why it may not matter and that its default stands if they skip it, and let them decide.
 - **update available**: a newer version of the plugin is published. Tell the user once, with the commands it prints, and carry on with the installed version.
 
-In an unattended run (`REVIEW_PAGE_UNATTENDED=1`, such as a dispatched review) never ask: say in the final output what is due and carry on. If `setup status` itself fails, say so and carry on.
+Until setup or an upgrade is done, every other command except `setup`, `config`, `settings`, `serve`, `status` and `hook` exits 4 with `review-page: blocked:` and the same list. Stop the task, answer the list with the user, run `review-page setup done`, then start the task again. Never set `REVIEW_PAGE_UNATTENDED` yourself to get past it.
+
+In an unattended run (`REVIEW_PAGE_UNATTENDED=1`, such as a dispatched review) nothing is blocked and you never ask: say in the final output what is due and carry on. If `setup status` itself fails, say so and carry on.
 
 ## The model
 

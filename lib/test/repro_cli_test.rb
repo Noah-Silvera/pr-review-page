@@ -5,7 +5,10 @@ class ReproCliTest < Minitest::Test
 
   MAIN = File.expand_path('../main.rb', __dir__)
 
-  def setup = setup_repro
+  def setup
+    setup_repro
+    cli('setup', 'done')
+  end
 
   def teardown = teardown_repro
 

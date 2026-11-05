@@ -40,6 +40,19 @@ module GenerateReviewArtifact
       }
     end
 
+    def gate(env: ENV, out: $stderr, version: PluginInfo.version, upgrades: UPGRADES)
+      return 0 if env['REVIEW_PAGE_UNATTENDED'] == '1'
+
+      report = status(version:, upgrades:)
+      return 0 unless report['setup_due'] || report['upgrade'].any?
+
+      out.puts 'review-page: blocked: no other review-page command runs until this is answered with the user ' \
+               "and `review-page setup done` has run.\n#{describe(report)}"
+      4
+    rescue JSON::ParserError, SystemCallError
+      0
+    end
+
     def pending(from, to, upgrades)
       JSON.parse(File.read(upgrades)).filter_map do |entry|
         next unless PluginInfo.newer?(entry['version'], from) && !PluginInfo.newer?(entry['version'], to)
