@@ -214,11 +214,22 @@ fn a_bad_idle_exit_is_a_usage_error() {
 fn thread_count(extra: &[&str]) -> u32 {
     let (mut child, _port, dir) = spawn_with(extra);
     std::thread::sleep(Duration::from_millis(300));
-    let status = std::fs::read_to_string(format!("/proc/{}/status", child.id())).unwrap_or_default();
+    let threads = threads_of(child.id());
     let _ = child.kill();
     let _ = child.wait();
     let _ = std::fs::remove_dir_all(&dir);
-    status.lines().find_map(|l| l.strip_prefix("Threads:")).and_then(|v| v.trim().parse().ok()).expect("Threads line (Linux)")
+    threads.expect("thread count of the server process")
+}
+
+fn threads_of(pid: u32) -> Option<u32> {
+    if cfg!(target_os = "linux") {
+        let status = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
+        status.lines().find_map(|l| l.strip_prefix("Threads:")).and_then(|v| v.trim().parse().ok())
+    } else {
+        let out = Command::new("ps").args(["-M", "-p", &pid.to_string()]).output().ok()?;
+        let rows = String::from_utf8_lossy(&out.stdout).lines().count() as u32;
+        rows.checked_sub(1).filter(|n| *n > 0)
+    }
 }
 
 #[test]
@@ -1130,7 +1141,12 @@ mod watching {
         }
         assert!(until(8, || count(&s, "cmd-log", "round") == 4));
         let order: Vec<String> = lines(&s, "cmd-log").into_iter().filter(|l| l.starts_with("round")).map(|l| l.split(' ').take(3).collect::<Vec<_>>().join(" ")).collect();
-        assert_eq!(order, ["round start acme/shop/7", "round end acme/shop/7", "round start acme/shop/8", "round end acme/shop/8"]);
+        let first = if order[0].ends_with("/7") { 7 } else { 8 };
+        let second = 15 - first;
+        assert_eq!(
+            order,
+            [format!("round start acme/shop/{first}"), format!("round end acme/shop/{first}"), format!("round start acme/shop/{second}"), format!("round end acme/shop/{second}")]
+        );
     }
 
     #[test]

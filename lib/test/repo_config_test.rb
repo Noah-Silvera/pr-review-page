@@ -160,7 +160,7 @@ class RepoConfigTest < Minitest::Test
     capture_io { CC.run(%w[set repro.guidance g.md], repo: 'acme/shop') }
     out = Dir.chdir(@root) { capture_io { CC.run(%w[show], repo: 'acme/shop') }.first }
 
-    assert_includes out, %(repro.runner: "auto" [repo file #{File.join(@root, '.review-page.json')}])
+    assert_includes out, %(repro.runner: "auto" [repo file #{File.join(File.realpath(@root), '.review-page.json')}])
     assert_includes out, %(repro.classifier: "exit_code" [default built in])
     assert_includes out, %(repro.guidance: "g.md" [user config repos.acme/shop in #{@user_file}])
     assert_includes out, 'mystery: ignored, not a known key (repo file)'
