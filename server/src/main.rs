@@ -781,7 +781,8 @@ h1{font-size:20px;margin:0 0 4px}
 p.sub{color:var(--muted);margin:0 0 20px}
 ul{list-style:none;margin:0;padding:0}
 li{padding:12px 0;border-top:1px solid var(--line)}
-li.closed{opacity:.6}
+details.archived{margin-top:20px;border-top:1px solid var(--line)}
+details.archived summary{cursor:pointer;color:var(--muted);padding:12px 0}
 a{color:var(--accent);text-decoration:none}
 a:hover{text-decoration:underline}
 h2{font-size:17px;margin:32px 0 4px}
@@ -871,6 +872,8 @@ fn entry_sections(conn: &Connection) -> Result<String, ApiErr> {
 fn dashboard(conn: &Connection) -> Res {
     let rows = dash_rows(conn)?;
     let mut body = String::new();
+    let mut archived = String::new();
+    let mut archived_count = 0;
     for r in &rows {
         let closed = r.state == "MERGED" || r.state == "CLOSED";
         let mut meta = vec![format!("#{}", html_escape(&r.number))];
@@ -885,25 +888,37 @@ fn dashboard(conn: &Connection) -> Res {
             meta.push(format!("{} pending comments", r.pending));
         }
         meta.push(format!("built {}", html_escape(&r.built_at)));
-        let moved = if r.head_moved { " <span class=\"w\">· head moved since this review</span>" } else { "" };
+        let moved = if r.head_moved && !closed { " <span class=\"w\">· head moved since this review</span>" } else { "" };
         let title = if r.title.is_empty() { format!("PR {}", html_escape(&r.number)) } else { html_escape(&r.title) };
-        body.push_str(&format!(
-            "<li{}><div class=\"t\"><a href=\"/r/{}/\">{}</a></div><div class=\"m\">{}{} · <a href=\"https://github.com/{}/pull/{}\">GitHub</a></div></li>",
-            if closed { " class=\"closed\"" } else { "" },
+        let item = format!(
+            "<li><div class=\"t\"><a href=\"/r/{}/\">{}</a></div><div class=\"m\">{}{} · <a href=\"https://github.com/{}/pull/{}\">GitHub</a></div></li>",
             html_escape(&r.key),
             title,
             meta.join(" · "),
             moved,
             html_escape(r.key.rsplit_once('/').map_or("", |(repo, _)| repo)),
             html_escape(&r.number),
-        ));
+        );
+        if closed {
+            archived.push_str(&item);
+            archived_count += 1;
+        } else {
+            body.push_str(&item);
+        }
     }
     if rows.is_empty() {
         body.push_str("<li class=\"m\">No review pages yet.</li>");
+    } else if body.is_empty() {
+        body.push_str("<li class=\"m\">No open review pages.</li>");
     }
+    let archived = if archived.is_empty() {
+        String::new()
+    } else {
+        format!("<details class=\"archived\"><summary>Archived ({archived_count})</summary><ul>{archived}</ul></details>")
+    };
     let commits = entry_sections(conn)?;
     let page = format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>PR Reviews</title><style>{DASH_CSS}</style></head><body><main><h1>PR reviews</h1><p class=\"sub\">Latest review page for each pull request, open ones first.</p><ul>{body}</ul>{commits}<p class=\"sub\"><a href=\"/settings\">Settings</a></p></main></body></html>"
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>PR Reviews</title><style>{DASH_CSS}</style></head><body><main><h1>PR reviews</h1><p class=\"sub\">Latest review page for each pull request. Merged and closed ones are archived below.</p><ul>{body}</ul>{archived}{commits}<p class=\"sub\"><a href=\"/settings\">Settings</a></p></main></body></html>"
     );
     Ok(Out { status: 200, body: page.into_bytes(), ctype: "text/html; charset=utf-8".into(), location: None })
 }

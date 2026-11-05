@@ -480,7 +480,7 @@ fn dashboard_lists_review_pages() {
     doc("octo/repo/7", "findings", "f2", json!({ "decision": "dropped" }));
     page("octo/repo/8");
     doc("octo/repo/8", "review", "meta", meta("Merged one", "ccc", "2026-02-01T00:00:00Z"));
-    doc("octo/repo/8", "github", "snapshot", json!({ "head_sha": "ccc", "pr_state": "MERGED" }));
+    doc("octo/repo/8", "github", "snapshot", json!({ "head_sha": "eee", "pr_state": "MERGED" }));
     page("octo/repo/9");
     doc("octo/repo/9", "review", "meta", meta("Newer open", "ddd", "2026-03-01T00:00:00Z"));
     page("octo/repo/10");
@@ -488,11 +488,12 @@ fn dashboard_lists_review_pages() {
     let body = get(&s, "/").body;
     assert!(body.contains("&lt;b&gt;Open one&lt;/b&gt;") && !body.contains("<b>Open one"));
     assert!(body.contains("href=\"/r/octo/repo/7/\"") && body.contains("1 findings") && body.contains("3 pending comments"));
-    assert!(body.contains("head moved since this review"));
+    assert_eq!(body.matches("head moved since this review").count(), 1);
     assert!(body.contains("https://github.com/octo/repo/pull/7"));
     assert!(!body.contains("/r/octo/repo/10/") && !body.contains("Other pages"));
     let pos = |needle: &str| body.find(needle).unwrap_or_else(|| panic!("missing {needle}"));
-    assert!(pos("Newer open") < pos("Open one") && pos("Open one") < pos("Merged one"));
+    assert!(pos("Newer open") < pos("Open one") && pos("Open one") < pos("Archived (1)") && pos("Archived (1)") < pos("Merged one"));
+    assert!(pos("<details class=\"archived\">") < pos("Merged one") && pos("Merged one") < pos("</details>"));
 
     let entry_page = |key: &str, entry: Value| {
         page(key);
