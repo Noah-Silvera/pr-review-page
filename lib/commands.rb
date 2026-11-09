@@ -9,6 +9,7 @@ require_relative 'schema'
 require_relative 'local_terms'
 require_relative 'registry'
 require_relative 'state'
+require_relative 'rewritten'
 
 module GenerateReviewArtifact
   module Commands
@@ -54,14 +55,16 @@ module GenerateReviewArtifact
       raise Refused, 'no page to replace' if replace && !exists
 
       writes = JSON.parse(File.read(File.join(build, 'writes.json')))
-      site.put_page(key, files, replace:)
       ops = writes.map do |entry|
         data = entry.key?('data') ? entry['data'] : JSON.parse(File.read(entry['file_path']))
         data = data.merge('repro_publish' => true) if repro_publish && entry['collection'] == 'review' && entry['doc_id'] == 'meta'
         data = data.merge('repro' => eager) if entry['collection'] == 'review' && entry['doc_id'] == 'meta'
         { 'op' => 'create', 'collection' => entry['collection'], 'id' => entry['doc_id'], 'data' => data }
       end
-      ops = replace_ops(site, key, ops) if replace
+      existing = replace ? site.docs(key) : []
+      ops = carry_referenced(build, files, existing, ops) if replace
+      site.put_page(key, files, replace:)
+      ops = replace_ops(site, key, ops, existing) if replace
       site.write(key, ops) if ops.any?
       url = "#{site.page_base}/r/#{key}/"
       File.write(File.join(dir, 'url'), url)
@@ -73,11 +76,24 @@ module GenerateReviewArtifact
       puts url
     end
 
-    def replace_ops(site, key, ops)
-      meta, others = ops.partition { it['collection'] == 'review' && it['id'] == 'meta' }
+    def meta?(doc) = doc['collection'] == 'review' && doc['id'] == 'meta'
+
+    def carry_referenced(build, files, existing, ops)
+      data = JSON.parse(files['review-data.json'])
+      return ops unless data.key?('rewritten_commits')
+
+      pruned = Rewritten.prune(data, [*existing, *ops].reject { meta?(it) }.map { it['data'] })
+      files['review-data.json'] = JSON.generate(pruned)
+      File.write(File.join(build, 'review-data.json'), files['review-data.json'])
+      kept = pruned['rewritten_commits'].map { it.slice('sha', 'title') }
+      ops.map { meta?(it) ? it.merge('data' => it['data'].merge('rewritten_commits' => kept)) : it }
+    end
+
+    def replace_ops(site, key, ops, existing)
+      meta, others = ops.partition { meta?(it) }
       replace_meta(site, key, meta.first) if meta.any?
-      existing = site.docs(key).map { "#{it['collection']}/#{it['id']}" }
-      others.reject { existing.include?("#{it['collection']}/#{it['id']}") }
+      ids = existing.map { "#{it['collection']}/#{it['id']}" }
+      others.reject { ids.include?("#{it['collection']}/#{it['id']}") }
     end
 
     def replace_meta(site, key, op)

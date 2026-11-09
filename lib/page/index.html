@@ -213,13 +213,15 @@ function prDiffLink(path, line, label) {
 
 const allCommits = () => [...(S.data?.commits || []), ...(S.data?.rewritten_commits || [])];
 function commitOf(sha) { return allCommits().find((c) => c.sha === sha); }
-function commitIndex(sha) { return allCommits().findIndex((c) => c.sha === sha); }
+function commitIndex(sha) { return (S.data?.commits || []).findIndex((c) => c.sha === sha); }
+const rewrittenOf = (sha) => commitIndex(sha) < 0 ? (S.data?.rewritten_commits || []).find((c) => c.sha === sha) : undefined;
+function commitHref(sha) { const i = commitIndex(sha); return i >= 0 ? `#commit-${i + 1}` : rewrittenOf(sha) ? `#rewritten-${sha}` : null; }
 function textAt(sha, path) {
   const commit = commitOf(sha);
   const file = commit?.files.find((f) => f.path === path);
   if (file?.blob) return S.data.blobs[file.blob];
   if (sha === S.data?.head?.sha || !commit) return headText(path);
-  if (commitIndex(sha) >= S.data.commits.length) return null;
+  if (commitIndex(sha) < 0) return null;
   for (let i = commitIndex(sha); i >= 0; i--) {
     const f = S.data.commits[i].files.find((x) => x.path === path);
     if (f) return f.blob ? S.data.blobs[f.blob] : null;
@@ -230,7 +232,7 @@ function headText(path) { const f = S.data?.head.files.find((x) => x.path === pa
 function baseText(path) { const f = S.data?.head.files.find((x) => x.path === path); return f?.base_blob ? S.data.blobs[f.base_blob] : null; }
 
 function list() {
-  const at = (f) => { const i = commitIndex(f.commit); return i < 0 ? Infinity : i; };
+  const at = (f) => { const i = commitIndex(f.commit); return i >= 0 ? i : rewrittenOf(f.commit) ? S.data.commits.length : Infinity; };
   return Object.entries(S.findings).map(([id, f]) => ({ id, ...f }))
     .sort((a, b) => at(a) - at(b) || String(a.file).localeCompare(String(b.file)) || (a.line || 0) - (b.line || 0));
 }
@@ -642,17 +644,16 @@ const plainLine = (...texts) => texts.map((s) => String(s || '').replace(/<!--[\
   .split('\n').map((x) => x.trim()).find(Boolean)).find(Boolean) || '(no text)';
 function sideComments() {
   const by = new Map();
-  const add = (i, item) => { if (!by.has(i)) by.set(i, []); by.get(i).push(item); };
+  const add = (sha, item) => { const i = commitIndex(sha); const slot = i >= 0 ? i : rewrittenOf(sha) ? sha : -1; if (!by.has(slot)) by.set(slot, []); by.get(slot).push(item); };
   for (const f of list()) if (!isDropped(f))
-    add(commitIndex(f.commit), { href: `#finding-${f.id}`, id: f.id, kind: f.label, blocking: f.tag === 'blocking', parked: !!f.parked && ghState(f) !== 'posted', finalized: !!f.finalized && f.source !== 'github' && ghState(f) !== 'posted', text: f.source === 'github' ? `@${f.author}: ${plainLine(f.subject, f.body)}` : f.subject, title: `${f.label || 'comment'} · ${status(f).text}` });
+    add(f.commit, { href: `#finding-${f.id}`, id: f.id, kind: f.label, blocking: f.tag === 'blocking', parked: !!f.parked && ghState(f) !== 'posted', finalized: !!f.finalized && f.source !== 'github' && ghState(f) !== 'posted', text: f.source === 'github' ? `@${f.author}: ${plainLine(f.subject, f.body)}` : f.subject, title: `${f.label || 'comment'} · ${status(f).text}` });
   for (const t of threadList()) if (t.status !== 'resolved' && t.anchor?.kind === 'line')
-    add(commitIndex(t.anchor.commit), { href: `#commit-${commitIndex(t.anchor.commit) + 1}`, kind: 'ask', text: String(t.messages?.[0]?.text || '').split('\n')[0].slice(0, 120), title: `Your question · ${t.status}` });
+    add(t.anchor.commit, { href: commitHref(t.anchor.commit) || '#', kind: 'ask', text: String(t.messages?.[0]?.text || '').split('\n')[0].slice(0, 120), title: `Your question · ${t.status}` });
   return by;
 }
 function sidebar(active) {
   const by = sideComments();
-  const commits = allCommits();
-  const main = S.data.commits.length;
+  const old = (S.data.rewritten_commits || []).filter((c) => by.has(c.sha) || list().some((f) => f.commit === c.sha));
   const item = (x) => h('a', { class: `side-f${x.blocking ? ' blk' : ''}${x.parked ? ' parked' : ''}${x.finalized ? ' fin' : ''}`, href: x.href, title: `${x.title}: ${x.text}`, 'aria-current': x.id && x.id === active.finding ? 'true' : null },
     h('span', { class: `dot ${x.kind}`, 'aria-hidden': 'true' }), h('span', { class: 's' }, x.text),
     x.finalized ? h('span', { class: 'muted', title: 'Finalized', 'aria-label': 'Finalized' }, '✓') : null,
@@ -660,10 +661,15 @@ function sidebar(active) {
   const kinds = new Set([...by.values()].flat().map((x) => x.kind));
   return h('nav', { class: `side${S.navOpen ? ' open' : ''}`, id: 'side', 'aria-label': 'Commits and comments' },
     h('p', { class: 'eyebrow' }, 'Commits and comments'),
-    commits.map((c, i) => [
+    S.data.commits.map((c, i) => [
       h('a', { class: 'side-c', href: `#commit-${i + 1}`, 'aria-current': active.commit === i + 1 ? 'page' : null },
-        h('span', { class: 'n' }, i < main ? String(i + 1) : 'R'), h('span', { class: 'tt' }, c.title), h('span', { class: 'ct' }, String((by.get(i) || []).length))),
+        h('span', { class: 'n' }, String(i + 1)), h('span', { class: 'tt' }, c.title), h('span', { class: 'ct' }, String((by.get(i) || []).length))),
       (by.get(i) || []).map(item), h('div', { class: 'side-gap' })]),
+    old.length ? [h('p', { class: 'eyebrow', style: 'padding-top: 8px' }, 'On rewritten commits'),
+      old.map((c) => [
+        h('a', { class: 'side-c', href: `#rewritten-${c.sha}`, title: `${short(c.sha)}: no longer in the pull request`, 'aria-current': active.rewritten === c.sha ? 'page' : null },
+          h('span', { class: 'n', 'aria-hidden': 'true' }, '–'), h('span', { class: 'tt' }, c.title), h('span', { class: 'ct' }, String((by.get(c.sha) || []).length))),
+        (by.get(c.sha) || []).map(item), h('div', { class: 'side-gap' })])] : null,
     by.has(-1) ? [h('p', { class: 'eyebrow', style: 'padding-top: 8px' }, 'Not on a commit'), by.get(-1).map(item)] : null,
     h('div', { class: 'legend' },
       [['issue', 'issue'], ['suggestion', 'suggestion'], ['question', 'question'], ['commit', 'other'], ['ask', 'your question']]
@@ -875,13 +881,12 @@ function findingView(id) {
         h('input', { class: 'input', id: 'f-subject', value: f.subject || '', disabled: locked,
           oninput: (e) => saveSoon(`findings/${id}`, { subject: e.target.value }) })),
       restated ? null : h('p', { style: 'margin: 0; color: var(--fg-2)' }, f.discussion)));
-  const commit = commitOf(f.commit);
   const code = f.file ? h('section', { class: 'card code-card' },
     h('div', { class: 'code-head' },
       h('span', { class: 'mono', style: 'font-size: 13px; font-weight: 500; overflow-wrap: anywhere; min-width: 0' }, `${f.file} : ${f.start_line ? `${f.start_line}–` : ''}${f.line}`),
       h('div', { class: 'row', style: 'gap: 4px 14px; font-size: 13px' },
         prDiffLink(f.file, gh?.line || f.line, 'In PR diff ↗'),
-        commit ? h('a', { href: `#commit-${commitIndex(f.commit) + 1}` }, 'Whole commit') : null)),
+        commitHref(f.commit) ? h('a', { href: commitHref(f.commit) }, 'Whole commit') : null)),
     excerpt(f)) : null;
   const tabs = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Comment view' },
     [['edit', 'Edit'], ['preview', 'GitHub preview'], ['changes', 'Changes vs Claude’s draft']].filter(([k]) => k !== 'changes' || f.claude_body)
@@ -900,7 +905,7 @@ function findingView(id) {
   const head = onGithub ? h('section', { class: 'card pad row', style: 'gap: 8px' }, labelPill(f), reproBadge(f),
     h('span', { class: 'mono muted', style: 'font-size: 13px' }, [f.tag, f.confidence].filter(Boolean).join(' · ')),
     h('span', { style: 'font-weight: 500' }, f.subject)) : fields;
-  return [crumbs([commit ? h('a', { class: 'mono', href: `#commit-${commitIndex(f.commit) + 1}` }, short(f.commit)) : null, pos >= 0 ? `Finding ${pos + 1} of ${all.length}` : 'Finding'],
+  return [crumbs([commitHref(f.commit) ? h('a', { class: 'mono', href: commitHref(f.commit) }, short(f.commit)) : null, pos >= 0 ? `Finding ${pos + 1} of ${all.length}` : 'Finding'],
     prev && `#finding-${prev.id}`, next && `#finding-${next.id}`),
     ...banners(), head, code, reproCard(f, locked), ...(onGithub ? [postedThread(f)] : [ghReplies(id), bodyCard]), findingQuestions(f), actionRow(f, st)];
 }
@@ -969,8 +974,8 @@ function actionRow(f, st) {
     note ? h('p', { class: 'muted', style: 'margin: 0; font-size: 12px' }, note) : null);
 }
 
-function commitView(i) {
-  const c = allCommits()[i - 1];
+function commitView(i, sha) {
+  const c = sha ? rewrittenOf(sha) : S.data.commits[i - 1];
   if (!c) return [crumbs([]), h('div', { class: 'card pad empty' }, 'No such commit in this PR. ', h('a', { href: '#' }, 'Back to the first commit'))];
   const verdict = (S.meta?.commits || []).find((m) => m.sha === c.sha)?.verdict;
   const byFile = new Map();
@@ -983,7 +988,7 @@ function commitView(i) {
     const m = byFile.get(t.anchor.path); if (!m.has(t.anchor.end)) m.set(t.anchor.end, []); m.get(t.anchor.end).push(t);
   }
   const files = c.files.map((file, k) => {
-    const key = `c${i}-${file.path}`;
+    const key = `c${c.sha}-${file.path}`;
     const whole = S.wholeFile[key];
     const text = file.blob ? S.data.blobs[file.blob] : null;
     const ctx = { key, path: file.path, commit: c.sha, text };
@@ -1001,9 +1006,8 @@ function commitView(i) {
           h('a', { href: fileUrl(c.sha, file.path), target: '_blank', rel: 'noopener' }, 'File at commit ↗'))),
       file.patch || whole ? codeTable(ctx, rows) : h('p', { class: 'muted pad', style: 'margin: 0' }, 'No text diff (binary or too large to show).'));
   });
-  const n = allCommits().length;
-  const label = i > S.data.commits.length ? `Rewritten commit ${i - S.data.commits.length} of ${n - S.data.commits.length}` : `Commit ${i} of ${S.data.commits.length}`;
-  const prevC = allCommits()[i - 2], nextC = allCommits()[i];
+  const n = S.data.commits.length;
+  const label = sha ? `Rewritten commit ${short(c.sha)}` : `Commit ${i} of ${n}`;
   const chips = c.files.length > 3 ? h('div', { class: 'filechips', 'aria-label': 'Files in this commit' },
     c.files.map((file, k) => {
       const notes = [...(byFile.get(file.path)?.values() || [])].flat().length;
@@ -1012,7 +1016,9 @@ function commitView(i) {
     })) : null;
   const dropped = list().filter((f) => f.commit === c.sha && isDropped(f));
   const snap = S.snapshot;
-  return [crumbs([label], i > 1 && `#commit-${i - 1}`, i < n && `#commit-${i + 1}`), ...banners(),
+  const prevC = sha ? null : S.data.commits[i - 2], nextC = sha ? null : S.data.commits[i];
+  return [crumbs([label], !sha && i > 1 && `#commit-${i - 1}`, !sha && i < n && `#commit-${i + 1}`), ...banners(),
+    sha ? h('div', { class: 'banner info' }, 'A force-push removed this commit from the pull request. It stays here while something on the page still refers to it.') : null,
     h('header', { class: 'stack', style: 'gap: 6px' },
       h('a', { class: 'mono', style: 'font-size: 13px', href: ghUrl(`pull/${pr().number}/commits/${c.sha}`), target: '_blank', rel: 'noopener' }, `${short(c.sha)} ↗`),
       h('h1', {}, c.title)),
@@ -1116,12 +1122,16 @@ function render() {
   const typed = active && /^(TEXTAREA|INPUT)$/.test(active.tagName) && !['radio', 'checkbox'].includes(active.type)
     ? { value: active.value, start: active.selectionStart, end: active.selectionEnd } : null;
   let view;
-  const nav = { commit: null, finding: null };
+  const nav = { commit: null, finding: null, rewritten: null };
   if (hash.startsWith('finding-')) {
     view = findingView(hash.slice(8));
     nav.finding = hash.slice(8);
     const f = S.findings[nav.finding];
     if (f && commitIndex(f.commit) >= 0) nav.commit = commitIndex(f.commit) + 1;
+    else if (f && rewrittenOf(f.commit)) nav.rewritten = f.commit;
+  } else if (hash.startsWith('rewritten-')) {
+    nav.rewritten = hash.slice(10);
+    view = commitView(null, nav.rewritten);
   } else if (hash.startsWith('round-')) view = roundView(parseInt(hash.slice(6), 10));
   else if (hash === 'review') view = reviewView();
   else {
@@ -1129,7 +1139,7 @@ function render() {
     view = commitView(nav.commit);
   }
   const sideScroll = document.getElementById('side')?.scrollTop || 0;
-  const here = nav.commit ? `Commit ${nav.commit} of ${allCommits().length}` : 'Commits and comments';
+  const here = nav.commit ? `Commit ${nav.commit} of ${S.data.commits.length}` : nav.rewritten ? 'Rewritten commit' : 'Commits and comments';
   const toggle = h('button', { class: 'btn navtoggle', 'aria-expanded': String(S.navOpen), 'aria-controls': 'side', onclick: () => { S.navOpen = !S.navOpen; render(); } },
     h('span', {}, here), h('span', { 'aria-hidden': 'true' }, S.navOpen ? '▴' : '▾'));
   app.replaceChildren(h('div', { class: 'shell' }, toggle, sidebar(nav), h('div', { class: 'main' }, ...view.flat().filter(Boolean))));

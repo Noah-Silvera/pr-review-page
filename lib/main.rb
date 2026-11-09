@@ -49,10 +49,12 @@ USAGE = <<~TEXT.freeze
          review-page settings [get [<key>]|set <key> yes|no|<n>]
          review-page sync --dump <dir> --out <dir> [--apply private] [--apply public --confirm <hash>]
   build writes <out>/review-data.json (publish beside the page) and <out>/writes.json (seed the db). --previous carries
-  commits the PR no longer has (and their findings) into rewritten_commits.
+  commits the PR no longer has (and their findings) into rewritten_commits; the page lists the ones something still
+  points at under "On rewritten commits", below the PR's own commits.
   Without --out, build writes to the review's state dir (<state home>/framework-review-page/reviews/<owner>/<repo>/<n>/build); publish --key publishes from that dir.
   publish puts <dir>/build on the review site (refuses when the page exists), seeds its docs, syncs once, writes <dir>/url.
   publish --replace swaps the files of an existing page: only review/meta is rewritten, missing docs are created, the reviewer's docs stay;
+  it drops each rewritten commit (and its texts) whose sha no doc on the page or in the build mentions, in the published data and in <dir>/build/review-data.json;
   --no-sync skips the sync.
   sync --key reads the site, compares it with GitHub, applies what --apply allows and writes the db updates back to the
   site (and <out>/plan.json). sync --dump is the legacy form for claude.ai pages: it reads a db dump and writes <out>/writes.json.

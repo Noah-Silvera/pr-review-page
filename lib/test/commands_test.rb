@@ -252,6 +252,57 @@ class CommandsTest < Minitest::Test
     end
   end
 
+  OLD = %w[a1 b2 c3 d4 e5 f6 07].to_h { [it, it * 20] }.freeze
+
+  def old_commit(name) = { 'sha' => OLD[name], 'title' => "old #{name}", 'files' => [{ 'path' => 'app.rb', 'blob' => "blob-#{name}" }] }
+
+  def rewritten_dir(dir)
+    data = META.merge(
+      'commits' => [{ 'sha' => 'h1' * 20, 'title' => 'now', 'files' => [{ 'path' => 'app.rb', 'blob' => 'blob-now' }] }],
+      'head' => { 'sha' => 'h1' * 20, 'files' => [{ 'path' => 'app.rb', 'blob' => 'blob-head', 'base_blob' => 'base:app.rb' }] },
+      'blobs' => { 'blob-now' => 'n', 'blob-head' => 'h', 'base:app.rb' => 'b', **OLD.keys.to_h { ["blob-#{it}", it] } },
+      'rewritten_commits' => OLD.keys.map { old_commit(it) }
+    )
+    meta = META.merge('built_at' => 'new', 'rewritten_commits' => OLD.keys.map { old_commit(it).slice('sha', 'title') })
+    FileUtils.mkdir_p(File.join(dir, 'build'))
+    File.write(File.join(dir, 'build', 'index.html'), '<html>new</html>')
+    File.write(File.join(dir, 'build', 'review-data.json'), JSON.generate(data))
+    Commands.write_docs(File.join(dir, 'build'), { 'review/meta' => meta, 'findings/f9' => finding('id' => 'f9', 'commit' => OLD['f6']) })
+  end
+
+  def test_replace_carries_only_the_rewritten_commits_the_page_still_refers_to
+    site = seeded_site('commit' => OLD['a1'], 'decision' => 'dropped')
+    site.touch(KEY, 'findings/gh-1', finding('id' => 'gh-1', 'source' => 'github', 'finalized' => true, 'commit' => OLD['b2']))
+    site.touch(KEY, 'threads/t1', { 'anchor' => { 'kind' => 'line', 'commit' => OLD['c3'], 'path' => 'app.rb', 'end' => 3 } })
+    site.touch(KEY, 'repro/f1', { 'runs' => { 'subject' => { 'commit' => OLD['d4'] } } })
+    site.touch(KEY, 'assess/r1-f1', { 'evidence' => "app.rb:3 at #{OLD['e5'][0, 10]} still returns nil" })
+    site.touch(KEY, 'review/meta', META.merge('rewritten_commits' => [{ 'sha' => OLD['07'] }]))
+    Dir.mktmpdir do |dir|
+      rewritten_dir(dir)
+      capture_io { Commands.publish(site, dir, github:, replace: true, sync: false) }
+
+      kept = %w[a1 b2 c3 d4 e5 f6].map { OLD[it] }
+      published = JSON.parse(site.pages[KEY]['review-data.json'])
+      assert_equal kept, published['rewritten_commits'].map { it['sha'] }
+      assert_equal %w[base:app.rb blob-a1 blob-b2 blob-c3 blob-d4 blob-e5 blob-f6 blob-head blob-now], published['blobs'].keys.sort
+      assert_equal published, JSON.parse(File.read(File.join(dir, 'build', 'review-data.json')))
+      assert_equal kept, site.doc(KEY, 'review', 'meta')['data']['rewritten_commits'].map { it['sha'] }
+    end
+  end
+
+  def test_replace_drops_every_rewritten_commit_once_nothing_refers_to_them
+    site = seeded_site('commit' => 'h1' * 20)
+    Dir.mktmpdir do |dir|
+      rewritten_dir(dir)
+      Commands.write_docs(File.join(dir, 'build'), { 'review/meta' => META.merge('rewritten_commits' => []) })
+      capture_io { Commands.publish(site, dir, github:, replace: true, sync: false) }
+
+      published = JSON.parse(site.pages[KEY]['review-data.json'])
+      assert_empty published['rewritten_commits']
+      assert_equal %w[base:app.rb blob-head blob-now], published['blobs'].keys.sort
+    end
+  end
+
   def test_replace_retries_a_meta_version_conflict
     site = seeded_site
     site.before_write = -> { site.touch(KEY, 'review/meta', META) }
