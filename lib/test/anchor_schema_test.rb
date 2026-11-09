@@ -83,4 +83,33 @@ class SchemaTest < Minitest::Test
 
     assert_equal "**issue (blocking):** S\n\nD\n\n```suggestion\nfixed\n```", body
   end
+
+  def with_finding(attrs)
+    doc = valid
+    doc['findings'][0].merge!(attrs)
+    GenerateReviewArtifact::Schema.problems(doc)
+  end
+
+  def test_deferred_is_valid_with_and_without_deferred_to
+    assert_empty with_finding('tag' => 'deferred')
+    assert_empty with_finding('tag' => 'deferred', 'deferred_to' => 'layer 3 (S2)')
+  end
+
+  def test_a_leftover_deferred_to_on_a_retagged_finding_stays_valid_and_out_of_the_body
+    assert_empty with_finding('tag' => 'blocking', 'deferred_to' => 'layer 3')
+    finding = valid['findings'][0].merge('tag' => 'blocking', 'deferred_to' => 'layer 3')
+    assert_equal "**issue (blocking):** S\n\nD", GenerateReviewArtifact::Schema.body_for(finding)
+  end
+
+  def test_deferred_to_must_be_a_non_empty_string
+    assert_equal ['findings[0].deferred_to must be a non-empty string'], with_finding('tag' => 'deferred', 'deferred_to' => 3)
+    assert_equal ['findings[0].deferred_to must be a non-empty string'], with_finding('tag' => 'deferred', 'deferred_to' => ' ')
+  end
+
+  def test_body_names_the_layer_a_finding_is_deferred_to
+    finding = valid['findings'][0].merge('tag' => 'deferred', 'deferred_to' => 'layer 3 (S2)')
+
+    assert_equal "**issue (deferred to layer 3 (S2)):** S\n\nD", GenerateReviewArtifact::Schema.body_for(finding)
+    assert_equal "**issue (deferred):** S\n\nD", GenerateReviewArtifact::Schema.body_for(finding.except('deferred_to'))
+  end
 end

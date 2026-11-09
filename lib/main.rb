@@ -24,7 +24,7 @@ USAGE = <<~TEXT.freeze
   usage: review-page build --findings <findings.json> [--out <dir>] [--previous <old review-data.json>]
          review-page publish --dir <dir> | --key <owner/repo/n> [--replace [--no-sync]]
          review-page sync --key <owner/repo/n> [--out <dir>] [--apply private] [--apply public --confirm <hash>]
-         review-page findings from-code-review --input <report.json> --repo <owner/name> --pr <n> --out <findings.json> [--tag blocking|non-blocking|if-minor]
+         review-page findings from-code-review --input <report.json> --repo <owner/name> --pr <n> --out <findings.json> [--tag blocking|non-blocking|if-minor|deferred]
          review-page findings merge --out <findings.json> <findings.json>...
          review-page findings reanchor --key <owner/repo/n> [--dry-run]
          review-page checkout up|finish <owner/repo/n | PR URL | n>

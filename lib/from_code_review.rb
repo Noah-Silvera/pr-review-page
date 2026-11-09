@@ -10,7 +10,7 @@ module GenerateReviewArtifact
   class FromCodeReview
     class Refused < StandardError; end
 
-    USAGE = 'findings from-code-review --input <report.json> --repo <owner/name> --pr <number> --out <findings.json> [--tag blocking|non-blocking|if-minor]'.freeze
+    USAGE = 'findings from-code-review --input <report.json> --repo <owner/name> --pr <number> --out <findings.json> [--tag blocking|non-blocking|if-minor|deferred]'.freeze
     CORRECTNESS = %w[correctness bug security].freeze
 
     def self.blame(head, file, line)

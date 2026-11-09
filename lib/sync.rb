@@ -12,7 +12,7 @@ module GenerateReviewArtifact
 
     PRIVATE = %w[add_to_review update_comment remove_from_review add_reply update_reply remove_reply].freeze
     REPRO_SPEC_SUMMARY = '<details><summary>Spec that reproduces this</summary>'.freeze
-    LABEL_PREFIX = /\A\s*\**([a-z-]+)(?: \(([a-z-]+)\))?(?::\**|\**:)\s*/i
+    LABEL_PREFIX = /\A\s*\**([a-z-]+)(?: \(([a-z-]+)(?: to ((?:[^()]|\([^()]*\))+))?\))?(?::\**|\**:)\s*/i
 
     READ_QUERY = <<~GRAPHQL.freeze
       query($owner:String!,$name:String!,$number:Int!){viewer{login}
@@ -270,6 +270,7 @@ module GenerateReviewArtifact
         'line_text' => line_text, 'decision' => comment['author'] == state['viewer'] && comment['state'] == 'pending' ? 'approved' : 'open',
         'body' => comment['body'], 'claude_body' => nil, 'reason' => nil
       }
+      @findings[fid]['deferred_to'] = prefix[3] if prefix && prefix[3]
       @gh[fid] = { 'body_synced' => comment['body'] }
       refresh_link(fid, comment)
     end

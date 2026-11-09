@@ -383,6 +383,13 @@ class SyncTest < Minitest::Test
     assert_empty kinds(result)
   end
 
+  def test_a_deferred_comment_imports_its_tag_and_layer
+    other = pending_comment('state' => 'COMMENTED', 'author' => 'alex', 'body' => '**issue (deferred to layer 3 (S2)):** hardcoded price', 'review' => 'R9')
+    imported = sync(findings: [], comments: [other])['docs']['findings/gh-1']
+
+    assert_equal ['issue', 'deferred', 'layer 3 (S2)', 'hardcoded price'], imported.values_at('label', 'tag', 'deferred_to', 'subject')
+  end
+
   def test_a_local_term_in_a_comment_refuses_the_apply
     error = assert_raises(GenerateReviewArtifact::Sync::Refused) do
       sync(findings: [finding('decision' => 'approved', 'body' => 'run bin/internal-tool first')], apply: 'private', terms: ['bin/internal-tool'])

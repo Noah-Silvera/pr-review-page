@@ -1,7 +1,7 @@
 module GenerateReviewArtifact
   module Schema
     LABELS = %w[issue suggestion nitpick question thought praise chore commit].freeze
-    TAGS = %w[blocking non-blocking if-minor].freeze
+    TAGS = %w[blocking non-blocking if-minor deferred].freeze
     CONFIDENCE = %w[verified plausible reproduced not_reproduced].freeze
     DECISIONS = %w[open approved post_now dropped].freeze
     EVENTS = %w[COMMENT APPROVE REQUEST_CHANGES].freeze
@@ -20,6 +20,9 @@ module GenerateReviewArtifact
         errors << "#{where}.id must match [a-z0-9-]+" unless finding['id'].to_s.match?(/\A[a-z0-9-]+\z/)
         errors << "#{where}.label #{finding['label'].inspect} not in #{LABELS.join('|')}" unless LABELS.include?(finding['label'])
         errors << "#{where}.tag #{finding['tag'].inspect} not in #{TAGS.join('|')}" unless TAGS.include?(finding['tag'])
+        if finding.key?('deferred_to')
+          errors << "#{where}.deferred_to must be a non-empty string" unless finding['deferred_to'].is_a?(String) && !finding['deferred_to'].strip.empty?
+        end
         errors << "#{where}.confidence not in #{CONFIDENCE.join('|')}" unless CONFIDENCE.include?(finding['confidence'])
         %w[commit file subject discussion].each do |key|
           errors << "#{where}.#{key} is required" if finding[key].to_s.strip.empty?
@@ -34,7 +37,8 @@ module GenerateReviewArtifact
     end
 
     def body_for(finding)
-      parts = ["**#{finding['label']} (#{finding['tag']}):** #{finding['subject']}", finding['discussion']]
+      tag = finding['tag'] == 'deferred' && finding['deferred_to'].to_s.strip != '' ? "deferred to #{finding['deferred_to']}" : finding['tag']
+      parts = ["**#{finding['label']} (#{tag}):** #{finding['subject']}", finding['discussion']]
       parts << finding['suggestion'] if finding['suggestion'].to_s.strip != ''
       parts << "```suggestion\n#{finding['suggestion_code'].chomp}\n```" if finding['suggestion_code'].to_s.strip != ''
       parts.join("\n\n")

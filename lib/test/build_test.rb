@@ -7,15 +7,19 @@ class BuildTest < Minitest::Test
   NEW_FILE = "a\nb\nretargeted\nc\n".freeze
 
   class PrGitHub
-    def initialize(sha:, text:)
+    attr_reader :compared
+
+    def initialize(sha:, text:, base_ref: 'main', base_sha: 'b0')
       @sha = sha
       @text = text
+      @base_ref = base_ref
+      @base_sha = base_sha
     end
 
     def rest(path)
       case path
-      when 'pulls/7' then { 'title' => 't', 'body' => '', 'html_url' => 'u', 'user' => { 'login' => 'me' }, 'base' => { 'sha' => 'b0', 'ref' => 'main' }, 'head' => { 'sha' => @sha, 'ref' => 'topic' } }
-      when %r{\Acompare/} then { 'merge_base_commit' => { 'sha' => 'b0' } }
+      when 'pulls/7' then { 'title' => 't', 'body' => '', 'html_url' => 'u', 'user' => { 'login' => 'me' }, 'base' => { 'sha' => @base_sha, 'ref' => @base_ref }, 'head' => { 'sha' => @sha, 'ref' => 'topic' } }
+      when %r{\Acompare/} then (@compared = path) && { 'merge_base_commit' => { 'sha' => 'b0' } }
       when %r{\Acommits/} then { 'files' => [file_json] }
       end
     end
@@ -35,6 +39,14 @@ class BuildTest < Minitest::Test
     { 'pr' => { 'repo' => 'acme/shop', 'number' => 7 }, 'commits' => [],
       'findings' => [{ 'id' => 'f1', 'commit' => commit, 'label' => 'issue', 'tag' => 'blocking', 'confidence' => 'verified',
                        'file' => 'app.rb', 'line' => 3, 'subject' => 's', 'discussion' => 'd' }] }
+  end
+
+  def test_a_pull_request_stacked_on_another_branch_is_diffed_against_that_base
+    github = PrGitHub.new(sha: 'c1', text: FILE, base_ref: 'layer-1', base_sha: 'stacked-base')
+    data = Build.new(doc('c1'), github, terms: []).run['review_data']
+
+    assert_equal 'compare/stacked-base...c1', github.compared
+    assert_equal 'layer-1', data['pr']['base']
   end
 
   def previous
