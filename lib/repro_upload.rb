@@ -2,6 +2,7 @@ require 'json'
 require_relative 'commands'
 require_relative 'registry'
 require_relative 'repo_config'
+require_relative 'repro_moved'
 require_relative 'repro_publisher'
 require_relative 'repro_store'
 require_relative 'run_file'
@@ -47,12 +48,15 @@ module GenerateReviewArtifact
         id, record = entry
         next unless auto_publishable?(record)
 
+        record = entry[1] = ReproMoved.call(state, id, record, repo)
+        next unless auto_publishable?(record)
+
         title_for(site, key, state, id)
         preview = publisher.preview(number, id)
         entry[1] = publisher.publish(number, id, preview['sha'])
         published = entry[1]['published'].last
         puts "repro/#{id}: published #{published['branch']} #{published['sha'].to_s[0, 10]}"
-      rescue ReproPublisherError, Refused => e
+      rescue ReproPublisherError, ReproUsage, Refused => e
         unpublished << "repro/#{id}: not published: #{e.message}"
       end
     end

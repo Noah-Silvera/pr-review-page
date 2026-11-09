@@ -223,6 +223,114 @@ class ReproUploadTest < Minitest::Test
     assert_equal ['tester/repro/7/beta-1'], stored('beta')['data']['published'].map { it['branch'] }
   end
 
+  def force_push(c2_title: 'c2', extra: [], c2_lib: "v2\n")
+    sh('git', '-C', @root, 'checkout', '-q', '-b', 'rewritten', @shas[0])
+    commit = lambda do |files, message|
+      put(@root, files)
+      sh('git', '-C', @root, 'add', '-A')
+      sh('git', '-C', @root, 'commit', '-q', '-m', message)
+      sh('git', '-C', @root, 'rev-parse', 'HEAD').strip
+    end
+    new_c2 = commit.call({ 'lib.txt' => c2_lib, 'note.txt' => "n\n" }, c2_title)
+    new_c3 = commit.call({ 'other.txt' => "o\n" }, 'c3')
+    commits = [{ 'sha' => new_c2, 'title' => c2_title, 'author' => 'dev' }, { 'sha' => new_c3, 'title' => 'c3', 'author' => 'dev' }] + extra
+    rewritten = [{ 'sha' => @shas[1], 'title' => 'c2', 'author' => 'dev' }, { 'sha' => @shas[2], 'title' => 'c3', 'author' => 'dev' }]
+    data = { 'pr' => { 'head_sha' => new_c3, 'merge_base' => @shas[0] }, 'commits' => commits, 'rewritten_commits' => rewritten }
+    File.write(File.join(@state.dir, 'build', 'review-data.json'), JSON.generate(data))
+    new_c2
+  end
+
+  def test_upload_reruns_a_force_pushed_record_on_the_commit_with_the_same_title_and_author_then_publishes_it
+    enable_auto
+    auto_publisher
+    titled_run
+    new_c2 = force_push
+
+    out = rcommand('upload', KEY)
+
+    assert_includes out, "repro/alpha: #{@shas[1][0, 10]} is gone from the PR; re-ran on #{new_c2[0, 10]}: reproduced\n"
+    assert_equal new_c2, record['subject']
+    assert_equal [[:preview, '7', 'alpha'], [:publish, '7', 'alpha', 'a' * 40]], @publisher.calls
+  end
+
+  def test_upload_keeps_the_earlier_published_entries_when_it_reruns_a_force_pushed_record
+    enable_auto
+    auto_publisher
+    titled_run
+    path = File.join(@state.dir, 'repro', 'alpha.json')
+    old = JSON.parse(File.read(path)).merge('published' => [{ 'sha' => 'b' * 40, 'subject' => 'c' * 40 }])
+    File.write(path, JSON.generate(old))
+    force_push
+
+    rcommand('upload', KEY)
+
+    assert_equal [{ 'sha' => 'b' * 40, 'subject' => 'c' * 40 }], record['published']
+  end
+
+  def test_upload_records_a_force_pushed_record_that_no_longer_reproduces_without_publishing_it
+    enable_auto
+    auto_publisher
+    titled_run
+    force_push(c2_lib: "v1\n")
+
+    out = rcommand('upload', KEY)
+
+    assert_includes out, 're-ran on'
+    refute_equal 'reproduced', stored('alpha')['data']['verdict']
+    assert_empty @publisher.calls
+  end
+
+  def test_upload_refuses_a_force_pushed_record_with_no_commit_of_the_same_title
+    enable_auto
+    auto_publisher
+    titled_run
+    force_push(c2_title: 'c2 reworded')
+
+    error = assert_raises(Refused) { rcommand('upload', KEY) }
+
+    assert_includes error.message, "repro/alpha: not published: #{@shas[1][0, 10]} was rewritten and no commit on the PR has its title \"c2\""
+    assert_equal @shas[1], record['subject']
+    assert_empty @publisher.calls
+  end
+
+  def test_upload_refuses_a_force_pushed_record_when_two_commits_share_the_title_and_author
+    enable_auto
+    auto_publisher
+    titled_run
+    force_push(extra: [{ 'sha' => 'd' * 40, 'title' => 'c2', 'author' => 'dev' }])
+
+    error = assert_raises(Refused) { rcommand('upload', KEY) }
+
+    assert_includes error.message, 'was rewritten and 2 commits'
+    assert_empty @publisher.calls
+  end
+
+  def test_upload_refuses_a_force_pushed_record_whose_subject_is_not_among_the_rewritten_commits
+    enable_auto
+    auto_publisher
+    titled_run
+    force_push
+    file = File.join(@state.dir, 'build', 'review-data.json')
+    File.write(file, JSON.generate(JSON.parse(File.read(file)).merge('rewritten_commits' => [])))
+
+    error = assert_raises(Refused) { rcommand('upload', KEY) }
+
+    assert_includes error.message, "not in the PR's commits or its rewritten commits"
+    assert_empty @publisher.calls
+  end
+
+  def test_upload_does_not_rerun_a_record_whose_subject_is_still_on_the_pr
+    enable_auto
+    auto_publisher
+    titled_run
+    before = record['at']
+
+    out = rcommand('upload', KEY)
+
+    refute_includes out, 're-ran on'
+    assert_equal before, record['at']
+  end
+
   def run_file(record, label, **) = GenerateReviewArtifact::RunFile.new(record, label, **).to_s
 
   def base_record(extra = {})
