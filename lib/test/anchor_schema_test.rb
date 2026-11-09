@@ -17,6 +17,47 @@ class AnchorTest < Minitest::Test
     assert_nil GenerateReviewArtifact::Anchor.relocate(text, 1, 'dup')
     assert_nil GenerateReviewArtifact::Anchor.relocate(text, 1, 'gone')
   end
+
+  def test_added_lines_counts_only_plus_rows_on_the_right_side
+    patch = "@@ -1,3 +1,4 @@\n a\n-b\n+B\n+C\n c\n@@ -10,1 +11,2 @@\n x\n+y\n\\ No newline at end of file"
+
+    assert_equal [2, 3, 12], GenerateReviewArtifact::Anchor.added_lines(patch).to_a
+  end
+
+  def test_left_line_shifts_by_hunk_sizes_and_maps_context_one_to_one
+    patch = "@@ -2,3 +2,4 @@\n a\n+new\n b\n-gone\n@@ -20,1 +19,1 @@\n z"
+    anchor = GenerateReviewArtifact::Anchor
+
+    assert_equal 1, anchor.left_line(patch, 1)
+    assert_equal 2, anchor.left_line(patch, 2)
+    assert_nil anchor.left_line(patch, 3)
+    assert_equal 3, anchor.left_line(patch, 4)
+    assert_equal 8, anchor.left_line(patch, 8)
+    assert_equal 20, anchor.left_line(patch, 19)
+    assert_equal 21, anchor.left_line(patch, 20)
+  end
+
+  def test_map_line_follows_unchanged_lines_and_lands_a_changed_one_in_its_place
+    anchor = GenerateReviewArtifact::Anchor
+    old = "a\nb\ntarget\nc\nd\n"
+
+    assert_equal 4, anchor.map_line(old, "a\nnew\nb\nfixed\nc\nd\n", 3)
+    assert_equal 1, anchor.map_line(old, "a\nnew\nb\nfixed\nc\nd\n", 1)
+    assert_equal 6, anchor.map_line(old, "a\nnew\nb\nfixed\nc\nd\n", 5)
+    assert_equal 3, anchor.map_line(old, "a\nb\nc\nd\n", 3)
+    assert_equal 2, anchor.map_line(old, "a\nb\n", 4)
+    assert_equal 5, anchor.map_line(old, "a\nb\nunrelated\nmore\ntarget!\nc\nd\n", 3)
+    assert_equal 4, anchor.map_line("if\nintro\nheading x\nend\nlist\n", "if\nintro2\nend\nheading y\nlist\n", 3)
+    assert_nil anchor.map_line(nil, old, 3)
+    assert_nil anchor.map_line(old, '', 3)
+  end
+
+  def test_left_line_handles_pure_insertions_and_a_missing_patch
+    anchor = GenerateReviewArtifact::Anchor
+
+    assert_equal 3, anchor.left_line("@@ -0,0 +1,2 @@\n+a\n+b", 5)
+    assert_equal 4, anchor.left_line(nil, 4)
+  end
 end
 
 class SchemaTest < Minitest::Test
