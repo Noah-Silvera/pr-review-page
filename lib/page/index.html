@@ -105,7 +105,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .thread .who { font-size: 12px; font-weight: 600; color: var(--muted); }
 .thread .claude .who { color: var(--purple); }
 .thread .gh { border: 0; padding: 0; font-size: 13px; gap: 6px; }
-.code-scroll .thread { position: sticky; left: 16px; max-width: min(900px, calc(100vw - 96px)); box-sizing: border-box; }
+.code-scroll .thread, .code-scroll .selbar { position: sticky; left: 16px; max-width: min(900px, calc(100vw - 96px)); box-sizing: border-box; }
 .thread.done { flex-direction: row; flex-wrap: wrap; align-items: center; color: var(--muted); border-left-color: var(--line-strong); }
 .actions { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; }
 @media (max-width: 760px) { .actions { position: sticky; bottom: 0; z-index: 4; padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)); box-shadow: 0 -6px 16px color-mix(in srgb, var(--fg) 10%, transparent); } }
