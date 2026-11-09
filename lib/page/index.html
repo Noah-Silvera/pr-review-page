@@ -653,7 +653,7 @@ function sideComments() {
 }
 function sidebar(active) {
   const by = sideComments();
-  const old = (S.data.rewritten_commits || []).filter((c) => by.has(c.sha) || list().some((f) => f.commit === c.sha));
+  const old = (S.data.rewritten_commits || []).filter((c) => by.has(c.sha));
   const item = (x) => h('a', { class: `side-f${x.blocking ? ' blk' : ''}${x.parked ? ' parked' : ''}${x.finalized ? ' fin' : ''}`, href: x.href, title: `${x.title}: ${x.text}`, 'aria-current': x.id && x.id === active.finding ? 'true' : null },
     h('span', { class: `dot ${x.kind}`, 'aria-hidden': 'true' }), h('span', { class: 's' }, x.text),
     x.finalized ? h('span', { class: 'muted', title: 'Finalized', 'aria-label': 'Finalized' }, '✓') : null,
