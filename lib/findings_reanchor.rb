@@ -4,6 +4,7 @@ require_relative 'anchor'
 require_relative 'commands'
 require_relative 'github'
 require_relative 'site'
+require_relative 'rewritten'
 
 module GenerateReviewArtifact
   module FindingsReanchor
@@ -23,11 +24,12 @@ module GenerateReviewArtifact
       raise Refused, USAGE unless key
 
       data = JSON.parse(site.file(key, 'review-data.json') || raise(Refused, "no review-data.json on #{key}; build and publish the page first"))
-      gh = site.docs(key, 'gh').to_h { [it['id'], it['data']] }
+      docs = site.docs(key)
+      gh = docs.select { it['collection'] == 'gh' }.to_h { [it['id'], it['data']] }
       github = github_for&.call(key.split('/')[0, 2].join('/'))
       moves = []
       counts = Hash.new(0)
-      site.docs(key, 'findings').each do |doc|
+      docs.select { it['collection'] == 'findings' }.each do |doc|
         outcome, line, move = plan(doc, data, gh[doc['id']], github)
         counts[outcome] += 1
         puts "#{doc['id']}: #{line}"
@@ -35,6 +37,7 @@ module GenerateReviewArtifact
       end
       write(site, key, moves) if moves.any? && !dry_run
       puts "#{'dry run: ' if dry_run}reanchored #{counts[:moved]}, left #{counts[:left]}, skipped #{counts[:skipped]}"
+      prune(site, key, data, docs, moves, dry_run)
     rescue OptionParser::ParseError => e
       raise Refused, "#{e.message}. #{USAGE}"
     end
@@ -46,6 +49,21 @@ module GenerateReviewArtifact
       raise unless e.code == 'version_conflict'
 
       raise Refused, 'the page changed while reanchoring; run it again'
+    end
+
+    def prune(site, key, data, docs, moves, dry_run)
+      moved = moves.to_h { |id, _, finding| [id, finding] }
+      references = docs.reject { it['collection'] == 'review' && it['id'] == 'meta' }
+                       .map { it['collection'] == 'findings' && moved.key?(it['id']) ? moved[it['id']] : it['data'] }
+      pruned = Rewritten.prune(data, references)
+      dropped = Array(data['rewritten_commits']).size - Array(pruned['rewritten_commits']).size
+      return if dropped.zero?
+
+      unless dry_run
+        index = site.file(key, 'index.html') || raise(Refused, "no index.html on #{key}; publish the page again")
+        site.put_page(key, { 'index.html' => index, 'review-data.json' => JSON.generate(pruned) }, replace: true)
+      end
+      puts "#{'dry run: ' if dry_run}dropped #{dropped} rewritten commit#{'s' unless dropped == 1} nothing on the page refers to"
     end
 
     def plan(doc, data, link, github)

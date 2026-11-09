@@ -16,7 +16,7 @@ class FindingsReanchorTest < Minitest::Test
 
   def setup
     @site = FakeSite.new
-    @site.put_page(KEY, { 'review-data.json' => JSON.generate(review_data) })
+    @site.put_page(KEY, { 'index.html' => '<html></html>', 'review-data.json' => JSON.generate(review_data) })
   end
 
   def review_data(overrides = {})
@@ -63,8 +63,10 @@ class FindingsReanchorTest < Minitest::Test
     data = review_data
     data['blobs']['head-a'] = FIXED_HEAD
     data['commits'][1]['files'][0]['patch'] = FIXED_PATCH
-    @site.put_page(KEY, { 'review-data.json' => JSON.generate(data) }, replace: true)
+    @site.put_page(KEY, { 'index.html' => '<html></html>', 'review-data.json' => JSON.generate(data) }, replace: true)
   end
+
+  def published = JSON.parse(@site.file(KEY, 'review-data.json'))
 
   def stored(id) = @site.doc(KEY, 'findings', id)['data']
 
@@ -72,7 +74,7 @@ class FindingsReanchorTest < Minitest::Test
     seed('f1')
     out = reanchor
 
-    assert_equal "f1: a.rb:3 @eeeeeeeeee → a.rb:4 @c1c1c1c1c1\nreanchored 1, left 0, skipped 0\n", out
+    assert_equal "f1: a.rb:3 @eeeeeeeeee → a.rb:4 @c1c1c1c1c1\nreanchored 1, left 0, skipped 0\ndropped 1 rewritten commit nothing on the page refers to\n", out
     assert_equal [C1, 4, 'target'], stored('f1').values_at('commit', 'line', 'line_text')
     assert_equal 1, @site.writes.size
   end
@@ -80,7 +82,7 @@ class FindingsReanchorTest < Minitest::Test
   def test_a_line_no_pr_commit_added_falls_back_to_the_newest_touching_commit
     data = review_data('blobs' => { 'head-a' => "one\ntwo\ntarget\nfour\nbase_tail\n", 'old-a' => '' })
     data['commits'] = [data['commits'][0].merge('files' => [{ 'path' => 'a.rb', 'blob' => 'head-a', 'patch' => "@@ -1,1 +1,2 @@\n one\n+two", 'status' => 'modified' }])]
-    @site.put_page(KEY, { 'review-data.json' => JSON.generate(data) }, replace: true)
+    @site.put_page(KEY, { 'index.html' => '<html></html>', 'review-data.json' => JSON.generate(data) }, replace: true)
     seed('f1', line: 9, line_text: 'base_tail')
     out = reanchor
 
@@ -91,7 +93,7 @@ class FindingsReanchorTest < Minitest::Test
   def test_a_commit_without_a_patch_is_picked
     data = review_data
     data['commits'][1]['files'][0]['patch'] = nil
-    @site.put_page(KEY, { 'review-data.json' => JSON.generate(data) }, replace: true)
+    @site.put_page(KEY, { 'index.html' => '<html></html>', 'review-data.json' => JSON.generate(data) }, replace: true)
     seed('f1')
     reanchor
 
@@ -99,7 +101,7 @@ class FindingsReanchorTest < Minitest::Test
   end
 
   def test_line_text_found_twice_is_left_in_place
-    @site.put_page(KEY, { 'review-data.json' => JSON.generate(review_data('blobs' => { 'head-a' => "x\ntarget\nx\ntarget\n" })) }, replace: true)
+    @site.put_page(KEY, { 'index.html' => '<html></html>', 'review-data.json' => JSON.generate(review_data('blobs' => { 'head-a' => "x\ntarget\nx\ntarget\n" })) }, replace: true)
     seed('f1', line: 9)
     out = reanchor
 
@@ -205,8 +207,39 @@ class FindingsReanchorTest < Minitest::Test
 
     assert_includes out, 'f1: a.rb:3 @eeeeeeeeee → a.rb:4 @c1c1c1c1c1'
     assert_includes out, 'dry run: reanchored 1, left 0, skipped 0'
+    assert_includes out, 'dry run: dropped 1 rewritten commit nothing on the page refers to'
     assert_empty @site.writes
     assert_equal OLD, stored('f1')['commit']
+    assert_equal [OLD], published['rewritten_commits'].map { it['sha'] }
+  end
+
+  def test_a_rewritten_commit_nothing_refers_to_after_the_move_is_dropped_from_the_page
+    seed('f1')
+    reanchor
+
+    assert_empty published['rewritten_commits']
+    assert_equal %w[c1-a head-a], published['blobs'].keys.sort
+    assert_equal '<html></html>', @site.file(KEY, 'index.html')
+  end
+
+  def test_a_rewritten_commit_something_still_refers_to_stays
+    seed('f1')
+    seed('fin', finalized: true)
+    @site.touch(KEY, 'threads/q1', { 'anchor' => { 'kind' => 'line', 'commit' => OLD, 'path' => 'a.rb', 'end' => 3 } })
+    out = reanchor
+
+    refute_includes out, 'dropped'
+    assert_equal [OLD], published['rewritten_commits'].map { it['sha'] }
+    assert_equal 'old-a', published['rewritten_commits'][0]['files'][0]['blob']
+    assert published['blobs'].key?('old-a')
+  end
+
+  def test_a_page_with_no_findings_left_on_old_commits_is_still_pruned
+    seed('cur', commit: C1)
+    out = reanchor
+
+    assert_includes out, 'dropped 1 rewritten commit nothing on the page refers to'
+    assert_empty published['rewritten_commits']
   end
 
   def test_version_conflict_is_refused
