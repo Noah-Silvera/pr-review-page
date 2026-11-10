@@ -19,7 +19,7 @@ module GenerateReviewArtifact
         repository(owner:$owner,name:$name){pullRequest(number:$number){id state headRefOid
           reviews(first:100){nodes{id databaseId state body url submittedAt author{login}
             comments(first:100){nodes{id databaseId path line originalLine body url subjectType
-              replyTo{databaseId} author{login} commit{oid} originalCommit{oid}}}}}
+              replyTo{databaseId} author{login __typename} commit{oid} originalCommit{oid}}}}}
           reviewThreads(first:100){nodes{id isResolved comments(first:1){nodes{databaseId}}}}}}}
     GRAPHQL
 
@@ -84,7 +84,7 @@ module GenerateReviewArtifact
           {
             'node_id' => c['id'], 'id' => c['databaseId'], 'path' => c['path'], 'line' => c['line'] || c['originalLine'],
             'outdated' => c['line'].nil?, 'body' => c['body'], 'url' => c['url'], 'subject_type' => c['subjectType'],
-            'reply_to' => c.dig('replyTo', 'databaseId'), 'author' => c.dig('author', 'login'),
+            'reply_to' => c.dig('replyTo', 'databaseId'), 'author' => c.dig('author', 'login'), 'author_bot' => c.dig('author', '__typename') == 'Bot',
             'commit' => c.dig('commit', 'oid') || c.dig('originalCommit', 'oid'),
             'state' => review['state'] == 'PENDING' ? 'pending' : 'posted', 'review_id' => review['id']
           }
@@ -145,7 +145,7 @@ module GenerateReviewArtifact
       reply_ids = @gh_reply.values.map { it['comment_id'] }.compact + @linked_replies.values
       state['comments'].select { it['reply_to'] && !reply_ids.include?(it['id']) }.each do |reply|
         fid, = @gh.find { |_, link| link['comment_id'] == reply['reply_to'] }
-        (@gh[fid]['replies'] ||= []) << reply.slice('author', 'body', 'url') if fid
+        (@gh[fid]['replies'] ||= []) << reply.slice('author', 'author_bot', 'body', 'url') if fid
       end
     end
 
@@ -233,7 +233,7 @@ module GenerateReviewArtifact
       link.merge!(
         'state' => comment['state'], 'comment_id' => comment['id'], 'node_id' => comment['node_id'],
         'review_id' => comment['review_id'], 'path' => comment['path'], 'line' => comment['line'], 'url' => comment['url'],
-        'author' => comment['author'], 'outdated' => comment['outdated'], 'replies' => [],
+        'author' => comment['author'], 'author_bot' => comment['author_bot'], 'outdated' => comment['outdated'], 'replies' => [],
         'thread_id' => @thread_by_root&.dig(comment['id'])
       )
       link['body_synced'] = comment['body'] unless conflict

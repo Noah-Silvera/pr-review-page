@@ -10,7 +10,7 @@
   --accent: #1F5FD1; --accent-ink: #16479E; --accent-soft: #E7F0FF; --sel: #EAF1FD;
   --ok: #17703D; --ok-soft: #E4F4EA; --edit: #8A4300; --edit-soft: #FFF3E0;
   --del: #A1271F; --del-soft: #FBE9E9; --purple: #5B3BA8; --purple-soft: #EFE9FB; --on-accent: #FFFFFF;
-  --font-ui: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --who-l: 36%; --font-ui: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-code: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
@@ -18,7 +18,7 @@
   --fg: #E7E9EE; --fg-2: #C3C8D2; --muted: #9AA2B1; --chip: #232831;
   --accent: #6E9BFF; --accent-ink: #9DBBFF; --accent-soft: #1A2742; --sel: #1A2742;
   --ok: #5CC98A; --ok-soft: #15301F; --edit: #F0A65C; --edit-soft: #33240F;
-  --del: #F08A80; --del-soft: #3A1A1A; --purple: #B79CFF; --purple-soft: #2A2142; --on-accent: #0F1115;
+  --del: #F08A80; --del-soft: #3A1A1A; --purple: #B79CFF; --purple-soft: #2A2142; --on-accent: #0F1115; --who-l: 72%;
   color-scheme: dark;
 } }
 :root[data-theme="dark"] {
@@ -26,7 +26,7 @@
   --fg: #E7E9EE; --fg-2: #C3C8D2; --muted: #9AA2B1; --chip: #232831;
   --accent: #6E9BFF; --accent-ink: #9DBBFF; --accent-soft: #1A2742; --sel: #1A2742;
   --ok: #5CC98A; --ok-soft: #15301F; --edit: #F0A65C; --edit-soft: #33240F;
-  --del: #F08A80; --del-soft: #3A1A1A; --purple: #B79CFF; --purple-soft: #2A2142; --on-accent: #0F1115;
+  --del: #F08A80; --del-soft: #3A1A1A; --purple: #B79CFF; --purple-soft: #2A2142; --on-accent: #0F1115; --who-l: 72%;
   color-scheme: dark;
 }
 body { background: var(--bg); color: var(--fg); font: 400 14px/1.5 var(--font-ui); }
@@ -44,6 +44,9 @@ a { color: var(--accent); } a:hover { color: var(--accent-ink); }
 .side-c[aria-current] { background: var(--sel); }
 .side-c[aria-current] .n { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .side-f { display: grid; grid-template-columns: 10px 1fr; gap: 8px; align-items: baseline; padding: 4px 10px 4px 42px; border-radius: 6px; font-size: 12.5px; line-height: 1.4; color: var(--fg-2); text-decoration: none; }
+.dot.who { background: hsl(var(--hue) 55% var(--who-l)); }
+.side-f .who-human { font-weight: 600; color: hsl(var(--hue) 55% var(--who-l)); }
+.side-f .who-bot { color: var(--muted); font-style: italic; }
 .side-f .s { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-f.blk .s { font-weight: 600; color: var(--fg); }
 .side-f.parked { grid-template-columns: 10px 1fr auto; opacity: .6; }
@@ -139,6 +142,10 @@ tr.note td { white-space: normal; font: 500 12px var(--font-ui); padding: 2px 12
 .msg .gh { border: 0; padding: 0; color: var(--fg-2); }
 .msg-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; font-size: 13px; color: var(--muted); }
 .msg-head strong { color: var(--fg); }
+.msg.human { border-left-color: hsl(var(--hue) 55% var(--who-l)); }
+.msg.human .msg-head strong { color: hsl(var(--hue) 55% var(--who-l)); }
+.msg.bot { border-left-style: dashed; }
+.msg.bot .msg-head strong { color: var(--muted); font-weight: 500; }
 .reply-box { border-top: 1px solid var(--line); padding-top: 14px; }
 .gh ul, .gh ol { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; }
 .gh h1, .gh h2, .gh h3, .gh h4, .gh h5, .gh h6 { margin: 4px 0 0; font-size: 15px; line-height: 1.35; }
@@ -300,9 +307,16 @@ function newReply(f) {
       oninput: (e) => saveSoon(`assess/${aid}`, { thread: f.id, reply_body: e.target.value, reply_decision: 'open' }, (p, data) => write(p, data, 'set')) }),
     h('p', { class: 'muted', style: 'margin: 0; font-size: 12px' }, 'Saved as you type. Add it to your review once it reads right.'));
 }
-function threadMessage(author, body, url, pill) {
-  return h('article', { class: 'msg' },
-    h('div', { class: 'msg-head' }, h('strong', {}, `@${author || 'unknown'}`), pill || null,
+const isBot = (author, bot) => !!bot || /\[bot\]$/.test(author || '');
+function humanHue(author) {
+  const humans = new Set([S.snapshot?.viewer]);
+  for (const g of Object.values(S.gh)) for (const m of [g, ...(g?.replies || [])]) if (m?.author && !isBot(m.author, m.author_bot)) humans.add(m.author);
+  return ([...humans].filter(Boolean).sort().indexOf(author) * 137.508) % 360;
+}
+function threadMessage(author, body, url, pill, bot) {
+  const isB = isBot(author, bot);
+  return h('article', { class: `msg ${isB ? 'bot' : 'human'}`, style: isB ? '' : `--hue: ${Math.round(humanHue(author))}` },
+    h('div', { class: 'msg-head' }, h('strong', {}, `@${author || 'unknown'}`), isB ? h('span', { class: 'pill muted' }, 'bot') : null, pill || null,
       url ? h('a', { href: url, target: '_blank', rel: 'noopener' }, 'Open on GitHub ↗') : null),
     mdLite(body));
 }
@@ -313,8 +327,8 @@ function postedThread(f) {
   const open = mine.filter((a) => replyStatus(a.id, a).key !== 'posted');
   return h('section', { class: 'card pad stack', id: 'f-thread', style: 'gap: 14px' },
     h('h2', { style: 'font-size: 15px' }, 'Thread on GitHub'),
-    threadMessage(gh.author || f.author, gh.body_synced ?? f.body, gh.url),
-    (gh.replies || []).map((r) => threadMessage(r.author, r.body, r.url)),
+    threadMessage(gh.author || f.author, gh.body_synced ?? f.body, gh.url, null, gh.author_bot),
+    (gh.replies || []).map((r) => threadMessage(r.author, r.body, r.url, null, r.author_bot)),
     sent.map((a) => threadMessage(S.snapshot?.viewer, replyText(a), S.ghReply[a.id]?.url)),
     open.length || S.canEdit ? h('div', { class: 'reply-box stack', style: 'gap: 14px' }, open.length ? open.map(replyEditor) : newReply(f)) : null);
 }
@@ -646,7 +660,7 @@ function sideComments() {
   const by = new Map();
   const add = (sha, item) => { const i = commitIndex(sha); const slot = i >= 0 ? i : rewrittenOf(sha) ? sha : -1; if (!by.has(slot)) by.set(slot, []); by.get(slot).push(item); };
   for (const f of list()) if (!isDropped(f))
-    add(f.commit, { href: `#finding-${f.id}`, id: f.id, kind: f.label, blocking: f.tag === 'blocking', parked: !!f.parked && ghState(f) !== 'posted', finalized: !!f.finalized && f.source !== 'github' && ghState(f) !== 'posted', text: f.source === 'github' ? `@${f.author}: ${plainLine(f.subject, f.body)}` : f.subject, title: `${f.label || 'comment'} · ${status(f).text}` });
+    add(f.commit, { href: `#finding-${f.id}`, id: f.id, kind: f.label, blocking: f.tag === 'blocking', parked: !!f.parked && ghState(f) !== 'posted', finalized: !!f.finalized && f.source !== 'github' && ghState(f) !== 'posted', who: f.source === 'github' ? f.author : null, bot: isBot(f.author, S.gh[f.id]?.author_bot), text: f.source === 'github' ? plainLine(f.subject, f.body) : f.subject, title: `${f.label || 'comment'} · ${status(f).text}` });
   for (const t of threadList()) if (t.status !== 'resolved' && t.anchor?.kind === 'line')
     add(t.anchor.commit, { href: commitHref(t.anchor.commit) || '#', kind: 'ask', text: String(t.messages?.[0]?.text || '').split('\n')[0].slice(0, 120), title: `Your question · ${t.status}` });
   return by;
@@ -654,8 +668,9 @@ function sideComments() {
 function sidebar(active) {
   const by = sideComments();
   const old = (S.data.rewritten_commits || []).filter((c) => by.has(c.sha));
-  const item = (x) => h('a', { class: `side-f${x.blocking ? ' blk' : ''}${x.parked ? ' parked' : ''}${x.finalized ? ' fin' : ''}`, href: x.href, title: `${x.title}: ${x.text}`, 'aria-current': x.id && x.id === active.finding ? 'true' : null },
-    h('span', { class: `dot ${x.kind}`, 'aria-hidden': 'true' }), h('span', { class: 's' }, x.text),
+  const item = (x) => h('a', { class: `side-f${x.blocking ? ' blk' : ''}${x.parked ? ' parked' : ''}${x.finalized ? ' fin' : ''}`, href: x.href, title: `${x.title}: ${x.who ? `@${x.who}: ` : ''}${x.text}`, 'aria-current': x.id && x.id === active.finding ? 'true' : null },
+    h('span', { class: `dot ${x.kind}${x.who && !x.bot && !['issue', 'suggestion', 'question', 'praise'].includes(x.kind) ? ' who' : ''}`, style: x.who && !x.bot ? `--hue: ${Math.round(humanHue(x.who))}` : '', 'aria-hidden': 'true' }),
+    h('span', { class: 's' }, x.who ? [h('span', { class: x.bot ? 'who-bot' : 'who-human', style: x.bot ? '' : `--hue: ${Math.round(humanHue(x.who))}` }, `@${x.who}`), `: ${x.text}`] : x.text),
     x.finalized ? h('span', { class: 'muted', title: 'Finalized', 'aria-label': 'Finalized' }, '✓') : null,
     x.parked ? h('span', { class: 'pill', style: 'padding: 0 6px; font-size: 11px' }, 'parked') : null);
   const kinds = new Set([...by.values()].flat().map((x) => x.kind));
