@@ -1,11 +1,11 @@
 {
   "repo": "Noah-Silvera/pr-review-page",
   "tag_prefix": "review-page-server-v",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "sha256": {
-    "x86_64-unknown-linux-musl": "0e83c2b7ed12c963d2773818f3ca50c773e65c117940943bcc0e86eafa2884fd",
-    "aarch64-unknown-linux-musl": "e485405849deb02467804bbb44d2dad03727a308532b5cc2e23bb7586cb54edd",
-    "x86_64-apple-darwin": "e4074d8aef675c81c25831fb1b901d8db38768454f3dd14c90b3fa21766ff815",
-    "aarch64-apple-darwin": "28241d6589b7438737f2f6edb9a26717987e7fde3605f99dca1d442f58ecbf2d"
+    "x86_64-unknown-linux-musl": "f2c1915766a18620519dd59f5b10f5ae764d9e2ca7b835d976118868467981c3",
+    "aarch64-unknown-linux-musl": "542d981a1fa9b2f464d7d64bc504de529eaa07bbbd14d9fc87dd901be7764895",
+    "x86_64-apple-darwin": "a05241ca30094271bfcbb2ffe2a4ed84032b2ec2bb758391ede709c26e948a34",
+    "aarch64-apple-darwin": "325de121909c5ccc187c67bed21a4d96bad03a4a7c21b4f974f52937aee379d7"
   }
 }

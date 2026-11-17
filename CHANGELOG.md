@@ -3,6 +3,12 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.6.34
+
+- The pinned review page server is now 0.2.0, which is the build that holds a review request for
+  `dispatch.review_settle` before reviewing (0.6.33 added the setting but still pinned 0.1.0, which
+  does not know it). Action needed: run `serve restart` after updating so the new server runs.
+
 ## 0.6.33
 
 - A review request now has to stand for 30 minutes before the server starts a review for it, so a
