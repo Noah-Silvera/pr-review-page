@@ -100,6 +100,14 @@ class FindingsReanchorTest < Minitest::Test
     assert_equal C2, stored('f1')['commit']
   end
 
+  def test_found_by_and_merged_from_survive
+    merged_from = [{ 'found_by' => ['b'], 'subject' => 's', 'discussion' => 'd' }]
+    seed('f1', found_by: %w[a b], merged_from: merged_from)
+    reanchor
+
+    assert_equal [%w[a b], merged_from], stored('f1').values_at('found_by', 'merged_from')
+  end
+
   def test_line_text_found_twice_is_left_in_place
     @site.put_page(KEY, { 'index.html' => '<html></html>', 'review-data.json' => JSON.generate(review_data('blobs' => { 'head-a' => "x\ntarget\nx\ntarget\n" })) }, replace: true)
     seed('f1', line: 9)

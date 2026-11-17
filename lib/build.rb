@@ -122,7 +122,7 @@ module GenerateReviewArtifact
       raise Refused, "#{finding['id']}: #{finding['file']}:#{finding['line']} does not exist at #{commit['sha'][0, 10]}" if line_text.nil?
 
       body = Schema.body_for(finding)
-      finding.slice('id', 'label', 'tag', 'deferred_to', 'confidence', 'subject', 'discussion', 'suggestion', 'suggestion_code', 'file', 'line').merge(
+      finding.slice('id', 'label', 'tag', 'deferred_to', 'confidence', 'subject', 'discussion', 'suggestion', 'suggestion_code', 'file', 'line', 'found_by', 'merged_from').merge(
         'commit' => commit['sha'], 'line_text' => line_text, 'source' => 'claude', 'author' => nil,
         'decision' => 'open', 'body' => body, 'claude_body' => body, 'reason' => nil
       ).merge(old ? { 'rewritten' => true } : {})

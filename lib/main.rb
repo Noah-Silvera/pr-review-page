@@ -16,6 +16,7 @@ require_relative 'repro_command'
 require_relative 'round_command'
 require_relative 'checkout_command'
 require_relative 'findings_merge'
+require_relative 'findings_combine'
 require_relative 'findings_reanchor'
 require_relative 'hook_command'
 require_relative 'setup_command'
@@ -25,7 +26,8 @@ USAGE = <<~TEXT.freeze
          review-page publish --dir <dir> | --key <owner/repo/n> [--replace [--no-sync]]
          review-page sync --key <owner/repo/n> [--out <dir>] [--apply private] [--apply public --confirm <hash>]
          review-page findings from-code-review --input <report.json> --repo <owner/name> --pr <n> --out <findings.json> [--tag blocking|non-blocking|if-minor|deferred]
-         review-page findings merge --out <findings.json> <findings.json>...
+         review-page findings merge --out <findings.json> [--candidates <candidates.json>] [--source <skill>=<findings.json>]... [<findings.json>...]
+         review-page findings combine --findings <merged.json> --decisions <decisions.json> --out <findings.json>
          review-page findings reanchor --key <owner/repo/n> [--dry-run]
          review-page checkout up|finish <owner/repo/n | PR URL | n>
          review-page hook session-start
@@ -72,7 +74,7 @@ USAGE = <<~TEXT.freeze
   list prints every review in the state dir without asking the site.
   settings reads or changes the review server's settings (repro_on_request, repro_attempts, repro_eager, watch_on, dispatch_on, dispatch_rounds, dispatch_reviews_per_day, dispatch_rounds_per_day); they apply to every review on that server, and a server that cannot be asked is exit 3, never a default.
   findings from-code-review maps a code review's reported findings to a findings.json; each finding's commit is the PR commit that last touched its line (git blame in the current checkout, else the last PR commit touching the file).
-  findings merge concatenates the findings of several findings.json files for the same pull request, drops exact duplicates (same file, line and subject), renumbers the ids f1..fN in order and validates the result.
+  findings merge concatenates the findings of several findings.json files for the same pull request, drops exact duplicates (same file, line and subject), renumbers the ids f1..fN in order and validates the result. --source <skill>=<file> stamps each finding of that file with found_by; --candidates writes the groups of nearby findings that different skills reported. findings combine applies a decisions file of groups judged to be the same issue, folding each group into its first finding.
   findings reanchor moves the findings left on rewritten commits, imported GitHub comments included, onto the head's commits after the page was replaced. A line whose text is gone from the head goes to the nearest line that survives, read from the old commit's file (the page's data, else GitHub). It only changes the page, never GitHub; it never moves dropped, finalized or pending findings. Afterwards it drops the rewritten commits (and their texts) no doc on the page mentions any more from the page's review-data.json. --dry-run only prints the plan.
   checkout up makes a checkout of the pull request head and prints its directory (checkout.json in the state dir records it): review.checkout auto adds a detached worktree from your local checkout of the repo (run it inside that checkout), command runs review.checkout_command and takes the last line of its stdout. Running it again at the same head prints the same directory. checkout finish removes the worktree (auto) or runs review.finish_command and forgets the checkout once its directory is gone (command). Keys: review.checkout, review.checkout_command, review.finish_command, review.skills (config show --repo).
   setup status says what this user still has to do before using the plugin: setup due (nothing set up yet: run the skill's Guided setup), or upgrade due (set up at an older version, and upgrades.json lists keys or settings added since that the user has not set), or nothing due. setup done records this version as set up. Run it first in a session that uses the plugin. While setup or an upgrade is due, every command except setup, config, settings, serve, status and hook exits 4 (blocked) and prints the same list, unless REVIEW_PAGE_UNATTENDED=1.
@@ -163,6 +165,7 @@ begin
     case arguments.shift
     when 'from-code-review' then GenerateReviewArtifact::FromCodeReview.run(arguments, github_for:)
     when 'merge' then GenerateReviewArtifact::FindingsMerge.run(arguments)
+    when 'combine' then GenerateReviewArtifact::FindingsCombine.run(arguments)
     when 'reanchor' then GenerateReviewArtifact::FindingsReanchor.run(arguments, site:, github_for:)
     else usage!
     end

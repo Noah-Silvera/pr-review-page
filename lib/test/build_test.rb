@@ -57,6 +57,22 @@ class BuildTest < Minitest::Test
     Build.new(doc(commit), PrGitHub.new(sha: 'c2', text: NEW_FILE), terms: [], previous:).run
   end
 
+  def test_found_by_and_merged_from_reach_the_finding_doc
+    source = doc('c1')
+    source['findings'][0].merge!('found_by' => %w[a b], 'merged_from' => [{ 'found_by' => ['c'], 'subject' => 's2', 'discussion' => 'd2' }])
+    finding = Build.new(source, PrGitHub.new(sha: 'c1', text: FILE), terms: []).run['docs']['findings/f1']
+
+    assert_equal %w[a b], finding['found_by']
+    assert_equal 's2', finding['merged_from'][0]['subject']
+  end
+
+  def test_a_finding_without_provenance_builds_without_the_keys
+    finding = previous['docs']['findings/f1']
+
+    refute finding.key?('found_by')
+    refute finding.key?('merged_from')
+  end
+
   def test_previous_keeps_a_finding_on_a_rewritten_commit
     old = previous['review_data']
     result = rebuild('c1', previous: old)
