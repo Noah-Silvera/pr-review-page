@@ -160,6 +160,17 @@ fn spawn_with(extra: &[&str]) -> (Child, u16, std::path::PathBuf) {
 }
 
 fn spawn_seeded(extra: &[&str], watch_off: bool) -> (Child, u16, std::path::PathBuf) {
+    let (child, port, dir) = spawn_unprobed(extra, watch_off);
+    for _ in 0..100 {
+        if TcpStream::connect(("127.0.0.1", port)).is_ok() {
+            return (child, port, dir);
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    panic!("server did not start");
+}
+
+fn spawn_unprobed(extra: &[&str], watch_off: bool) -> (Child, u16, std::path::PathBuf) {
     let port = free_port();
     let dir = std::env::temp_dir().join(format!("review-site-test-{}-{port}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -174,13 +185,7 @@ fn spawn_seeded(extra: &[&str], watch_off: bool) -> (Child, u16, std::path::Path
         .stderr(Stdio::null())
         .spawn_serialized()
         .unwrap();
-    for _ in 0..100 {
-        if TcpStream::connect(("127.0.0.1", port)).is_ok() {
-            return (child, port, dir);
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    panic!("server did not start");
+    (child, port, dir)
 }
 
 fn wait_exit(child: &mut Child, secs: u64) -> Option<std::process::ExitStatus> {
@@ -242,13 +247,22 @@ fn a_bad_idle_exit_is_a_usage_error() {
 }
 
 fn thread_count(extra: &[&str]) -> u32 {
-    let (mut child, _port, dir) = spawn_with(extra);
-    std::thread::sleep(Duration::from_millis(300));
-    let threads = threads_of(child.id());
+    let (mut child, _port, dir) = spawn_unprobed(extra, false);
+    let (mut last, mut steady) = (0, 0);
+    for _ in 0..200 {
+        std::thread::sleep(Duration::from_millis(50));
+        let now = threads_of(child.id()).unwrap_or(0);
+        steady = if now > 1 && now == last { steady + 1 } else { 0 };
+        last = now;
+        if steady >= 8 {
+            break;
+        }
+    }
     let _ = child.kill();
     let _ = child.wait();
     let _ = std::fs::remove_dir_all(&dir);
-    threads.expect("thread count of the server process")
+    assert!(steady >= 8, "the thread count of the server process never settled");
+    last
 }
 
 fn threads_of(pid: u32) -> Option<u32> {
