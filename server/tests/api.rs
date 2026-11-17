@@ -40,8 +40,38 @@ impl Resp {
     }
 }
 
+static SPAWNING: std::sync::Mutex<Vec<u16>> = std::sync::Mutex::new(Vec::new());
+
+fn free_port() -> u16 {
+    let mut handed_out = SPAWNING.lock().unwrap_or_else(|e| e.into_inner());
+    loop {
+        let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        if !handed_out.contains(&port) {
+            handed_out.push(port);
+            return port;
+        }
+    }
+}
+
+trait Serialized {
+    fn spawn_serialized(&mut self) -> std::io::Result<Child>;
+    fn output_serialized(&mut self) -> std::io::Result<std::process::Output>;
+}
+
+impl Serialized for Command {
+    fn spawn_serialized(&mut self) -> std::io::Result<Child> {
+        let _guard = SPAWNING.lock().unwrap_or_else(|e| e.into_inner());
+        self.spawn()
+    }
+
+    fn output_serialized(&mut self) -> std::io::Result<std::process::Output> {
+        self.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        self.spawn_serialized()?.wait_with_output()
+    }
+}
+
 fn start() -> Srv {
-    let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let port = free_port();
     let dir = std::env::temp_dir().join(format!("review-site-test-{}-{port}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let child = Command::new(env!("CARGO_BIN_EXE_review-site"))
@@ -49,7 +79,7 @@ fn start() -> Srv {
         .arg(dir.join("t.sqlite3"))
         .args(["--allow-host", HOST, "--threads", "2"])
         .stderr(Stdio::null())
-        .spawn()
+        .spawn_serialized()
         .unwrap();
     let srv = Srv { child, port, dir };
     for _ in 0..100 {
@@ -109,7 +139,7 @@ fn unspecified_bind_refused() {
     for ip in ["0.0.0.0:4999", "[::]:4999"] {
         let out = Command::new(env!("CARGO_BIN_EXE_review-site"))
             .args(["--bind", ip, "--db", "/nonexistent/x.sqlite3", "--allow-host", HOST])
-            .output()
+            .output_serialized()
             .unwrap();
         assert_eq!(out.status.code(), Some(2));
         assert!(!out.stderr.is_empty());
@@ -130,7 +160,7 @@ fn spawn_with(extra: &[&str]) -> (Child, u16, std::path::PathBuf) {
 }
 
 fn spawn_seeded(extra: &[&str], watch_off: bool) -> (Child, u16, std::path::PathBuf) {
-    let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let port = free_port();
     let dir = std::env::temp_dir().join(format!("review-site-test-{}-{port}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     if watch_off {
@@ -142,7 +172,7 @@ fn spawn_seeded(extra: &[&str], watch_off: bool) -> (Child, u16, std::path::Path
         .args(["--allow-host", HOST])
         .args(extra)
         .stderr(Stdio::null())
-        .spawn()
+        .spawn_serialized()
         .unwrap();
     for _ in 0..100 {
         if TcpStream::connect(("127.0.0.1", port)).is_ok() {
@@ -205,7 +235,7 @@ fn a_bad_idle_exit_is_a_usage_error() {
     for v in ["0", "abc"] {
         let out = Command::new(env!("CARGO_BIN_EXE_review-site"))
             .args(["--bind", "127.0.0.1:4998", "--db", "/nonexistent/x.sqlite3", "--allow-host", HOST, "--idle-exit", v])
-            .output()
+            .output_serialized()
             .unwrap();
         assert_eq!(out.status.code(), Some(2), "--idle-exit {v}");
     }
@@ -226,7 +256,7 @@ fn threads_of(pid: u32) -> Option<u32> {
         let status = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
         status.lines().find_map(|l| l.strip_prefix("Threads:")).and_then(|v| v.trim().parse().ok())
     } else {
-        let out = Command::new("ps").args(["-M", "-p", &pid.to_string()]).output().ok()?;
+        let out = Command::new("ps").args(["-M", "-p", &pid.to_string()]).output_serialized().ok()?;
         let rows = String::from_utf8_lossy(&out.stdout).lines().count() as u32;
         rows.checked_sub(1).filter(|n| *n > 0)
     }
@@ -515,8 +545,8 @@ fn dashboard_lists_review_pages() {
         doc(key, "dashboard", "entry", entry);
     };
     entry_page("team/old/1", json!({ "section": "Stacks", "group": "old", "title": "Old <i>one</i>", "subtitle": "commit 1 · +5 -2", "status": "", "link": "" }));
-    entry_page("team/new/2", json!({ "section": "Stacks", "group": "new", "title": "Second", "subtitle": "commit 2 · +5 -2", "status": "applied", "link": "https://github.com/octo/repo/pull/9" }));
     entry_page("team/new/1", json!({ "section": "Stacks", "group": "new", "title": "First", "subtitle": "commit 1 · +5 -2", "status": "draft saved", "link": "javascript:alert(1)" }));
+    entry_page("team/new/2", json!({ "section": "Stacks", "group": "new", "title": "Second", "subtitle": "commit 2 · +5 -2", "status": "applied", "link": "https://github.com/octo/repo/pull/9" }));
     entry_page("team/loose/1", json!({ "title": "No section or group" }));
     page("team/empty/1");
     let body = get(&s, "/").body;
@@ -687,7 +717,7 @@ mod socket_activation {
                 Ok(())
             });
         }
-        cmd.spawn().unwrap()
+        cmd.spawn_serialized().unwrap()
     }
 
     fn health(port: u16) -> String {
@@ -745,7 +775,7 @@ mod watching {
     }
 
     fn start_watch_with(extra: &[&str], before: impl FnOnce(&Path)) -> Srv {
-        let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let port = free_port();
         let dir = std::env::temp_dir().join(format!("review-site-watch-{}-{port}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let d = dir.display().to_string();
@@ -774,7 +804,7 @@ mod watching {
             .args(["--round-settle", "0", "--review-settle", "0"])
             .args(extra)
             .stderr(Stdio::null())
-            .spawn()
+            .spawn_serialized()
             .unwrap();
         let srv = Srv { child, port, dir };
         for _ in 0..100 {
@@ -1212,7 +1242,7 @@ mod watching {
     }
 
     fn start_backup(dir_name: &str, extra: &[&str], before: impl FnOnce(&Path)) -> (Srv, PathBuf) {
-        let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let port = free_port();
         let dir = std::env::temp_dir().join(format!("review-site-backup-{}-{port}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let backups = dir.join(dir_name);
@@ -1224,7 +1254,7 @@ mod watching {
             .arg(&backups)
             .args(extra)
             .stderr(Stdio::null())
-            .spawn()
+            .spawn_serialized()
             .unwrap();
         let srv = Srv { child, port, dir };
         for _ in 0..100 {
@@ -1300,7 +1330,7 @@ mod watching {
         for v in ["0", "366", "abc"] {
             let out = Command::new(env!("CARGO_BIN_EXE_review-site"))
                 .args(["--bind", "127.0.0.1:4997", "--db", "/nonexistent/x.sqlite3", "--allow-host", HOST, "--backup-keep", v])
-                .output()
+                .output_serialized()
                 .unwrap();
             assert_eq!(out.status.code(), Some(2), "--backup-keep {v}");
         }
