@@ -1,17 +1,20 @@
+require 'fileutils'
 require 'json'
 require 'shellwords'
 require_relative 'repro_config'
+require_relative 'plugin_info'
 require_relative 'round'
+require_relative 'setup_command'
 require_relative 'state'
 
 module GenerateReviewArtifact
   module HookCommand
     module_function
 
-    def run(arguments, input: $stdin, env: ENV)
+    def run(arguments, input: $stdin, env: ENV, refresh: -> { refresh_server }, setup: -> { SetupCommand.status(version: PluginInfo.version) })
       raise ReproUsage, 'hook takes session-start' unless arguments == ['session-start']
 
-      session_start(input.read, env)
+      session_start(input.read, env, refresh:, setup:)
       0
     rescue ReproUsage
       raise
@@ -20,7 +23,7 @@ module GenerateReviewArtifact
       0
     end
 
-    def session_start(text, env)
+    def session_start(text, env, refresh:, setup:)
       payload = JSON.parse(text)
       raise ArgumentError, 'hook input is not a JSON object' unless payload.is_a?(Hash)
 
@@ -28,8 +31,42 @@ module GenerateReviewArtifact
       return if env['REVIEW_PAGE_UNATTENDED'] == '1'
 
       review = review_for(payload['cwd'])
-      context = review && context_for(review)
-      puts context if context
+      notes = [restart_note(refresh), upgrade_note(setup), review && context_for(review)].compact
+      puts notes.join("\n\n") unless notes.empty?
+    end
+
+    def refresh_server
+      require_relative 'serve'
+      Serve.new.refresh_service
+    end
+
+    def restart_note(refresh)
+      return nil unless refresh.call
+
+      "## Review page server restarted\n\nThe plugin was updated to #{PluginInfo.version}, so the review page server was restarted to run it."
+    rescue StandardError, ScriptError => e
+      warn "review-page: hook: could not refresh the server: #{e.class}: #{e.message}"
+      nil
+    end
+
+    def upgrade_note(setup)
+      report = setup.call
+      return nil unless report['setup_due'] || report['upgrade'].any?
+      return nil unless report['version'] && announce_once(report['version'])
+
+      "## Review page setup\n\nMention this to the user in your first reply, then follow the review-page skill's setup steps.\n#{SetupCommand.describe(report)}"
+    rescue StandardError, ScriptError => e
+      warn "review-page: hook: could not check the setup: #{e.class}: #{e.message}"
+      nil
+    end
+
+    def announce_once(version)
+      path = File.join(File.dirname(SetupCommand.record_path), 'upgrade-announced')
+      return false if File.file?(path) && File.read(path).strip == version
+
+      FileUtils.mkdir_p(File.dirname(path))
+      File.write(path, version)
+      true
     end
 
     def export_session_id(id, file)

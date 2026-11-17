@@ -19,12 +19,16 @@ class HookCommandTest < Minitest::Test
 
   def teardown = teardown_repro
 
-  def hook(payload = {}, env: {}, raw: nil)
+  NOTHING_DUE = { 'version' => '0.7.0', 'setup_due' => false, 'upgrade' => [] }.freeze
+
+  def hook(payload = {}, env: {}, raw: nil, refresh: -> { false }, setup: -> { NOTHING_DUE })
     input = StringIO.new(raw || JSON.generate({ 'session_id' => 'sess-1', 'cwd' => @checkout, 'source' => 'startup' }.merge(payload)))
-    capture_io { @code = Hook.run(['session-start'], input:, env:) }
+    capture_io { @code = Hook.run(['session-start'], input:, env:, refresh:, setup:) }
   end
 
-  def cli_env(**extra) = { 'XDG_STATE_HOME' => ENV['XDG_STATE_HOME'], 'XDG_CONFIG_HOME' => ENV['XDG_CONFIG_HOME'] }.merge(extra.transform_keys(&:to_s))
+  def upgrade_due(version) = { 'version' => version, 'set_up_at' => '0.6.0', 'setup_due' => false, 'upgrade' => [{ 'version' => version, 'keys' => ['dispatch.review_settle'], 'settings' => [], 'note' => 'wait before reviewing' }] }
+
+  def cli_env(**extra) = { 'HOME' => @tmp, 'XDG_STATE_HOME' => ENV['XDG_STATE_HOME'], 'XDG_CONFIG_HOME' => ENV['XDG_CONFIG_HOME'] }.merge(extra.transform_keys(&:to_s))
 
   def build(head = 'a' * 40)
     FileUtils.mkdir_p(File.join(@state.dir, 'build'))
@@ -220,4 +224,68 @@ class HookCommandTest < Minitest::Test
     assert_equal 2, status.exitstatus
     assert_match(/hook takes session-start/, err)
   end
+  def test_a_stale_service_is_restarted_and_the_session_is_told
+    out, = hook(refresh: -> { true })
+
+    assert_includes out, '## Review page server restarted'
+    assert_includes out, 'was updated to'
+  end
+
+  def test_nothing_is_said_when_the_service_was_current
+    out, = hook(refresh: -> { false })
+
+    assert_equal '', out
+  end
+
+  def test_a_failing_restart_is_reported_on_stderr_and_the_review_context_still_prints
+    publish
+    out, err = hook(refresh: -> { raise 'no systemd' })
+
+    assert_includes out, '## Review page for acme/shop/7'
+    refute_includes out, 'restarted'
+    assert_includes err, 'could not refresh the server: RuntimeError: no systemd'
+    assert_equal 0, @code
+  end
+
+  def test_an_unattended_session_neither_restarts_nor_announces
+    calls = []
+    out, = hook(env: { 'REVIEW_PAGE_UNATTENDED' => '1' }, refresh: -> { calls << :refresh }, setup: -> { calls << :setup })
+
+    assert_equal '', out
+    assert_empty calls
+  end
+
+  def test_a_due_upgrade_is_announced_once_per_version
+    first, = hook(setup: -> { upgrade_due('0.7.0') })
+    again, = hook(setup: -> { upgrade_due('0.7.0') })
+    next_version, = hook(setup: -> { upgrade_due('0.7.1') })
+
+    assert_includes first, '## Review page setup'
+    assert_includes first, 'upgrade due: set up at 0.6.0, now 0.7.0'
+    assert_includes first, 'key dispatch.review_settle'
+    assert_equal '', again
+    assert_includes next_version, 'now 0.7.1'
+  end
+
+  def test_setup_due_is_announced
+    out, = hook(setup: -> { { 'version' => '0.7.0', 'setup_due' => true, 'upgrade' => [] } })
+
+    assert_includes out, 'setup due: the review page has not been set up for this user'
+  end
+
+  def test_nothing_due_prints_nothing_and_leaves_no_record
+    out, = hook
+
+    assert_equal '', out
+    refute File.exist?(File.join(File.dirname(GenerateReviewArtifact::SetupCommand.record_path), 'upgrade-announced'))
+  end
+
+  def test_a_failing_setup_check_is_reported_and_does_not_stop_the_hook
+    publish
+    out, err = hook(setup: -> { raise JSON::ParserError, 'bad upgrades.json' })
+
+    assert_includes out, '## Review page for acme/shop/7'
+    assert_includes err, 'could not check the setup'
+  end
+
 end

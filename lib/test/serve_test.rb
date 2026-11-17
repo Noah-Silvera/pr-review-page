@@ -148,6 +148,38 @@ class ServeTest < Minitest::Test
     assert_equal %i[refresh restart], calls
   end
 
+  def test_refresh_service_refreshes_an_installed_service_and_says_whether_it_restarted
+    [true, false].each do |restarted|
+      fake = Object.new
+      fake.define_singleton_method(:outdated?) { true }
+      fake.define_singleton_method(:refresh) { restarted }
+      s = serve
+      s.define_singleton_method(:service_installed?) { true }
+      s.define_singleton_method(:service) { fake }
+
+      assert_equal restarted, s.refresh_service
+    end
+  end
+
+  def test_refresh_service_leaves_a_service_that_is_not_outdated_alone
+    fake = Object.new
+    fake.define_singleton_method(:outdated?) { false }
+    fake.define_singleton_method(:refresh) { raise 'must not refresh a current service' }
+    s = serve
+    s.define_singleton_method(:service_installed?) { true }
+    s.define_singleton_method(:service) { fake }
+
+    refute s.refresh_service
+  end
+
+  def test_refresh_service_does_nothing_without_an_installed_service
+    s = serve
+    s.define_singleton_method(:service_installed?) { false }
+    s.define_singleton_method(:service) { raise 'must not be asked' }
+
+    refute s.refresh_service
+  end
+
   def test_stop_ends_the_server_and_forgets_it
     info = started(serve)
 

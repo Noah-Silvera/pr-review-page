@@ -47,6 +47,11 @@ module GenerateReviewArtifact
 
     def current? = files.all? { |path, text| File.file?(path) && File.read(path) == text }
 
+    def outdated?
+      installed = installed_text[STAMP, 1]
+      installed? && !@version.nil? && (installed.nil? || PluginInfo.newer?(@version, installed))
+    end
+
     def install
       check_manager
       files.each do |path, text|

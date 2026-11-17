@@ -132,6 +132,8 @@ module GenerateReviewArtifact
       start[:url]
     end
 
+    def refresh_service = service_installed? && service.outdated? && service.refresh
+
     def service_installed?
       Service.new(port: 0, command: [], home: @home).installed?
     rescue Service::Unavailable

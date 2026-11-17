@@ -3,6 +3,15 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.6.35
+
+- The first session you start after an update now restarts the review page server when it is
+  installed as a service and still stamped with an older plugin version, and tells Claude so. It
+  also reports a setup or upgrade that is due, once per plugin version, so Claude asks you about
+  the new settings at the start of that session instead of waiting for a review command. Neither
+  happens in an unattended run. Claude Code has no hook that runs at the moment of `/plugin update`,
+  so the restart waits for the next session start.
+
 ## 0.6.34
 
 - The pinned review page server is now 0.2.0, which is the build that holds a review request for

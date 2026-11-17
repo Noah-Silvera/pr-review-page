@@ -208,6 +208,22 @@ class ServiceTest < Minitest::Test
                   %w[systemctl --user enable --now framework-review-page.service]], @calls
   end
 
+  def test_outdated_is_true_only_for_an_installed_unit_stamped_with_an_older_version
+    refute service(version: '0.3.0').outdated?
+    service(version: '0.2.0').install
+    refute service(version: '0.2.0').outdated?
+    refute service(version: '0.1.0').outdated?
+    refute service(version: nil).outdated?
+    assert service(version: '0.2.1').outdated?
+    assert service(version: '0.10.0').outdated?
+  end
+
+  def test_outdated_is_true_for_an_installed_unit_with_no_stamp
+    service(version: nil).install
+
+    assert service(version: '0.2.0').outdated?
+  end
+
   def test_refresh_does_nothing_when_not_installed
     refute service.refresh
     assert_empty @calls
