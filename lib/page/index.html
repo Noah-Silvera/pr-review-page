@@ -49,6 +49,8 @@ a { color: var(--accent); } a:hover { color: var(--accent-ink); }
 .side-f .who-bot { color: var(--muted); font-style: italic; }
 .side-f .s { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-f.blk .s { font-weight: 600; color: var(--fg); }
+.side-asks { display: flex; align-items: center; gap: 6px; margin: 0 10px 8px; font-size: 12px; color: var(--fg-2); }
+.side-f.ask-s { grid-template-columns: 10px 1fr auto; }
 .side-f.parked { grid-template-columns: 10px 1fr auto; opacity: .6; }
 .side-f.fin { grid-template-columns: 10px 1fr auto; }
 .side-f.fin.parked { grid-template-columns: 10px 1fr auto auto; }
@@ -661,21 +663,30 @@ function sideComments() {
   const add = (sha, item) => { const i = commitIndex(sha); const slot = i >= 0 ? i : rewrittenOf(sha) ? sha : -1; if (!by.has(slot)) by.set(slot, []); by.get(slot).push(item); };
   for (const f of list()) if (!isDropped(f))
     add(f.commit, { href: `#finding-${f.id}`, id: f.id, kind: f.label, blocking: f.tag === 'blocking', parked: !!f.parked && ghState(f) !== 'posted', finalized: !!f.finalized && f.source !== 'github' && ghState(f) !== 'posted', who: f.source === 'github' ? f.author : null, bot: isBot(f.author, S.gh[f.id]?.author_bot), text: f.source === 'github' ? plainLine(f.subject, f.body) : f.subject, title: `${f.label || 'comment'} · ${status(f).text}` });
-  for (const t of threadList()) if (t.status !== 'resolved' && t.anchor?.kind === 'line')
-    add(t.anchor.commit, { href: commitHref(t.anchor.commit) || '#', kind: 'ask', text: String(t.messages?.[0]?.text || '').split('\n')[0].slice(0, 120), title: `Your question · ${t.status}` });
+  for (const t of threadList()) if (t.status !== 'resolved' && (t.anchor?.kind === 'line' || t.anchor?.kind === 'finding'))
+    add(t.anchor.commit, { href: t.anchor.kind === 'finding' ? `#finding-${t.anchor.finding_id}` : commitHref(t.anchor.commit) || '#', kind: 'ask', ask: t.status, text: String(t.messages?.[0]?.text || '').split('\n')[0].slice(0, 120), title: `Your question · ${ASK_STATE[t.status]?.title || t.status}` });
   return by;
 }
+const ASK_STATE = {
+  held: { pill: 'to send', cls: '', title: 'not sent to Claude yet' },
+  sent: { pill: 'waiting', cls: '', title: 'waiting for Claude' },
+  answered: { pill: 'answered', cls: 'purple', title: 'Claude answered, not resolved' },
+};
 function sidebar(active) {
   const by = sideComments();
   const old = (S.data.rewritten_commits || []).filter((c) => by.has(c.sha));
-  const item = (x) => h('a', { class: `side-f${x.blocking ? ' blk' : ''}${x.parked ? ' parked' : ''}${x.finalized ? ' fin' : ''}`, href: x.href, title: `${x.title}: ${x.who ? `@${x.who}: ` : ''}${x.text}`, 'aria-current': x.id && x.id === active.finding ? 'true' : null },
+  const item = (x) => h('a', { class: `side-f${x.blocking ? ' blk' : ''}${x.parked ? ' parked' : ''}${x.finalized ? ' fin' : ''}${x.ask ? ' ask-s' : ''}`, href: x.href, title: `${x.title}: ${x.who ? `@${x.who}: ` : ''}${x.text}`, 'aria-current': x.id && x.id === active.finding ? 'true' : null },
     h('span', { class: `dot ${x.kind}${x.who && !x.bot && !['issue', 'suggestion', 'question', 'praise'].includes(x.kind) ? ' who' : ''}`, style: x.who && !x.bot ? `--hue: ${Math.round(humanHue(x.who))}` : '', 'aria-hidden': 'true' }),
     h('span', { class: 's' }, x.who ? [h('span', { class: x.bot ? 'who-bot' : 'who-human', style: x.bot ? '' : `--hue: ${Math.round(humanHue(x.who))}` }, `@${x.who}`), `: ${x.text}`] : x.text),
     x.finalized ? h('span', { class: 'muted', title: 'Finalized', 'aria-label': 'Finalized' }, '✓') : null,
-    x.parked ? h('span', { class: 'pill', style: 'padding: 0 6px; font-size: 11px' }, 'parked') : null);
+    x.parked ? h('span', { class: 'pill', style: 'padding: 0 6px; font-size: 11px' }, 'parked') : null,
+    x.ask && ASK_STATE[x.ask] ? h('span', { class: `pill ${ASK_STATE[x.ask].cls}`, style: 'padding: 0 6px; font-size: 11px' }, ASK_STATE[x.ask].pill) : null);
+  const asks = [...by.values()].flat().filter((x) => x.ask);
+  const askCounts = Object.entries(ASK_STATE).map(([k, v]) => [asks.filter((x) => x.ask === k).length, v.pill]).filter(([n]) => n);
   const kinds = new Set([...by.values()].flat().map((x) => x.kind));
   return h('nav', { class: `side${S.navOpen ? ' open' : ''}`, id: 'side', 'aria-label': 'Commits and comments' },
     h('p', { class: 'eyebrow' }, 'Commits and comments'),
+    askCounts.length ? h('p', { class: 'side-asks', title: 'Your open questions to Claude, by state' }, h('span', { class: 'dot ask', 'aria-hidden': 'true' }), `${asks.length} open ${asks.length === 1 ? 'question' : 'questions'}: `, askCounts.map(([n, label]) => `${n} ${label}`).join(' · ')) : null,
     S.data.commits.map((c, i) => [
       h('a', { class: 'side-c', href: `#commit-${i + 1}`, 'aria-current': active.commit === i + 1 ? 'page' : null },
         h('span', { class: 'n' }, String(i + 1)), h('span', { class: 'tt' }, c.title), h('span', { class: 'ct' }, String((by.get(i) || []).length))),
