@@ -1,7 +1,7 @@
 name: Review page server release
 
 # Builds the review page server for Linux (static musl, so no glibc version to match)
-# and macOS, and attaches the binaries and their checksums to a GitHub release.
+# and attaches the binaries and their checksums to a GitHub release.
 # Push a tag named review-page-server-v<version>, where <version> is the version in
 # servers/review-page/Cargo.toml. The plugin pins the version and checksums in its
 # server.json, so a plugin update does not re-download the server.
@@ -24,8 +24,6 @@ jobs:
         include:
           - { target: x86_64-unknown-linux-musl, os: ubuntu-latest, musl: true }
           - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm, musl: true }
-          - { target: aarch64-apple-darwin, os: macos-15, musl: false }
-          - { target: x86_64-apple-darwin, os: macos-15, musl: false }
     steps:
       - uses: actions/checkout@v4
       - name: Check the tag matches Cargo.toml
@@ -42,7 +40,6 @@ jobs:
       - name: Add the target
         run: rustup target add ${{ matrix.target }}
       - name: Test
-        if: "!contains(matrix.target, 'x86_64-apple')"
         working-directory: servers/review-page
         run: cargo test --release --target ${{ matrix.target }}
       - name: Build
