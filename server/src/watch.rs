@@ -22,6 +22,7 @@ pub struct Config {
     pub gh_timeout: Duration,
     pub interval: Duration,
     pub round_settle: Duration,
+    pub review_settle: Duration,
     pub repos: Vec<(String, String)>,
     pub sync: Option<Vec<String>>,
     pub round_status: Option<Vec<String>>,
@@ -31,7 +32,7 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { state_dir: None, gh: "gh".into(), gh_timeout: GH_TIMEOUT, interval: Duration::from_secs(300), round_settle: Duration::from_secs(1800), repos: Vec::new(), sync: None, round_status: None, review: None, round: None }
+        Config { state_dir: None, gh: "gh".into(), gh_timeout: GH_TIMEOUT, interval: Duration::from_secs(300), round_settle: Duration::from_secs(1800), review_settle: Duration::from_secs(1800), repos: Vec::new(), sync: None, round_status: None, review: None, round: None }
     }
 }
 
@@ -68,6 +69,7 @@ struct Shared {
     gh_timeout: Duration,
     interval: Duration,
     round_settle: Duration,
+    review_settle: Duration,
     repos: Vec<(String, String)>,
     sync: Cmd,
     round_status: Cmd,
@@ -151,6 +153,7 @@ pub fn start(cfg: Config, db: &str) -> Arc<Dispatcher> {
         gh_timeout: cfg.gh_timeout,
         interval: cfg.interval,
         round_settle: cfg.round_settle,
+        review_settle: cfg.review_settle,
         repos: cfg.repos,
         sync: Cmd::new("--sync-command", cfg.sync),
         round_status: Cmd::new("--round-status-command", cfg.round_status),
@@ -371,8 +374,13 @@ fn check_repo(sh: &Shared, conn: &Connection, disp: &Dispatcher, owner: &str, re
     let query = format!("q=is:pr is:open review-requested:@me repo:{owner}/{repo}");
     let found = gh_json(sh, &["api", "-X", "GET", "search/issues", "-f", &query, "-f", "per_page=100"])?;
     let items = found["items"].as_array().ok_or("no items in the search result")?;
-    for number in items.iter().filter_map(|i| i["number"].as_u64()) {
-        let key = format!("{owner}/{repo}/{number}");
+    let requested: Vec<String> = items.iter().filter_map(|i| i["number"].as_u64()).map(|n| format!("{owner}/{repo}/{n}")).collect();
+    let prefix = format!("{owner}/{repo}/");
+    let waiting: Vec<String> = conn.prepare("SELECT key FROM review_requested")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    for gone in waiting.iter().filter(|k| k.starts_with(&prefix) && !requested.contains(k)) {
+        conn.execute("DELETE FROM review_requested WHERE key=?1", [gone])?;
+    }
+    for key in requested {
         let known = conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM pages WHERE key=?1) OR EXISTS(SELECT 1 FROM dispatched_reviews WHERE key=?1)",
             [&key],
@@ -381,9 +389,15 @@ fn check_repo(sh: &Shared, conn: &Connection, disp: &Dispatcher, owner: &str, re
         if known || setting_bool(conn, "dispatch_on") != Some(true) || !sh.review.enabled() {
             continue;
         }
+        conn.execute("INSERT OR IGNORE INTO review_requested(key, since) VALUES(?1, ?2)", params![key, now_ms()])?;
+        let since: i64 = conn.query_row("SELECT since FROM review_requested WHERE key=?1", [&key], |r| r.get(0))?;
+        if now_ms() - since < sh.review_settle.as_millis() as i64 {
+            continue;
+        }
         if cap_reached(conn, disp, Kind::Review) {
             break;
         }
+        conn.execute("DELETE FROM review_requested WHERE key=?1", [&key])?;
         conn.execute("INSERT INTO dispatched_reviews(key, at) VALUES(?1, ?2)", params![key, utc_now(conn, ISO)])?;
         disp.enqueue(Job { key, kind: Kind::Review });
     }

@@ -237,11 +237,12 @@ module GenerateReviewArtifact
 
     def dispatch_args
       settle = Config.dig('dispatch', 'round_settle')
+      review_settle = Config.dig('dispatch', 'review_settle')
       sync = [*cli_command, 'sync', '--key', '{key}']
       status = [*cli_command, 'round', 'status', '{key}']
       review = Config.dig('dispatch', 'review_command') || REVIEW_COMMAND
       round = Config.dig('dispatch', 'round_command') || ROUND_COMMAND
-      [*(['--round-settle', settle.to_s] if settle), '--state-dir', state_dir, '--sync-command', JSON.generate(sync), '--round-status-command', JSON.generate(status),
+      [*(['--round-settle', settle.to_s] if settle), *(['--review-settle', review_settle.to_s] if review_settle), '--state-dir', state_dir, '--sync-command', JSON.generate(sync), '--round-status-command', JSON.generate(status),
        '--review-command', JSON.generate(review), '--round-command', JSON.generate(round)]
     end
 

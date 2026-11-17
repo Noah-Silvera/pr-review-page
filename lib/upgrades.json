@@ -13,5 +13,10 @@
     "version": "0.6.21",
     "keys": ["repro.publish.auto"],
     "note": "publishes each reproduced repro to its branch when repro upload runs, without waiting for a sync, so you never see an unpublished reproduction. Default off. Review comments and review submits still go out only through sync."
+  },
+  {
+    "version": "0.6.33",
+    "keys": ["dispatch.review_settle"],
+    "note": "how long a review request must stand before a review is dispatched (default 1800 seconds, 30 minutes; 0 = no wait), so a request withdrawn within that time starts nothing. Only matters when dispatch_on is on."
   }
 ]

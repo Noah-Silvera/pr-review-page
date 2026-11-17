@@ -378,6 +378,13 @@ class ServeTest < Minitest::Test
     assert_includes args, '--round-settle 0'
   end
 
+  def test_the_review_settle_becomes_a_server_argument
+    configure('dispatch' => { 'review_settle' => 600 })
+    started(serve)
+
+    assert_includes args, '--review-settle 600'
+  end
+
   def test_the_default_commands_run_this_cli_and_claude
     started(serve)
     cli = [RbConfig.ruby, File.expand_path('../main.rb', __dir__)]

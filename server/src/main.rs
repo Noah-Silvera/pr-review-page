@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS backup_status(id INTEGER PRIMARY KEY CHECK(id=1), at 
 CREATE TABLE IF NOT EXISTS watch_status(id INTEGER PRIMARY KEY CHECK(id=1), at TEXT NOT NULL, ok INTEGER NOT NULL, error TEXT);
 CREATE TABLE IF NOT EXISTS watch_seen(key TEXT PRIMARY KEY, updated_at TEXT NOT NULL, head_sha TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS dispatched_reviews(key TEXT PRIMARY KEY, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS review_requested(key TEXT PRIMARY KEY, since INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS dispatches(id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT NOT NULL, kind TEXT NOT NULL, started_at TEXT NOT NULL, finished_at TEXT, exit_code INTEGER, log TEXT, error TEXT);
 ";
 const ISO: &str = "%Y-%m-%dT%H:%M:%SZ";
@@ -176,6 +177,14 @@ fn parse_args() -> Args {
                 Ok(n) => watch.round_settle = Duration::from_millis(n),
                 _ => usage(),
             },
+            ("--review-settle", Some(v)) => match v.parse::<u64>() {
+                Ok(n) if n <= 86400 => watch.review_settle = Duration::from_secs(n),
+                _ => usage(),
+            },
+            ("--review-settle-ms", Some(v)) => match v.parse::<u64>() {
+                Ok(n) => watch.review_settle = Duration::from_millis(n),
+                _ => usage(),
+            },
             ("--gh-timeout-ms", Some(v)) => match v.parse::<u64>() {
                 Ok(n) if n > 0 => watch.gh_timeout = Duration::from_millis(n),
                 _ => usage(),
@@ -207,7 +216,7 @@ fn parse_args() -> Args {
 
 fn usage() -> ! {
     eprintln!("usage: review-site --bind <ip:port> --db <path> --allow-host <host[:port]> [--allow-host ...] [--threads N] [--idle-exit SECS]");
-    eprintln!("       [--backup-dir DIR] [--backup-keep N] [--no-backup] [--state-dir DIR] [--gh PATH] [--watch-interval SECS] [--round-settle SECS] [--watch-repo owner/name ...]");
+    eprintln!("       [--backup-dir DIR] [--backup-keep N] [--no-backup] [--state-dir DIR] [--gh PATH] [--watch-interval SECS] [--round-settle SECS] [--review-settle SECS] [--watch-repo owner/name ...]");
     eprintln!("       [--sync-command JSON] [--round-status-command JSON] [--review-command JSON] [--round-command JSON]");
     exit(2);
 }

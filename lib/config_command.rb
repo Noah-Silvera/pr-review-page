@@ -28,10 +28,11 @@ module GenerateReviewArtifact
       'watch.interval' => { kind: :int, range: 60..86_400, about: 'seconds between GitHub checks of known pages; unset = 300' },
       'watch.repos' => { kind: :strings, about: 'owner/name repos searched for review requests; unset = none' },
       'dispatch.review_command' => { kind: :command, about: 'JSON argv started for a new review request ({key} {owner} {repo} {number} {url}); unset = claude -p /framework-review-page:review {key}' },
+      'dispatch.review_settle' => { kind: :int, range: 0..86_400, about: 'seconds a review request must stand before a review starts, 0 = no wait; unset = 1800' },
       'dispatch.round_settle' => { kind: :int, range: 0..86_400, about: 'seconds a pull request must stay unchanged before a round starts, 0 = no wait; unset = 1800' },
       'dispatch.round_command' => { kind: :command, about: 'JSON argv started for a new review round; unset = claude -p /framework-review-page:round {key}' }
     }.freeze
-    USAGE = 'config show | config set <key> <value> | config unset <key>   (keys: site_url page_url server_bin terms_file extensions server.bind server.allow_hosts server.db server.backup.on server.backup.dir server.backup.keep watch.interval watch.repos dispatch.review_command dispatch.round_command dispatch.round_settle; extensions and the list keys take several values)'.freeze
+    USAGE = 'config show | config set <key> <value> | config unset <key>   (keys: site_url page_url server_bin terms_file extensions server.bind server.allow_hosts server.db server.backup.on server.backup.dir server.backup.keep watch.interval watch.repos dispatch.review_command dispatch.round_command dispatch.round_settle dispatch.review_settle; extensions and the list keys take several values)'.freeze
 
     REPO_USAGE = 'config show --repo <owner/name> | config set --repo <owner/name> <key> <value...> | config unset --repo <owner/name> <key>'.freeze
 

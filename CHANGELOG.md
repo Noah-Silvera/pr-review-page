@@ -3,6 +3,13 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.6.33
+
+- A review request now has to stand for 30 minutes before the server starts a review for it, so a
+  request that is withdrawn within that time starts nothing. Withdrawing it and asking again
+  restarts the wait. Change the wait with `config set dispatch.review_settle <seconds>` (0 = no
+  wait). Needs the new server build; `serve restart` after updating.
+
 ## 0.6.32
 
 - The review page sidebar now lists every open question you asked Claude, including ones asked

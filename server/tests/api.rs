@@ -771,7 +771,7 @@ mod watching {
             .arg(dir.join("gh"))
             .args(["--sync-command", &cmd("sync"), "--review-command", &cmd("review"), "--round-command", &cmd("round")])
             .args(["--round-status-command", &json!([format!("{d}/status.sh"), "{key}"]).to_string()])
-            .args(["--round-settle", "0"])
+            .args(["--round-settle", "0", "--review-settle", "0"])
             .args(extra)
             .stderr(Stdio::null())
             .spawn()
@@ -905,6 +905,30 @@ mod watching {
         settings(&s, json!({ "dispatch_on": true, "dispatch_reviews_per_day": 0 }));
         assert!(until(8, || count(&s, "cmd-log", "review end") == 3));
         assert!(until(5, || get(&s, "/settings").body.contains("3 reviews (no cap)")));
+    }
+
+    #[test]
+    fn a_review_waits_until_the_request_has_stood_for_the_settle_window() {
+        let s = start_watch(&["--watch-repo", "acme/shop", "--review-settle-ms", "1500"]);
+        std::fs::write(s.dir.join("search.json"), r#"{"items":[{"number":9}]}"#).unwrap();
+        settings(&s, json!({ "dispatch_on": true }));
+        two_ticks(&s, "search/issues");
+        assert_eq!(count(&s, "cmd-log", "review start"), 0, "still inside the window");
+        assert!(until(5, || count(&s, "cmd-log", "review start acme/shop/9") == 1));
+    }
+
+    #[test]
+    fn a_request_withdrawn_inside_the_window_starts_no_review_and_restarts_the_clock() {
+        let s = start_watch(&["--watch-repo", "acme/shop", "--review-settle-ms", "1500"]);
+        std::fs::write(s.dir.join("search.json"), r#"{"items":[{"number":9}]}"#).unwrap();
+        settings(&s, json!({ "dispatch_on": true }));
+        std::thread::sleep(Duration::from_millis(900));
+        std::fs::write(s.dir.join("search.json"), r#"{"items":[]}"#).unwrap();
+        two_ticks(&s, "search/issues");
+        std::fs::write(s.dir.join("search.json"), r#"{"items":[{"number":9}]}"#).unwrap();
+        std::thread::sleep(Duration::from_millis(800));
+        assert_eq!(count(&s, "cmd-log", "review start"), 0, "the first request's time does not count");
+        assert!(until(5, || count(&s, "cmd-log", "review start acme/shop/9") == 1));
     }
 
     #[test]
