@@ -3,6 +3,16 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.6.37
+
+- "Copy prompt" now copies a prompt that a fresh session can act on, even one that has never
+  seen the plugin: it names the repository, the PR and its GitHub link, says the questions come
+  from the framework-review-page plugin, and gives the commands to list and answer them, plus how
+  to install the plugin if the command is missing. When the page is served by a review page
+  server, the prompt also links to the page and says to point the commands at that server with
+  `REVIEW_SITE_URL` when the session's own server does not have the review. If the browser refuses to copy, the prompt stays on the page in a box you
+  can copy from until you close it.
+
 ## 0.6.36
 
 - When several review skills report the same problem in different words, the review now combines

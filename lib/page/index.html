@@ -499,12 +499,32 @@ function startThread(anchor, text) {
   write(`threads/${id}`, { id, anchor, status: 'held', messages: [{ who: 'reviewer', text: text.trim(), at: now() }], created_at: now() }, 'set')
     .then(() => { S.sel = null; render(); });
 }
+function questionsPrompt() {
+  const { repo, number, url } = pr();
+  const key = `${repo}/${number}`;
+  const served = /^https?:$/.test(location.protocol) && /^\/r\/[^/]+\/[^/]+\/[^/]+(\/|$)/.test(location.pathname);
+  return [
+    `Answer the review questions on ${repo} PR #${number}${url ? ` (${url})` : ''}.`,
+    served ? `Review page: ${location.origin}${location.pathname}` : null,
+    '',
+    'The questions were asked on a review page built by the framework-review-page Claude Code plugin (Noah-Silvera/pr-review-page). Load its review-page skill and follow its "Questions" section:',
+    `1. List the questions: review-page threads --key ${key}`,
+    '   Answer every "sent" thread and ignore "held" ones.',
+    served ? `   If it prints [] (this machine's review server does not have the review), prefix every review-page command with REVIEW_SITE_URL=${location.origin}` : null,
+    '2. Answer each from the code at the commit its anchor names, citing file:line.',
+    `3. Post each answer: review-page answer --key ${key} --thread <id> --text-file <file>`,
+    '',
+    "If there is no review-page command, install the plugin first: claude plugin marketplace add 'Noah-Silvera/pr-review-page#review-page-plugin' && claude plugin install framework-review-page@framework, then start a new session.",
+  ].filter((l) => l !== null).join('\n');
+}
 async function sendBatch() {
   const held = byStatus('held');
-  const prompt = `Answer the review questions on PR #${pr().number}`;
+  const prompt = questionsPrompt();
   const copied = await navigator.clipboard?.writeText(prompt).then(() => true, () => false);
   if (S.canEdit) await Promise.all(held.map((t) => write(`threads/${t.id}`, { status: 'sent', sent_at: now() })));
-  flash(copied ? `Copied. Paste it into a Claude session: “${prompt}”` : `Could not copy. Paste this into a Claude session: “${prompt}”`);
+  if (copied) return flash('Copied. Paste it into a Claude session.');
+  S.promptFallback = prompt;
+  render();
 }
 function sendButton(big) {
   const held = byStatus('held').length, sent = byStatus('sent').length;
@@ -654,6 +674,10 @@ function stale() {
 function banners() {
   const out = [];
   if (S.flash) out.push(h('div', { class: 'banner info', role: 'status' }, S.flash));
+  if (S.promptFallback) out.push(h('div', { class: 'banner info', role: 'status' },
+    h('div', { class: 'row', style: 'justify-content: space-between' }, 'Could not copy. Paste this into a Claude session:',
+      h('button', { class: 'btn quiet small', onclick: () => { S.promptFallback = null; render(); } }, 'Close')),
+    h('textarea', { class: 'input', rows: '10', readonly: true, onfocus: (e) => e.target.select() }, S.promptFallback)));
   const snap = S.snapshot;
   if (snap && snap.head_sha && snap.head_sha !== pr().head_sha)
     out.push(h('div', { class: 'banner' }, `New commits since this review was built (head is now ${short(snap.head_sha)}). Code here shows ${short(pr().head_sha)}; ask Claude to rebuild.`));
