@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.6.43
+
+- The copied questions prompt no longer ends with the commands to install the plugin.
+
 ## 0.6.42
 
 - A thread that went through several rounds now shows one draft reply: the latest round's. Earlier
