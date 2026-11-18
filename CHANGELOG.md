@@ -3,6 +3,15 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.6.38
+
+- The copied questions prompt now carries the questions themselves: each one's thread id, file,
+  lines, commit (and finding, when it is about one) and the text asked, so a session can see what
+  it is answering before it runs anything. It opens by saying these are questions the user asked
+  on a review page built by the framework-review-page plugin.
+- The prompt no longer links to the page or suggests `REVIEW_SITE_URL`: the link only works for
+  the person whose server holds the page.
+
 ## 0.6.37
 
 - "Copy prompt" now copies a prompt that a fresh session can act on, even one that has never

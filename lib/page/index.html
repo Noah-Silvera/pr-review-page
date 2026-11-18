@@ -499,23 +499,31 @@ function startThread(anchor, text) {
   write(`threads/${id}`, { id, anchor, status: 'held', messages: [{ who: 'reviewer', text: text.trim(), at: now() }], created_at: now() }, 'set')
     .then(() => { S.sel = null; render(); });
 }
+function questionLine(t) {
+  const a = t.anchor || {};
+  const lines = a.start && a.end && a.start !== a.end ? `${a.start}-${a.end}` : (a.end || a.start);
+  const where = `${a.path}${lines ? `:${lines}` : ''} at ${short(a.commit)}${a.finding_id ? ` (finding ${a.finding_id})` : ''}`;
+  const asked = [...(t.messages || [])].reverse().find((m) => m.who === 'reviewer')?.text || '';
+  return `- ${t.id}, ${where}:\n${asked.trim().split('\n').map((l) => `    ${l}`).join('\n')}`;
+}
 function questionsPrompt() {
   const { repo, number, url } = pr();
   const key = `${repo}/${number}`;
-  const served = /^https?:$/.test(location.protocol) && /^\/r\/[^/]+\/[^/]+\/[^/]+(\/|$)/.test(location.pathname);
+  const waiting = threadList().filter((t) => t.status === 'held' || t.status === 'sent');
   return [
-    `Answer the review questions on ${repo} PR #${number}${url ? ` (${url})` : ''}.`,
-    served ? `Review page: ${location.origin}${location.pathname}` : null,
+    `Answer the questions the user asked on the review page built by the framework-review-page Claude Code plugin (Noah-Silvera/pr-review-page) for ${repo} PR #${number}${url ? ` (${url})` : ''}.`,
     '',
-    'The questions were asked on a review page built by the framework-review-page Claude Code plugin (Noah-Silvera/pr-review-page). Load its review-page skill and follow its "Questions" section:',
+    'The questions:',
+    ...waiting.map(questionLine),
+    '',
+    'Load the plugin\'s review-page skill and follow its "Questions" section:',
     `1. List the questions: review-page threads --key ${key}`,
     '   Answer every "sent" thread and ignore "held" ones.',
-    served ? `   If it prints [] (this machine's review server does not have the review), prefix every review-page command with REVIEW_SITE_URL=${location.origin}` : null,
     '2. Answer each from the code at the commit its anchor names, citing file:line.',
     `3. Post each answer: review-page answer --key ${key} --thread <id> --text-file <file>`,
     '',
     "If there is no review-page command, install the plugin first: claude plugin marketplace add 'Noah-Silvera/pr-review-page#review-page-plugin' && claude plugin install framework-review-page@framework, then start a new session.",
-  ].filter((l) => l !== null).join('\n');
+  ].join('\n');
 }
 async function sendBatch() {
   const held = byStatus('held');
