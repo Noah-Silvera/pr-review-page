@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.6.45
+
+- The skill and `review-page help` no longer say the server always stops after 15 idle minutes: it keeps running while it watches your pages' pull requests, the default.
+
 ## 0.6.44
 
 - The README links the updated walkthrough, and says the server keeps running while it watches your pages' pull requests.

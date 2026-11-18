@@ -6,7 +6,7 @@ license: MIT
 
 # Review page
 
-The page is the reviewer's, GitHub is the truth, and Claude only moves between them. The CLI is `review-page` (the plugin's `bin/`, Ruby 3.4+, `gh` signed in). It talks to a small local server that holds the page; with no `site_url` configured it starts one on `127.0.0.1` by itself and stops it after 15 idle minutes. Exit codes: 0 ok, 1 refused (the message says what to fix), 2 usage, 3 could not check (GitHub or the server is unreachable), 4 blocked until setup or an upgrade is done (see Before anything else). Quote an exit 3, never treat it as a pass.
+The page is the reviewer's, GitHub is the truth, and Claude only moves between them. The CLI is `review-page` (the plugin's `bin/`, Ruby 3.4+, `gh` signed in). It talks to a small local server that holds the page; with no `site_url` configured it starts one on `127.0.0.1` by itself, which keeps running while it watches the pages' pull requests (the default) and with `watch_on` off stops after 15 idle minutes. Exit codes: 0 ok, 1 refused (the message says what to fix), 2 usage, 3 could not check (GitHub or the server is unreachable), 4 blocked until setup or an upgrade is done (see Before anything else). Quote an exit 3, never treat it as a pass.
 
 A page's key is `<owner>/<repo>/<number>`. Each review has a state directory, `$XDG_STATE_HOME/framework-review-page/reviews/<owner>/<repo>/<number>/` (`~/.local/state` by default), that `build` and `publish` use unless told otherwise; it holds `build/` and the `url` that `publish` writes. `findings.json` can live anywhere outside the repository.
 
@@ -233,7 +233,7 @@ Settings that differ per repository (`review-page config show --repo owner/name`
 
 ### Links that keep working
 
-The local server keeps the same port across restarts, but it exits after 15 idle minutes, so an old link dies unless something starts it again.
+The local server keeps the same port across restarts. It keeps running while it watches the pages' pull requests (the default), but with `watch_on` off it exits after 15 idle minutes, and a reboot stops it either way, so an old link dies unless something starts it again.
 
 - Before you hand out a link to an existing page (the user asks for it again, or you mention it after a pause), run `review-page serve ensure`. It prints the server's address and starts the server if needed. `publish` and `sync` already do this.
 - When the page shows "The review server has stopped", run `review-page serve ensure` and tell the user to reload.
