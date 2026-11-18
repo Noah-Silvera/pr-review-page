@@ -3,6 +3,11 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.6.41
+
+- Nothing changes in the plugin. The README's "When something goes wrong" now covers a marketplace
+  `add` that fails over SSH or asks for a GitHub username, and an install that cannot find the plugin.
+
 ## 0.6.40
 
 - The install line in the copied questions prompt now adds the marketplace by its https URL. The
