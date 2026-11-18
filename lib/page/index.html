@@ -283,6 +283,9 @@ const queuedReplies = () => Object.entries(S.assess).filter(([, a]) => a && repl
 const findingForThread = (thread) => (S.findings[thread] ? thread : Object.keys(S.gh).find((id) => S.findings[id] && S.gh[id]?.thread_id === thread) || null);
 const repliesFor = (f) => Object.entries(S.assess).filter(([, a]) => a && findingForThread(a.thread) === f.id)
   .map(([id, a]) => ({ id, ...a })).sort((x, y) => (Number(x.round) || Infinity) - (Number(y.round) || Infinity) || x.id.localeCompare(y.id));
+const supersededDraft = (a, mine) => a.round != null && (S.ghReply[a.id]?.state || 'none') === 'none' && a.reply_decision !== 'approved'
+  && (a.reply_decision === 'dropped' || a.reply_body == null || a.reply_body === a.draft_reply)
+  && mine.some((b) => Number(b.round) > Number(a.round) && replyText(b));
 function replyEditor(a) {
   const st = replyStatus(a.id, a);
   const g = S.ghReply[a.id];
@@ -326,7 +329,7 @@ function postedThread(f) {
   const gh = S.gh[f.id] || {};
   const mine = repliesFor(f);
   const sent = mine.filter((a) => replyStatus(a.id, a).key === 'posted');
-  const open = mine.filter((a) => replyStatus(a.id, a).key !== 'posted');
+  const open = mine.filter((a) => replyStatus(a.id, a).key !== 'posted' && !supersededDraft(a, mine));
   return h('section', { class: 'card pad stack', id: 'f-thread', style: 'gap: 14px' },
     h('h2', { style: 'font-size: 15px' }, 'Thread on GitHub'),
     threadMessage(gh.author || f.author, gh.body_synced ?? f.body, gh.url, null, gh.author_bot),

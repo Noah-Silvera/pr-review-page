@@ -3,6 +3,13 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.6.42
+
+- A thread that went through several rounds now shows one draft reply: the latest round's. Earlier
+  rounds' drafts that never reached GitHub, and that you left unedited or dropped, no longer stack
+  up under the finding. Replies you edited, added to your review or posted still show. Pages
+  published before this version keep their old page code, so they still show every round's draft.
+
 ## 0.6.41
 
 - Nothing changes in the plugin. The README's "When something goes wrong" now covers a marketplace
