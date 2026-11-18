@@ -522,7 +522,7 @@ function questionsPrompt() {
     '2. Answer each from the code at the commit its anchor names, citing file:line.',
     `3. Post each answer: review-page answer --key ${key} --thread <id> --text-file <file>`,
     '',
-    "If there is no review-page command, install the plugin first: claude plugin marketplace add 'Noah-Silvera/pr-review-page#review-page-plugin' && claude plugin install framework-review-page@framework, then start a new session.",
+    "If there is no review-page command, install the plugin first: claude plugin marketplace add 'https://github.com/Noah-Silvera/pr-review-page.git#review-page-plugin' && claude plugin install framework-review-page@framework, then start a new session.",
   ].join('\n');
 }
 async function sendBatch() {

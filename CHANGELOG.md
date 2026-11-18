@@ -3,6 +3,12 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.6.40
+
+- The install line in the copied questions prompt now adds the marketplace by its https URL. The
+  short `Noah-Silvera/pr-review-page` form clones over SSH, which fails for anyone without a GitHub SSH
+  key; the https URL works with a `gh` login.
+
 ## 0.6.39
 
 - Guided setup now offers to keep Claude Code's auto-update on for the marketplace you installed this
