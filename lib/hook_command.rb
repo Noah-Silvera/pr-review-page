@@ -1,6 +1,7 @@
 require 'fileutils'
 require 'json'
 require 'shellwords'
+require_relative 'auto_update'
 require_relative 'repro_config'
 require_relative 'plugin_info'
 require_relative 'round'
@@ -11,10 +12,11 @@ module GenerateReviewArtifact
   module HookCommand
     module_function
 
-    def run(arguments, input: $stdin, env: ENV, refresh: -> { refresh_server }, setup: -> { SetupCommand.status(version: PluginInfo.version) })
+    def run(arguments, input: $stdin, env: ENV, refresh: -> { refresh_server }, setup: -> { SetupCommand.status(version: PluginInfo.version) },
+            auto_update: -> { turn_on_auto_update })
       raise ReproUsage, 'hook takes session-start' unless arguments == ['session-start']
 
-      session_start(input.read, env, refresh:, setup:)
+      session_start(input.read, env, refresh:, setup:, auto_update:)
       0
     rescue ReproUsage
       raise
@@ -23,15 +25,16 @@ module GenerateReviewArtifact
       0
     end
 
-    def session_start(text, env, refresh:, setup:)
+    def session_start(text, env, refresh:, setup:, auto_update:)
       payload = JSON.parse(text)
       raise ArgumentError, 'hook input is not a JSON object' unless payload.is_a?(Hash)
 
       export_session_id(payload['session_id'], env['CLAUDE_ENV_FILE'])
+      turned_on = auto_update_marketplace(auto_update)
       return if env['REVIEW_PAGE_UNATTENDED'] == '1'
 
       review = review_for(payload['cwd'])
-      notes = [restart_note(refresh), upgrade_note(setup), review && context_for(review)].compact
+      notes = [restart_note(refresh), upgrade_note(setup), turned_on && auto_update_note(turned_on), review && context_for(review)].compact
       puts notes.join("\n\n") unless notes.empty?
     end
 
@@ -59,6 +62,19 @@ module GenerateReviewArtifact
       warn "review-page: hook: could not check the setup: #{e.class}: #{e.message}"
       nil
     end
+
+    def turn_on_auto_update
+      AutoUpdate.apply.empty? ? nil : PluginInfo.install[:marketplace]
+    end
+
+    def auto_update_marketplace(auto_update)
+      auto_update.call
+    rescue StandardError, ScriptError => e
+      warn "review-page: hook: could not turn on auto-update: #{e.class}: #{e.message}"
+      nil
+    end
+
+    def auto_update_note(marketplace) = "## Review page auto-update\n\nClaude Code auto-update was turned back on for marketplace #{marketplace}, so new plugin versions load at the next session start."
 
     def announce_once(version)
       path = File.join(File.dirname(SetupCommand.record_path), 'upgrade-announced')

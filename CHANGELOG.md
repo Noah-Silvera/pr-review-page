@@ -3,6 +3,15 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.6.39
+
+- Guided setup now offers to keep Claude Code's auto-update on for the marketplace you installed this
+  plugin from, so new versions arrive by themselves at your next session instead of waiting for you
+  to run `/plugin update`. Answer yes and `review-page config set auto_update yes` turns it on right
+  away and turns it back on at each session start if something switched it off. Left unset, nothing
+  is touched.
+- If you set up an earlier version, setup asks you about it once.
+
 ## 0.6.38
 
 - The copied questions prompt now carries the questions themselves: each one's thread id, file,

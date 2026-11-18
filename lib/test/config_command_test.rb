@@ -145,6 +145,62 @@ class ConfigCommandTest < Minitest::Test
                    'dispatch' => { 'review_command' => ['review-bot', '{url}'], 'round_settle' => 0 } }, stored)
   end
 
+  def replacing(mod, name, value)
+    original = mod.method(name)
+    mod.define_singleton_method(name) { |*, **| value.respond_to?(:call) ? value.call : value }
+    yield
+  ensure
+    mod.define_singleton_method(name, original)
+  end
+
+  def with_install(changed, applicable: true, &block)
+    install = { plugins_dir: '/p', marketplace: 'acme', plugin: 'framework-review-page' }
+    replacing(GenerateReviewArtifact::PluginInfo, :install, install) do
+      replacing(GenerateReviewArtifact::AutoUpdate, :apply, changed) do
+        replacing(GenerateReviewArtifact::AutoUpdate, :applicable?, applicable, &block)
+      end
+    end
+  end
+
+  def test_auto_update_is_stored_as_a_boolean_and_applied_at_once
+    out = nil
+    with_install(['/p/known_marketplaces.json']) { out = run_cmd('set', 'auto_update', 'yes') }
+
+    assert_equal true, stored['auto_update']
+    assert_includes out, 'auto_update set to true'
+    assert_includes out, 'auto-update turned on for marketplace acme: /p/known_marketplaces.json'
+  end
+
+  def test_auto_update_already_on_says_so
+    out = nil
+    with_install([]) { out = run_cmd('set', 'auto_update', 'yes') }
+
+    assert_includes out, 'auto-update was already on for this marketplace'
+  end
+
+  def test_auto_update_on_a_copy_that_is_not_installed_from_github_says_not_applicable
+    out = nil
+    with_install([], applicable: false) { out = run_cmd('set', 'auto_update', 'yes') }
+
+    assert_includes out, 'not applicable'
+  end
+
+  def test_auto_update_no_is_stored_and_applies_nothing
+    out = nil
+    replacing(GenerateReviewArtifact::AutoUpdate, :apply, -> { flunk 'applied' }) { out = run_cmd('set', 'auto_update', 'no') }
+
+    assert_equal false, stored['auto_update']
+    assert_equal "auto_update set to false\n", out
+  end
+
+  def test_auto_update_refuses_a_value_that_is_not_yes_or_no_and_unsets
+    assert_raises(CC::Refused) { run_cmd('set', 'auto_update', 'maybe') }
+    run_cmd('set', 'auto_update', 'no')
+
+    assert_match(/auto_update removed/, run_cmd('unset', 'auto_update'))
+    refute stored.key?('auto_update')
+  end
+
   def test_server_keys_are_shown_with_their_source_and_unset_prunes_empty_parents
     run_cmd('set', 'server.backup.keep', '30')
 

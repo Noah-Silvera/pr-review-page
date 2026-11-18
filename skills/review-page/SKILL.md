@@ -113,6 +113,7 @@ Run this when `review-page setup status` says setup is due, or whenever the user
 
 1. Run `review-page config show` and, if the server answers, `review-page settings get`. Tell the user the current values and where each comes from. A value that comes from an environment variable cannot be changed here: say so.
 2. Go through the options one at a time. For each, say in a sentence what it does and what happens if it is left alone, give the current value, and ask. Skip an option the user does not care about; never ask about all of them in one message.
+   - **Auto-update** (`auto_update`): Claude Code leaves auto-update off for third-party marketplaces, so a new plugin version reaches the user only when they run `/plugin update`. Say that, and recommend yes. `review-page config set auto_update yes` writes the key and turns auto-update on right away for the marketplace this plugin was installed from (it prints what it changed, or that the copy was not installed from a GitHub marketplace); the hook re-applies it at each session start. New versions then load at the next session start. Left unset, nothing is touched, and the user's own toggle in `/plugin` stays theirs.
    - **Shared server** (`site_url`): ask whether the user uses a server someone else runs. If so, set `site_url` to its address and skip the server options below, which are about the server this machine runs.
    - **Server** (`server.bind`, `server.allow_hosts`, `server.db`): the default listens on `127.0.0.1` with a port it keeps, accepts only that address and `localhost`, and keeps its database in the state dir. Ask whether it should listen on another address (so another machine can reach it) or use an existing database file; set only what they name.
    - **Local server binary** (`server_bin`): the default downloads the pinned release. Ask only if the user builds the server themselves.
@@ -216,6 +217,7 @@ The config file is `~/.config/framework-review-page/config.json` (`$XDG_CONFIG_H
 - `page_url` (`REVIEW_SITE_PAGE_URL`): the address printed in links, when it differs from `site_url`.
 - `server_bin` (`REVIEW_SITE_BIN`): a local server binary. Otherwise the pinned release is downloaded on first use.
 - `terms_file` (`GENERATE_REVIEW_ARTIFACT_LOCAL_TERMS`): a file of terms that must not appear in a comment, one per line. Build and sync refuse a comment that contains one unless the PR itself uses it.
+- `auto_update` (no environment variable): `yes` keeps Claude Code's auto-update on for the marketplace this plugin was installed from (`config set` applies it at once, the session-start hook re-applies it); `no` or unset leaves it alone.
 - `extensions` (`REVIEW_PAGE_EXTENSIONS`): Ruby files loaded at startup that can add verbs and a repro publisher. running `review-page` with no arguments lists the verbs they add, and `lib/registry.rb` documents the contract.
 
 `review-page serve start|stop|status` controls the local server directly.

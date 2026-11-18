@@ -1,6 +1,6 @@
 {
   "name": "framework-review-page",
   "description": "Publish a pull request review as an editable page, answer questions on it, and sync it with GitHub.",
-  "version": "0.6.38",
+  "version": "0.6.39",
   "author": { "name": "Framework" }
 }

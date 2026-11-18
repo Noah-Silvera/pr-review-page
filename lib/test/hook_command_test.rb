@@ -21,9 +21,9 @@ class HookCommandTest < Minitest::Test
 
   NOTHING_DUE = { 'version' => '0.7.0', 'setup_due' => false, 'upgrade' => [] }.freeze
 
-  def hook(payload = {}, env: {}, raw: nil, refresh: -> { false }, setup: -> { NOTHING_DUE })
+  def hook(payload = {}, env: {}, raw: nil, refresh: -> { false }, setup: -> { NOTHING_DUE }, auto_update: -> { nil })
     input = StringIO.new(raw || JSON.generate({ 'session_id' => 'sess-1', 'cwd' => @checkout, 'source' => 'startup' }.merge(payload)))
-    capture_io { @code = Hook.run(['session-start'], input:, env:, refresh:, setup:) }
+    capture_io { @code = Hook.run(['session-start'], input:, env:, refresh:, setup:, auto_update:) }
   end
 
   def upgrade_due(version) = { 'version' => version, 'set_up_at' => '0.6.0', 'setup_due' => false, 'upgrade' => [{ 'version' => version, 'keys' => ['dispatch.review_settle'], 'settings' => [], 'note' => 'wait before reviewing' }] }
@@ -113,6 +113,34 @@ class HookCommandTest < Minitest::Test
 
     assert_includes out, 'Round 1 (the newest) was recorded against head'
     refute_includes out, '## '
+  end
+
+  def test_turning_auto_update_back_on_is_said_once_in_one_section
+    out, = hook(auto_update: -> { 'acme' })
+
+    assert_includes out, '## Review page auto-update'
+    assert_includes out, 'turned back on for marketplace acme'
+    assert_equal 1, out.scan('## Review page auto-update').size
+  end
+
+  def test_auto_update_already_on_prints_nothing
+    assert_equal ['', ''], hook(auto_update: -> { nil })
+  end
+
+  def test_auto_update_is_applied_but_not_announced_when_unattended
+    called = false
+    out, = hook(env: { 'REVIEW_PAGE_UNATTENDED' => '1' }, auto_update: -> { called = true && 'acme' })
+
+    assert called
+    assert_equal '', out
+  end
+
+  def test_a_failing_auto_update_never_fails_the_hook
+    out, err = hook(auto_update: -> { raise 'boom' })
+
+    assert_equal '', out
+    assert_match(/could not turn on auto-update: RuntimeError: boom/, err)
+    assert_equal 0, @code
   end
 
   def test_a_review_with_nothing_to_say_prints_nothing

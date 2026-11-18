@@ -1,6 +1,7 @@
 require 'json'
 require 'fileutils'
 require 'tmpdir'
+require_relative 'auto_update'
 require_relative 'config'
 require_relative 'commands'
 require_relative 'repo_config'
@@ -32,7 +33,11 @@ module GenerateReviewArtifact
       'dispatch.round_settle' => { kind: :int, range: 0..86_400, about: 'seconds a pull request must stay unchanged before a round starts, 0 = no wait; unset = 1800' },
       'dispatch.round_command' => { kind: :command, about: 'JSON argv started for a new review round; unset = claude -p /framework-review-page:round {key}' }
     }.freeze
-    USAGE = 'config show | config set <key> <value> | config unset <key>   (keys: site_url page_url server_bin terms_file extensions server.bind server.allow_hosts server.db server.backup.on server.backup.dir server.backup.keep watch.interval watch.repos dispatch.review_command dispatch.round_command dispatch.round_settle dispatch.review_settle; extensions and the list keys take several values)'.freeze
+    USER_KEYS = {
+      'auto_update' => { kind: :bool, about: 'keep Claude Code auto-update on for the marketplace this plugin was installed from; unset = left alone' }
+    }.freeze
+    NESTED_KEYS = SERVER_KEYS.merge(USER_KEYS).freeze
+    USAGE = 'config show | config set <key> <value> | config unset <key>   (keys: site_url page_url server_bin terms_file extensions auto_update server.bind server.allow_hosts server.db server.backup.on server.backup.dir server.backup.keep watch.interval watch.repos dispatch.review_command dispatch.round_command dispatch.round_settle dispatch.review_settle; extensions and the list keys take several values)'.freeze
 
     REPO_USAGE = 'config show --repo <owner/name> | config set --repo <owner/name> <key> <value...> | config unset --repo <owner/name> <key>'.freeze
 
@@ -49,7 +54,7 @@ module GenerateReviewArtifact
       when 'unset' then raise Refused, USAGE if key.nil? || !values.empty?
       else raise Refused, USAGE
       end
-      raise Refused, "unknown key #{key.inspect}. #{USAGE}" if key && !KEYS.key?(key) && !SERVER_KEYS.key?(key)
+      raise Refused, "unknown key #{key.inspect}. #{USAGE}" if key && !KEYS.key?(key) && !NESTED_KEYS.key?(key)
 
       send("do_#{verb}", key, values)
     end
@@ -149,7 +154,7 @@ module GenerateReviewArtifact
         value = ENV[spec[:env]] || file[name]
         puts "#{name}: #{value.nil? ? '(not set)' : JSON.generate(value)} [#{from}] #{spec[:about]}"
       end
-      SERVER_KEYS.each do |name, spec|
+      NESTED_KEYS.each do |name, spec|
         value = Config.dig(*name.split('.'))
         puts "#{name}: #{value.nil? ? '(not set)' : JSON.generate(value)} [#{value.nil? ? 'default' : 'config file'}] #{spec[:about]}"
       end
@@ -157,7 +162,7 @@ module GenerateReviewArtifact
     end
 
     def do_set(key, values)
-      return set_nested(key, values) if SERVER_KEYS.key?(key)
+      return set_nested(key, values) if NESTED_KEYS.key?(key)
 
       kind = KEYS.fetch(key)[:kind]
       raise Refused, "#{key} takes one value" if kind != :files && values.size != 1
@@ -168,12 +173,24 @@ module GenerateReviewArtifact
     end
 
     def set_nested(key, values)
-      spec = SERVER_KEYS.fetch(key)
+      spec = NESTED_KEYS.fetch(key)
       value = repo_value(key, spec, values)
       value = File.expand_path(value) if spec[:kind] == :path
       check_nested(key, spec, value)
       write(RepoConfig.merge(Config.values, RepoConfig.nest(key, value)))
       puts "#{key} set to #{JSON.generate(value)}"
+      report_auto_update if key == 'auto_update' && value
+    end
+
+    def report_auto_update
+      changed = AutoUpdate.apply
+      if changed.any?
+        puts "auto-update turned on for marketplace #{PluginInfo.install[:marketplace]}: #{changed.join(', ')}"
+      elsif AutoUpdate.applicable?
+        puts 'auto-update was already on for this marketplace'
+      else
+        puts 'not applicable: this copy was not installed from a GitHub marketplace, so there is nothing to turn on'
+      end
     end
 
     def check_nested(key, spec, value)
@@ -186,7 +203,7 @@ module GenerateReviewArtifact
 
     def do_unset(key, _values)
       current = Config.values
-      if SERVER_KEYS.key?(key)
+      if NESTED_KEYS.key?(key)
         if RepoConfig.dig(current, key).nil?
           puts "#{key} was not set"
         else
