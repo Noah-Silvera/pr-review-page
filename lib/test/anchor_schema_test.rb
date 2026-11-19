@@ -64,11 +64,38 @@ class SchemaTest < Minitest::Test
   def valid
     { 'pr' => { 'repo' => 'acme/shop', 'number' => 7 },
       'findings' => [{ 'id' => 'f1', 'label' => 'issue', 'tag' => 'blocking', 'confidence' => 'verified', 'commit' => 'abc',
-                       'file' => 'a.rb', 'line' => 2, 'subject' => 'S', 'discussion' => 'D' }] }
+                       'file' => 'a.rb', 'line' => 2, 'subject' => 'S', 'discussion' => 'D', 'impact' => 'I' }] }
   end
 
   def test_a_valid_document_has_no_problems
     assert_empty GenerateReviewArtifact::Schema.problems(valid)
+  end
+
+  def test_a_finding_without_impact_is_refused
+    doc = valid
+    doc['findings'][0]['impact'] = ' '
+
+    assert_equal ['findings[0].impact is required'], GenerateReviewArtifact::Schema.problems(doc)
+  end
+
+  def test_praise_needs_no_impact
+    doc = valid
+    doc['findings'][0].merge!('label' => 'praise').delete('impact')
+
+    assert_empty GenerateReviewArtifact::Schema.problems(doc)
+  end
+
+  def test_a_draft_needs_no_impact
+    doc = valid
+    doc['findings'][0].delete('impact')
+
+    assert_empty GenerateReviewArtifact::Schema.problems(doc, draft: true)
+  end
+
+  def test_the_comment_body_never_carries_the_impact
+    finding = valid['findings'][0].merge('impact' => 'charges a customer twice')
+
+    refute_includes GenerateReviewArtifact::Schema.body_for(finding), 'charges a customer twice'
   end
 
   def test_unknown_labels_and_bad_lines_are_reported

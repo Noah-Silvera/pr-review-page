@@ -37,7 +37,7 @@ module GenerateReviewArtifact
       doc = { 'pr' => { 'repo' => @repo, 'number' => @number },
               'commits' => [],
               'findings' => findings, 'dropped' => [] }
-      problems = Schema.problems(doc)
+      problems = Schema.problems(doc, draft: true)
       raise Refused, problems.join("\n") if problems.any?
 
       doc

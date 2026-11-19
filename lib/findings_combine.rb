@@ -45,6 +45,7 @@ module GenerateReviewArtifact
         ids = decision['ids']
         raise Refused, "a decision needs at least two ids: #{decision.inspect}" unless ids.is_a?(Array) && ids.uniq.size >= 2
         raise Refused, "a decision needs a subject: #{ids.inspect}" if decision['subject'].to_s.strip.empty?
+        raise Refused, "a decision needs an impact: #{ids.inspect}" if decision['impact'].to_s.strip.empty?
 
         unknown = ids.reject { by_id.key?(it) }
         raise Refused, "unknown finding id #{unknown.first}" if unknown.any?
@@ -63,14 +64,14 @@ module GenerateReviewArtifact
     def fold(decision, members)
       base = members.first
       merged_from = Array(base['merged_from']) + members.drop(1).map do
-        { 'found_by' => Array(it['found_by']), 'subject' => it['subject'], 'discussion' => it['discussion'] }
+        { 'found_by' => Array(it['found_by']), 'subject' => it['subject'], 'discussion' => it['discussion'], 'impact' => it['impact'] }
       end
       base.merge(
         'label' => members.map { it['label'] }.min_by { SEVERITY.index(it) || SEVERITY.size },
         'tag' => members.any? { it['tag'] == 'blocking' } ? 'blocking' : base['tag'],
         'confidence' => members.map { it['confidence'] }.min_by { CONFIDENCE_ORDER.index(it) || CONFIDENCE_ORDER.size },
         'found_by' => members.flat_map { Array(it['found_by']) }.uniq,
-        'subject' => decision['subject'], 'discussion' => decision['discussion'].to_s, 'merged_from' => merged_from
+        'subject' => decision['subject'], 'discussion' => decision['discussion'].to_s, 'impact' => decision['impact'], 'merged_from' => merged_from
       )
     end
   end

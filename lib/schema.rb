@@ -8,7 +8,7 @@ module GenerateReviewArtifact
 
     module_function
 
-    def problems(doc)
+    def problems(doc, draft: false)
       errors = []
       pr = doc['pr'] || {}
       errors << 'pr.repo must be owner/name' unless pr['repo'].to_s.match?(%r{\A[\w.-]+/[\w.-]+\z})
@@ -27,6 +27,7 @@ module GenerateReviewArtifact
         %w[commit file subject discussion].each do |key|
           errors << "#{where}.#{key} is required" if finding[key].to_s.strip.empty?
         end
+        errors << "#{where}.impact is required" if !draft && finding['label'] != 'praise' && finding['impact'].to_s.strip.empty?
         errors << "#{where}.line must be a positive integer" unless finding['line'].is_a?(Integer) && finding['line'].positive?
       end
       errors << 'finding ids must be unique' unless ids.uniq.size == ids.size

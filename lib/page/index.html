@@ -1053,7 +1053,10 @@ function findingView(id) {
         h('input', { class: 'input', id: 'f-subject', value: f.subject || '', disabled: locked,
           oninput: (e) => saveSoon(`findings/${id}`, { subject: e.target.value }) })),
       provenance(f),
-      restated ? null : h('p', { style: 'margin: 0; color: var(--fg-2)' }, f.discussion)));
+      restated ? null : h('p', { style: 'margin: 0; color: var(--fg-2)' }, f.discussion),
+      f.source === 'github' ? null : h('label', { class: 'field', for: 'f-impact' }, 'Impact',
+        h('textarea', { class: 'input', id: 'f-impact', rows: '3', disabled: locked, placeholder: 'Not recorded', oninput: (e) => saveSoon(`findings/${id}`, { impact: e.target.value }) }, f.impact || ''),
+        h('span', { class: 'muted', style: 'font-size: 12px; font-weight: 400' }, 'Only on this page; never posted to GitHub.'))));
   const code = f.file ? h('section', { class: 'card code-card' },
     h('div', { class: 'code-head' },
       h('span', { class: 'mono', style: 'font-size: 13px; font-weight: 500; overflow-wrap: anywhere; min-width: 0' }, `${f.file} : ${f.start_line ? `${f.start_line}–` : ''}${f.line}`),

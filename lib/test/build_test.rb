@@ -38,7 +38,7 @@ class BuildTest < Minitest::Test
   def doc(commit)
     { 'pr' => { 'repo' => 'acme/shop', 'number' => 7 }, 'commits' => [],
       'findings' => [{ 'id' => 'f1', 'commit' => commit, 'label' => 'issue', 'tag' => 'blocking', 'confidence' => 'verified',
-                       'file' => 'app.rb', 'line' => 3, 'subject' => 's', 'discussion' => 'd' }] }
+                       'file' => 'app.rb', 'line' => 3, 'subject' => 's', 'discussion' => 'd', 'impact' => 'charges twice' }] }
   end
 
   def test_a_pull_request_stacked_on_another_branch_is_diffed_against_that_base
@@ -64,6 +64,13 @@ class BuildTest < Minitest::Test
 
     assert_equal %w[a b], finding['found_by']
     assert_equal 's2', finding['merged_from'][0]['subject']
+  end
+
+  def test_impact_reaches_the_finding_doc_but_not_the_body
+    finding = previous['docs']['findings/f1']
+
+    assert_equal 'charges twice', finding['impact']
+    refute_includes finding['body'], 'charges twice'
   end
 
   def test_a_finding_without_provenance_builds_without_the_keys

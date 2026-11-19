@@ -79,7 +79,7 @@ module GenerateReviewArtifact
 
       Array(findings['findings']).map do |finding|
         body = Schema.body_for(finding)
-        finding.slice('id', 'label', 'tag', 'deferred_to', 'confidence', 'subject', 'discussion', 'suggestion', 'suggestion_code', 'file', 'line', 'commit', 'line_text', 'found_by', 'merged_from').merge(
+        finding.slice('id', 'label', 'tag', 'deferred_to', 'confidence', 'subject', 'discussion', 'impact', 'suggestion', 'suggestion_code', 'file', 'line', 'commit', 'line_text', 'found_by', 'merged_from').merge(
           'line_text' => finding['line_text'] || head_line(review, finding['file'], finding['line'])
         ).merge(
           'source' => 'claude', 'author' => nil, 'decision' => 'open', 'body' => body, 'claude_body' => body, 'reason' => nil, 'round' => number

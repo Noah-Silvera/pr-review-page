@@ -56,7 +56,7 @@ class RoundTest < Minitest::Test
 
   def finding(**overrides)
     { 'id' => 'r2-f1', 'label' => 'issue', 'tag' => 'blocking', 'confidence' => 'verified', 'commit' => 'c9', 'file' => 'a.rb',
-      'subject' => 'nil deref', 'discussion' => 'it breaks', 'line' => 3 }.merge(overrides.transform_keys(&:to_s))
+      'subject' => 'nil deref', 'discussion' => 'it breaks', 'impact' => 'checkout 500s', 'line' => 3 }.merge(overrides.transform_keys(&:to_s))
   end
 
   def record_round(verdicts: [verdict], findings: nil, specs: 'ran', terms: [], summary: 'sum', session: nil, number: 2, static_reason: nil, head: 'h2')
@@ -103,6 +103,12 @@ class RoundTest < Minitest::Test
     record_round(findings: [finding, finding(id: 'r2-f2', line_text: 'given')])
 
     assert_equal %w[three given], %w[r2-f1 r2-f2].map { @site.doc(KEY, 'findings', it)['data']['line_text'] }
+  end
+
+  def test_a_round_finding_keeps_its_impact
+    record_round(findings: [finding(line_text: 'x')])
+
+    assert_equal 'checkout 500s', @site.doc(KEY, 'findings', 'r2-f1')['data']['impact']
   end
 
   def test_static_round_rewrites_specs

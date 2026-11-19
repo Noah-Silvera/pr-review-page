@@ -13,12 +13,12 @@ class FindingsCombineTest < Minitest::Test
 
   def finding(id, **extra)
     { 'id' => id, 'commit' => 'c1', 'label' => 'issue', 'tag' => 'non-blocking', 'confidence' => 'plausible', 'file' => 'a.rb', 'line' => 3,
-      'subject' => "subject #{id}", 'discussion' => "discussion #{id}" }.merge(extra.transform_keys(&:to_s))
+      'subject' => "subject #{id}", 'discussion' => "discussion #{id}", 'impact' => "impact #{id}" }.merge(extra.transform_keys(&:to_s))
   end
 
   def doc(findings) = { 'pr' => { 'repo' => 'acme/shop', 'number' => 7 }, 'commits' => [], 'findings' => findings, 'dropped' => [] }
 
-  def decision(ids, subject: 'combined', discussion: 'both rules apply') = { 'ids' => ids, 'subject' => subject, 'discussion' => discussion }
+  def decision(ids, subject: 'combined', discussion: 'both rules apply', impact: 'both rules break') = { 'ids' => ids, 'subject' => subject, 'discussion' => discussion, 'impact' => impact }
 
   def out_file = File.join(@tmp, 'out.json')
 
@@ -68,15 +68,15 @@ class FindingsCombineTest < Minitest::Test
 
   def test_found_by_is_unioned_and_members_are_recorded
     merged, = combine(
-      [finding('f1', found_by: %w[a], merged_from: [{ 'found_by' => ['z'], 'subject' => 'old', 'discussion' => 'old d' }]), finding('f2', found_by: %w[b a]), finding('f3', found_by: %w[c])],
+      [finding('f1', found_by: %w[a], merged_from: [{ 'found_by' => ['z'], 'subject' => 'old', 'discussion' => 'old d', 'impact' => 'old i' }]), finding('f2', found_by: %w[b a]), finding('f3', found_by: %w[c])],
       [decision(%w[f1 f2 f3])]
     )
     kept = merged['findings'][0]
 
     assert_equal %w[a b c], kept['found_by']
-    assert_equal [{ 'found_by' => ['z'], 'subject' => 'old', 'discussion' => 'old d' },
-                  { 'found_by' => %w[b a], 'subject' => 'subject f2', 'discussion' => 'discussion f2' },
-                  { 'found_by' => ['c'], 'subject' => 'subject f3', 'discussion' => 'discussion f3' }], kept['merged_from']
+    assert_equal [{ 'found_by' => ['z'], 'subject' => 'old', 'discussion' => 'old d', 'impact' => 'old i' },
+                  { 'found_by' => %w[b a], 'subject' => 'subject f2', 'discussion' => 'discussion f2', 'impact' => 'impact f2' },
+                  { 'found_by' => ['c'], 'subject' => 'subject f3', 'discussion' => 'discussion f3', 'impact' => 'impact f3' }], kept['merged_from']
   end
 
   def test_no_decisions_changes_nothing
@@ -103,6 +103,16 @@ class FindingsCombineTest < Minitest::Test
 
   def test_empty_subject_is_refused
     assert_raises(Refused) { combine([finding('f1'), finding('f2')], [decision(%w[f1 f2], subject: ' ')]) }
+  end
+
+  def test_empty_impact_is_refused
+    assert_raises(Refused) { combine([finding('f1'), finding('f2')], [decision(%w[f1 f2], impact: ' ')]) }
+  end
+
+  def test_the_kept_finding_takes_the_decisions_impact
+    merged, = combine([finding('f1'), finding('f2')], [decision(%w[f1 f2], impact: 'a customer is charged twice')])
+
+    assert_equal 'a customer is charged twice', merged['findings'][0]['impact']
   end
 
   def test_empty_discussion_fails_the_schema
