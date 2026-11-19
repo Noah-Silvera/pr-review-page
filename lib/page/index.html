@@ -722,6 +722,8 @@ const ICON = {
   chevron: '<path d="M6 4l4 4-4 4"/>',
 };
 const ICON_LABEL = { finalized: 'finalized', review: 'in your review', single: 'on its own', parked: 'parked', dropped: 'dropped', resolved: 'resolved', reply: 'new reply' };
+const INCOMPLETE_TIP = 'Claims behaviour: add reproduction steps or a spec repro that runs';
+const incomplete = (f) => f.source === 'claude' && f.behavior_claim === true && f.decision !== 'dropped' && !String(f.reproduction_steps || '').trim() && !['reproduced', 'not_reproduced'].includes(S.repro[f.id]?.verdict);
 function svgIcon(name, size = 12, cls = '') {
   const t = document.createElement('template');
   t.innerHTML = `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
@@ -760,7 +762,8 @@ function mark(f) {
   const settled = posted || lock || ['parked', 'dropped'].includes(st) || (st === 'leaving' && (f.parked || f.decision === 'dropped'));
   const back = posted && reopened(f);
   if (back) return { icon: 'reply', amber: false, lock: false, dropped: false, handled: false, tip: `New reply ${fmtTime(back)}` };
-  return { icon, amber, lock, dropped: st === 'dropped', handled: settled, tip: `${status(f).text}${lock ? ' · finalized' : ''}` };
+  const lacking = !posted && incomplete(f);
+  return { icon, amber, lock, dropped: st === 'dropped', handled: settled, lacking, tip: `${status(f).text}${lock ? ' · finalized' : ''}${lacking ? ' · incomplete: no reproduction' : ''}` };
 }
 function sideComments() {
   const by = new Map();
@@ -800,7 +803,7 @@ function sidebar(active) {
   const item = (x) => h('a', { class: `side-f${x.blocking ? ' blk' : ''}${x.parked ? ' parked' : ''}${x.dropped ? ' dropped' : ''}${x.ask ? ' ask-s' : ''}`, href: x.href, title: `${x.title}: ${x.who ? `@${x.who}: ` : ''}${x.text}`, 'aria-current': x.id && x.id === active.finding ? 'true' : null },
     h('span', { class: `side-g${x.amber ? ' amber' : ''}`, 'aria-hidden': 'true' }, x.lock ? svgIcon('finalized', 11) : null, x.icon ? svgIcon(x.icon) : null),
     h('span', { class: `dot ${x.kind}${x.who && !x.bot && !['issue', 'suggestion', 'question', 'praise'].includes(x.kind) ? ' who' : ''}`, style: x.who && !x.bot ? `--hue: ${Math.round(humanHue(x.who))}` : '', 'aria-hidden': 'true' }),
-    h('span', { class: 's' }, x.who ? [h('span', { class: x.bot ? 'who-bot' : 'who-human', style: x.bot ? '' : `--hue: ${Math.round(humanHue(x.who))}` }, `@${x.who}`), `: ${x.text}`] : x.text),
+    h('span', { class: 's' }, x.lacking ? h('span', { style: 'color: var(--edit); font-weight: 700', 'aria-hidden': 'true' }, '! ') : null, x.who ? [h('span', { class: x.bot ? 'who-bot' : 'who-human', style: x.bot ? '' : `--hue: ${Math.round(humanHue(x.who))}` }, `@${x.who}`), `: ${x.text}`] : x.text),
     x.ask && ASK_STATE[x.ask] ? h('span', { class: `pill ${ASK_STATE[x.ask].cls}`, style: 'padding: 0 6px; font-size: 11px' }, ASK_STATE[x.ask].pill) : null);
   const slotKey = (slot) => (typeof slot === 'number' && slot >= 0 ? S.data.commits[slot].sha : String(slot));
   const group = (slot) => {
@@ -1043,6 +1046,7 @@ function findingView(id) {
   const restated = !f.discussion || String(f.body || '').includes(f.discussion.trim());
   const fields = h('details', { class: 'card pad', open: S.fieldsOpen, ontoggle: (e) => { S.fieldsOpen = e.target.open; } },
     h('summary', {}, h('span', { class: 'row', style: 'display: inline-flex; gap: 8px' }, labelPill(f), reproBadge(f), f.finalized ? h('span', { class: 'pill good' }, 'Finalized') : null,
+      st.key !== 'posted' && incomplete(f) ? h('span', { class: 'pill edit', title: INCOMPLETE_TIP }, 'Incomplete') : null,
       h('span', { class: 'mono muted', style: 'font-size: 13px; font-weight: 400' }, [f.tag, f.confidence].filter(Boolean).join(' · ')))),
     h('div', { class: 'stack', style: 'margin-top: 12px' },
       h('div', { class: 'row', style: 'align-items: flex-end' },
@@ -1053,17 +1057,21 @@ function findingView(id) {
         h('input', { class: 'input', id: 'f-subject', value: f.subject || '', disabled: locked,
           oninput: (e) => saveSoon(`findings/${id}`, { subject: e.target.value }) })),
       provenance(f),
-      restated ? null : h('p', { style: 'margin: 0; color: var(--fg-2)' }, f.discussion),
-      f.source === 'github' ? null : h('label', { class: 'field', for: 'f-impact' }, 'Impact',
-        h('textarea', { class: 'input', id: 'f-impact', rows: '3', disabled: locked, placeholder: 'Not recorded', oninput: (e) => saveSoon(`findings/${id}`, { impact: e.target.value }) }, f.impact || ''),
-        h('span', { class: 'muted', style: 'font-size: 12px; font-weight: 400' }, 'Only on this page; never posted to GitHub.')),
-      f.source === 'github' ? null : h('label', { style: 'display: flex; gap: 10px; align-items: center; min-height: 32px' },
-        h('input', { type: 'checkbox', id: 'f-behavior', checked: f.behavior_claim === true, disabled: locked, onchange: (e) => write(`findings/${id}`, { behavior_claim: e.target.checked }) }),
-        h('strong', {}, 'Claims behaviour'),
-        h('span', { class: 'muted', style: 'font-size: 12px; font-weight: 400' }, 'It says what the code does when it runs.')),
-      f.source === 'github' || !(f.behavior_claim === true || String(f.reproduction_steps || '').trim()) ? null : h('label', { class: 'field', for: 'f-steps' }, 'Reproduction steps',
-        h('textarea', { class: 'input', id: 'f-steps', rows: '5', disabled: locked, placeholder: 'Not recorded', oninput: (e) => saveSoon(`findings/${id}`, { reproduction_steps: e.target.value }) }, f.reproduction_steps || ''),
-        h('span', { class: 'muted', style: 'font-size: 12px; font-weight: 400' }, 'Only on this page; never posted to GitHub. A spec repro below counts too.'))));
+      restated ? null : h('p', { style: 'margin: 0; color: var(--fg-2)' }, f.discussion)));
+  const evidence = f.source === 'github' ? null : h('section', { class: 'card pad stack' },
+    h('div', { class: 'row', style: 'justify-content: space-between' },
+      h('h2', { style: 'font-size: 15px' }, 'Impact and reproduction'),
+      h('span', { class: 'muted', style: 'font-size: 12px' }, 'Only on this page; never posted to GitHub.')),
+    h('label', { class: 'field', for: 'f-impact' }, 'Impact',
+      h('textarea', { class: 'input', id: 'f-impact', rows: '3', disabled: locked, placeholder: 'Not recorded', oninput: (e) => saveSoon(`findings/${id}`, { impact: e.target.value }) }, f.impact || '')),
+    h('label', { style: 'display: flex; gap: 10px; align-items: center; min-height: 32px' },
+      h('input', { type: 'checkbox', id: 'f-behavior', checked: f.behavior_claim === true, disabled: locked, onchange: (e) => write(`findings/${id}`, { behavior_claim: e.target.checked }) }),
+      h('strong', {}, 'Claims behaviour'),
+      h('span', { class: 'muted', style: 'font-size: 12px; font-weight: 400' }, 'It says what the code does when it runs.')),
+    !(f.behavior_claim === true || String(f.reproduction_steps || '').trim()) ? null : h('label', { class: 'field', for: 'f-steps' }, 'Reproduction steps',
+      h('textarea', { class: 'input', id: 'f-steps', rows: '5', disabled: locked, placeholder: 'Not recorded', oninput: (e) => saveSoon(`findings/${id}`, { reproduction_steps: e.target.value }) }, f.reproduction_steps || ''),
+      h('span', { class: 'muted', style: 'font-size: 12px; font-weight: 400' }, 'A spec repro below counts too.'),
+      st.key !== 'posted' && incomplete(f) ? h('span', { style: 'font-size: 12px; font-weight: 400; color: var(--edit)' }, `${INCOMPLETE_TIP}. Posting stops until it has one.`) : null));
   const code = f.file ? h('section', { class: 'card code-card' },
     h('div', { class: 'code-head' },
       h('span', { class: 'mono', style: 'font-size: 13px; font-weight: 500; overflow-wrap: anywhere; min-width: 0' }, `${f.file} : ${f.start_line ? `${f.start_line}–` : ''}${f.line}`),
@@ -1090,7 +1098,7 @@ function findingView(id) {
     h('span', { style: 'font-weight: 500' }, f.subject), provenance(f)) : fields;
   return [crumbs([commitHref(f.commit) ? h('a', { class: 'mono', href: commitHref(f.commit) }, short(f.commit)) : null, pos >= 0 ? `Finding ${pos + 1} of ${all.length}` : 'Finding'],
     prev && `#finding-${prev.id}`, next && `#finding-${next.id}`),
-    ...banners(), head, code, reproCard(f, locked), ...(onGithub ? [postedThread(f)] : [ghReplies(id), bodyCard]), findingQuestions(f), actionRow(f, st)];
+    ...banners(), head, evidence, code, reproCard(f, locked), ...(onGithub ? [postedThread(f)] : [ghReplies(id), bodyCard]), findingQuestions(f), actionRow(f, st)];
 }
 function ghReplies(id) {
   const rs = S.gh[id]?.replies;
@@ -1159,10 +1167,10 @@ function actionRow(f, st) {
       f.decision === 'approved' ? h('button', { class: 'btn good', onclick: () => set('open') }, '✓ In review') : h('button', { class: 'btn primary', onclick: () => set('approved') }, 'Add to review'),
       f.decision === 'dropped' ? h('button', { class: 'btn', onclick: () => restore(f) }, 'Restore') : h('button', { class: 'btn', onclick: () => set('dropped') }, 'Drop'),
       f.decision === 'post_now' ? h('button', { class: 'btn quiet', onclick: () => set('open') }, 'Cancel posting now')
-        : st.key !== 'pending' ? h('button', { class: 'btn quiet', onclick: () => set('post_now') }, 'Post on its own') : null,
+        : st.key !== 'pending' ? h('button', { class: 'btn quiet', disabled: incomplete(f), title: incomplete(f) ? INCOMPLETE_TIP : null, onclick: () => set('post_now') }, 'Post on its own') : null,
       f.decision !== 'dropped' ? h('button', { class: 'btn quiet', onclick: () => park(f) }, 'Park for later') : null,
       finalizeButton(f)];
-    note = ACTION_NOTE[st.key];
+    note = [ACTION_NOTE[st.key], incomplete(f) ? `${INCOMPLETE_TIP}; posting on its own waits until it has one.` : null].filter(Boolean).join(' ');
   }
   return h('section', { class: 'card actions' },
     h('div', { class: 'row' }, buttons),
@@ -1244,6 +1252,7 @@ function reviewView() {
   const parked = all.filter((f) => status(f).key === 'parked');
   const parkedCount = all.filter((f) => f.parked && ghState(f) !== 'posted').length;
   const finalizable = all.filter((f) => f.decision !== 'dropped' && ghState(f) !== 'posted' && f.source !== 'github');
+  const unproven = [...inReview, ...postNow].filter(incomplete);
   const replies = queuedReplies();
   const sub = S.submit || {};
   const waiting = sub.want === 'submitted' && sub.requested_at && sub.requested_at !== S.snapshot?.last_submit_handled;
@@ -1287,6 +1296,8 @@ function reviewView() {
           verdict('COMMENT', 'Comment'),
           verdict('APPROVE', 'Approve'),
           verdict('REQUEST_CHANGES', 'Request changes'),
+          unproven.length ? h('div', { class: 'banner' }, `Sync will refuse to submit or post until ${unproven.length === 1 ? 'this finding has' : 'these findings have'} a reproduction: `,
+            unproven.map((f, i) => [i ? ', ' : '', h('a', { href: `#finding-${f.id}` }, f.subject || f.id)])) : null,
           parkedCount ? h('p', { class: 'muted', style: 'margin: 0; font-size: 13px' }, `${parkedCount} parked ${parkedCount === 1 ? 'stays' : 'stay'} out of this review.`) : null,
           waiting
             ? h('div', { class: 'stack', style: 'gap: 8px' }, h('div', { class: 'banner info' }, `Submit requested ${fmtTime(sub.requested_at)}. Say “sync” to Claude; it shows you the review and posts after your “go”.`),

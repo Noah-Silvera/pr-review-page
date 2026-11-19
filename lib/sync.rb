@@ -5,6 +5,7 @@ require_relative 'anchor'
 require_relative 'schema'
 require_relative 'local_terms'
 require_relative 'registry'
+require_relative 'evidence'
 
 module GenerateReviewArtifact
   class Sync
@@ -62,6 +63,7 @@ module GenerateReviewArtifact
         state = observe
         actions = plan(state)
       end
+      @problems.concat(unproven(unsent))
       {
         'plan' => { 'actions' => actions, 'public_hash' => public_hash(actions), 'problems' => @problems },
         'docs' => docs(state),
@@ -457,7 +459,21 @@ module GenerateReviewArtifact
     def refuse_public!(actions, confirm)
       raise Refused, 'apply the private actions first (--apply private), then confirm the public ones' if actions.any? { PRIVATE.include?(it['kind']) }
       raise Refused, 'nothing public to apply' if public_hash(actions).nil?
+      lines = unproven(publishing(actions))
+      raise Refused, "not posting:\n#{lines.join("\n")}\nadd reproduction steps on the page or with review-page findings edit, or untick Claims behaviour, then sync again" if lines.any?
       raise Refused, "confirmation #{confirm} does not match the current public actions (#{public_hash(actions)}); show them again" unless confirm == public_hash(actions)
+    end
+
+    def unsent = @findings.keys.select { %w[approved post_now].include?(effective_decision(@findings[it])) && @gh.dig(it, 'state') != 'posted' }
+
+    def publishing(actions)
+      posted = actions.select { it['kind'] == 'post_single' }.map { it['finding'] }
+      actions.any? { it['kind'] == 'submit_review' } ? (posted + unsent).uniq : posted
+    end
+
+    def unproven(fids)
+      fids.select { Evidence.missing?(@findings[it], @repro[it]) }
+          .map { "#{it}: #{Evidence.reason(@repro[it])}; sync --apply public refuses until it has one" }
     end
 
     def public_hash(actions)

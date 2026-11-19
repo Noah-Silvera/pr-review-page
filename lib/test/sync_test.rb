@@ -834,4 +834,85 @@ class SyncTest < Minitest::Test
     assert_equal %w[add_to_review], kinds(result)
     assert_empty @publisher.calls
   end
+
+  def claim(**overrides) = finding('decision' => 'approved', 'behavior_claim' => true, **overrides)
+  def claim_submit = { 'want' => 'submitted', 'event' => 'COMMENT', 'body' => '', 'requested_at' => 't1' }
+  def claim_gh = { 'f1' => { 'state' => 'pending', 'comment_id' => 1, 'node_id' => 'N1', 'body_synced' => 'claude text' } }
+  def claim_comments = [pending_comment('body' => 'claude text')]
+  def incomplete_line = 'f1: claims behaviour: add reproduction steps or a spec repro that runs; sync --apply public refuses until it has one'
+
+  def test_an_approved_claim_without_proof_is_previewed_as_a_problem_and_still_joins_the_review
+    result = sync(findings: [claim], publisher: nil)
+
+    assert_equal %w[add_to_review], kinds(result)
+    assert_equal [incomplete_line], result['plan']['problems']
+
+    applied = sync(findings: [claim], apply: 'private', publisher: nil)
+    assert_includes @github.mutations, 'addPullRequestReviewThread'
+    assert_equal 'pending', applied['docs']['gh/f1']['state']
+  end
+
+  def test_public_apply_refuses_a_submit_that_would_publish_an_unproven_claim
+    hash = sync(findings: [claim], gh: claim_gh, comments: claim_comments, submit: claim_submit, publisher: nil)['plan']['public_hash']
+    error = assert_raises(GenerateReviewArtifact::Sync::Refused) do
+      sync(findings: [claim], gh: claim_gh, comments: claim_comments, submit: claim_submit, apply: 'public', confirm: hash, publisher: nil)
+    end
+
+    assert_includes error.message, "not posting:\n#{incomplete_line}\n"
+    refute_includes @github.mutations, 'submitPullRequestReview'
+  end
+
+  def test_public_apply_submits_once_the_claim_has_reproduction_steps
+    findings = [claim('reproduction_steps' => '1. open the cart')]
+    result = sync(findings:, gh: claim_gh, comments: claim_comments, submit: claim_submit, publisher: nil)
+    assert_empty result['plan']['problems']
+
+    sync(findings:, gh: claim_gh, comments: claim_comments, submit: claim_submit, apply: 'public', confirm: result['plan']['public_hash'], publisher: nil)
+    assert_includes @github.mutations, 'submitPullRequestReview'
+  end
+
+  def test_public_apply_submits_once_the_claim_has_a_repro_that_ran
+    ran = SyncTest.repro_record.merge('verdict' => 'not_reproduced')
+    result = sync(findings: [claim], gh: claim_gh, comments: claim_comments, submit: claim_submit, repro: { 'f1' => ran }, publisher: nil)
+    assert_empty result['plan']['problems']
+
+    sync(findings: [claim], gh: claim_gh, comments: claim_comments, submit: claim_submit, repro: { 'f1' => ran }, apply: 'public', confirm: result['plan']['public_hash'], publisher: nil)
+    assert_includes @github.mutations, 'submitPullRequestReview'
+  end
+
+  def test_a_skipped_repro_does_not_count_as_proof
+    skipped = { 'verdict' => 'not_attempted', 'reason' => 'needs a browser' }
+    result = sync(findings: [claim], gh: claim_gh, comments: claim_comments, submit: claim_submit, repro: { 'f1' => skipped }, publisher: nil)
+
+    assert_match(/the repro was skipped: needs a browser/, result['plan']['problems'].first)
+    assert_raises(GenerateReviewArtifact::Sync::Refused) do
+      sync(findings: [claim], gh: claim_gh, comments: claim_comments, submit: claim_submit, repro: { 'f1' => skipped }, apply: 'public', confirm: result['plan']['public_hash'], publisher: nil)
+    end
+  end
+
+  def test_posting_an_unproven_claim_alone_is_refused
+    findings = [claim('decision' => 'post_now')]
+    hash = sync(findings:, publisher: nil)['plan']['public_hash']
+
+    error = assert_raises(GenerateReviewArtifact::Sync::Refused) { sync(findings:, apply: 'public', confirm: hash, publisher: nil) }
+    assert_includes error.message, incomplete_line
+    assert_empty @github.calls.select { it.first == 'rest' }
+
+    proven = [claim('decision' => 'post_now', 'reproduction_steps' => 'open the cart')]
+    sync(findings: proven, apply: 'public', confirm: sync(findings: proven, publisher: nil)['plan']['public_hash'], publisher: nil)
+    assert(@github.calls.any? { it.first == 'rest' })
+  end
+
+  def test_other_findings_never_block_the_public_apply
+    [claim('source' => 'github'), finding('decision' => 'post_now'), claim('decision' => 'post_now', 'behavior_claim' => false), claim('decision' => 'dropped')].each do |f|
+      f = f.merge('decision' => 'post_now') if f['source'] == 'github'
+      result = sync(findings: [f], publisher: nil)
+      assert_empty result['plan']['problems']
+    end
+
+    findings = [claim('behavior_claim' => false)]
+    result = sync(findings:, gh: claim_gh, comments: claim_comments, submit: claim_submit, publisher: nil)
+    sync(findings:, gh: claim_gh, comments: claim_comments, submit: claim_submit, apply: 'public', confirm: result['plan']['public_hash'], publisher: nil)
+    assert_includes @github.mutations, 'submitPullRequestReview'
+  end
 end

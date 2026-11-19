@@ -3,6 +3,25 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.6.48
+
+- Every finding Claude writes now has an Impact: what it costs if the PR ships as is, and who it
+  hurts. Praise needs none. It shows only on the page, where you can edit it, and never goes into
+  the GitHub comment.
+- Every finding says whether it claims behaviour (what the code does when it runs). A finding that
+  does must show how to reproduce it: manual reproduction steps, or a spec repro that ran. A skipped
+  repro, or one that could not run, does not count. Both show only on the page, and both are
+  editable there.
+- `review-page findings check <key>` lists the findings that claim behaviour without a
+  reproduction, and `findings edit` adds the steps or corrects the claim. Reviews and rounds run
+  the check after their repros, and a review's last line now reads
+  `REPROS=<reproduced>/<attempted> INCOMPLETE=<n>`.
+- Such a finding shows as Incomplete on the page, and "Post on its own" waits for a reproduction.
+  `sync --apply public` refuses to post or submit it; `--apply private` still adds it to your pending
+  review. Pages built before this version are not checked.
+- Action needed: a review skill of your own that writes `findings.json` must now give every
+  finding `impact` (except praise) and `behavior_claim`, or `findings merge` and `build` refuse it.
+
 ## 0.6.47
 
 - Comments other people wrote on GitHub get a Resolve button next to Drop. Like Drop, it only files
