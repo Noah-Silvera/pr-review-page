@@ -716,10 +716,12 @@ const ICON = {
   parked: '<path d="M6 3.5v9M10 3.5v9" stroke-width="2"/>',
   dropped: '<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>',
   finalized: '<rect x="3.5" y="7.2" width="9" height="6.3" rx="1.5"/><path d="M5.6 7.2V5.3a2.4 2.4 0 0 1 4.8 0v1.9"/>',
+  resolved: '<circle cx="8" cy="8" r="5.5"/><path d="M5.7 8.2l1.6 1.6 3-3.3"/>',
+  reply: '<path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/>',
   open: '<path d="M4.5 8h7"/>',
   chevron: '<path d="M6 4l4 4-4 4"/>',
 };
-const ICON_LABEL = { finalized: 'finalized', review: 'in your review', single: 'on its own', parked: 'parked', dropped: 'dropped' };
+const ICON_LABEL = { finalized: 'finalized', review: 'in your review', single: 'on its own', parked: 'parked', dropped: 'dropped', resolved: 'resolved', reply: 'new reply' };
 function svgIcon(name, size = 12, cls = '') {
   const t = document.createElement('template');
   t.innerHTML = `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
@@ -727,11 +729,28 @@ function svgIcon(name, size = 12, cls = '') {
 }
 const theirs = (f) => f.source === 'github' && f.author !== S.snapshot?.viewer;
 const OWN_ICON = { queued: 'review', pending: 'review', post_now: 'single', parked: 'parked', dropped: 'dropped' };
+const latest = (times) => times.filter(Boolean).reduce((a, b) => (!a || Date.parse(b) > Date.parse(a) ? b : a), null);
+function reopened(f) {
+  const g = S.gh[f.id];
+  if (g?.state !== 'posted') return null;
+  const me = S.snapshot?.viewer;
+  const msgs = [{ author: g.author || f.author, at: g.created_at }, ...(g.replies || []).map((r) => ({ author: r.author, at: r.created_at })),
+    ...repliesFor(f).map((a) => ({ author: me, at: S.ghReply[a.id]?.state === 'posted' ? S.ghReply[a.id].created_at : null }))];
+  const other = latest(msgs.filter((m) => m.author !== me).map((m) => m.at));
+  const since = latest([...msgs.filter((m) => m.author === me).map((m) => m.at), f.dropped_at, f.resolved_at, g.resolved_at, f.seen_at]);
+  return other && (!since || Date.parse(other) > Date.parse(since)) ? other : null;
+}
 function mark(f) {
   const st = status(f).key;
   if (theirs(f)) {
+    const g = S.gh[f.id] || {};
     const dropped = f.decision === 'dropped';
-    return { icon: dropped ? 'dropped' : null, amber: false, lock: false, dropped, handled: dropped, tip: dropped ? 'Dropped' : status(f).text };
+    const resolved = !!f.resolved || !!g.resolved;
+    const back = (dropped || resolved) && reopened(f);
+    if (back) return { icon: 'reply', amber: false, lock: false, dropped: false, handled: false, tip: `New reply ${fmtTime(back)}` };
+    const icon = dropped ? 'dropped' : resolved ? 'resolved' : null;
+    const tip = dropped ? 'Dropped' : f.resolved ? 'Resolved' : g.resolved ? 'Resolved on GitHub' : status(f).text;
+    return { icon, amber: false, lock: false, dropped, handled: dropped || resolved, tip };
   }
   const posted = st === 'posted';
   const icon = posted ? (f.decision === 'post_now' ? 'single' : 'review')
@@ -739,6 +758,8 @@ function mark(f) {
   const amber = ['queued', 'post_now', 'leaving'].includes(st) || (st === 'pending' && f.body !== S.gh[f.id]?.body_synced);
   const lock = !!f.finalized && !posted;
   const settled = posted || lock || ['parked', 'dropped'].includes(st) || (st === 'leaving' && (f.parked || f.decision === 'dropped'));
+  const back = posted && reopened(f);
+  if (back) return { icon: 'reply', amber: false, lock: false, dropped: false, handled: false, tip: `New reply ${fmtTime(back)}` };
   return { icon, amber, lock, dropped: st === 'dropped', handled: settled, tip: `${status(f).text}${lock ? ' · finalized' : ''}` };
 }
 function sideComments() {
@@ -1104,11 +1125,19 @@ function actionRow(f, st) {
   let buttons, note = null;
   if (st.key === 'posted' || f.source === 'github') {
     const mayDrop = theirs(f) && S.canEdit;
+    const g = S.gh[f.id] || {};
+    const filed = f.decision === 'dropped' || f.resolved;
+    const back = S.canEdit && (st.key === 'posted' || mayDrop) && mark(f).icon === 'reply';
     buttons = [h('span', {}, f.source === 'github' ? `Written on GitHub by @${f.author}` : 'Posted to the PR'),
       url ? h('a', { class: 'btn small', href: url, target: '_blank', rel: 'noopener' }, 'Open on GitHub ↗') : null,
-      mayDrop && f.decision === 'dropped' ? h('button', { class: 'btn', onclick: () => write(`findings/${f.id}`, { decision: 'open', dropped_at: null }) }, 'Restore') : null,
-      mayDrop && f.decision !== 'dropped' ? h('button', { class: 'btn', onclick: () => write(`findings/${f.id}`, { decision: 'dropped', dropped_at: now() }) }, 'Drop') : null];
-    if (mayDrop && f.decision === 'dropped') note = 'Dropped: listed under handled in the sidebar. Only this page changes, never GitHub.';
+      back ? h('button', { class: 'btn primary', onclick: () => write(`findings/${f.id}`, { seen_at: now() }) }, 'Back to handled') : null,
+      mayDrop && filed ? h('button', { class: 'btn', onclick: () => write(`findings/${f.id}`, { decision: 'open', dropped_at: null, resolved: false, resolved_at: null }) }, 'Restore') : null,
+      mayDrop && !filed && !g.resolved ? h('button', { class: 'btn', onclick: () => write(`findings/${f.id}`, { resolved: true, resolved_at: now() }) }, 'Resolve') : null,
+      mayDrop && !filed ? h('button', { class: 'btn', onclick: () => write(`findings/${f.id}`, { decision: 'dropped', dropped_at: now() }) }, 'Drop') : null];
+    if (back) note = `New reply on GitHub ${fmtTime(reopened(f))}, so it is back at the top of the sidebar. "Back to handled" files it away again.`;
+    else if (mayDrop && f.decision === 'dropped') note = 'Dropped: listed under handled in the sidebar. Only this page changes, never GitHub.';
+    else if (mayDrop && f.resolved) note = 'Resolved: listed under handled in the sidebar. Only this page changes, never GitHub.';
+    else if (g.resolved && theirs(f)) note = 'Resolved on GitHub: listed under handled in the sidebar.';
   } else if (!S.canEdit) {
     buttons = [h('span', {}, st.text)];
   } else if (f.parked) {

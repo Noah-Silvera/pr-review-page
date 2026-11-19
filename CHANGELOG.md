@@ -3,6 +3,16 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.6.47
+
+- Comments other people wrote on GitHub get a Resolve button next to Drop. Like Drop, it only files
+  the comment under handled with a circled check and never touches GitHub. Threads resolved on GitHub
+  show the same way.
+- A new reply from someone else brings a dropped or resolved comment, or one of your posted comments,
+  back to the top of its commit with a speech-bubble icon. "Back to handled" files it away again.
+- Sync now records when each GitHub comment and reply was written. Pages published before this
+  version keep their old page code.
+
 ## 0.6.46
 
 - The sidebar shows each comment's state as a small icon left of its dot: a tray when it is in your

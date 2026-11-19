@@ -18,7 +18,7 @@ module GenerateReviewArtifact
       query($owner:String!,$name:String!,$number:Int!){viewer{login}
         repository(owner:$owner,name:$name){pullRequest(number:$number){id state headRefOid
           reviews(first:100){nodes{id databaseId state body url submittedAt author{login}
-            comments(first:100){nodes{id databaseId path line originalLine body url subjectType
+            comments(first:100){nodes{id databaseId path line originalLine body url subjectType createdAt
               replyTo{databaseId} author{login __typename} commit{oid} originalCommit{oid}}}}}
           reviewThreads(first:100){nodes{id isResolved comments(first:1){nodes{databaseId}}}}}}}
     GRAPHQL
@@ -85,7 +85,7 @@ module GenerateReviewArtifact
             'node_id' => c['id'], 'id' => c['databaseId'], 'path' => c['path'], 'line' => c['line'] || c['originalLine'],
             'outdated' => c['line'].nil?, 'body' => c['body'], 'url' => c['url'], 'subject_type' => c['subjectType'],
             'reply_to' => c.dig('replyTo', 'databaseId'), 'author' => c.dig('author', 'login'), 'author_bot' => c.dig('author', '__typename') == 'Bot',
-            'commit' => c.dig('commit', 'oid') || c.dig('originalCommit', 'oid'),
+            'commit' => c.dig('commit', 'oid') || c.dig('originalCommit', 'oid'), 'created_at' => c['createdAt'],
             'state' => review['state'] == 'PENDING' ? 'pending' : 'posted', 'review_id' => review['id']
           }
         end
@@ -97,6 +97,7 @@ module GenerateReviewArtifact
         'pr_id' => pull['id'], 'pr_state' => pull['state'], 'head_sha' => pull['headRefOid'], 'viewer' => viewer,
         'comments' => comments, 'files' => files,
         'thread_by_root' => pull['reviewThreads']['nodes'].to_h { [it.dig('comments', 'nodes', 0, 'databaseId'), it['id']] },
+        'resolved_threads' => pull['reviewThreads']['nodes'].select { it['isResolved'] }.map { it['id'] },
         'pending_review' => pending && { 'id' => pending['id'], 'comment_count' => pending['comments']['nodes'].size },
         'reviews' => pull['reviews']['nodes'].reject { it['state'] == 'PENDING' }.map do
           { 'author' => it.dig('author', 'login'), 'state' => it['state'], 'submitted_at' => it['submittedAt'], 'url' => it['url'] }
@@ -110,6 +111,7 @@ module GenerateReviewArtifact
       @repro = @store.repro.merge(@published)
       @gh = @store.gh.transform_values(&:dup)
       @thread_by_root = state['thread_by_root']
+      @resolved_threads = state['resolved_threads']
       by_id =state['comments'].to_h { [it['id'], it] }
       @gh.each do |fid, link|
         next if link['state'] == 'none'
@@ -145,7 +147,7 @@ module GenerateReviewArtifact
       reply_ids = @gh_reply.values.map { it['comment_id'] }.compact + @linked_replies.values
       state['comments'].select { it['reply_to'] && !reply_ids.include?(it['id']) }.each do |reply|
         fid, = @gh.find { |_, link| link['comment_id'] == reply['reply_to'] }
-        (@gh[fid]['replies'] ||= []) << reply.slice('author', 'author_bot', 'body', 'url') if fid
+        (@gh[fid]['replies'] ||= []) << reply.slice('author', 'author_bot', 'body', 'url', 'created_at') if fid
       end
     end
 
@@ -214,7 +216,7 @@ module GenerateReviewArtifact
     def refresh_reply(aid, comment)
       link = @gh_reply[aid] ||= {}
       link.merge!('state' => comment['state'], 'comment_id' => comment['id'], 'node_id' => comment['node_id'],
-                  'review_id' => comment['review_id'], 'url' => comment['url'], 'body_synced' => comment['body'])
+                  'review_id' => comment['review_id'], 'url' => comment['url'], 'body_synced' => comment['body'], 'created_at' => comment['created_at'])
     end
 
     def refresh_link(fid, comment)
@@ -230,11 +232,14 @@ module GenerateReviewArtifact
           @problems << "#{fid}: edited both here and on GitHub; copy one version over the other, then sync"
         end
       end
+      thread_id = @thread_by_root&.dig(comment['id'])
+      resolved = @resolved_threads.to_a.include?(thread_id)
+      resolved_at = resolved ? (link['resolved'] && link['resolved_at']) || @clock.call : nil
       link.merge!(
         'state' => comment['state'], 'comment_id' => comment['id'], 'node_id' => comment['node_id'],
         'review_id' => comment['review_id'], 'path' => comment['path'], 'line' => comment['line'], 'url' => comment['url'],
         'author' => comment['author'], 'author_bot' => comment['author_bot'], 'outdated' => comment['outdated'], 'replies' => [],
-        'thread_id' => @thread_by_root&.dig(comment['id'])
+        'created_at' => comment['created_at'], 'thread_id' => thread_id, 'resolved' => resolved, 'resolved_at' => resolved_at
       )
       link['body_synced'] = comment['body'] unless conflict
     end

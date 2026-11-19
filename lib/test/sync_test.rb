@@ -64,8 +64,8 @@ class SyncTest < Minitest::Test
       'state' => 'PENDING', 'author' => 'viewer', 'commit' => 'h1' }.merge(overrides)
   end
 
-  def sync(findings:, gh: {}, assess: {}, gh_reply: {}, comments: [], submit: nil, snapshot: nil, texts: { 'app.rb' => FILE }, apply: nil, confirm: nil, terms: [], repro: {}, empty_reviews: [], hidden: [], publisher: (@publisher ||= FakePublisher.new))
-    @github = FakeGitHub.new(comments:, texts:, patches: { 'app.rb' => PATCH }, empty_reviews:, hidden:)
+  def sync(findings:, gh: {}, assess: {}, gh_reply: {}, comments: [], submit: nil, snapshot: nil, texts: { 'app.rb' => FILE }, apply: nil, confirm: nil, terms: [], repro: {}, empty_reviews: [], hidden: [], resolved: [], publisher: (@publisher ||= FakePublisher.new))
+    @github = FakeGitHub.new(comments:, texts:, patches: { 'app.rb' => PATCH }, empty_reviews:, hidden:, resolved:)
     store = GenerateReviewArtifact::Store.new(meta: { 'pr' => { 'number' => 7, 'repo' => 'acme/shop', 'head_sha' => 'h1' } },
                                        findings: findings.to_h { [it['id'], it] }, gh:, assess:, gh_reply:, submit:, snapshot:, repro:)
     GenerateReviewArtifact::Sync.new(store, @github, clock: -> { 'now' }, terms:, publisher:).run(apply:, confirm:)
@@ -381,6 +381,41 @@ class SyncTest < Minitest::Test
 
     assert_equal %w[github alex nitpick spacing], imported.values_at('source', 'author', 'label', 'subject')
     assert_empty kinds(result)
+  end
+
+  def their_comment = pending_comment('state' => 'COMMENTED', 'author' => 'alex', 'body' => '**nit:** spacing', 'review' => 'R9', 'created_at' => '2026-11-01T10:00:00Z')
+  def imported(**overrides) = { 'id' => 'gh-1', 'source' => 'github', 'author' => 'alex', 'file' => 'app.rb', 'line' => 3, 'commit' => 'h1',
+                                'decision' => 'open', 'body' => '**nit:** spacing', 'subject' => 'spacing' }.merge(overrides)
+  def their_link = { 'gh-1' => { 'state' => 'posted', 'comment_id' => 1, 'node_id' => 'N1', 'body_synced' => '**nit:** spacing', 'author' => 'alex' } }
+
+  def test_a_thread_resolved_on_github_is_marked_resolved
+    link = sync(findings: [], comments: [their_comment], resolved: ['PRRT_1'])['docs']['gh/gh-1']
+
+    assert_equal [true, 'now'], link.values_at('resolved', 'resolved_at')
+  end
+
+  def test_a_thread_keeps_the_time_it_was_first_seen_resolved
+    gh = { 'gh-1' => their_link['gh-1'].merge('resolved' => true, 'resolved_at' => 't0') }
+    result = sync(findings: [imported], gh:, comments: [their_comment], resolved: ['PRRT_1'])
+
+    assert_equal 't0', result['docs']['gh/gh-1']['resolved_at']
+  end
+
+  def test_a_comment_and_its_replies_carry_when_they_were_written
+    reply = pending_comment('id' => 'N2', 'databaseId' => 2, 'state' => 'COMMENTED', 'author' => 'sam', 'body' => 'agreed', 'review' => 'R10',
+                            'reply_to' => 1, 'created_at' => '2026-11-02T10:00:00Z')
+    link = sync(findings: [], comments: [their_comment, reply])['docs']['gh/gh-1']
+
+    assert_equal '2026-11-01T10:00:00Z', link['created_at']
+    assert_equal [%w[sam 2026-11-02T10:00:00Z]], link['replies'].map { it.values_at('author', 'created_at') }
+  end
+
+  def test_a_resolve_on_the_page_never_touches_github
+    result = sync(findings: [imported('resolved' => true, 'resolved_at' => 't0')], gh: their_link, comments: [their_comment], apply: 'private')
+
+    assert_empty kinds(result)
+    assert_empty @github.mutations
+    assert_equal [false, nil], result['docs']['gh/gh-1'].values_at('resolved', 'resolved_at')
   end
 
   def test_a_deferred_comment_imports_its_tag_and_layer

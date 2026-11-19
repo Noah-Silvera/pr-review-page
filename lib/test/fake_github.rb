@@ -3,9 +3,9 @@ require_relative '../github'
 
 class FakeGitHub
   attr_reader :owner, :name, :calls
-  attr_accessor :comments, :texts, :patches, :empty_reviews, :hidden
+  attr_accessor :comments, :texts, :patches, :empty_reviews, :hidden, :resolved
 
-  def initialize(viewer: 'viewer', head: 'h1', comments: [], texts: {}, patches: {}, empty_reviews: [], hidden: [])
+  def initialize(viewer: 'viewer', head: 'h1', comments: [], texts: {}, patches: {}, empty_reviews: [], hidden: [], resolved: [])
     @owner = 'acme'
     @name = 'shop'
     @viewer = viewer
@@ -15,6 +15,7 @@ class FakeGitHub
     @patches = patches
     @empty_reviews = empty_reviews
     @hidden = hidden
+    @resolved = resolved
     @calls = []
     @next_id = 900
   end
@@ -79,7 +80,7 @@ class FakeGitHub
         'submittedAt' => comments.first['submitted_at'],
         'comments' => { 'nodes' => comments.map do |c|
           { 'id' => c['id'], 'databaseId' => c['databaseId'], 'path' => c['path'], 'line' => c['line'], 'originalLine' => c['line'],
-            'body' => c['body'], 'url' => "url#{c['databaseId']}", 'subjectType' => 'LINE', 'replyTo' => c['reply_to'] && { 'databaseId' => c['reply_to'] },
+            'body' => c['body'], 'url' => "url#{c['databaseId']}", 'subjectType' => 'LINE', 'createdAt' => c['created_at'], 'replyTo' => c['reply_to'] && { 'databaseId' => c['reply_to'] },
             'author' => { 'login' => c['author'] }, 'commit' => { 'oid' => c['commit'] }, 'originalCommit' => { 'oid' => c['commit'] } }
         end }
       }
@@ -91,7 +92,7 @@ class FakeGitHub
       reviews << { 'id' => @pending_review, 'state' => 'PENDING', 'author' => { 'login' => @viewer }, 'comments' => { 'nodes' => [] } }
     end
     threads = @comments.reject { it['reply_to'] }.map do |c|
-      { 'id' => "PRRT_#{c['databaseId']}", 'isResolved' => false, 'comments' => { 'nodes' => [{ 'databaseId' => c['databaseId'] }] } }
+      { 'id' => "PRRT_#{c['databaseId']}", 'isResolved' => @resolved.include?("PRRT_#{c['databaseId']}"), 'comments' => { 'nodes' => [{ 'databaseId' => c['databaseId'] }] } }
     end
     { 'viewer' => { 'login' => @viewer },
       'repository' => { 'pullRequest' => { 'id' => 'PR1', 'state' => 'OPEN', 'headRefOid' => @head, 'reviews' => { 'nodes' => reviews },
