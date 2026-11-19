@@ -43,17 +43,28 @@ a { color: var(--accent); } a:hover { color: var(--accent-ink); }
 .side-c .ct { font-size: 12px; line-height: 20px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .side-c[aria-current] { background: var(--sel); }
 .side-c[aria-current] .n { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.side-f { display: grid; grid-template-columns: 10px 1fr; gap: 8px; align-items: baseline; padding: 4px 10px 4px 42px; border-radius: 6px; font-size: 12.5px; line-height: 1.4; color: var(--fg-2); text-decoration: none; }
+.side-f { display: grid; grid-template-columns: 24px 10px minmax(0, 1fr); gap: 8px; align-items: center; padding: 4px 10px; border-radius: 6px; font-size: 12.5px; line-height: 1.4; color: var(--fg-2); text-decoration: none; }
+.side-g { display: inline-flex; justify-content: flex-end; align-items: center; gap: 1px; color: var(--muted); }
+.side-g.amber, .side-tog .amber { color: var(--edit); }
+.side-g svg, .side-tog svg, .legend svg { display: block; flex: none; }
 .dot.who { background: hsl(var(--hue) 55% var(--who-l)); }
 .side-f .who-human { font-weight: 600; color: hsl(var(--hue) 55% var(--who-l)); }
 .side-f .who-bot { color: var(--muted); font-style: italic; }
 .side-f .s { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-f.blk .s { font-weight: 600; color: var(--fg); }
 .side-asks { display: flex; align-items: center; gap: 6px; margin: 0 10px 8px; font-size: 12px; color: var(--fg-2); }
-.side-f.ask-s { grid-template-columns: 10px 1fr auto; }
-.side-f.parked { grid-template-columns: 10px 1fr auto; opacity: .6; }
-.side-f.fin { grid-template-columns: 10px 1fr auto; }
-.side-f.fin.parked { grid-template-columns: 10px 1fr auto auto; }
+.side-f.ask-s { grid-template-columns: 24px 10px minmax(0, 1fr) auto; }
+.side-f.parked { opacity: .6; }
+.side-f.dropped .s { text-decoration: line-through; opacity: .55; }
+.side-f.dropped .dot { opacity: .45; }
+.side-tog { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 8px; align-items: center; width: 100%; margin: 2px 0; padding: 4px 10px; border: 0; border-top: 1px dashed var(--line); background: transparent; font: 500 12px/1.4 var(--font-ui); color: var(--muted); text-align: left; cursor: pointer; }
+.side-tog:hover { color: var(--fg); }
+.side-tog .chev { justify-self: end; transition: transform .15s; }
+.side-tog[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.side-tog .sum { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.side-tog .ic { display: inline-flex; align-items: center; gap: 2px; font-variant-numeric: tabular-nums; }
+.sync-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--edit); display: inline-block; }
+@media (prefers-reduced-motion: reduce) { .side-tog .chev { transition: none; } }
 .side-f[aria-current] { background: var(--accent-soft); color: var(--accent-ink); }
 .side-c:hover, .side-f:hover { background: var(--chip); color: var(--fg); }
 .side-gap { height: 8px; flex: none; }
@@ -190,7 +201,7 @@ const S = {
   db: null, user: null, canEdit: false, threads: {}, rounds: {}, assess: {}, ghReply: {},
   sel: null, navOpen: false, msgOpen: false, fieldsOpen: false,
   expand: {}, bodyTab: 'edit', wholeFile: {}, flash: '', errors: [],
-  repro: {}, reproOpen: false,
+  repro: {}, reproOpen: false, handledOpen: null,
 };
 const app = document.getElementById('app');
 
@@ -699,11 +710,44 @@ function banners() {
 const isDropped = (f) => f.decision === 'dropped' && ghState(f) === 'none';
 const plainLine = (...texts) => texts.map((s) => String(s || '').replace(/<!--[\s\S]*?(-->|$)/g, '').replace(/<[^>]+>/g, '').replace(/[*_`#>]+/g, '')
   .split('\n').map((x) => x.trim()).find(Boolean)).find(Boolean) || '(no text)';
+const ICON = {
+  review: '<path d="M2.5 9.5 4.2 3.5h7.6l1.7 6v3h-11z"/><path d="M2.5 9.5h3l1 1.5h3l1-1.5h3"/>',
+  single: '<path d="M14 2 2 6.8l5 2.2 2.2 5z"/><path d="M14 2 7 9"/>',
+  parked: '<path d="M6 3.5v9M10 3.5v9" stroke-width="2"/>',
+  dropped: '<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>',
+  finalized: '<rect x="3.5" y="7.2" width="9" height="6.3" rx="1.5"/><path d="M5.6 7.2V5.3a2.4 2.4 0 0 1 4.8 0v1.9"/>',
+  open: '<path d="M4.5 8h7"/>',
+  chevron: '<path d="M6 4l4 4-4 4"/>',
+};
+const ICON_LABEL = { finalized: 'finalized', review: 'in your review', single: 'on its own', parked: 'parked', dropped: 'dropped' };
+function svgIcon(name, size = 12, cls = '') {
+  const t = document.createElement('template');
+  t.innerHTML = `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
+  return t.content.firstChild;
+}
+const theirs = (f) => f.source === 'github' && f.author !== S.snapshot?.viewer;
+const OWN_ICON = { queued: 'review', pending: 'review', post_now: 'single', parked: 'parked', dropped: 'dropped' };
+function mark(f) {
+  const st = status(f).key;
+  if (theirs(f)) {
+    const dropped = f.decision === 'dropped';
+    return { icon: dropped ? 'dropped' : null, amber: false, lock: false, dropped, handled: dropped, tip: dropped ? 'Dropped' : status(f).text };
+  }
+  const posted = st === 'posted';
+  const icon = posted ? (f.decision === 'post_now' ? 'single' : 'review')
+    : st === 'leaving' ? (f.parked ? 'parked' : f.decision === 'dropped' ? 'dropped' : 'open') : OWN_ICON[st] || null;
+  const amber = ['queued', 'post_now', 'leaving'].includes(st) || (st === 'pending' && f.body !== S.gh[f.id]?.body_synced);
+  const lock = !!f.finalized && !posted;
+  const settled = posted || lock || ['parked', 'dropped'].includes(st) || (st === 'leaving' && (f.parked || f.decision === 'dropped'));
+  return { icon, amber, lock, dropped: st === 'dropped', handled: settled, tip: `${status(f).text}${lock ? ' · finalized' : ''}` };
+}
 function sideComments() {
   const by = new Map();
   const add = (sha, item) => { const i = commitIndex(sha); const slot = i >= 0 ? i : rewrittenOf(sha) ? sha : -1; if (!by.has(slot)) by.set(slot, []); by.get(slot).push(item); };
-  for (const f of list()) if (!isDropped(f))
-    add(f.commit, { href: `#finding-${f.id}`, id: f.id, kind: f.label, blocking: f.tag === 'blocking', parked: !!f.parked && ghState(f) !== 'posted', finalized: !!f.finalized && f.source !== 'github' && ghState(f) !== 'posted', who: f.source === 'github' ? f.author : null, bot: isBot(f.author, S.gh[f.id]?.author_bot), text: f.source === 'github' ? plainLine(f.subject, f.body) : f.subject, title: `${f.label || 'comment'} · ${status(f).text}` });
+  for (const f of list()) {
+    const m = mark(f);
+    add(f.commit, { href: `#finding-${f.id}`, id: f.id, kind: f.label, blocking: f.tag === 'blocking', parked: !!f.parked && ghState(f) !== 'posted', ...m, who: f.source === 'github' ? f.author : null, bot: isBot(f.author, S.gh[f.id]?.author_bot), text: f.source === 'github' ? plainLine(f.subject, f.body) : f.subject, title: `${f.label || 'comment'} · ${m.tip}` });
+  }
   for (const t of threadList()) if (t.status !== 'resolved' && (t.anchor?.kind === 'line' || t.anchor?.kind === 'finding'))
     add(t.anchor.commit, { href: t.anchor.kind === 'finding' ? `#finding-${t.anchor.finding_id}` : commitHref(t.anchor.commit) || '#', kind: 'ask', ask: t.status, text: String(t.messages?.[0]?.text || '').split('\n')[0].slice(0, 120), title: `Your question · ${ASK_STATE[t.status]?.title || t.status}` });
   return by;
@@ -713,36 +757,76 @@ const ASK_STATE = {
   sent: { pill: 'waiting', cls: '', title: 'waiting for Claude' },
   answered: { pill: 'answered', cls: 'purple', title: 'Claude answered, not resolved' },
 };
+const handledKey = () => `review-page:handled-open:${pr().repo}#${pr().number}`;
+function handledOpen() {
+  if (!S.handledOpen) {
+    try { S.handledOpen = new Set(JSON.parse(localStorage.getItem(handledKey()) || '[]')); } catch { S.handledOpen = new Set(); }
+  }
+  return S.handledOpen;
+}
+function saveLocal(key, value) {
+  try { localStorage.setItem(key, value); return true; } catch { return false; }
+}
+function toggleHandled(slot) {
+  const open = handledOpen();
+  if (open.has(slot)) open.delete(slot); else open.add(slot);
+  saveLocal(handledKey(), JSON.stringify([...open]));
+  render();
+}
 function sidebar(active) {
   const by = sideComments();
   const old = (S.data.rewritten_commits || []).filter((c) => by.has(c.sha));
-  const item = (x) => h('a', { class: `side-f${x.blocking ? ' blk' : ''}${x.parked ? ' parked' : ''}${x.finalized ? ' fin' : ''}${x.ask ? ' ask-s' : ''}`, href: x.href, title: `${x.title}: ${x.who ? `@${x.who}: ` : ''}${x.text}`, 'aria-current': x.id && x.id === active.finding ? 'true' : null },
+  const item = (x) => h('a', { class: `side-f${x.blocking ? ' blk' : ''}${x.parked ? ' parked' : ''}${x.dropped ? ' dropped' : ''}${x.ask ? ' ask-s' : ''}`, href: x.href, title: `${x.title}: ${x.who ? `@${x.who}: ` : ''}${x.text}`, 'aria-current': x.id && x.id === active.finding ? 'true' : null },
+    h('span', { class: `side-g${x.amber ? ' amber' : ''}`, 'aria-hidden': 'true' }, x.lock ? svgIcon('finalized', 11) : null, x.icon ? svgIcon(x.icon) : null),
     h('span', { class: `dot ${x.kind}${x.who && !x.bot && !['issue', 'suggestion', 'question', 'praise'].includes(x.kind) ? ' who' : ''}`, style: x.who && !x.bot ? `--hue: ${Math.round(humanHue(x.who))}` : '', 'aria-hidden': 'true' }),
     h('span', { class: 's' }, x.who ? [h('span', { class: x.bot ? 'who-bot' : 'who-human', style: x.bot ? '' : `--hue: ${Math.round(humanHue(x.who))}` }, `@${x.who}`), `: ${x.text}`] : x.text),
-    x.finalized ? h('span', { class: 'muted', title: 'Finalized', 'aria-label': 'Finalized' }, '✓') : null,
-    x.parked ? h('span', { class: 'pill', style: 'padding: 0 6px; font-size: 11px' }, 'parked') : null,
     x.ask && ASK_STATE[x.ask] ? h('span', { class: `pill ${ASK_STATE[x.ask].cls}`, style: 'padding: 0 6px; font-size: 11px' }, ASK_STATE[x.ask].pill) : null);
-  const asks = [...by.values()].flat().filter((x) => x.ask);
+  const slotKey = (slot) => (typeof slot === 'number' && slot >= 0 ? S.data.commits[slot].sha : String(slot));
+  const group = (slot) => {
+    const items = by.get(slot) || [];
+    const done = items.filter((x) => x.handled);
+    if (!done.length) return items.map(item);
+    const open = handledOpen().has(slotKey(slot));
+    const counts = Object.keys(ICON_LABEL).map((k) => [k, done.filter((x) => (x.lock ? 'finalized' : x.icon) === k).length]).filter(([, n]) => n);
+    return [items.filter((x) => !x.handled).map(item),
+      h('button', { class: 'side-tog', type: 'button', 'aria-expanded': String(open), title: open ? 'Hide the handled comments' : 'Show the handled comments', onclick: () => toggleHandled(slotKey(slot)) },
+        svgIcon('chevron', 12, 'chev'),
+        h('span', { class: 'sum' }, h('span', {}, `${done.length} handled`),
+          counts.map(([k, n]) => h('span', { class: 'ic', title: `${n} ${ICON_LABEL[k]}` }, svgIcon(k, 11), String(n))),
+          done.some((x) => x.amber) ? h('span', { class: 'sync-dot', title: 'Changes on the next sync' }) : null)),
+      open ? done.map(item) : null];
+  };
+  const count = (slot) => {
+    const items = by.get(slot) || [];
+    const left = items.filter((x) => !x.handled).length;
+    return h('span', { class: 'ct', title: `${left} need you · ${items.length} in total` }, String(left));
+  };
+  const all = [...by.values()].flat();
+  const asks = all.filter((x) => x.ask);
   const askCounts = Object.entries(ASK_STATE).map(([k, v]) => [asks.filter((x) => x.ask === k).length, v.pill]).filter(([n]) => n);
-  const kinds = new Set([...by.values()].flat().map((x) => x.kind));
+  const kinds = new Set(all.map((x) => x.kind));
+  const icons = new Set(all.flatMap((x) => [x.icon, x.lock ? 'finalized' : null]).filter(Boolean));
   return h('nav', { class: `side${S.navOpen ? ' open' : ''}`, id: 'side', 'aria-label': 'Commits and comments' },
     h('p', { class: 'eyebrow' }, 'Commits and comments'),
     askCounts.length ? h('p', { class: 'side-asks', title: 'Your open questions to Claude, by state' }, h('span', { class: 'dot ask', 'aria-hidden': 'true' }), `${asks.length} open ${asks.length === 1 ? 'question' : 'questions'}: `, askCounts.map(([n, label]) => `${n} ${label}`).join(' · ')) : null,
     S.data.commits.map((c, i) => [
       h('a', { class: 'side-c', href: `#commit-${i + 1}`, 'aria-current': active.commit === i + 1 ? 'page' : null },
-        h('span', { class: 'n' }, String(i + 1)), h('span', { class: 'tt' }, c.title), h('span', { class: 'ct' }, String((by.get(i) || []).length))),
-      (by.get(i) || []).map(item), h('div', { class: 'side-gap' })]),
+        h('span', { class: 'n' }, String(i + 1)), h('span', { class: 'tt' }, c.title), count(i)),
+      group(i), h('div', { class: 'side-gap' })]),
     old.length ? [h('p', { class: 'eyebrow', style: 'padding-top: 8px' }, 'On rewritten commits'),
       old.map((c) => [
         h('a', { class: 'side-c', href: `#rewritten-${c.sha}`, title: `${short(c.sha)}: no longer in the pull request`, 'aria-current': active.rewritten === c.sha ? 'page' : null },
-          h('span', { class: 'n', 'aria-hidden': 'true' }, '–'), h('span', { class: 'tt' }, c.title), h('span', { class: 'ct' }, String((by.get(c.sha) || []).length))),
-        (by.get(c.sha) || []).map(item), h('div', { class: 'side-gap' })])] : null,
-    by.has(-1) ? [h('p', { class: 'eyebrow', style: 'padding-top: 8px' }, 'Not on a commit'), by.get(-1).map(item)] : null,
+          h('span', { class: 'n', 'aria-hidden': 'true' }, '–'), h('span', { class: 'tt' }, c.title), count(c.sha)),
+        group(c.sha), h('div', { class: 'side-gap' })])] : null,
+    by.has(-1) ? [h('p', { class: 'eyebrow', style: 'padding-top: 8px' }, 'Not on a commit'), group(-1)] : null,
     h('div', { class: 'legend' },
       [['issue', 'issue'], ['suggestion', 'suggestion'], ['question', 'question'], ['commit', 'other'], ['ask', 'your question']]
         .filter(([k]) => k === 'commit' ? [...kinds].some((x) => !['issue', 'suggestion', 'question', 'ask'].includes(x)) : kinds.has(k))
         .map(([k, label]) => h('span', {}, h('span', { class: `dot ${k}` }), label)),
-      [...by.values()].flat().some((x) => x.blocking) ? h('span', {}, h('strong', { style: 'color: var(--fg)' }, 'bold'), ' = blocking') : null));
+      all.some((x) => x.blocking) ? h('span', {}, h('strong', { style: 'color: var(--fg)' }, 'bold'), ' = blocking') : null),
+    icons.size ? h('div', { class: 'legend', style: 'margin-top: 0; border-top: 0' },
+      Object.keys(ICON_LABEL).filter((k) => icons.has(k)).map((k) => h('span', {}, svgIcon(k), ICON_LABEL[k])),
+      all.some((x) => x.amber) ? h('span', { style: 'color: var(--edit)' }, h('span', { class: 'sync-dot' }), 'changes on the next sync') : null) : null);
 }
 const roundList = () => Object.values(S.rounds).filter((r) => r && r.round != null).sort((a, b) => Number(b.round) - Number(a.round));
 const VERDICT_CLS = { addressed: 'ok', partly: 'edit', 'pushed back: unsound': 'del', 'pushed back: sound': 'accent', 'asks you a question': 'purple' };
@@ -1019,8 +1103,12 @@ function actionRow(f, st) {
   const url = S.gh[f.id]?.url;
   let buttons, note = null;
   if (st.key === 'posted' || f.source === 'github') {
+    const mayDrop = theirs(f) && S.canEdit;
     buttons = [h('span', {}, f.source === 'github' ? `Written on GitHub by @${f.author}` : 'Posted to the PR'),
-      url ? h('a', { class: 'btn small', href: url, target: '_blank', rel: 'noopener' }, 'Open on GitHub ↗') : null];
+      url ? h('a', { class: 'btn small', href: url, target: '_blank', rel: 'noopener' }, 'Open on GitHub ↗') : null,
+      mayDrop && f.decision === 'dropped' ? h('button', { class: 'btn', onclick: () => write(`findings/${f.id}`, { decision: 'open', dropped_at: null }) }, 'Restore') : null,
+      mayDrop && f.decision !== 'dropped' ? h('button', { class: 'btn', onclick: () => write(`findings/${f.id}`, { decision: 'dropped', dropped_at: now() }) }, 'Drop') : null];
+    if (mayDrop && f.decision === 'dropped') note = 'Dropped: listed under handled in the sidebar. Only this page changes, never GitHub.';
   } else if (!S.canEdit) {
     buttons = [h('span', {}, st.text)];
   } else if (f.parked) {

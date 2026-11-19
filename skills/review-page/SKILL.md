@@ -28,7 +28,7 @@ In an unattended run (`REVIEW_PAGE_UNATTENDED=1`, such as a dispatched review) n
 - A **parked** finding (`parked: true`) is treated as `open` by sync: it is never added or posted and its pending comment is removed, but its decision and text stay for a later review. A **finalized** finding (`finalized: true`) is locked: the page stops editing its text and Claude never rewrites it.
 - **Private** actions (adding to, editing in, or removing from the reviewer's pending review) only touch a review that nobody else can see, so `sync --apply private` runs them without asking.
 - **Public** actions (`post_single`, `submit_review`, and a repro publish when an extension provides one) run only with `--apply public --confirm <hash>`, and only after the reviewer says to go in chat for the exact text `sync` printed. A click on the page is never that sign-off. The one exception is a repository with `repro.publish.auto` on, where `repro upload` publishes reproduced repros without a go (see "Publishing reproductions").
-- Comments already on the PR, the reviewer's own or anyone else's, are imported. The reviewer may also submit the pending review on GitHub; the next sync marks it posted.
+- Comments already on the PR, the reviewer's own or anyone else's, are imported. The reviewer can drop someone else's comment on the page (`decision: dropped`, `dropped_at`); that only files it under handled in the sidebar and never touches GitHub. The reviewer may also submit the pending review on GitHub; the next sync marks it posted.
 - The page cannot read GitHub. "Live" means the last sync.
 
 ## Publish (once per PR)

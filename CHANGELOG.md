@@ -3,6 +3,17 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.6.46
+
+- The sidebar shows each comment's state as a small icon left of its dot: a tray when it is in your
+  review, a paper plane when it posts on its own, pause bars when parked, a cross when dropped, and a
+  lock when finalized. The icon is amber while GitHub does not match yet, so the next sync changes it.
+- Each commit lists what still needs you first. Finalized, posted, parked and dropped comments move
+  into a "handled" section at the bottom of the commit, collapsed by default; the number next to the
+  commit counts only what still needs you. Dropped findings now show there instead of being hidden.
+- Comments other people wrote on GitHub get a Drop button, which moves them under handled. It only
+  changes the page, never GitHub. Pages published before this version keep their old page code.
+
 ## 0.6.45
 
 - The skill and `review-page help` no longer say the server always stops after 15 idle minutes: it keeps running while it watches your pages' pull requests, the default.
