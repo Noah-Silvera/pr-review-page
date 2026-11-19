@@ -13,12 +13,12 @@ class FindingsCombineTest < Minitest::Test
 
   def finding(id, **extra)
     { 'id' => id, 'commit' => 'c1', 'label' => 'issue', 'tag' => 'non-blocking', 'confidence' => 'plausible', 'file' => 'a.rb', 'line' => 3,
-      'subject' => "subject #{id}", 'discussion' => "discussion #{id}", 'impact' => "impact #{id}" }.merge(extra.transform_keys(&:to_s))
+      'subject' => "subject #{id}", 'discussion' => "discussion #{id}", 'impact' => "impact #{id}", 'behavior_claim' => false }.merge(extra.transform_keys(&:to_s))
   end
 
   def doc(findings) = { 'pr' => { 'repo' => 'acme/shop', 'number' => 7 }, 'commits' => [], 'findings' => findings, 'dropped' => [] }
 
-  def decision(ids, subject: 'combined', discussion: 'both rules apply', impact: 'both rules break') = { 'ids' => ids, 'subject' => subject, 'discussion' => discussion, 'impact' => impact }
+  def decision(ids, subject: 'combined', discussion: 'both rules apply', impact: 'both rules break', **extra) = { 'ids' => ids, 'subject' => subject, 'discussion' => discussion, 'impact' => impact }.merge(extra.transform_keys(&:to_s))
 
   def out_file = File.join(@tmp, 'out.json')
 
@@ -75,8 +75,8 @@ class FindingsCombineTest < Minitest::Test
 
     assert_equal %w[a b c], kept['found_by']
     assert_equal [{ 'found_by' => ['z'], 'subject' => 'old', 'discussion' => 'old d', 'impact' => 'old i' },
-                  { 'found_by' => %w[b a], 'subject' => 'subject f2', 'discussion' => 'discussion f2', 'impact' => 'impact f2' },
-                  { 'found_by' => ['c'], 'subject' => 'subject f3', 'discussion' => 'discussion f3', 'impact' => 'impact f3' }], kept['merged_from']
+                  { 'found_by' => %w[b a], 'subject' => 'subject f2', 'discussion' => 'discussion f2', 'impact' => 'impact f2', 'behavior_claim' => false },
+                  { 'found_by' => ['c'], 'subject' => 'subject f3', 'discussion' => 'discussion f3', 'impact' => 'impact f3', 'behavior_claim' => false }], kept['merged_from']
   end
 
   def test_no_decisions_changes_nothing
@@ -113,6 +113,50 @@ class FindingsCombineTest < Minitest::Test
     merged, = combine([finding('f1'), finding('f2')], [decision(%w[f1 f2], impact: 'a customer is charged twice')])
 
     assert_equal 'a customer is charged twice', merged['findings'][0]['impact']
+  end
+
+  def test_the_kept_finding_claims_behaviour_when_any_member_does
+    merged, = combine([finding('f1'), finding('f2', behavior_claim: true)], [decision(%w[f1 f2])])
+
+    assert merged['findings'][0]['behavior_claim']
+  end
+
+  def test_no_member_claiming_behaviour_stays_false
+    merged, = combine([finding('f1'), finding('f2')], [decision(%w[f1 f2])])
+
+    assert_equal false, merged['findings'][0]['behavior_claim']
+  end
+
+  def test_a_decision_behavior_claim_overrides
+    merged, = combine([finding('f1', behavior_claim: true), finding('f2', behavior_claim: true)], [decision(%w[f1 f2], behavior_claim: false)])
+
+    assert_equal false, merged['findings'][0]['behavior_claim']
+  end
+
+  def test_steps_come_from_the_decision_first
+    merged, = combine([finding('f1', reproduction_steps: '1. a'), finding('f2')], [decision(%w[f1 f2], reproduction_steps: '1. combined')])
+
+    assert_equal '1. combined', merged['findings'][0]['reproduction_steps']
+  end
+
+  def test_steps_fall_back_to_the_first_member_with_steps
+    merged, = combine([finding('f1', reproduction_steps: ' '), finding('f2', reproduction_steps: '1. b'), finding('f3', reproduction_steps: '1. c')], [decision(%w[f1 f2 f3], reproduction_steps: ' ')])
+
+    assert_equal '1. b', merged['findings'][0]['reproduction_steps']
+  end
+
+  def test_steps_are_absent_when_no_one_has_any
+    merged, = combine([finding('f1'), finding('f2')], [decision(%w[f1 f2])])
+
+    refute_includes merged['findings'][0], 'reproduction_steps'
+  end
+
+  def test_merged_from_keeps_the_behavior_fields_present_on_the_member
+    merged, = combine([finding('f1'), finding('f2', behavior_claim: true, reproduction_steps: '1. b'), finding('f3')], [decision(%w[f1 f2 f3])])
+    entries = merged['findings'][0]['merged_from']
+
+    assert_equal [true, '1. b'], entries[0].values_at('behavior_claim', 'reproduction_steps')
+    refute_includes entries[1], 'reproduction_steps'
   end
 
   def test_empty_discussion_fails_the_schema

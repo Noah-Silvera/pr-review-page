@@ -28,6 +28,8 @@ module GenerateReviewArtifact
           errors << "#{where}.#{key} is required" if finding[key].to_s.strip.empty?
         end
         errors << "#{where}.impact is required" if !draft && finding['label'] != 'praise' && finding['impact'].to_s.strip.empty?
+        errors << "#{where}.behavior_claim must be true or false" unless [true, false].include?(finding['behavior_claim'])
+        errors << "#{where}.reproduction_steps must be a string" if finding.key?('reproduction_steps') && !finding['reproduction_steps'].is_a?(String)
         errors << "#{where}.line must be a positive integer" unless finding['line'].is_a?(Integer) && finding['line'].positive?
       end
       errors << 'finding ids must be unique' unless ids.uniq.size == ids.size

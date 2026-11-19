@@ -13,7 +13,7 @@ class FindingsMergeTest < Minitest::Test
 
   def finding(id, file: 'a.rb', line: 3, subject: 'nil deref', **extra)
     { 'id' => id, 'commit' => 'c1', 'label' => 'issue', 'tag' => 'blocking', 'confidence' => 'verified', 'file' => file, 'line' => line,
-      'subject' => subject, 'discussion' => 'it breaks', 'impact' => 'checkout 500s' }.merge(extra.transform_keys(&:to_s))
+      'subject' => subject, 'discussion' => 'it breaks', 'impact' => 'checkout 500s', 'behavior_claim' => true }.merge(extra.transform_keys(&:to_s))
   end
 
   def doc(findings, number: 7, commits: [], dropped: [])

@@ -64,7 +64,7 @@ class SchemaTest < Minitest::Test
   def valid
     { 'pr' => { 'repo' => 'acme/shop', 'number' => 7 },
       'findings' => [{ 'id' => 'f1', 'label' => 'issue', 'tag' => 'blocking', 'confidence' => 'verified', 'commit' => 'abc',
-                       'file' => 'a.rb', 'line' => 2, 'subject' => 'S', 'discussion' => 'D', 'impact' => 'I' }] }
+                       'file' => 'a.rb', 'line' => 2, 'subject' => 'S', 'discussion' => 'D', 'impact' => 'I', 'behavior_claim' => true }] }
   end
 
   def test_a_valid_document_has_no_problems
@@ -96,6 +96,52 @@ class SchemaTest < Minitest::Test
     finding = valid['findings'][0].merge('impact' => 'charges a customer twice')
 
     refute_includes GenerateReviewArtifact::Schema.body_for(finding), 'charges a customer twice'
+  end
+
+  def test_a_finding_without_behavior_claim_is_refused
+    doc = valid
+    doc['findings'][0].delete('behavior_claim')
+
+    assert_equal ['findings[0].behavior_claim must be true or false'], GenerateReviewArtifact::Schema.problems(doc)
+  end
+
+  def test_a_non_boolean_behavior_claim_is_refused
+    doc = valid
+    doc['findings'][0]['behavior_claim'] = 'yes'
+
+    assert_equal ['findings[0].behavior_claim must be true or false'], GenerateReviewArtifact::Schema.problems(doc)
+  end
+
+  def test_a_draft_and_praise_still_need_behavior_claim
+    doc = valid
+    doc['findings'][0].merge!('label' => 'praise').delete('behavior_claim')
+
+    assert_equal ['findings[0].behavior_claim must be true or false'], GenerateReviewArtifact::Schema.problems(doc, draft: true)
+    assert_equal ['findings[0].behavior_claim must be true or false'], GenerateReviewArtifact::Schema.problems(doc)
+  end
+
+  def test_false_is_a_valid_behavior_claim
+    doc = valid
+    doc['findings'][0]['behavior_claim'] = false
+
+    assert_empty GenerateReviewArtifact::Schema.problems(doc)
+  end
+
+  def test_reproduction_steps_must_be_a_string_when_present
+    doc = valid
+    doc['findings'][0]['reproduction_steps'] = ['1. open the cart']
+
+    assert_equal ['findings[0].reproduction_steps must be a string'], GenerateReviewArtifact::Schema.problems(doc)
+    doc['findings'][0]['reproduction_steps'] = '1. open the cart'
+    assert_empty GenerateReviewArtifact::Schema.problems(doc)
+  end
+
+  def test_the_comment_body_never_carries_the_behavior_fields
+    finding = valid['findings'][0].merge('reproduction_steps' => '1. open the cart twice')
+    body = GenerateReviewArtifact::Schema.body_for(finding)
+
+    refute_includes body, 'open the cart twice'
+    refute_includes body, 'behavior'
   end
 
   def test_unknown_labels_and_bad_lines_are_reported

@@ -1056,7 +1056,14 @@ function findingView(id) {
       restated ? null : h('p', { style: 'margin: 0; color: var(--fg-2)' }, f.discussion),
       f.source === 'github' ? null : h('label', { class: 'field', for: 'f-impact' }, 'Impact',
         h('textarea', { class: 'input', id: 'f-impact', rows: '3', disabled: locked, placeholder: 'Not recorded', oninput: (e) => saveSoon(`findings/${id}`, { impact: e.target.value }) }, f.impact || ''),
-        h('span', { class: 'muted', style: 'font-size: 12px; font-weight: 400' }, 'Only on this page; never posted to GitHub.'))));
+        h('span', { class: 'muted', style: 'font-size: 12px; font-weight: 400' }, 'Only on this page; never posted to GitHub.')),
+      f.source === 'github' ? null : h('label', { style: 'display: flex; gap: 10px; align-items: center; min-height: 32px' },
+        h('input', { type: 'checkbox', id: 'f-behavior', checked: f.behavior_claim === true, disabled: locked, onchange: (e) => write(`findings/${id}`, { behavior_claim: e.target.checked }) }),
+        h('strong', {}, 'Claims behaviour'),
+        h('span', { class: 'muted', style: 'font-size: 12px; font-weight: 400' }, 'It says what the code does when it runs.')),
+      f.source === 'github' || !(f.behavior_claim === true || String(f.reproduction_steps || '').trim()) ? null : h('label', { class: 'field', for: 'f-steps' }, 'Reproduction steps',
+        h('textarea', { class: 'input', id: 'f-steps', rows: '5', disabled: locked, placeholder: 'Not recorded', oninput: (e) => saveSoon(`findings/${id}`, { reproduction_steps: e.target.value }) }, f.reproduction_steps || ''),
+        h('span', { class: 'muted', style: 'font-size: 12px; font-weight: 400' }, 'Only on this page; never posted to GitHub. A spec repro below counts too.'))));
   const code = f.file ? h('section', { class: 'card code-card' },
     h('div', { class: 'code-head' },
       h('span', { class: 'mono', style: 'font-size: 13px; font-weight: 500; overflow-wrap: anywhere; min-width: 0' }, `${f.file} : ${f.start_line ? `${f.start_line}–` : ''}${f.line}`),

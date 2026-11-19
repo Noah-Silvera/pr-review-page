@@ -64,15 +64,17 @@ module GenerateReviewArtifact
     def fold(decision, members)
       base = members.first
       merged_from = Array(base['merged_from']) + members.drop(1).map do
-        { 'found_by' => Array(it['found_by']), 'subject' => it['subject'], 'discussion' => it['discussion'], 'impact' => it['impact'] }
+        { 'found_by' => Array(it['found_by']), 'subject' => it['subject'], 'discussion' => it['discussion'], 'impact' => it['impact'] }.merge(it.slice('behavior_claim', 'reproduction_steps'))
       end
+      steps = [decision, *members].map { it['reproduction_steps'] }.find { !it.to_s.strip.empty? }
       base.merge(
         'label' => members.map { it['label'] }.min_by { SEVERITY.index(it) || SEVERITY.size },
         'tag' => members.any? { it['tag'] == 'blocking' } ? 'blocking' : base['tag'],
         'confidence' => members.map { it['confidence'] }.min_by { CONFIDENCE_ORDER.index(it) || CONFIDENCE_ORDER.size },
         'found_by' => members.flat_map { Array(it['found_by']) }.uniq,
-        'subject' => decision['subject'], 'discussion' => decision['discussion'].to_s, 'impact' => decision['impact'], 'merged_from' => merged_from
-      )
+        'subject' => decision['subject'], 'discussion' => decision['discussion'].to_s, 'impact' => decision['impact'], 'merged_from' => merged_from,
+        'behavior_claim' => decision.fetch('behavior_claim') { members.any? { it['behavior_claim'] == true } }
+      ).merge(steps ? { 'reproduction_steps' => steps } : {})
     end
   end
 end

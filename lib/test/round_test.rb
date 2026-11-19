@@ -56,7 +56,7 @@ class RoundTest < Minitest::Test
 
   def finding(**overrides)
     { 'id' => 'r2-f1', 'label' => 'issue', 'tag' => 'blocking', 'confidence' => 'verified', 'commit' => 'c9', 'file' => 'a.rb',
-      'subject' => 'nil deref', 'discussion' => 'it breaks', 'impact' => 'checkout 500s', 'line' => 3 }.merge(overrides.transform_keys(&:to_s))
+      'subject' => 'nil deref', 'discussion' => 'it breaks', 'impact' => 'checkout 500s', 'behavior_claim' => true, 'reproduction_steps' => '1. check out', 'line' => 3 }.merge(overrides.transform_keys(&:to_s))
   end
 
   def record_round(verdicts: [verdict], findings: nil, specs: 'ran', terms: [], summary: 'sum', session: nil, number: 2, static_reason: nil, head: 'h2')
@@ -109,6 +109,14 @@ class RoundTest < Minitest::Test
     record_round(findings: [finding(line_text: 'x')])
 
     assert_equal 'checkout 500s', @site.doc(KEY, 'findings', 'r2-f1')['data']['impact']
+  end
+
+  def test_a_round_finding_keeps_its_behavior_fields_out_of_the_body
+    record_round(findings: [finding(line_text: 'x')])
+    data = @site.doc(KEY, 'findings', 'r2-f1')['data']
+
+    assert_equal [true, '1. check out'], data.values_at('behavior_claim', 'reproduction_steps')
+    refute_includes data['body'], 'check out'
   end
 
   def test_static_round_rewrites_specs

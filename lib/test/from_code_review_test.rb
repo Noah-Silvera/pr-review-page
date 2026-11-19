@@ -34,7 +34,7 @@ class FromCodeReviewTest < Minitest::Test
     f = build['findings'].first
 
     assert_equal({ 'id' => 'f1', 'commit' => C2, 'label' => 'issue', 'tag' => 'non-blocking', 'confidence' => 'verified', 'file' => 'b.rb',
-                   'line' => 3, 'subject' => 'Total is off', 'discussion' => "It adds twice.\n\nFailure scenario: cart of 2 shows 4" }, f)
+                   'line' => 3, 'subject' => 'Total is off', 'discussion' => "It adds twice.\n\nFailure scenario: cart of 2 shows 4", 'behavior_claim' => true }, f)
     assert_equal({ 'repo' => 'acme/shop', 'number' => 7 }, build['pr'])
   end
 
@@ -42,6 +42,7 @@ class FromCodeReviewTest < Minitest::Test
     f = build(report(verdict: 'PLAUSIBLE', category: 'simplification'))['findings'].first
 
     assert_equal %w[plausible suggestion], f.values_at('confidence', 'label')
+    assert_equal false, f['behavior_claim']
   end
 
   def test_a_line_older_than_the_pr_falls_back_to_the_last_commit_touching_the_file
