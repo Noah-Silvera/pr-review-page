@@ -29,7 +29,7 @@ module GenerateReviewArtifact
         entry.merge('base_blob' => file['status'] == 'added' ? nil : store_blob("base:#{base_path}", @github.text_at(base_path, merge_base)))
       end
       rewritten = carry_rewritten(commits)
-      findings = Array(@doc['findings']).map { finding_doc(it, commits, rewritten) }
+      findings = Array(@doc['findings']).map { finding_doc(it, commits, rewritten, pr['head']['sha'], head_files) }
       own_text = -> { [pr['title'], pr['body'], *commits.map { it['message'] }, *@blobs.values].join("\n") }
       leaks = LocalTerms.problems(findings.map { [it['id'], it['body']] }, @terms, own_text)
       raise Refused, leaks.join("\n") if leaks.any?
@@ -110,7 +110,7 @@ module GenerateReviewArtifact
       key
     end
 
-    def finding_doc(finding, commits, rewritten)
+    def finding_doc(finding, commits, rewritten, head_sha, head_files)
       commit = commits.find { it['sha'].start_with?(finding['commit']) }
       old = commit.nil? && rewritten.find { it['sha'].start_with?(finding['commit']) }
       commit ||= old
@@ -118,14 +118,32 @@ module GenerateReviewArtifact
 
       file = commit['files'].find { it['path'] == finding['file'] }
       blob = file && file['blob'] ? @blobs[file['blob']] : (old ? nil : @github.text_at(finding['file'], commit['sha']))
-      line_text = Anchor.line_at(blob, finding['line'])
-      raise Refused, "#{finding['id']}: #{finding['file']}:#{finding['line']} does not exist at #{commit['sha'][0, 10]}" if line_text.nil?
+      line = old ? finding['line'] : commit_line(finding, commit, blob, file, head_sha, head_files)
+      line_text = Anchor.line_at(blob, line)
+      raise Refused, "#{finding['id']}: #{finding['file']}:#{line} does not exist at #{commit['sha'][0, 10]}" if line_text.nil?
 
       body = Schema.body_for(finding)
       finding.slice('id', 'label', 'tag', 'deferred_to', 'confidence', 'subject', 'discussion', 'impact', 'behavior_claim', 'reproduction_steps', 'suggestion', 'suggestion_code', 'file', 'line', 'found_by', 'merged_from').merge(
         'commit' => commit['sha'], 'line_text' => line_text, 'source' => 'claude', 'author' => nil,
         'decision' => 'open', 'body' => body, 'claude_body' => body, 'reason' => nil
-      ).merge(old ? { 'rewritten' => true } : {})
+      ).merge('line' => line).merge(old ? { 'rewritten' => true } : { 'line_basis' => 'commit' })
+    end
+
+    def commit_line(finding, commit, text, file, head_sha, head_files)
+      line = finding['line']
+      return line if commit['sha'] == head_sha || text.nil?
+
+      entry = head_files.find { it['path'] == finding['file'] }
+      head = entry && entry['blob'] ? @blobs[entry['blob']] : @github.text_at(finding['file'], head_sha)
+      return line if text == head
+
+      from_head = Anchor.head_to_commit(head, text, line)
+      as_commit = Anchor.line_at(text, line) && line
+      raise Refused, "#{finding['id']}: #{finding['file']}:#{line} is not a line of the PR head #{head_sha[0, 10]} nor of #{commit['sha'][0, 10]}" if from_head.nil? && as_commit.nil?
+      return from_head || as_commit if from_head.nil? || as_commit.nil? || from_head == as_commit
+
+      added = Anchor.added_lines(file && file['patch'])
+      added.include?(as_commit) && !added.include?(from_head) ? as_commit : from_head
     end
 
     def dropped_doc(entry, index)

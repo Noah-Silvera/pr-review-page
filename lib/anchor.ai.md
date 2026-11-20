@@ -1,0 +1,17 @@
+# anchor.rb
+
+Line arithmetic between versions of a file: `map_line` (diff-based), `relocate` (legacy), `follow` and `head_to_commit` (commit-basis docs).
+
+## The doc-line invariant
+
+A finding doc's `line` is a line of its `commit`'s version of the file, and `line_text` is that line's text. Docs written under this rule carry `line_basis: 'commit'`. `findings.json` still gives `line` as a PR head line (the skill schema); `Build#finding_doc` converts it with `head_to_commit`, and when the head reading and a commit-line reading disagree it takes the commit-line one only if the commit's patch added that line and not the mapped one.
+
+Rewritten (force-pushed away) commits keep the old behaviour: the line is used as is and no `line_basis` is set. `findings reanchor` and `findings edit --line` convert head lines the same way and set `line_basis`.
+
+## Why sync does not auto-move legacy docs
+
+Docs without `line_basis` were built with a head line read in the commit's file, so the saved text is the wrong line when a later commit inserted lines above. They are self-consistent: doc line plus text maps cleanly onto a neighbouring head line, so a smarter `relocate` would post them on the wrong line with no warning. Sync keeps `relocate` for them and reports "saved by an older plugin" when it fails.
+
+## The replace repair
+
+`publish --replace` rewrites a legacy doc's `line`, `line_text` and `line_basis` from the fresh build when the commit is the same. Not repaired: dropped, finalized, GitHub-sourced, `line_set` (edited by `findings edit --line`), rewritten, and pending or posted on GitHub. A doc whose commit changed (reanchored earlier) is left alone.

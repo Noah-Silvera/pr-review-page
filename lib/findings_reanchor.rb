@@ -98,29 +98,37 @@ module GenerateReviewArtifact
       sha = commit_for(data['commits'], finding['file'], line)
       return [:left, "left at #{here} (no PR commit touches the file)"] if sha.nil?
 
-      moved = finding.merge('commit' => sha, 'line' => line, 'line_text' => Anchor.line_at(head_text, line))
+      commit_text = known_text(data, sha, finding['file'])
+      kept = sha == data['head']['sha'] || commit_text == head_text
+      line = Anchor.head_to_commit(head_text, commit_text, line) unless commit_text.nil? || kept
+      moved = finding.merge('commit' => sha, 'line' => line, 'line_text' => Anchor.line_at(commit_text || head_text, line))
+      moved = moved.merge('line_basis' => 'commit') unless commit_text.nil?
       [:moved, "#{here} → #{finding['file']}:#{line} @#{sha[0, 10]}#{note}", [doc['id'], doc['version'], moved]]
     end
 
     def skip_reason(finding, data, link)
       if finding['decision'] == 'dropped' then 'dropped'
       elsif finding['finalized'] then 'finalized'
-      elsif link && link['state'] == 'pending' then 'pending on GitHub'
+      elsif link && (link['state'] == 'pending' || (link['state'] == 'posted' && finding['source'] != 'github')) then "#{link['state']} on GitHub"
       elsif finding['file'].nil? || finding['line'].nil? then 'no file or line'
       elsif data['commits'].any? { it['sha'] == finding['commit'] } then 'already on a current commit'
       end
     end
 
     def old_file_text(finding, data, github)
-      commit = (Array(data['commits']) + Array(data['rewritten_commits'])).find { it['sha'] == finding['commit'] }
-      file = commit && commit['files'].find { it['path'] == finding['file'] }
-      known = file && file['blob'] && data['blobs'][file['blob']]
+      known = known_text(data, finding['commit'], finding['file'])
       return known if known
       return nil if github.nil? || finding['commit'].to_s.empty?
 
       github.text_at(finding['file'], finding['commit'])
     rescue GitHubError
       nil
+    end
+
+    def known_text(data, sha, path)
+      commit = (Array(data['commits']) + Array(data['rewritten_commits'])).find { it['sha'] == sha }
+      file = commit && commit['files'].find { it['path'] == path }
+      file && file['blob'] && data['blobs'][file['blob']]
     end
 
     def commit_for(commits, path, line)

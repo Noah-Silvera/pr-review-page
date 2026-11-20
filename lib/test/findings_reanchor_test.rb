@@ -74,8 +74,8 @@ class FindingsReanchorTest < Minitest::Test
     seed('f1')
     out = reanchor
 
-    assert_equal "f1: a.rb:3 @eeeeeeeeee → a.rb:4 @c1c1c1c1c1\nreanchored 1, left 0, skipped 0\ndropped 1 rewritten commit nothing on the page refers to\n", out
-    assert_equal [C1, 4, 'target'], stored('f1').values_at('commit', 'line', 'line_text')
+    assert_equal "f1: a.rb:3 @eeeeeeeeee → a.rb:3 @c1c1c1c1c1\nreanchored 1, left 0, skipped 0\ndropped 1 rewritten commit nothing on the page refers to\n", out
+    assert_equal [C1, 3, 'target'], stored('f1').values_at('commit', 'line', 'line_text')
     assert_equal 1, @site.writes.size
   end
 
@@ -127,7 +127,7 @@ class FindingsReanchorTest < Minitest::Test
     seed('f1', line_text: nil)
     reanchor
 
-    assert_equal [C1, 4, 'target'], stored('f1').values_at('commit', 'line', 'line_text')
+    assert_equal [C1, 3, 'target'], stored('f1').values_at('commit', 'line', 'line_text')
   end
 
   def test_unknown_old_line_text_is_left
@@ -153,13 +153,36 @@ class FindingsReanchorTest < Minitest::Test
     assert_empty @site.writes
   end
 
+  def test_a_moved_finding_is_stored_in_the_commit_line_basis
+    seed('f1')
+    reanchor
+
+    assert_equal [C1, 3, 'target', 'commit'], stored('f1').values_at('commit', 'line', 'line_text', 'line_basis')
+  end
+
+  def test_a_finding_moved_onto_the_head_commit_keeps_the_head_line
+    fixed_page
+    seed('f1')
+    reanchor
+
+    assert_equal [C2, 4, 'fixed', 'commit'], stored('f1').values_at('commit', 'line', 'line_text', 'line_basis')
+  end
+
+  def test_a_posted_finding_is_skipped
+    seed('f1')
+    @site.touch(KEY, 'gh/f1', { 'state' => 'posted' })
+
+    assert_includes reanchor, "f1: skipped (posted on GitHub)\n"
+    assert_empty @site.writes
+  end
+
   def test_an_imported_github_comment_moves_on_the_page_only
     seed('gh-1', source: 'github')
     @site.touch(KEY, 'gh/gh-1', { 'state' => 'posted', 'line' => 3 })
     out = reanchor
 
-    assert_includes out, 'gh-1: a.rb:3 @eeeeeeeeee → a.rb:4 @c1c1c1c1c1'
-    assert_equal [C1, 4], stored('gh-1').values_at('commit', 'line')
+    assert_includes out, 'gh-1: a.rb:3 @eeeeeeeeee → a.rb:3 @c1c1c1c1c1'
+    assert_equal [C1, 3], stored('gh-1').values_at('commit', 'line')
     assert_equal 3, @site.doc(KEY, 'gh', 'gh-1')['data']['line']
   end
 
@@ -213,7 +236,7 @@ class FindingsReanchorTest < Minitest::Test
     seed('f1')
     out = reanchor('--dry-run')
 
-    assert_includes out, 'f1: a.rb:3 @eeeeeeeeee → a.rb:4 @c1c1c1c1c1'
+    assert_includes out, 'f1: a.rb:3 @eeeeeeeeee → a.rb:3 @c1c1c1c1c1'
     assert_includes out, 'dry run: reanchored 1, left 0, skipped 0'
     assert_includes out, 'dry run: dropped 1 rewritten commit nothing on the page refers to'
     assert_empty @site.writes

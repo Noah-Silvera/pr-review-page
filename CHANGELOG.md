@@ -3,6 +3,20 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.6.56
+
+- A finding's line is now a line of its own commit. `build` maps the head line in `findings.json` onto the
+  finding's commit, so a later commit that inserts lines above no longer leaves it on the wrong line (`}` or
+  a blank line). It refuses only when the number is a line of neither version.
+- `publish --replace` re-anchors finding docs an older plugin saved on the wrong line, from the rebuilt page,
+  and prints one line for each. It never moves dropped, finalized, GitHub, `--line`-edited, pending or
+  posted findings. `findings reanchor` now saves lines on the commit it moves a finding to, and skips
+  posted findings.
+- When sync can't place a finding, the warning names the saved text, the commit, how often that text
+  appears at the head, and the fix: the new `findings edit <key> <id> --line <head line>`.
+- Action needed: on a page built before this version that sync warns about, rebuild it (`build`, then
+  `publish --dir <dir> --replace`) before the next sync.
+
 ## 0.6.55
 
 - Edits on the review page no longer get lost when you switch to GitHub preview or the change view

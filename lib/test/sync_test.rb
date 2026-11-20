@@ -113,7 +113,46 @@ class SyncTest < Minitest::Test
     result = sync(findings: [finding('decision' => 'approved')], texts: { 'app.rb' => "a\nb\nc\n" })
 
     assert_empty kinds(result)
-    assert_match(/no longer at the PR head/, result['plan']['problems'].first)
+    assert_match(/saved by an older plugin/, result['plan']['problems'].first)
+  end
+
+  EDIT = 'review-page findings edit acme/shop/7 f1 --line <head line>'.freeze
+
+  def test_a_commit_basis_finding_whose_text_is_nowhere_at_the_head_says_so
+    result = sync(findings: [finding('decision' => 'approved', 'line_basis' => 'commit', 'line_text' => 'gone')])
+
+    assert_empty kinds(result)
+    assert_equal ["f1: app.rb:3 at h1 (`gone`) appears nowhere in the PR head, so it can't be placed; choose its head line with `#{EDIT}`"], result['plan']['problems']
+  end
+
+  def test_a_commit_basis_finding_whose_text_is_repeated_at_the_head_says_how_often
+    result = sync(findings: [finding('decision' => 'approved', 'line_basis' => 'commit', 'line' => 1)], texts: { 'app.rb' => "a\ntarget\nb\ntarget\n" })
+
+    assert_empty kinds(result)
+    assert_equal ["f1: app.rb:1 at h1 (`target`) appears 2 times in the PR head, so it can't be placed; choose its head line with `#{EDIT}`"], result['plan']['problems']
+  end
+
+  def test_a_legacy_finding_that_fails_to_relocate_points_at_the_rebuild
+    result = sync(findings: [finding('decision' => 'approved')], texts: { 'app.rb' => "a\nb\nc\n" })
+    problem = result['plan']['problems'].first
+
+    assert_equal "f1: app.rb:3 was saved by an older plugin and may point at the wrong line; rebuild the page (`review-page build` then `review-page publish --dir <dir> --replace`) to re-anchor it, or choose its head line with `#{EDIT}`", problem
+    refute_match(/edit it on the finding page/, problem)
+  end
+
+  def test_a_commit_basis_finding_is_placed_by_following_its_commit_to_the_head
+    texts = { ['app.rb', 'c1'] => FILE, ['app.rb', 'h1'] => "new\n#{FILE}" }
+    result = sync(findings: [finding('decision' => 'approved', 'commit' => 'c1', 'line_basis' => 'commit')], texts:)
+
+    assert_equal [4], result['plan']['actions'].map { it['line'] }
+    assert_empty result['plan']['problems']
+  end
+
+  def test_a_commit_basis_finding_links_to_my_pending_comment_on_its_head_line
+    texts = { ['app.rb', 'c1'] => FILE, ['app.rb', 'h1'] => "new\n#{FILE}" }
+    result = sync(findings: [finding('commit' => 'c1', 'line_basis' => 'commit')], comments: [pending_comment('line' => 4)], texts:)
+
+    assert_equal 'pending', result['docs']['gh/f1']['state']
   end
 
   def test_a_page_edit_to_a_pending_comment_is_pushed

@@ -345,6 +345,78 @@ class CommandsTest < Minitest::Test
     end
   end
 
+  LEGACY = { 'commit' => 'c1', 'line' => 62, 'line_text' => 'this.pause();' }.freeze
+  FRESH = { 'commit' => 'c1', 'line' => 61, 'line_text' => 'meant', 'line_basis' => 'commit' }.freeze
+
+  def repair(existing: {}, gh: nil, fresh: FRESH)
+    site = seeded_site(**LEGACY, **existing)
+    site.touch(KEY, 'gh/f1', gh) if gh
+    out = nil
+    Dir.mktmpdir do |dir|
+      FileUtils.mkdir_p(File.join(dir, 'build'))
+      File.write(File.join(dir, 'build', 'index.html'), '<html>new</html>')
+      File.write(File.join(dir, 'build', 'review-data.json'), JSON.generate(META))
+      Commands.write_docs(File.join(dir, 'build'), { 'review/meta' => META.merge('built_at' => 'new'), 'findings/f1' => finding.merge(fresh) })
+      out, = capture_io { Commands.publish(site, dir, github:, replace: true, sync: false) }
+    end
+    [site, out]
+  end
+
+  def test_replace_re_anchors_a_legacy_finding_from_the_build
+    site, out = repair
+    stored = site.doc(KEY, 'findings', 'f1')
+
+    assert_equal [61, 'meant', 'commit'], stored['data'].values_at('line', 'line_text', 'line_basis')
+    assert_equal 2, stored['version']
+    assert_equal "f1: re-anchored app.rb:62 → 61 @c1\nhttps://pages.fake/r/acme/shop/7/\n", out
+    assert_equal [{ 'op' => 'update', 'collection' => 'findings', 'id' => 'f1', 'data' => { 'line' => 61, 'line_text' => 'meant', 'line_basis' => 'commit' }, 'if_version' => 1 }],
+                 site.writes.flatten.select { it['op'] == 'update' }
+  end
+
+  def test_replace_only_stamps_a_legacy_finding_whose_line_was_right
+    site, out = repair(existing: { 'line' => 61, 'line_text' => 'meant' })
+
+    assert_equal 'commit', site.doc(KEY, 'findings', 'f1')['data']['line_basis']
+    assert_equal "https://pages.fake/r/acme/shop/7/\n", out
+  end
+
+  def test_replace_leaves_alone_a_finding_that_is_already_on_the_commit_basis
+    site, = repair(existing: { 'line_basis' => 'commit', 'line' => 61, 'line_text' => 'meant' })
+
+    assert_equal 1, site.doc(KEY, 'findings', 'f1')['version']
+  end
+
+  def test_replace_does_not_repair_what_the_reviewer_or_github_owns
+    { 'dropped' => { existing: { 'decision' => 'dropped' } },
+      'finalized' => { existing: { 'finalized' => true } },
+      'github' => { existing: { 'source' => 'github' } },
+      'edited line' => { existing: { 'line_set' => true } },
+      'pending' => { gh: { 'state' => 'pending' } },
+      'posted' => { gh: { 'state' => 'posted' } },
+      'other commit' => { existing: { 'commit' => 'c9' } },
+      'rewritten build' => { fresh: { 'line_basis' => nil } } }.each do |name, options|
+      site, out = repair(**options)
+
+      assert_equal 1, site.doc(KEY, 'findings', 'f1')['version'], name
+      assert_equal 62, site.doc(KEY, 'findings', 'f1')['data']['line'], name
+      refute_includes out, 're-anchored', name
+    end
+  end
+
+  def test_replace_retries_a_repair_that_hit_a_version_conflict
+    site = seeded_site(**LEGACY)
+    site.before_write = -> { site.touch(KEY, 'findings/f1', finding(**LEGACY)) }
+    Dir.mktmpdir do |dir|
+      FileUtils.mkdir_p(File.join(dir, 'build'))
+      File.write(File.join(dir, 'build', 'index.html'), '<html>new</html>')
+      File.write(File.join(dir, 'build', 'review-data.json'), JSON.generate(META))
+      Commands.write_docs(File.join(dir, 'build'), { 'review/meta' => META, 'findings/f1' => finding.merge(FRESH) })
+      capture_io { Commands.publish(site, dir, github:, replace: true, sync: false) }
+    end
+
+    assert_equal [61, 3], site.doc(KEY, 'findings', 'f1').then { [it['data']['line'], it['version']] }
+  end
+
   def test_sync_writes_pinned_sets
     site = seeded_site
     capture_io { Commands.site_sync(site, KEY, github:) }

@@ -72,6 +72,24 @@ module GenerateReviewArtifact
       hits.one? ? hits.first + 1 : nil
     end
 
+    def follow(from_text, to_text, line, text)
+      return nil if from_text.nil? || to_text.nil? || line.nil? || text.nil?
+
+      mapped = map_line(from_text, to_text, line)
+      return mapped if line_at(to_text, mapped) == text
+
+      rows = to_text.lines(chomp: true)
+      hits = rows.each_index.select { rows[it] == text }
+      hits.one? ? hits.first + 1 : nil
+    end
+
+    def head_to_commit(head_text, commit_text, line)
+      wanted = line_at(head_text, line)
+      return nil if wanted.nil?
+
+      follow(head_text, commit_text, line, wanted) || map_line(head_text, commit_text, line)
+    end
+
     MAP_LIMIT = 4_000_000
 
     def map_line(old_text, new_text, line)

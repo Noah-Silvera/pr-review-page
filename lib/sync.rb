@@ -259,7 +259,11 @@ module GenerateReviewArtifact
     def same_line?(finding, comment)
       return finding['line'] == comment['line'] if finding['commit'] == comment['commit']
 
-      head = Anchor.relocate(text(finding['file'], comment['commit']), finding['line'], finding['line_text'])
+      head = if finding['line_basis'] == 'commit'
+               Anchor.follow(text(finding['file'], finding['commit']), text(finding['file'], comment['commit']), finding['line'], finding['line_text'])
+             else
+               Anchor.relocate(text(finding['file'], comment['commit']), finding['line'], finding['line_text'])
+             end
       head == comment['line']
     end
 
@@ -437,14 +441,29 @@ module GenerateReviewArtifact
         return nil
       end
       head = state['head_sha']
-      line = Anchor.relocate(text(finding['file'], head), finding['line'], finding['line_text'])
+      head_text = text(finding['file'], head)
+      line = if finding['line_basis'] == 'commit'
+               Anchor.follow(text(finding['file'], finding['commit']), head_text, finding['line'], finding['line_text'])
+             else
+               Anchor.relocate(head_text, finding['line'], finding['line_text'])
+             end
       if line.nil?
-        @problems << "#{fid}: #{finding['file']}:#{finding['line']} is no longer at the PR head; edit it on the finding page"
+        @problems << unplaceable(fid, finding, head_text)
         return nil
       end
       in_diff = state['files'].fetch(finding['file'], Set.new).include?(line)
       body = in_diff ? finding['body'] : "Line #{line}:\n\n#{finding['body']}"
       { 'path' => finding['file'], 'line' => line, 'subject_type' => in_diff ? 'LINE' : 'FILE', 'body' => body, 'commit' => head }
+    end
+
+    def unplaceable(fid, finding, head_text)
+      here = "#{fid}: #{finding['file']}:#{finding['line']}"
+      edit = "review-page findings edit #{pr['repo']}/#{pr['number']} #{fid} --line <head line>"
+      return "#{here} was saved by an older plugin and may point at the wrong line; rebuild the page (`review-page build` then `review-page publish --dir <dir> --replace`) to re-anchor it, or choose its head line with `#{edit}`" unless finding['line_basis'] == 'commit'
+
+      count = head_text.to_s.lines(chomp: true).count(finding['line_text'])
+      seen = count.zero? ? 'appears nowhere in the PR head' : "appears #{count} times in the PR head"
+      "#{here} at #{finding['commit'].to_s[0, 10]} (`#{finding['line_text']}`) #{seen}, so it can't be placed; choose its head line with `#{edit}`"
     end
 
     def text(path, ref)

@@ -125,6 +125,64 @@ class FindingsEvidenceTest < Minitest::Test
     assert_raises(Refused) { edit('f4', '--behavior-claim', 'maybe') }
   end
 
+  C1_TEXT = "a\nmeant\n}\n".freeze
+  HEAD_TEXT = "new\na\nmeant\n}\n".freeze
+
+  def page_with_data
+    data = { 'head' => { 'sha' => 'h1', 'files' => [{ 'path' => 'a.rb', 'blob' => 'head-a' }] },
+             'commits' => [{ 'sha' => 'c1', 'files' => [{ 'path' => 'a.rb', 'blob' => 'c1-a' }] }],
+             'blobs' => { 'head-a' => HEAD_TEXT, 'c1-a' => C1_TEXT } }
+    @site.put_page(KEY, { 'index.html' => '<html></html>', 'review-data.json' => JSON.generate(data) }, replace: true)
+    @site.touch(KEY, 'findings/f7', { 'source' => 'claude', 'file' => 'a.rb', 'line' => 4, 'line_text' => '}', 'commit' => 'c1', 'subject' => 's', 'decision' => 'open' })
+  end
+
+  def test_edit_line_maps_a_head_line_onto_the_findings_commit
+    page_with_data
+    out = edit('f7', '--line', '3')
+
+    assert_equal "f7: updated line\n", out
+    assert_equal ['c1', 2, 'meant', 'commit', true], finding('f7').values_at('commit', 'line', 'line_text', 'line_basis', 'line_set')
+  end
+
+  def test_edit_line_on_a_commit_the_page_does_not_hold_moves_the_finding_to_the_head
+    page_with_data
+    @site.touch(KEY, 'findings/f7', finding('f7').merge('commit' => 'zz'))
+    edit('f7', '--line', '3')
+
+    assert_equal ['h1', 3, 'meant', true], finding('f7').values_at('commit', 'line', 'line_text', 'line_set')
+  end
+
+  def test_edit_line_outside_the_head_file_is_refused
+    page_with_data
+
+    assert_raises(Refused) { edit('f7', '--line', '99') }
+    assert_raises(Refused) { edit('f7', '--line', '0') }
+    assert_equal 4, finding('f7')['line']
+  end
+
+  def test_edit_line_on_a_file_the_head_does_not_have_is_refused
+    page_with_data
+    @site.touch(KEY, 'findings/f7', finding('f7').merge('file' => 'gone.rb'))
+
+    assert_match(/not in the PR head/, assert_raises(Refused) { edit('f7', '--line', '1') }.message)
+  end
+
+  def test_edit_line_on_a_finalized_or_posted_finding_is_refused
+    page_with_data
+    @site.touch(KEY, 'findings/f7', finding('f7').merge('finalized' => true))
+    assert_raises(Refused) { edit('f7', '--line', '3') }
+    @site.touch(KEY, 'findings/f7', finding('f7').merge('finalized' => false))
+    @site.touch(KEY, 'gh/f7', { 'state' => 'posted' })
+    assert_raises(Refused) { edit('f7', '--line', '3') }
+    assert_equal 4, finding('f7')['line']
+  end
+
+  def test_edit_line_without_the_page_data_is_refused
+    seed('f7')
+
+    assert_match(/no review-data.json/, assert_raises(Refused) { edit('f7', '--line', '3') }.message)
+  end
+
   def test_edit_retries_after_a_version_conflict
     @site.before_write = -> { @site.touch(KEY, 'findings/f4', finding('f4').merge('subject' => 'Changed')) }
     edit('f4', '--behavior-claim', 'no')

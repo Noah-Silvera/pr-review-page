@@ -98,8 +98,48 @@ module GenerateReviewArtifact
     def replace_ops(site, key, ops, existing)
       meta, others = ops.partition { meta?(it) }
       replace_meta(site, key, meta.first) if meta.any?
+      repair_anchors(site, key, others, existing)
       ids = existing.map { "#{it['collection']}/#{it['id']}" }
       others.reject { ids.include?("#{it['collection']}/#{it['id']}") }
+    end
+
+    REPAIR_FIELDS = %w[line line_text line_basis].freeze
+
+    def repair_anchors(site, key, ops, existing)
+      current = existing
+      MAX_TRIES.times do
+        repairs = anchor_repairs(ops, current)
+        return if repairs.empty?
+
+        begin
+          site.write(key, repairs.map(&:first))
+          repairs.filter_map(&:last).each { puts it }
+          return
+        rescue Site::Error => e
+          raise unless e.code == 'version_conflict'
+        end
+        current = site.docs(key)
+      end
+      raise Refused, "the findings kept changing under the replace (#{MAX_TRIES} tries); run it again"
+    end
+
+    def anchor_repairs(ops, existing)
+      docs = existing.to_h { ["#{it['collection']}/#{it['id']}", it] }
+      ops.filter_map do |op|
+        next unless op['collection'] == 'findings' && (doc = docs["findings/#{op['id']}"])
+
+        fresh = op['data']
+        old = doc['data']
+        next if fresh['line_basis'] != 'commit' || fresh['commit'] != old['commit']
+        next if old['decision'] == 'dropped' || old['finalized'] || old['source'] == 'github' || old['line_set']
+        next if %w[pending posted].include?(docs["gh/#{op['id']}"]&.dig('data', 'state'))
+
+        moved = fresh['line'] != old['line'] || fresh['line_text'] != old['line_text']
+        next unless moved || old['line_basis'].nil?
+
+        update = { 'op' => 'update', 'collection' => 'findings', 'id' => op['id'], 'data' => fresh.slice(*REPAIR_FIELDS), 'if_version' => doc['version'] }
+        [update, (moved ? "#{op['id']}: re-anchored #{old['file']}:#{old['line']} → #{fresh['line']} @#{fresh['commit'][0, 10]}" : nil)]
+      end
     end
 
     def replace_meta(site, key, op)
