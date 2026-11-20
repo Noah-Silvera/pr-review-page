@@ -3,6 +3,13 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.6.61
+
+- The "Reproduced by", "Checked by" and "Tried without the code by" line in a finding comment is plain
+  text now, with no link to the repro commit. The run links below it are the way in: the affected-commit
+  line opens the rendered `repro-runs/subject.md` page. A finding that already has a repro block keeps its
+  old line until you untick and tick its repro checkbox, because sync leaves an existing block alone.
+
 ## 0.6.60
 
 - Line references in a file the PR changed (`app/x.rb:12`) now link when the sentence says which version
@@ -12,10 +19,7 @@ updating; entries without one need nothing from you.
 
 ## 0.6.59
 
-- A repro's "Reproduced by", "Checked by" and "Tried without the code by" link in a finding comment now
-  opens the repro's subject run page (`repro-runs/subject.md`) instead of the bare commit. A repro
-  published before it had that page still links the commit. A sync leaves an existing repro block alone, so
-  a finding that already has one keeps the commit link until you untick and tick its repro checkbox.
+- Superseded by 0.6.61 before release.
 
 ## 0.6.58
 
