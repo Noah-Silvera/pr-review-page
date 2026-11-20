@@ -201,7 +201,7 @@ const S = {
   db: null, user: null, canEdit: false, threads: {}, rounds: {}, assess: {}, ghReply: {},
   sel: null, navOpen: false, msgOpen: false, fieldsOpen: false,
   expand: {}, bodyTab: 'edit', wholeFile: {}, flash: '', errors: [],
-  repro: {}, reproOpen: false, handledOpen: null,
+  repro: {}, reproOpen: false, handledOpen: null, walk: {}, walkOpen: {},
 };
 const app = document.getElementById('app');
 
@@ -218,6 +218,13 @@ function h(tag, attrs, ...kids) {
   return el;
 }
 const short = (sha) => (sha || '').slice(0, 10);
+function written(text) {
+  const blocks = [
+    /<!-- repro:start ([a-z0-9-]+) -->[\s\S]*?<!-- repro:end \1 -->/g,
+    /<!-- fix:start ([a-z0-9-]+) -->[\s\S]*?<!-- fix:end \1 -->/g,
+  ];
+  return /[^ \t\r\n\f\v]/.test(blocks.reduce((rest, re) => rest.replace(re, ''), text == null ? '' : String(text)));
+}
 const pr = () => S.meta?.pr || S.data?.pr || {};
 const ghUrl = (path) => `https://github.com/${pr().repo}/${path}`;
 const fileUrl = (ref, path, a, b) => ghUrl(`blob/${ref}/${path.split('/').map(encodeURIComponent).join('/')}${a ? `#L${a}${b && b !== a ? `-L${b}` : ''}` : ''}`);
@@ -433,7 +440,7 @@ function mdFallback(text, f) {
           host = h('div', { style: 'display: flex; flex-direction: column; gap: 10px; margin-top: 8px' });
           out.append(h('details', {}, h('summary', {}, d[1]), host));
         } else if (t === '</details>') host = out;
-        return !d && t !== '</details>' && !/^<!-- repro:(start|end) .* -->$/.test(t);
+        return !d && t !== '</details>' && !/^<!-- (repro|fix):(start|end) .* -->$/.test(t);
       }).join('\n').trim();
       if (rest) host.append(...paragraph(rest));
     });
@@ -743,6 +750,10 @@ const ICON = {
 };
 const ICON_LABEL = { finalized: 'finalized', review: 'in your review', single: 'on its own', parked: 'parked', dropped: 'dropped', resolved: 'resolved', reply: 'new reply' };
 const INCOMPLETE_TIP = 'Claims behaviour: add reproduction steps or a spec repro that runs';
+const NEEDS_COMMENT = 'Needs your comment';
+const WRITE_FIRST = 'Write the comment first';
+const needsComment = (f) => f.source !== 'github' && ['approved', 'post_now'].includes(f.decision) && ghState(f) !== 'posted' && !written(f.body);
+const provenOk = (f) => S.repro[f.id]?.verdict === 'reproduced' || f.steps_walk?.result === 'seen';
 const incomplete = (f) => f.source === 'claude' && f.behavior_claim === true && f.decision !== 'dropped' && !String(f.reproduction_steps || '').trim() && !['reproduced', 'not_reproduced'].includes(S.repro[f.id]?.verdict);
 function stepsProblem(f) {
   if (f.source !== 'claude' || f.decision === 'dropped') return null;
@@ -795,7 +806,8 @@ function mark(f) {
   const back = posted && reopened(f);
   if (back) return { icon: 'reply', amber: false, lock: false, dropped: false, handled: false, tip: `New reply ${fmtTime(back)}` };
   const lacking = !posted && incomplete(f);
-  return { icon, amber, lock, dropped: st === 'dropped', handled: settled, lacking, tip: `${status(f).text}${lock ? ' · finalized' : ''}${lacking ? ' · incomplete: no reproduction' : ''}` };
+  const needs = !posted && needsComment(f);
+  return { icon, amber, lock, dropped: st === 'dropped', handled: settled, lacking, needs, tip: `${status(f).text}${lock ? ' · finalized' : ''}${lacking ? ' · incomplete: no reproduction' : ''}${needs ? ` · ${NEEDS_COMMENT.toLowerCase()}` : ''}` };
 }
 function sideComments() {
   const by = new Map();
@@ -845,11 +857,12 @@ function toggleHandled(slot) {
 function sidebar(active) {
   const by = sideComments();
   const old = (S.data.rewritten_commits || []).filter((c) => by.has(c.sha));
-  const item = (x) => h('a', { class: `side-f${x.blocking ? ' blk' : ''}${x.parked ? ' parked' : ''}${x.dropped ? ' dropped' : ''}${x.ask ? ' ask-s' : ''}`, href: x.href, title: `${x.title}: ${x.who ? `@${x.who}: ` : ''}${x.text}`, 'aria-current': x.id && x.id === active.finding ? 'true' : null },
+  const item = (x) => h('a', { class: `side-f${x.blocking ? ' blk' : ''}${x.parked ? ' parked' : ''}${x.dropped ? ' dropped' : ''}${x.ask || x.needs ? ' ask-s' : ''}`, href: x.href, title: `${x.title}: ${x.who ? `@${x.who}: ` : ''}${x.text}`, 'aria-current': x.id && x.id === active.finding ? 'true' : null },
     h('span', { class: `side-g${x.amber ? ' amber' : ''}`, 'aria-hidden': 'true' }, x.lock ? svgIcon('finalized', 11) : null, x.icon ? svgIcon(x.icon) : null),
     h('span', { class: `dot ${x.kind}${x.who && !x.bot && !['issue', 'suggestion', 'question', 'praise'].includes(x.kind) ? ' who' : ''}`, style: x.who && !x.bot ? `--hue: ${Math.round(humanHue(x.who))}` : '', 'aria-hidden': 'true' }),
     h('span', { class: 's' }, x.lacking ? h('span', { style: 'color: var(--edit); font-weight: 700', 'aria-hidden': 'true' }, '! ') : null, x.who ? [h('span', { class: x.bot ? 'who-bot' : 'who-human', style: x.bot ? '' : `--hue: ${Math.round(humanHue(x.who))}` }, `@${x.who}`), `: ${x.text}`] : x.text),
-    x.ask && ASK_STATE[x.ask] ? h('span', { class: `pill ${ASK_STATE[x.ask].cls}`, style: 'padding: 0 6px; font-size: 11px' }, ASK_STATE[x.ask].pill) : null);
+    x.ask && ASK_STATE[x.ask] ? h('span', { class: `pill ${ASK_STATE[x.ask].cls}`, style: 'padding: 0 6px; font-size: 11px' }, ASK_STATE[x.ask].pill) : null,
+    x.needs ? h('span', { class: 'pill edit', style: 'padding: 0 6px; font-size: 11px' }, NEEDS_COMMENT) : null);
   const slotKey = (slot) => (typeof slot === 'number' && slot >= 0 ? S.data.commits[slot].sha : String(slot));
   const group = (slot) => {
     const items = by.get(slot) || [];
@@ -1000,9 +1013,18 @@ function reproBody(f, r, on) {
   const body = String(f.body || '');
   const pub = r.subject && publishedFor(r);
   if (on) return `${body.trimEnd()}\n\n${start}\n${pub ? reproLinks(r, pub) : `<details><summary>Spec that reproduces this</summary>\n\n\`\`\`ruby\n${String(r.spec_text || '').replace(/\n+$/, '')}\n\`\`\`\n\n</details>`}\n${end}`;
+  return dropBlock(body, start, end);
+}
+function dropBlock(body, start, end) {
   const i = body.indexOf(start), j = body.indexOf(end, i);
   if (i < 0 || j < 0) return body;
   return body.slice(0, body.slice(0, i).endsWith('\n\n') ? i - 2 : i) + body.slice(j + end.length);
+}
+function fixBody(f, on) {
+  const start = `<!-- fix:start ${f.id} -->`, end = `<!-- fix:end ${f.id} -->`;
+  const body = String(f.body || '');
+  if (!on) return dropBlock(body, start, end);
+  return [body.trimEnd(), `${start}\n\`\`\`suggestion\n${String(f.suggestion_code).replace(/\n+$/, '')}\n\`\`\`\n${end}`].filter(Boolean).join('\n\n');
 }
 const RUN_ROWS = [['x', 'X'], ['parent', 'parent'], ['head', 'head']];
 const RUN_ROWS_NEW = ['subject', 'parent', 'base', 'head'].map((k) => [k, RUN_NAMES[k]]);
@@ -1089,11 +1111,12 @@ function findingView(id) {
   const all = list().filter((x) => x.decision !== 'dropped');
   const pos = all.findIndex((x) => x.id === id);
   const explanation = f.explanation ?? f.discussion;
-  const restated = !explanation || String(f.body || '').includes(explanation.trim());
+  const restated = !explanation || (f.claude_body && String(f.body || '').includes(explanation.trim()));
   const fields = h('details', { class: 'card pad', open: S.fieldsOpen, ontoggle: (e) => { S.fieldsOpen = e.target.open; } },
     h('summary', {}, h('span', { class: 'row', style: 'display: inline-flex; gap: 8px' }, labelPill(f), reproBadge(f), f.finalized ? h('span', { class: 'pill good' }, 'Finalized') : null,
       st.key !== 'posted' && incomplete(f) ? h('span', { class: 'pill edit', title: INCOMPLETE_TIP }, 'Incomplete') : null,
       st.key !== 'posted' && stepsProblem(f) ? h('span', { class: 'pill edit', title: stepsProblem(f).reason }, 'Steps') : null,
+      st.key !== 'posted' && needsComment(f) ? h('span', { class: 'pill edit', title: WRITE_FIRST }, NEEDS_COMMENT) : null,
       h('span', { class: 'mono muted', style: 'font-size: 13px; font-weight: 400' }, [f.tag, f.confidence].filter(Boolean).join(' · ')))),
     h('div', { class: 'stack', style: 'margin-top: 12px' },
       h('div', { class: 'row', style: 'align-items: flex-end' },
@@ -1103,14 +1126,18 @@ function findingView(id) {
       h('label', { class: 'field', for: 'f-subject' }, 'Subject',
         h('input', { class: 'input', id: 'f-subject', value: f.subject || '', disabled: locked,
           oninput: (e) => saveSoon(`findings/${id}`, { subject: e.target.value }) })),
-      provenance(f),
-      restated ? null : h('p', { style: 'margin: 0; color: var(--fg-2)' }, explanation)));
-  const evidence = f.source === 'github' ? null : h('section', { class: 'card pad stack' },
+      provenance(f)));
+  const explainCard = restated ? null : h('section', { class: 'card pad stack', id: 'f-explanation' },
+    h('h2', { style: 'font-size: 15px' }, 'Explanation'),
+    h('p', { style: 'margin: 0; color: var(--fg-2); white-space: pre-wrap' }, explanation));
+  const impactCard = f.source === 'github' || (!String(f.impact || '').trim() && (locked || f.label === 'praise')) ? null : h('section', { class: 'card pad stack', id: 'f-impactcard' },
+    h('h2', { style: 'font-size: 15px' }, 'Impact'),
+    h('label', { class: 'sr', for: 'f-impact' }, 'Impact'),
+    h('textarea', { class: 'input', id: 'f-impact', rows: '3', disabled: locked, placeholder: 'Not recorded', oninput: (e) => saveSoon(`findings/${id}`, { impact: e.target.value }) }, f.impact || ''));
+  const evidence = f.source === 'github' ? null : h('section', { class: 'card pad stack', id: 'f-reproduction' },
     h('div', { class: 'row', style: 'justify-content: space-between' },
-      h('h2', { style: 'font-size: 15px' }, 'Impact and reproduction'),
+      h('h2', { style: 'font-size: 15px' }, 'Reproduction'),
       h('span', { class: 'muted', style: 'font-size: 12px' }, 'Only on this page; never posted to GitHub.')),
-    h('label', { class: 'field', for: 'f-impact' }, 'Impact',
-      h('textarea', { class: 'input', id: 'f-impact', rows: '3', disabled: locked, placeholder: 'Not recorded', oninput: (e) => saveSoon(`findings/${id}`, { impact: e.target.value }) }, f.impact || '')),
     h('label', { style: 'display: flex; gap: 10px; align-items: center; min-height: 32px' },
       h('input', { type: 'checkbox', id: 'f-behavior', checked: f.behavior_claim === true, disabled: locked, onchange: (e) => write(`findings/${id}`, { behavior_claim: e.target.checked }) }),
       h('strong', {}, 'Claims behaviour'),
@@ -1118,7 +1145,8 @@ function findingView(id) {
     !(f.behavior_claim === true || String(f.reproduction_steps || '').trim()) ? null : h('label', { class: 'field', for: 'f-steps' }, 'Reproduction steps',
       h('textarea', { class: 'input', id: 'f-steps', rows: '5', disabled: locked, placeholder: 'Not recorded', oninput: (e) => saveSoon(`findings/${id}`, { reproduction_steps: e.target.value }) }, f.reproduction_steps || ''),
       h('span', { class: 'muted', style: 'font-size: 12px; font-weight: 400' }, 'A spec repro below counts too.'),
-      st.key !== 'posted' && incomplete(f) ? h('span', { style: 'font-size: 12px; font-weight: 400; color: var(--edit)' }, `${INCOMPLETE_TIP}. Posting stops until it has one.`) : null));
+      st.key !== 'posted' && incomplete(f) ? h('span', { style: 'font-size: 12px; font-weight: 400; color: var(--edit)' }, `${INCOMPLETE_TIP}. Posting stops until it has one.`) : null),
+    walkView(f));
   const code = f.file ? h('section', { class: 'card code-card' },
     h('div', { class: 'code-head' },
       h('span', { class: 'mono', style: 'font-size: 13px; font-weight: 500; overflow-wrap: anywhere; min-width: 0' }, `${f.file} : ${f.start_line ? `${f.start_line}–` : ''}${f.line}`),
@@ -1132,7 +1160,7 @@ function findingView(id) {
   const bodyView = S.bodyTab === 'preview' ? mdLite(f.body, f)
     : S.bodyTab === 'changes' && f.claude_body ? lineDiff(f.claude_body, f.body)
     : h('div', { class: 'stack', style: 'gap: 6px' }, h('label', { class: 'sr', for: 'f-body' }, 'Comment body'),
-      h('textarea', { class: 'input code', id: 'f-body', rows: '10', disabled: locked, maxlength: '60000', oninput: (e) => saveSoon(`findings/${id}`, { body: e.target.value }) }, f.body || ''));
+      h('textarea', { class: 'input code', id: 'f-body', rows: '10', disabled: locked, maxlength: '60000', placeholder: 'Write the comment from what is above', oninput: (e) => saveSoon(`findings/${id}`, { body: e.target.value }) }, f.body || ''));
   const bodyCard = h('section', { class: 'card pad stack', id: 'f-bodycard' },
     h('div', { class: 'row', style: 'justify-content: space-between' },
       h('h2', { class: 'row', style: 'font-size: 15px; gap: 8px' }, st.key === 'posted' ? 'Posted comment' : 'Comment to post',
@@ -1145,7 +1173,55 @@ function findingView(id) {
     h('span', { style: 'font-weight: 500' }, f.subject), provenance(f)) : fields;
   return [crumbs([commitHref(f.commit) ? h('a', { class: 'mono', href: commitHref(f.commit) }, short(f.commit)) : null, pos >= 0 ? `Finding ${pos + 1} of ${all.length}` : 'Finding'],
     prev && `#finding-${prev.id}`, next && `#finding-${next.id}`),
-    ...banners(), head, code, ...(onGithub ? [postedThread(f)] : [ghReplies(id), bodyCard]), evidence, reproCard(f, locked), ...(onGithub ? [] : [reproAsks(f)]), findingQuestions(f), actionRow(f, st)];
+    ...banners(), head, code, ...(onGithub ? [postedThread(f)] : [ghReplies(id)]), explainCard, impactCard, evidence, reproCard(f, locked), ...(onGithub ? [] : [reproAsks(f)]),
+    rootCauseCard(f, locked), fixCard(f, locked), ...(onGithub ? [] : [bodyCard]), findingQuestions(f), actionRow(f, st)];
+}
+function walkView(f) {
+  const w = f.steps_walk;
+  if (!w) return null;
+  const seen = w.result === 'seen';
+  const shots = (w.screenshots || []).map((key, k) => {
+    const url = S.walk[String(key).replace(/^walk\//, '')]?.data_url;
+    if (!/^data:image\//.test(url || '')) return h('span', { class: 'muted', style: 'font-size: 12px' }, `Screenshot ${k + 1} not loaded`);
+    const img = (style) => h('img', { src: url, alt: `Screenshot ${k + 1}`, style: `${style}; border: 1px solid var(--line); border-radius: 6px` });
+    return h('details', { class: 'walk-shot', open: S.walkOpen[key], style: S.walkOpen[key] ? 'flex-basis: 100%' : null,
+      ontoggle: (e) => { S.walkOpen[key] = e.target.open; e.target.style.flexBasis = e.target.open ? '100%' : ''; } },
+      h('summary', { title: 'Open full size' }, img('max-width: 160px; max-height: 110px; vertical-align: middle')),
+      img('max-width: 100%; margin-top: 8px'));
+  });
+  return h('div', { class: 'stack', id: 'f-walk', style: 'gap: 8px' },
+    h('div', { class: 'row', style: 'gap: 8px; font-size: 13px' },
+      h('span', { class: `pill ${seen ? 'ok' : 'del'}`, style: 'white-space: normal' }, `Walked on the review app: ${seen ? 'seen' : 'not seen'}`),
+      h('span', { class: 'mono muted' }, short(w.head)), h('span', { class: 'muted' }, fmtTime(w.at))),
+    shots.length ? h('div', { class: 'row', style: 'align-items: flex-start' }, shots) : null);
+}
+const BASIS_CLS = { proven: 'ok', traced: 'accent', hypothesis: 'outline' };
+function rootCauseCard(f, locked) {
+  if (f.source === 'github' || !String(f.root_cause || '').trim()) return null;
+  const basis = f.root_cause_basis;
+  const unproven = basis === 'proven' && !provenOk(f);
+  return h('section', { class: 'card pad stack', id: 'f-rootcause' },
+    h('div', { class: 'row', style: 'justify-content: space-between' },
+      h('h2', { class: 'row', style: 'font-size: 15px; gap: 8px' }, 'Root cause',
+        basis ? h('span', { class: `pill ${unproven ? 'edit' : BASIS_CLS[basis] || ''}`, id: 'f-basis-pill', style: 'white-space: normal', title: unproven ? 'No reproduced spec and no seen walk on this page backs this' : null },
+          unproven ? 'proven (no evidence on this page)' : basis) : null),
+      h('span', { class: 'muted', style: 'font-size: 12px' }, "Claude's reading; may be wrong")),
+    h('label', { class: 'sr', for: 'f-root-cause' }, 'Root cause'),
+    h('textarea', { class: 'input', id: 'f-root-cause', rows: '3', disabled: locked, oninput: (e) => saveSoon(`findings/${f.id}`, { root_cause: e.target.value }) }, f.root_cause),
+    basis ? select('Basis', 'f-basis', ['proven', 'traced', 'hypothesis'].filter((b) => b !== 'proven' || provenOk(f) || basis === 'proven'), basis, locked,
+      (v) => write(`findings/${f.id}`, { root_cause_basis: v })) : null);
+}
+function fixCard(f, locked) {
+  const prose = String(f.suggestion || '').trim(), code = String(f.suggestion_code || '');
+  if (f.source === 'github' || (!prose && !code.trim())) return null;
+  const on = String(f.body || '').includes(`<!-- fix:start ${f.id} -->`);
+  return h('section', { class: 'card pad stack', id: 'f-fix' },
+    h('h2', { style: 'font-size: 15px' }, 'Suggested fix'),
+    prose ? h('p', { style: 'margin: 0; color: var(--fg-2); white-space: pre-wrap' }, prose) : null,
+    code.trim() ? mdLite(`\`\`\`suggestion\n${code.replace(/\n+$/, '')}\n\`\`\``, f) : null,
+    code.trim() ? h('label', { style: 'display: flex; gap: 10px; align-items: center; min-height: 32px' },
+      h('input', { type: 'checkbox', id: 'f-fix-include', checked: on, disabled: locked, onchange: (e) => write(`findings/${f.id}`, { body: fixBody(f, e.target.checked) }) }),
+      h('strong', {}, 'Include the fix in the comment')) : null);
 }
 function ghReplies(id) {
   const rs = S.gh[id]?.replies;
@@ -1236,18 +1312,19 @@ function actionRow(f, st) {
   } else if (!S.canEdit) {
     buttons = [h('span', {}, st.text)];
   } else if (f.parked) {
-    buttons = [h('button', { class: 'btn primary', onclick: () => unpark(f) }, 'Un-park'),
+    const unwritten = needsComment(f);
+    buttons = [h('button', { class: 'btn primary', disabled: unwritten, title: unwritten ? WRITE_FIRST : null, onclick: () => unpark(f) }, 'Un-park'),
       h('button', { class: 'btn', onclick: () => unpark(f, { decision: 'dropped' }) }, 'Drop'), finalizeButton(f)];
-    note = `Parked: kept here with your edits, not in the review you submit now. Un-parking puts it back ${COMES_BACK[f.decision] || 'open'}.`;
+    note = `Parked: kept here with your edits, not in the review you submit now. Un-parking puts it back ${COMES_BACK[f.decision] || 'open'}.${unwritten ? ` ${WRITE_FIRST}.` : ''}`;
   } else {
     buttons = [
-      f.decision === 'approved' ? h('button', { class: 'btn good', onclick: () => set('open') }, '✓ In review') : h('button', { class: 'btn primary', onclick: () => set('approved') }, 'Add to review'),
+      f.decision === 'approved' ? h('button', { class: 'btn good', onclick: () => set('open') }, '✓ In review') : h('button', { class: 'btn primary', disabled: !written(f.body), title: written(f.body) ? null : WRITE_FIRST, onclick: () => set('approved') }, 'Add to review'),
       f.decision === 'dropped' ? h('button', { class: 'btn', onclick: () => restore(f) }, 'Restore') : h('button', { class: 'btn', onclick: () => set('dropped') }, 'Drop'),
       f.decision === 'post_now' ? h('button', { class: 'btn quiet', onclick: () => set('open') }, 'Cancel posting now')
-        : st.key !== 'pending' ? h('button', { class: 'btn quiet', disabled: incomplete(f), title: incomplete(f) ? INCOMPLETE_TIP : null, onclick: () => set('post_now') }, 'Post on its own') : null,
+        : st.key !== 'pending' ? h('button', { class: 'btn quiet', disabled: incomplete(f) || !written(f.body), title: incomplete(f) ? INCOMPLETE_TIP : written(f.body) ? null : WRITE_FIRST, onclick: () => set('post_now') }, 'Post on its own') : null,
       f.decision !== 'dropped' ? h('button', { class: 'btn quiet', onclick: () => park(f) }, 'Park for later') : null,
       finalizeButton(f)];
-    note = [ACTION_NOTE[st.key], incomplete(f) ? `${INCOMPLETE_TIP}; posting on its own waits until it has one.` : null].filter(Boolean).join(' ');
+    note = [ACTION_NOTE[st.key], incomplete(f) ? `${INCOMPLETE_TIP}; posting on its own waits until it has one.` : null, written(f.body) ? null : `${WRITE_FIRST}: adding to the review and posting on its own wait until the comment has text.`].filter(Boolean).join(' ');
   }
   return h('section', { class: 'card actions' },
     h('div', { class: 'row' }, buttons),
@@ -1333,6 +1410,11 @@ function reviewView() {
   const parkedCount = all.filter((f) => f.parked && ghState(f) !== 'posted').length;
   const finalizable = all.filter((f) => f.decision !== 'dropped' && ghState(f) !== 'posted' && f.source !== 'github');
   const unproven = [...inReview, ...postNow].filter(incomplete);
+  const includeAll = () => {
+    const ready = parked.filter((f) => written(f.body));
+    ready.forEach((f) => unpark(f, { decision: 'approved' }));
+    if (ready.length < parked.length) flash(`Included ${ready.length}; skipped ${parked.length - ready.length} with no comment. ${WRITE_FIRST}.`);
+  };
   const replies = queuedReplies();
   const sub = overlay('review/submit', S.submit || {});
   const waiting = sub.want === 'submitted' && sub.requested_at && sub.requested_at !== S.snapshot?.last_submit_handled;
@@ -1364,11 +1446,13 @@ function reviewView() {
           h('ul', { style: 'margin: 0; padding-left: 20px' }, postNow.map((f) => h('li', {}, h('a', { href: `#finding-${f.id}` }, f.subject))))) : null,
         parked.length ? h('section', { class: 'card pad stack' },
           h('div', { class: 'row', style: 'justify-content: space-between' }, h('h2', {}, `Parked for a later review (${parked.length})`),
-            S.canEdit ? h('button', { class: 'btn small', onclick: () => parked.forEach((f) => unpark(f, { decision: 'approved' })) }, 'Include all') : null),
-          h('p', { class: 'muted', style: 'margin: 0' }, 'Kept with your edits. They stay out of the review you submit now until you include them.'),
+            S.canEdit ? h('button', { class: 'btn small', onclick: includeAll }, 'Include all') : null),
+          h('p', { class: 'muted', style: 'margin: 0' }, 'Kept with your edits. They stay out of the review you submit now until you include them.',
+            parked.some((f) => !written(f.body)) ? ` ${parked.filter((f) => !written(f.body)).length} of them have no comment yet: ${WRITE_FIRST}.` : null),
           h('ul', { style: 'margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px' }, parked.map((f) => h('li', {},
             h('a', { href: `#finding-${f.id}` }, f.subject), ' ',
-            S.canEdit ? h('button', { class: 'btn quiet small', onclick: () => unpark(f, { decision: 'approved' }) }, 'Include in this review') : null)))) : null),
+            S.canEdit ? h('button', { class: 'btn quiet small', disabled: !written(f.body), title: written(f.body) ? null : WRITE_FIRST, onclick: () => unpark(f, { decision: 'approved' }) }, 'Include in this review') : null,
+            written(f.body) ? null : h('span', { class: 'muted', style: 'font-size: 12px' }, ` ${WRITE_FIRST}`))))) : null),
       h('aside', {},
         h('section', { class: 'card pad stack' },
           h('p', { class: 'eyebrow' }, 'Submit'),
@@ -1471,6 +1555,7 @@ async function boot() {
   db.collection('round').onSnapshot((snap) => { S.rounds = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
   db.collection('assess').onSnapshot((snap) => { S.assess = Object.fromEntries(snap.docs.map((d) => [d.id, settle(`assess/${d.id}`, d.data())])); soon(); }, onErr);
   db.collection('gh_reply').onSnapshot((snap) => { S.ghReply = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
+  db.collection('walk').onSnapshot((snap) => { S.walk = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
   db.collection('repro').onSnapshot((snap) => { S.repro = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
   db.collection('viewed').onSnapshot((snap) => { S.viewed = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
   db.collection('gh').onSnapshot((snap) => { S.gh = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
