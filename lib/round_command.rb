@@ -1,5 +1,6 @@
 require 'json'
 require 'optparse'
+require_relative 'findings_link'
 require_relative 'github'
 require_relative 'repro_config'
 require_relative 'round'
@@ -22,13 +23,14 @@ module GenerateReviewArtifact
       send("do_#{verb}", rest, site, github_for)
     end
 
-    def do_record(rest, site, _github_for)
+    def do_record(rest, site, github_for)
       options, (ref,) = parse(rest, RECORD, arity: 1)
       raise ReproUsage, 'round record needs --round, --specs, --head and --assess' unless options.values_at(:round, :specs, :head, :assess).none?(&:nil?)
       raise ReproUsage, "--specs takes #{Round::MODES.join(' or ')}" unless Round::MODES.include?(options[:specs])
       raise ReproUsage, '--round takes a positive whole number' unless options[:round].match?(/\A[1-9]\d*\z/)
 
-      Round.record(site, state(ref), number: options[:round].to_i, specs: options[:specs], static_reason: options[:static_reason], head: options[:head],
+      review = state(ref)
+      Round.record(site, review, linker: FindingsLink.linker(review.key, github_for:), number: options[:round].to_i, specs: options[:specs], static_reason: options[:static_reason], head: options[:head],
                                      assess: read_json(options[:assess]), findings: options[:findings] && read_json(options[:findings]),
                                      session: options[:session] || ENV['REVIEW_PAGE_SESSION_ID'])
       0

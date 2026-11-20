@@ -3,6 +3,15 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.6.58
+
+- `findings link --key <key> --page [--dry-run]` links code references on a page that is already published:
+  finding text including `body` and `claude_body`, Claude's thread answers, and round evidence and reply
+  drafts. It never touches what a reviewer wrote, GitHub comments, or posted or finalized findings, and a
+  second run changes nothing. Run a private sync afterwards so pending comments get the linked bodies.
+- `impact` is linked too, and `answer` and `round record` link their text before writing it. If linking
+  fails they print `not linked: <reason>` and write the text as it was.
+
 ## 0.6.57
 
 - `findings link` links gem constants (`Faraday::ConnectionFailed`, `Spree::RefundReason`) to their definition

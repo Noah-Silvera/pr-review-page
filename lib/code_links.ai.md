@@ -27,7 +27,22 @@
   - Fetch failures are never cached, so the next run retries.
   - The GitHub blob check applies to gem links too, against the gem's repo.
 
-## Not done (layer 3)
+## Page mode and other callers (`findings_link.rb`)
 
-- Line numbers in files the PR changed, short references (`:40`, `line 68`), methods (`Foo#bar`), `CONST`, bare class names in prose, repro spec paths, and page mode (`findings link --page`).
+- **`findings link --key K --page` rewrites live docs.** It covers:
+  - findings: the six text fields
+  - threads: only the messages with `who == 'claude'`, linked at the anchor commit
+  - assess docs: `evidence` and `draft_reply`, linked at the head
+- **Docs it never touches:**
+  - findings written by the reviewer or imported from GitHub
+  - finalized findings
+  - findings whose `gh` doc is `posted`
+  - assess docs whose `gh_reply` is `posted`
+- **Pending findings are linked on purpose.** The next private sync pushes the new `body` to GitHub (`update_comment`).
+- **Writes use `if_version` and never retry.** A conflict is reported and that doc is skipped. Re-reading and overwriting could clobber a reviewer's edit.
+- **`answer` and `round record` link their text through `FindingsLink.linker`.** Any failure prints `not linked: <reason>` and writes the text as it was. Linking must never block an answer or a round. Round links run after the local-terms check, so the terms are checked on the text before linking.
+
+## Not done (rest of layer 3)
+
+- Line numbers in files the PR changed, short references (`:40`, `line 68`), methods (`Foo#bar`), `CONST`, bare class names in prose, repro spec paths.
 - Plan: `~/.claude/plans/review-page-code-links/plan.md`.

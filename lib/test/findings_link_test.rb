@@ -1,6 +1,7 @@
 require_relative 'code_links_fixture'
 require_relative 'code_links_gem_fixture'
 require_relative 'gem_archive_fixture'
+require_relative 'fake_site'
 require_relative '../findings_link'
 
 class FindingsLinkTest < Minitest::Test
@@ -25,7 +26,7 @@ class FindingsLinkTest < Minitest::Test
 
   def finding(id, **extra)
     { 'id' => id, 'commit' => repo.head, 'label' => 'issue', 'tag' => 'non-blocking', 'confidence' => 'plausible', 'file' => 'lib/tasks/validate.rake', 'line' => 3,
-      'subject' => "see lib/tasks/validate.rake #{id}", 'discussion' => "discussion #{id}", 'impact' => "impact lib/tasks/validate.rake #{id}", 'behavior_claim' => false }.merge(extra.transform_keys(&:to_s))
+      'subject' => "see lib/tasks/validate.rake #{id}", 'discussion' => "discussion #{id}", 'impact' => "impact #{id}", 'behavior_claim' => false }.merge(extra.transform_keys(&:to_s))
   end
 
   def doc(findings) = { 'pr' => { 'repo' => 'acme/shop', 'number' => 7 }, 'commits' => [{ 'sha' => repo.head }], 'findings' => findings, 'dropped' => [] }
@@ -289,5 +290,183 @@ class FindingsLinkTest < Minitest::Test
 
     assert_equal 'raised Faraday::ConnectionFailed', text
     assert_empty fetcher.calls
+  end
+
+  def test_impact_is_linked_in_findings_json_mode
+    result, = link([finding('f1', impact: 'breaks lib/tasks/validate.rake:2')])
+
+    assert_equal "breaks [lib/tasks/validate.rake:2](#{main_blob('lib/tasks/validate.rake', '#L2')})", result['findings'].first['impact']
+  end
+
+  KEY = 'acme/shop/7'.freeze
+
+  def validate_link(anchor = '') = "[lib/tasks/validate.rake#{anchor.empty? ? '' : ":#{anchor.delete_prefix('#L')}"}](#{main_blob('lib/tasks/validate.rake', anchor)})"
+
+  def page_finding(id, **extra)
+    finding(id, source: 'claude', discussion: 'lib/tasks/validate.rake:2 discussion', suggestion: 'lib/tasks/validate.rake:3 suggestion', reproduction_steps: '1. open lib/tasks/validate.rake',
+                impact: 'impact lib/tasks/validate.rake:2', body: 'lib/tasks/validate.rake:2 body', claude_body: 'lib/tasks/validate.rake:2 claude body', **extra)
+  end
+
+  def page_thread(commit: repo.head)
+    { 'anchor' => { 'kind' => 'line', 'commit' => commit, 'path' => 'lib/tasks/validate.rake', 'end' => 3 },
+      'messages' => [{ 'who' => 'reviewer', 'text' => 'is lib/tasks/validate.rake:2 right?', 'at' => 'a' }, { 'who' => 'claude', 'text' => 'yes, see lib/tasks/validate.rake:2', 'at' => 'b' }] }
+  end
+
+  def page_site(docs)
+    FakeSite.new.tap do |site|
+      site.put_page(KEY, {})
+      docs.each { |path, data| site.touch(KEY, path, data) }
+    end
+  end
+
+  def run_page(site, *extra, github_for: github)
+    checkout
+    capture_io { FindingsLink.run(['--key', KEY, '--page', *extra], site:, github_for:) }.first
+  end
+
+  def data_of(site, path) = site.doc(KEY, *path.split('/', 2))['data']
+
+  def test_page_mode_links_each_kind_of_doc_in_place
+    site = page_site('findings/f1' => page_finding('f1'), 'threads/q-x' => page_thread, 'assess/r1-1' => { 'thread' => 'q-x', 'evidence' => 'see lib/tasks/validate.rake:2', 'draft_reply' => 'fixed in lib/tasks/validate.rake:3' })
+    printed = run_page(site)
+    finding = data_of(site, 'findings/f1')
+
+    assert_equal "#{validate_link('#L2')} discussion", finding['discussion']
+    assert_equal "#{validate_link('#L3')} suggestion", finding['suggestion']
+    assert_equal "1. open #{validate_link}", finding['reproduction_steps']
+    assert_equal "impact #{validate_link('#L2')}", finding['impact']
+    assert_equal "#{validate_link('#L2')} body", finding['body']
+    assert_equal "#{validate_link('#L2')} claude body", finding['claude_body']
+    assert_equal 'is lib/tasks/validate.rake:2 right?', data_of(site, 'threads/q-x')['messages'][0]['text']
+    assert_equal({ 'who' => 'claude', 'text' => "yes, see #{validate_link('#L2')}", 'at' => 'b' }, data_of(site, 'threads/q-x')['messages'][1])
+    assert_equal "see #{validate_link('#L2')}", data_of(site, 'assess/r1-1')['evidence']
+    assert_equal "fixed in #{validate_link('#L3')}", data_of(site, 'assess/r1-1')['draft_reply']
+    assert_equal "9 links in 3 docs (0 left unlinked)\n", printed
+  end
+
+  def test_page_mode_writes_one_update_per_doc_with_only_the_changed_fields_and_the_version_read
+    site = page_site('findings/f1' => page_finding('f1', suggestion: 'plain'), 'assess/r1-1' => { 'thread' => 'q-x', 'evidence' => 'plain', 'draft_reply' => 'fixed in lib/tasks/validate.rake:3' })
+    run_page(site)
+
+    assert_equal [[{ 'op' => 'update', 'collection' => 'findings', 'id' => 'f1', 'if_version' => 1,
+                     'data' => { 'discussion' => "#{validate_link('#L2')} discussion", 'reproduction_steps' => "1. open #{validate_link}", 'impact' => "impact #{validate_link('#L2')}",
+                                 'body' => "#{validate_link('#L2')} body", 'claude_body' => "#{validate_link('#L2')} claude body" } }],
+                  [{ 'op' => 'update', 'collection' => 'assess', 'id' => 'r1-1', 'if_version' => 1, 'data' => { 'draft_reply' => "fixed in #{validate_link('#L3')}" } }]], site.writes
+  end
+
+  def test_page_mode_links_a_thread_message_at_the_anchor_commit
+    site = page_site('threads/q-x' => page_thread(commit: repo.first).tap { it['messages'][1]['text'] = 'see app/models/shifted.rb:5' }, 'threads/q-y' => page_thread.tap { it.delete('anchor'); it['messages'][1]['text'] = 'see app/models/shifted.rb:5' })
+    run_page(site)
+
+    assert_equal 'see app/models/shifted.rb:5', data_of(site, 'threads/q-x')['messages'][1]['text']
+    assert_equal "see [app/models/shifted.rb:5](https://github.com/acme/shop/blob/#{repo.head}/app/models/shifted.rb#L5)", data_of(site, 'threads/q-y')['messages'][1]['text']
+  end
+
+  def test_page_mode_skips_reviewer_github_finalized_and_posted_findings_and_posted_assessments
+    docs = { 'findings/f1' => page_finding('f1', source: 'reviewer'), 'findings/f2' => page_finding('f2', source: 'github'), 'findings/f3' => page_finding('f3', finalized: true),
+             'findings/f4' => page_finding('f4'), 'gh/f4' => { 'state' => 'posted' }, 'findings/f5' => page_finding('f5'), 'gh/f5' => { 'state' => 'pending' },
+             'assess/r1-1' => { 'evidence' => 'lib/tasks/validate.rake', 'draft_reply' => 'lib/tasks/validate.rake' }, 'gh_reply/r1-1' => { 'state' => 'posted' },
+             'assess/r1-2' => { 'evidence' => 'lib/tasks/validate.rake', 'draft_reply' => 'plain' }, 'gh_reply/r1-2' => { 'state' => 'pending' } }
+    site = page_site(docs)
+    run_page(site)
+
+    assert_equal %w[findings/f5 assess/r1-2], site.writes.flatten.map { "#{it['collection']}/#{it['id']}" }
+    %w[findings/f1 findings/f2 findings/f3 findings/f4 assess/r1-1].each { assert_equal docs[it], data_of(site, it) }
+  end
+
+  def test_a_version_conflict_is_reported_and_the_other_docs_are_still_written
+    site = page_site('findings/f1' => page_finding('f1'), 'threads/q-x' => page_thread, 'assess/r1-1' => { 'draft_reply' => 'lib/tasks/validate.rake' })
+    site.before_write = -> { site.touch(KEY, 'findings/f1', page_finding('f1', discussion: 'edited meanwhile')) }
+    printed = run_page(site, '--report', report_file)
+
+    assert_equal 'edited meanwhile', data_of(site, 'findings/f1')['discussion']
+    assert_includes data_of(site, 'threads/q-x')['messages'][1]['text'], 'github.com'
+    assert_includes data_of(site, 'assess/r1-1')['draft_reply'], 'github.com'
+    assert_equal "2 links in 2 docs (0 left unlinked)\nfindings/f1 changed meanwhile; run it again\n", printed
+    report = JSON.parse(File.read(report_file))
+
+    assert_equal 2, report['links'].size
+    assert_equal ['findings/f1'], report['conflicts'].map { it['doc'] }
+    refute(report['links'].any? { it['doc'] == 'findings/f1' })
+  end
+
+  def test_dry_run_writes_nothing_and_prints_the_same_summary
+    site = page_site('findings/f1' => page_finding('f1'), 'assess/r1-1' => { 'draft_reply' => 'lib/tasks/validate.rake gone/away.rb' })
+    printed = run_page(site, '--dry-run', '--report', report_file)
+
+    assert_empty site.writes
+    assert_equal page_finding('f1'), data_of(site, 'findings/f1')
+    assert_equal "7 links in 2 docs (1 left unlinked) (dry run)\n", printed
+    report = JSON.parse(File.read(report_file))
+
+    assert_equal [{ 'ref' => 'gone/away.rb', 'reason' => 'not found', 'doc' => 'assess/r1-1', 'field' => 'draft_reply' }], report['unlinked']
+    assert_equal %w[findings/f1 assess/r1-1], report['links'].map { it['doc'] }.uniq
+    assert_includes report['links'].select { it['doc'] == 'findings/f1' }.map { it['field'] }, 'claude_body'
+  end
+
+  def test_a_second_page_run_changes_nothing
+    site = page_site('findings/f1' => page_finding('f1'), 'threads/q-x' => page_thread, 'assess/r1-1' => { 'draft_reply' => 'lib/tasks/validate.rake:2' })
+    run_page(site)
+    written = site.writes.size
+    printed = run_page(site)
+
+    assert_equal written, site.writes.size
+    assert_equal "0 links in 0 docs (0 left unlinked)\n", printed
+  end
+
+  def test_page_mode_needs_a_key_and_refuses_the_findings_json_options
+    site = page_site({})
+
+    assert_equal FindingsLink::USAGE, assert_raises(Refused) { FindingsLink.run(['--page'], site:, github_for: github) }.message
+    %w[--findings --out --git-dir --head --base --main].each do |flag|
+      assert_raises(Refused, flag) { FindingsLink.run(['--key', KEY, '--page', flag, 'x'], site:, github_for: github) }
+    end
+    assert_raises(Refused) { FindingsLink.run(['--key', KEY, '--page', 'stray'], site:, github_for: github) }
+    assert_empty site.writes
+  end
+
+  def test_dry_run_without_page_is_refused
+    assert_raises(Refused) { FindingsLink.run(['--findings', in_file, '--out', out_file, '--key', KEY, '--dry-run'], github_for: github) }
+  end
+
+  def test_page_mode_without_a_checkout_is_refused
+    error = assert_raises(Refused) { FindingsLink.run(['--key', KEY, '--page'], site: page_site({}), github_for: github) }
+
+    assert_equal 'no checkout for acme/shop/7; run checkout up acme/shop/7 first', error.message
+  end
+
+  def test_link_answer_links_at_the_threads_anchor_commit_else_the_head
+    checkout
+    site = page_site('threads/q-x' => page_thread(commit: repo.first), 'threads/q-y' => page_thread.tap { it.delete('anchor') })
+    text = 'see app/models/shifted.rb:5'
+
+    assert_equal text, FindingsLink.link_answer(site, KEY, 'q-x', text, github_for: github)
+    assert_equal "see [app/models/shifted.rb:5](https://github.com/acme/shop/blob/#{repo.head}/app/models/shifted.rb#L5)", FindingsLink.link_answer(site, KEY, 'q-y', text, github_for: github)
+  end
+
+  def test_an_answer_is_written_unchanged_with_a_note_when_linking_cannot_run
+    site = page_site('threads/q-x' => page_thread)
+    text = nil
+    _, err = capture_io { text = FindingsLink.link_answer(site, KEY, 'q-x', 'see lib/tasks/validate.rake:2', github_for: github) }
+    capture_io { GenerateReviewArtifact::Commands.answer(site, KEY, 'q-x', text) }
+
+    assert_equal "not linked: no checkout for acme/shop/7; run checkout up acme/shop/7 first\n", err
+    assert_equal 'see lib/tasks/validate.rake:2', data_of(site, 'threads/q-x')['messages'].last['text']
+  end
+
+  def test_linking_that_raises_never_fails_an_answer
+    checkout
+    broken = ->(_repo) { raise GenerateReviewArtifact::GitHubError, 'gh: boom' }
+    text = nil
+    _, err = capture_io { text = FindingsLink.link_answer(page_site('threads/q-x' => page_thread), KEY, 'q-x', 'see lib/tasks/validate.rake:2', github_for: broken) }
+
+    assert_equal 'see lib/tasks/validate.rake:2', text
+    assert_equal "not linked: gh: boom\n", err
+  end
+
+  def test_an_answer_for_a_missing_thread_is_left_to_the_answer_command
+    checkout
+
+    assert_equal 'text', FindingsLink.link_answer(page_site({}), KEY, 'nope', 'text', github_for: github)
   end
 end

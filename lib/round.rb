@@ -21,7 +21,7 @@ module GenerateReviewArtifact
 
     module_function
 
-    def record(site, state, number:, specs:, head:, assess:, static_reason: nil, findings: nil, session: nil, terms: LocalTerms.load, clock: -> { Time.now.utc.iso8601 })
+    def record(site, state, number:, specs:, head:, assess:, static_reason: nil, findings: nil, session: nil, linker: nil, terms: LocalTerms.load, clock: -> { Time.now.utc.iso8601 })
       review = review_data(state) || raise(Refused, "no built review for #{state.key}: run build first")
       key = Commands.key_for(review)
       verdicts, summary = verdicts_of(assess, specs)
@@ -39,6 +39,7 @@ module GenerateReviewArtifact
         puts "round #{number} already recorded"
         return
       end
+      verdicts = link_verdicts(verdicts, linker) if linker
       counts = counts_of(verdicts, new_findings)
       docs = verdicts.map { |v| ["assess/r#{number}-#{v['index']}", v.except('index').merge('round' => number)] } +
              new_findings.map { ["findings/#{it['id']}", it] }
@@ -65,6 +66,10 @@ module GenerateReviewArtifact
       raise Refused, errors.join("\n") if errors.any?
 
       [list, assess['summary'].to_s]
+    end
+
+    def link_verdicts(verdicts, linker)
+      verdicts.map { |verdict| verdict.merge(%w[evidence draft_reply].select { verdict[it].is_a?(String) }.to_h { [it, linker.call(verdict[it])] }) }
     end
 
     def findings_of(findings, review, number)

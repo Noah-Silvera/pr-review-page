@@ -1,4 +1,5 @@
 require_relative 'repro_fixture'
+require_relative 'code_links_fixture'
 require_relative '../round_command'
 
 class RoundTest < Minitest::Test
@@ -76,6 +77,50 @@ class RoundTest < Minitest::Test
     file = File.join(ENV['XDG_CONFIG_HOME'], 'framework-review-page', 'config.json')
     FileUtils.mkdir_p(File.dirname(file))
     File.write(file, JSON.generate('repos' => { 'acme/shop' => { 'round' => round, 'repro' => { 'runner' => 'auto' } } }))
+  end
+
+  def linker_for(github_for = linking_github)
+    File.write(File.join(@state.dir, 'checkout.json'), JSON.generate('dir' => CodeLinksFixture.repo.dir))
+    GenerateReviewArtifact::FindingsLink.linker(KEY, github_for:)
+  end
+
+  def linking_github
+    repo = CodeLinksFixture.repo
+    fake = Object.new
+    fake.define_singleton_method(:rest) do |request|
+      next { 'head' => { 'sha' => repo.head }, 'base' => { 'sha' => repo.main } } if request == 'pulls/7'
+      next { 'merge_base_commit' => { 'sha' => repo.base } } unless request.start_with?('contents/')
+
+      path, ref = request.delete_prefix('contents/').split('?ref=')
+      { 'sha' => `git --git-dir #{repo.git_dir} rev-parse #{ref}:#{path}`.strip }
+    end
+    ->(_repo) { fake }
+  end
+
+  def test_evidence_and_draft_reply_are_linked_at_the_head
+    linked = "[lib/tasks/validate.rake:2](https://github.com/acme/shop/blob/#{CodeLinksFixture.repo.main}/lib/tasks/validate.rake#L2)"
+    capture_io do
+      Round.record(@site, @state, number: 2, specs: 'ran', head: 'h2', terms: [], clock: -> { 'now' }, linker: linker_for,
+                                  assess: { 'verdicts' => [verdict(evidence: 'see lib/tasks/validate.rake:2', draft_reply: 'fixed in lib/tasks/validate.rake:2')], 'summary' => 'lib/tasks/validate.rake:2' })
+    end
+    data = @site.doc(KEY, 'assess', 'r2-1')['data']
+
+    assert_equal "see #{linked}", data['evidence']
+    assert_equal "fixed in #{linked}", data['draft_reply']
+    assert_equal 'lib/tasks/validate.rake:2', round_doc['summary']
+  end
+
+  def test_a_round_writes_the_texts_unchanged_when_linking_raises
+    broken = ->(_repo) { raise GitHubError, 'gh: boom' }
+    err = capture_io do
+      Round.record(@site, @state, number: 2, specs: 'ran', head: 'h2', terms: [], clock: -> { 'now' }, linker: linker_for(broken),
+                                  assess: { 'verdicts' => [verdict(evidence: 'see lib/tasks/validate.rake:2', draft_reply: 'fixed in lib/tasks/validate.rake:2')], 'summary' => 's' })
+    end.last
+    data = @site.doc(KEY, 'assess', 'r2-1')['data']
+
+    assert_equal ['see lib/tasks/validate.rake:2', 'fixed in lib/tasks/validate.rake:2'], data.values_at('evidence', 'draft_reply')
+    assert_equal ["not linked: gh: boom\n"] * 2, err.lines
+    assert_equal 'ran', round_doc['specs']
   end
 
   def test_unknown_verdict_is_refused_naming_it
