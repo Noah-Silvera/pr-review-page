@@ -3,6 +3,14 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.6.63
+
+- Definitions link to their line: `Class#meth`, `Class.meth`, `` `#meth` `` with its class in the same
+  sentence, `Class::CONST`, a backticked `CONST`, a backticked `snake_case` method defined in the finding's
+  file or the PR's changed files, and CamelCase class names in plain prose. Each needs exactly one
+  definition, otherwise it stays plain text. `Foo::Bar.call` still links `Foo::Bar` when the method is not
+  defined in the repository.
+
 ## 0.6.62
 
 - Short line references with no file name link now: `:40`, `:44-50`, `.html.erb:19`, `line 68`,

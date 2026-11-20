@@ -297,15 +297,22 @@ class CodeLinksTest < Minitest::Test
   end
 
   def test_bare_namespaced_constant_in_prose_is_linked
+    result = links.rewrite('Calls Foo::Bar and Foo::Bar.')
+
+    assert_equal "Calls [Foo::Bar](#{main_blob('lib/foo/bar.rb', '#L2')}) and [Foo::Bar](#{main_blob('lib/foo/bar.rb', '#L2')}).", result['text']
+  end
+
+  def test_a_method_on_a_namespaced_constant_without_that_method_links_the_constant
     result = links.rewrite('Calls Foo::Bar.call, then Foo::Bar#run.')
 
     assert_equal "Calls [Foo::Bar](#{main_blob('lib/foo/bar.rb', '#L2')}).call, then [Foo::Bar](#{main_blob('lib/foo/bar.rb', '#L2')})#run.", result['text']
+    assert_empty result['unlinked']
   end
 
-  def test_bare_camel_case_without_namespace_is_not_a_candidate
-    result = links.rewrite('FooBar breaks and KeyError too')
+  def test_bare_camel_case_without_a_definition_is_not_a_candidate
+    result = links.rewrite('OrderSubscriber breaks and KeyError too')
 
-    assert_equal 'FooBar breaks and KeyError too', result['text']
+    assert_equal 'OrderSubscriber breaks and KeyError too', result['text']
     assert_empty result['unlinked']
   end
 
@@ -318,7 +325,7 @@ class CodeLinksTest < Minitest::Test
     result = links.rewrite(text)
 
     assert_equal text, result['text']
-    assert_empty result['unlinked']
+    assert_equal ['`Foo#bar`', '`Foo.bar`', '`FooBar#baz`'], result['unlinked'].map { it['ref'] }
   end
 
   def test_unknown_extensions_are_not_candidates

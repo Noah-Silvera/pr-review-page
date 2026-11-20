@@ -6,7 +6,7 @@ module GenerateReviewArtifact
   class CodeLinks
     Refused = Commands::Refused
 
-    Ref = Struct.new(:kind, :name, :first, :last, :tail)
+    Ref = Struct.new(:kind, :name, :first, :last, :tail, :sep, :member, :quiet, :len)
 
     COMMON_EXTENSIONS = %w[rb erb js jsx ts tsx mjs cjs json yml yaml rake md scss css html haml slim sql sh lock toml gemspec ru txt csv svg].freeze
     CONSTANT_SPAN = /\A(::)?[A-Z][A-Za-z0-9]*(::[A-Z][A-Za-z0-9]*)*\z/
@@ -18,14 +18,29 @@ module GenerateReviewArtifact
     SHORT_SPAN = /\A(?:#{SHORT_COLON}|#{SHORT_WORD})\z/
     TEMPLATE_PATH = %r{(?:\A|/)app/views/|\.(?:erb|haml|slim)\z}
     SPAN_PATH = /\A#{FILE}(?:#{COLON_LINES}|#{LINES_WORD.call('m1', 'm2')})?\z/
-    SCAN = %r{
+    METHOD_REF = '(?<![\w/.@-])(?<mconst>[A-Z]\w*(?:::[A-Z]\w*)*)(?<msep>\#|\.(?!(?:%<extensions>s)(?![\w-])))(?<mname>[a-z_]\w*[?!]?)(?!\w)'.freeze
+    CAMEL_REF = '(?<![\w:.\/\#-])(?<camel>[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+)(?![\w:])'.freeze
+    SCAN_TEMPLATE = <<~'PATTERN'.freeze
       (?<skip>!?\[[^\]\n]*\]\([^)\n]*\)|https?://\S+)
-      |(?<span>`[^`\n]+`)(?<tail>#{LINES_WORD.call('t1', 't2')})?
-      |(?<![\w/.@-])#{FILE}(?:#{COLON_LINES}|#{LINES_WORD.call('m1', 'm2')})?
+      |(?<span>`[^`\n]+`)(?<tail>%<lines_word>s)?
+      |%<method_ref>s
+      |(?<![\w/.@-])%<file>s(?:%<colon_lines>s|%<lines_word_m>s)?
       |(?<![\w])(?<const>[A-Z]\w*(?:::[A-Z]\w*)+)(?!\w)
-      |#{SHORT_COLON}
-      |#{SHORT_WORD}
-    }x
+      |%<short_colon>s
+      |%<short_word>s
+      |%<camel_ref>s
+    PATTERN
+    METHOD_SPAN = /\A(?<mconst>(?:::)?[A-Z]\w*(?:::[A-Z]\w*)*)(?<msep>[#.])(?<mname>[a-z_]\w*[?!=]?)\z/
+    BARE_METHOD_SPAN = /\A#(?<mname>[a-z_]\w*[?!=]?)\z/
+    NAMESPACED_SPAN = /\A(::)?[A-Z]\w*(::[A-Z]\w*)+\z/
+    ALL_CAPS = /\A[A-Z][A-Z0-9_]*\z/
+    SNAKE_SPAN = /\A[a-z_][a-z0-9_]*[?!=]?\z/
+    INDEXES = {
+      classes: ['^[[:space:]]*(class|module)[[:space:]]+(::)?[A-Z][[:alnum:]_]*(::[A-Z][[:alnum:]_]*)*', /\A\s*(?:class|module)\s+(?:::)?(?:[A-Z]\w*::)*([A-Z]\w*)/],
+      defs: ['^[[:space:]]*def[[:space:]]+(self\.)?[a-z_][[:alnum:]_]*[?!=]?', /\A\s*def\s+(?:self\.)?([a-z_]\w*[?!=]?)/],
+      consts: ['^[[:space:]]*[A-Z][A-Z0-9_]*[[:space:]]*=([^=~>]|$)', /\A\s*([A-Z][A-Z0-9_]*)\s*=(?![=~>])/]
+    }.freeze
+    APP_PATH = %r{(?:\A|/)(?:app|lib)/}
     FENCE_OPEN = /\A {0,3}(`{3,}(?=[^`]*\z)|~{3,})/
     SENTENCE_END = /[.!?](?=\s|\z)/
     COMMIT_TOKEN = /(?<!\w)(?<hex>\h{7,40})(?<parent>\^)?(?!\w)/
@@ -49,6 +64,8 @@ module GenerateReviewArtifact
       @gems = gems
       @checked = {}
       @located = {}
+      @constant_files = {}
+      @indexes = {}
     end
 
     def rewrite(text, at: nil, file: nil)
@@ -76,22 +93,30 @@ module GenerateReviewArtifact
     private
 
     def scan(line, links, unlinked)
-      line.gsub(SCAN) do
+      line.gsub(scan_pattern) do
         match = Regexp.last_match
         ref = reference(match)
         note_named(match, ref)
         next match[0] unless ref
 
-        original = ref.tail ? match[0] : match[0].delete_suffix(match[:tail].to_s)
+        original = ref.len ? match[0][0, ref.len] : (ref.tail ? match[0] : match[0].delete_suffix(match[:tail].to_s))
         sentence = sentence_at(line, match.begin(0), match.end(0))
         url, reason = ref.kind == :short ? resolve_short(ref, sentence) : resolve(ref, sentence)
         if url
           links << { 'ref' => original, 'url' => url }
           "[#{original}](#{url})#{match[0][original.size..]}"
         else
-          unlinked << { 'ref' => original, 'reason' => reason }
+          unlinked << { 'ref' => original, 'reason' => reason } if reason
           match[0]
         end
+      end
+    end
+
+    def scan_pattern
+      @scan_pattern ||= begin
+        guard = extensions.map { Regexp.escape(it) }.join('|')
+        Regexp.new(format(SCAN_TEMPLATE, lines_word: LINES_WORD.call('t1', 't2'), method_ref: format(METHOD_REF, extensions: guard), file: FILE, colon_lines: COLON_LINES,
+                                         lines_word_m: LINES_WORD.call('m1', 'm2'), short_colon: SHORT_COLON, short_word: SHORT_WORD, camel_ref: CAMEL_REF), Regexp::EXTENDED)
       end
     end
 
@@ -100,6 +125,10 @@ module GenerateReviewArtifact
         nil
       elsif match[:span]
         span_reference(match)
+      elsif match[:mconst]
+        bare_member_reference(match)
+      elsif match[:camel]
+        Ref.new(:camel, match[:camel])
       elsif match[:pfile]
         return colon_short(match[:pfile], match[:l1], match[:l2]) if match[:l1] && match[:pfile].match?(/\A\.[^\/]*\z/)
 
@@ -113,8 +142,16 @@ module GenerateReviewArtifact
 
     def span_reference(match)
       content = match[:span][1..-2].strip
-      if content.match?(CONSTANT_SPAN)
+      if content.match?(CONSTANT_SPAN) || (content.match?(NAMESPACED_SPAN) && content.split('::').last.match?(ALL_CAPS))
         Ref.new(:constant, content.delete_prefix('::'))
+      elsif (member = content.match(METHOD_SPAN)) && !(member[:msep] == '.' && extensions.include?(member[:mname]))
+        Ref.new(:method, member[:mconst].delete_prefix('::'), nil, nil, nil, member[:msep], member[:mname])
+      elsif (member = content.match(BARE_METHOD_SPAN))
+        Ref.new(:sentence_method, nil, nil, nil, nil, '#', member[:mname])
+      elsif content.match?(/\A[A-Z][A-Z0-9_]{2,}\z/)
+        Ref.new(:constant, content)
+      elsif content.match?(SNAKE_SPAN) && content.size >= 4 && content.match?(/_|[?!]\z/)
+        Ref.new(:snake, content)
       elsif (short = content.match(SHORT_SPAN))
         short_reference(short)
       elsif (inner = content.match(SPAN_PATH))
@@ -124,6 +161,17 @@ module GenerateReviewArtifact
         first, last = match[:t1], match[:t2] if tail
         path_reference(inner[:pfile], inner[:ext], first, last, tail)
       end
+    end
+
+    def bare_member_reference(match)
+      name, sep, member = match[:mconst], match[:msep], match[:mname]
+      segments = name.split('::')
+      return Ref.new(:constant, name, nil, nil, nil, nil, nil, nil, name.size) if segments.size > 1 && segments.last.match?(ALL_CAPS) && !constant_file(name).first
+
+      trimmed = member.sub(/[?!]\z/, '')
+      member = trimmed if trimmed != member && !method_target(name, sep, member).first
+      return Ref.new(:constant, name, nil, nil, nil, nil, nil, nil, name.size) if segments.size > 1 && !method_target(name, sep, member).first
+      Ref.new(:method, name, nil, nil, nil, sep, member, segments.size == 1, name.size + 1 + member.size)
     end
 
     def short_reference(match)
@@ -198,13 +246,24 @@ module GenerateReviewArtifact
     end
 
     def resolve(ref, sentence)
-      @resolved[[@at, *ref.to_a.first(4), (sentence if ref.kind == :path && ref.first)]] ||= begin
-        target, reason = ref.kind == :path ? resolve_path(ref, sentence) : resolve_constant(ref)
+      @resolved[[@at, *ref.to_a.first(4), ref.sep, ref.member, (sentence if (ref.kind == :path && ref.first) || ref.kind == :sentence_method)]] ||= begin
+        target, reason = resolve_target(ref, sentence)
         case target
         when Hash then permalink(target['repo'], target['sha'], target['path'], target['blob'], target['anchor'])
         when Array then on_github(*target)
         else [nil, reason]
         end
+      end
+    end
+
+    def resolve_target(ref, sentence)
+      case ref.kind
+      when :path then resolve_path(ref, sentence)
+      when :method then resolve_method(ref)
+      when :sentence_method then resolve_sentence_method(ref, sentence)
+      when :snake then resolve_snake(ref)
+      when :camel then resolve_camel(ref)
+      else resolve_named_constant(ref)
       end
     end
 
@@ -307,21 +366,139 @@ module GenerateReviewArtifact
       %r{(?:\A|/)#{parts.join('/')}\z}
     end
 
-    def resolve_constant(ref)
+    def resolve_named_constant(ref)
       segments = ref.name.split('::')
-      relative = "#{segments.map { underscore(it) }.join('/')}.rb"
-      roots = %r{\A(?:.*/)?(?:lib|app/[^/]+(?:/concerns)?)/#{Regexp.escape(relative)}\z}
-      found = at_tree.keys.grep(roots)
-      found = at_tree.keys.grep(%r{(?:\A|/)#{Regexp.escape(relative)}\z}) if found.empty?
-      if found.empty?
-        return [nil, 'not found'] unless @gems && ref.name.include?('::') && at_tree.key?('Gemfile.lock')
+      last = segments.last
+      return resolve_constant(ref) unless last.match?(ALL_CAPS) && last.size >= (segments.size > 1 ? 2 : 3)
+
+      if segments.size == 1
+        return resolve_bare_constant(last) if last.match?(/[_\d]/)
+
+        result = resolve_constant(ref)
+        return result[1] == 'not found' ? resolve_bare_constant(last) : result
+      end
+
+      target, reason = resolve_namespaced_constant(segments)
+      reason == 'not found' ? resolve_constant(ref) : [target, reason]
+    end
+
+    def resolve_namespaced_constant(segments)
+      path, reason = constant_file(segments[0..-2].join('::'))
+      return [nil, reason] unless path
+
+      numbers = line_numbers(path, /^\s*#{Regexp.escape(segments.last)}\s*=(?![=~>])/)
+      unique(path, numbers)
+    end
+
+    def resolve_bare_constant(name)
+      found = definitions(:consts)[name].to_a.select { it[0].match?(APP_PATH) }
+      found.size == 1 ? entry_target(found.first) : candidates_reason(found.size)
+    end
+
+    def resolve_method(ref)
+      path, reason = method_target(ref.name, ref.sep, ref.member)
+      reason = nil if ref.quiet && !path && reason == 'not found' && !constant_file(ref.name).first
+      [path, reason]
+    end
+
+    def resolve_sentence_method(ref, sentence)
+      names = sentence_classes(sentence)
+      return [nil, 'not found'] if names.empty?
+      return [nil, "ambiguous: #{names.size} candidates"] if names.size > 1
+
+      method_target(names.first, '#', ref.member)
+    end
+
+    def sentence_classes(sentence)
+      text = sentence.to_s
+      spans = text.scan(/`[^`\n]+`/).map { it[1..-2].strip }.select { it.match?(CONSTANT_SPAN) }
+      bare = text.gsub(/`[^`\n]*`/, ' ').scan(/(?<!\w)[A-Z]\w*(?:::[A-Z]\w*)+(?!\w)/)
+      (spans.map { it.delete_prefix('::') } + bare).uniq.reject { it.include?('::') && it.split('::').last.match?(ALL_CAPS) }
+    end
+
+    def method_target(class_name, sep, member)
+      path, reason = constant_file(class_name)
+      return [nil, reason] unless path
+
+      unique(path, method_lines(path, sep, member))
+    end
+
+    def method_lines(path, sep, member)
+      pattern = /\A\s*def\s+(?<own>self\.)?#{Regexp.escape(member)}(?![\w?!=])/
+      singleton = nil
+      found = []
+      contents(path).each_line.with_index(1) do |line, number|
+        if (opened = line[/\A([ \t]*)class[ \t]*<<[ \t]*self\b/, 1])
+          singleton = opened.size
+        elsif singleton && line.match?(/\A[ \t]{#{singleton}}end\b/)
+          singleton = nil
+        elsif (hit = line.match(pattern))
+          found << number if (sep == '.') == !(hit[:own] || singleton).nil?
+        end
+      end
+      found
+    end
+
+    def line_numbers(path, pattern) = contents(path).each_line.with_index(1).filter_map { |line, number| number if line.match?(pattern) }
+
+    def unique(path, numbers)
+      return [[path, "#L#{numbers.first}"], nil] if numbers.size == 1
+
+      candidates_reason(numbers.size)
+    end
+
+    def candidates_reason(count) = [nil, count.zero? ? 'not found' : "ambiguous: #{count} candidates"]
+
+    def resolve_snake(ref)
+      own = located(@file).first if @file
+      paths = [own, *changed_at].compact.uniq.select { it.end_with?('.rb') }
+      found = definitions(:defs)[ref.name].to_a.select { paths.include?(it[0]) }
+      return [nil, nil] if found.empty?
+
+      found.size == 1 ? entry_target(found.first) : candidates_reason(found.size)
+    end
+
+    def resolve_camel(ref)
+      found = definitions(:classes)[ref.name].to_a
+      found.size == 1 ? entry_target(found.first) : [nil, nil]
+    end
+
+    def entry_target(entry) = [[entry[0], "#L#{entry[1]}"], nil]
+
+    def definitions(kind)
+      @indexes[[kind, @at]] ||= begin
+        pattern, extract = INDEXES.fetch(kind)
+        out, err, status = Open3.capture3('git', '--git-dir', @git_dir, 'grep', '-n', '-z', '-I', '-E', '--no-color', '-e', pattern, @at, '--', '*.rb', binmode: true)
+        raise Refused, "git grep failed in #{@git_dir}: #{err.dup.force_encoding(Encoding::UTF_8).scrub.strip}" unless status.success? || status.exitstatus == 1
+
+        out.force_encoding(Encoding::UTF_8).scrub.each_line.each_with_object(Hash.new { |hash, key| hash[key] = [] }) do |entry, index|
+          head, number, text = entry.split("\0", 3)
+          name = text.to_s[extract, 1]
+          index[name] << [head.delete_prefix("#{@at}:"), number.to_i] if name
+        end
+      end
+    end
+
+    def constant_file(name)
+      @constant_files[[@at, name]] ||= begin
+        relative = "#{name.split('::').map { underscore(it) }.join('/')}.rb"
+        roots = %r{\A(?:.*/)?(?:lib|app/[^/]+(?:/concerns)?)/#{Regexp.escape(relative)}\z}
+        found = at_tree.keys.grep(roots)
+        found = at_tree.keys.grep(%r{(?:\A|/)#{Regexp.escape(relative)}\z}) if found.empty?
+        found.size == 1 ? [found.first, nil] : candidates_reason(found.size)
+      end
+    end
+
+    def resolve_constant(ref)
+      path, reason = constant_file(ref.name)
+      if path.nil? && reason == 'not found'
+        return [nil, reason] unless @gems && ref.name.include?('::') && at_tree.key?('Gemfile.lock')
 
         return @gems.resolve(ref.name, contents('Gemfile.lock'))
       end
-      return [nil, "ambiguous: #{found.size} candidates"] if found.size > 1
+      return [nil, reason] unless path
 
-      path = found.first
-      definition = /^\s*(class|module)\s+(\S+::)?#{Regexp.escape(segments.last)}\b/
+      definition = /^\s*(class|module)\s+(\S+::)?#{Regexp.escape(ref.name.split('::').last)}\b/
       number = contents(path).lines.index { it.match?(definition) }
       number ? [[path, "#L#{number + 1}"], nil] : [nil, 'no definition']
     end

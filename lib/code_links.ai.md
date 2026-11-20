@@ -20,7 +20,14 @@
   1. The exact path.
   2. A unique suffix (`...` matches one or more directories).
   3. For a bare file name: the one file the PR changed, else the one file of that name in the tree. Several changed files with that name make it ambiguous; it does not fall back.
-- **Constants:** a backticked constant, or a bare one containing `::`. Bare CamelCase in prose is never linked (Noah's call). The constant's file goes `lib/` or `app/*/` first, then anywhere whose path ends in the namespace plus the name, so `Spree::Refund` cannot land on some other `refund.rb`. The file must contain a `class`/`module` line for the last segment.
+- **Constants:** a backticked constant, or a bare one containing `::`. The constant's file goes `lib/` or `app/*/` first, then anywhere whose path ends in the namespace plus the name, so `Spree::Refund` cannot land on some other `refund.rb`. The file must contain a `class`/`module` line for the last segment.
+- **Definitions** link to their line at the finding commit, found by searching (one `git grep` per kind and commit), so they need no version guess:
+  - `Class#meth` / `Class.meth` (`.` means `def self.meth` or a `def` inside `class << self`), in the class's file. Exactly one `def` links. A bare `A::B.meth` whose method is not in the repo (`.new`, `.call`, inherited, gem methods) links the class `A::B` as before, with `.meth` outside the link.
+  - `` `#meth` `` uses the one class named in the same sentence.
+  - `Class::CONST` (ALL CAPS) is the `CONST =` line in the class's file; a bare `` `CONST` `` needs exactly one assignment under `app/` or `lib/`.
+  - A backticked `snake_case` name (with `_`, or ending `?`/`!`) links to its one `def` in the finding's file or the PR's changed Ruby files. No `def` is silent, since most such words are not methods.
+  - Bare CamelCase in prose (two humps or more, Noah's call 2026-11-20) links only when exactly one Ruby `class`/`module` defines it; otherwise it is silent, so `MediaRecorder` or `GitHub` produce nothing.
+  - A bare single-segment `Foo.bar` whose class is unknown is silent too (`Rails.logger`, `Time.now`).
 - **Every link is checked on GitHub before it is written.** `findings link` asks the contents API once per commit and file for the blob sha and keeps the link only when it equals the blob read locally. A 404 (commit never pushed, or dropped after a force-push) gives `not on GitHub`; any other failure gives `could not check GitHub`. So with GitHub unreachable a run links nothing. `CodeLinks` without `check:` (its unit tests) skips this.
 - **Not linked:** fenced code, existing links, URLs, and spans with other words in them. A second run changes nothing.
 
@@ -53,5 +60,5 @@
 
 ## Not done (rest of layer 3)
 
-- Methods (`Foo#bar`), `CONST`, bare class names in prose, repro spec paths.
+- Repro spec paths.
 - Plan: `~/.claude/plans/review-page-code-links/plan.md`.
