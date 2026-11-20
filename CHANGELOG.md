@@ -3,6 +3,22 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.7.0
+
+- Claude no longer drafts comments or round replies. Each finding shows, in order, an explanation, its
+  impact, the reproduction (steps, a walk on the review app with a screenshot per step, a spec repro), a
+  root cause marked `proven`, `traced` or `hypothesis`, and the suggested fix. The comment box starts empty
+  and you write the comment. "Include the fix in the comment" adds the suggestion block.
+- Sync and the page hold a finding or reply with no written comment: nothing is posted, no repro branch is
+  pushed for it, and the review is not submitted until you write it or take it out. A comment holding only a
+  spec or fix block counts as empty.
+- `findings edit` takes `--explanation-file`, `--root-cause-file`, `--root-cause-basis` and the walk record
+  `--walked seen|not_seen --head <sha> --screenshot <img>...`.
+- Pages built before this version keep their drafted comments and replies; approving an old drafted reply
+  copies it into your reply.
+- Action needed: if your own review skill writes findings, rename `discussion` to `explanation` (the old
+  name is still read for now), and stop writing `draft_reply` in a round's `assess.json`: it is refused.
+
 ## 0.6.66
 
 - Claude walks reproduction steps on the PR's review app before writing them, when its browser reaches the

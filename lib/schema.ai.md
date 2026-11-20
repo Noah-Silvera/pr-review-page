@@ -1,0 +1,31 @@
+# schema.rb
+
+The findings file schema, the `discussion` alias, and the written-comment rule.
+
+## Finding fields: who writes them, when, and what is posted
+
+| Field | Written by | When | On GitHub |
+|---|---|---|---|
+| `subject`, `label`, `tag`, `confidence`, `behavior_claim` | the review | `findings.json`, before `build` | no |
+| `explanation` | the review | `findings.json`; `findings edit --explanation-file` after | no |
+| `impact` | the review | `findings.json` (required except praise); `findings edit --impact-file` | no |
+| `reproduction_steps` | the review | `findings.json` or `findings edit --steps-file` after walking them on the review app | no |
+| `steps_walk` + `walk/<id>-<n>` docs | the review | `findings edit --walked` after the walk, one screenshot doc per step | no |
+| `root_cause`, `root_cause_basis` | the review | after the repros and the walk, `findings edit --root-cause-file --root-cause-basis` | no |
+| `suggestion`, `suggestion_code` | the review | `findings.json` | only `suggestion_code`, when the reviewer ticks the fix toggle |
+| `body` | the reviewer, on the page | any time | yes: the comment |
+| `reply_body` (assess docs) | the reviewer, on the page | after a round | yes: the reply |
+
+`build` and `round` write `body: ''` and `claude_body: nil`; nothing drafts a comment or reply. Docs built before 0.7.0 keep their drafted `body`, `claude_body` and `discussion`, and the page and `findings link --page` still handle them (`body` is linked only while it equals `claude_body`).
+
+## The `discussion` alias
+
+`Schema.normalize` renames `discussion` to `explanation` on findings, `merged_from` members and `dropped` entries, without overwriting an existing `explanation`. `findings merge` (`FindingsMerge.read`), `Build.new`, `round` and `findings combine` (decisions) call it once at load, and `Schema.problems` normalises too. Remove it once the hub's review skills write `explanation`.
+
+## `proven`
+
+`root_cause_basis: proven` is refused in a findings file: no repro or walk exists at build time. `findings edit` accepts it only when the site holds `repro/<id>` with `verdict: reproduced` or the finding's `steps_walk.result` is `seen`.
+
+## The written-comment rule
+
+`Schema.written?(text)`: text remains after removing every `<!-- repro:start ID -->…<!-- repro:end ID -->` and `<!-- fix:start ID -->…<!-- fix:end ID -->` block (IDs must match). Sync holds an approved or post-now finding, and an approved reply, that is not written, before it adds a repro block or publishes a repro. The page's `written()` must match it: `test/page_written_rule_test.rb` runs both over the same cases when `node` is available.
