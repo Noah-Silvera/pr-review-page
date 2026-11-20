@@ -791,6 +791,19 @@ function handledOpen() {
 function saveLocal(key, value) {
   try { localStorage.setItem(key, value); return true; } catch { return false; }
 }
+function hash53(s) {
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+}
+const viewedId = (file) => `${hash53(file.path)}-${hash53(String(file.patch ?? file.blob ?? '').replace(/^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/gm, '@@'))}`;
+const isViewed = (file) => !!S.viewed?.[viewedId(file)];
+function toggleViewed(file, sha) {
+  if (isViewed(file)) write(`viewed/${viewedId(file)}`, null, 'delete');
+  else write(`viewed/${viewedId(file)}`, { path: file.path, commit: sha, at: now() }, 'set');
+}
 function toggleHandled(slot) {
   const open = handledOpen();
   if (open.has(slot)) open.delete(slot); else open.add(slot);
@@ -1201,13 +1214,16 @@ function commitView(i, sha) {
       const marks = byFile.get(file.path) || new Map();
       rows = text.split('\n').flatMap((t, k) => [{ n: k + 1, text: t, type: added.has(k + 1) ? '+' : '' }, ...(marks.get(k + 1) || []).map((f) => ({ note: noteFor(f) }))]);
     } else rows = patchRows(file.patch, byFile.get(file.path) || new Map());
+    const viewed = isViewed(file);
     return h('section', { class: 'card code-card', id: `file-${k}` },
-      h('div', { class: 'code-head' },
+      h('div', { class: 'code-head', style: viewed ? 'border-bottom: 0' : null },
         h('span', { class: 'mono', style: 'font-size: 13px; font-weight: 500; overflow-wrap: anywhere; min-width: 0' }, file.path, ' ', h('span', { class: 'pill' }, file.status)),
         h('div', { class: 'row', style: 'gap: 4px 14px; font-size: 13px' },
-          text != null ? h('button', { class: 'btn quiet small', onclick: () => { S.wholeFile[key] = !whole; render(); } }, whole ? 'Show the diff' : 'Show whole file') : null,
-          h('a', { href: fileUrl(c.sha, file.path), target: '_blank', rel: 'noopener' }, 'File at commit ↗'))),
-      file.patch || whole ? codeTable(ctx, rows) : h('p', { class: 'muted pad', style: 'margin: 0' }, 'No text diff (binary or too large to show).'));
+          text != null && !viewed ? h('button', { class: 'btn quiet small', onclick: () => { S.wholeFile[key] = !whole; render(); } }, whole ? 'Show the diff' : 'Show whole file') : null,
+          h('a', { href: fileUrl(c.sha, file.path), target: '_blank', rel: 'noopener' }, 'File at commit ↗'),
+          S.canEdit ? h('label', { style: 'display: flex; gap: 6px; align-items: center; min-height: 32px' },
+            h('input', { type: 'checkbox', checked: viewed, onchange: () => toggleViewed(file, c.sha) }), 'Viewed') : null)),
+      viewed ? null : file.patch || whole ? codeTable(ctx, rows) : h('p', { class: 'muted pad', style: 'margin: 0' }, 'No text diff (binary or too large to show).'));
   });
   const n = S.data.commits.length;
   const label = sha ? `Rewritten commit ${short(c.sha)}` : `Commit ${i} of ${n}`;
@@ -1392,6 +1408,7 @@ async function boot() {
   db.collection('assess').onSnapshot((snap) => { S.assess = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
   db.collection('gh_reply').onSnapshot((snap) => { S.ghReply = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
   db.collection('repro').onSnapshot((snap) => { S.repro = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
+  db.collection('viewed').onSnapshot((snap) => { S.viewed = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
   db.collection('gh').onSnapshot((snap) => { S.gh = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
   db.doc('review/meta').onSnapshot((d) => { S.meta = d.exists ? d.data() : null; soon(); }, onErr);
   db.doc('review/submit').onSnapshot((d) => { S.submit = d.exists ? d.data() : null; soon(); }, onErr);

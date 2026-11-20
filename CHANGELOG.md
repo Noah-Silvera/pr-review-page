@@ -3,6 +3,12 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.6.49
+
+- Each file in a commit has a Viewed checkbox. Ticking it collapses that file's diff, and it stays
+  collapsed across reloads and devices. If a force-push changes what the commit does to that file,
+  the file opens again; a rebase that only moves line numbers keeps it collapsed.
+
 ## 0.6.48
 
 - Every finding Claude writes now has an Impact: what it costs if the PR ships as is, and who it
