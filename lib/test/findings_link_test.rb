@@ -1,0 +1,134 @@
+require_relative 'code_links_fixture'
+require_relative '../findings_link'
+
+class FindingsLinkTest < Minitest::Test
+  Refused = GenerateReviewArtifact::Commands::Refused
+  FindingsLink = GenerateReviewArtifact::FindingsLink
+
+  def setup = @tmp = Dir.mktmpdir
+
+  def teardown = FileUtils.rm_rf(@tmp)
+
+  def repo = CodeLinksFixture.repo
+
+  def finding(id, **extra)
+    { 'id' => id, 'commit' => repo.head, 'label' => 'issue', 'tag' => 'non-blocking', 'confidence' => 'plausible', 'file' => 'lib/tasks/validate.rake', 'line' => 3,
+      'subject' => "see lib/tasks/validate.rake #{id}", 'discussion' => "discussion #{id}", 'impact' => "impact lib/tasks/validate.rake #{id}", 'behavior_claim' => false }.merge(extra.transform_keys(&:to_s))
+  end
+
+  def doc(findings) = { 'pr' => { 'repo' => 'acme/shop', 'number' => 7 }, 'commits' => [{ 'sha' => repo.head }], 'findings' => findings, 'dropped' => [] }
+
+  def in_file = File.join(@tmp, 'in.json')
+
+  def out_file = File.join(@tmp, 'out.json')
+
+  def report_file = File.join(@tmp, 'report.json')
+
+  def link(findings, *extra)
+    File.write(in_file, JSON.generate(doc(findings)))
+    printed = capture_io { FindingsLink.run(['--findings', in_file, '--out', out_file, '--git-dir', repo.git_dir, '--head', repo.head, '--base', repo.base, '--main', repo.main, *extra]) }.first
+    [JSON.parse(File.read(out_file)), printed]
+  end
+
+  def main_blob(path, anchor = '') = "https://github.com/acme/shop/blob/#{repo.main}/#{path}#{anchor}"
+
+  def test_discussion_suggestion_and_reproduction_steps_are_rewritten
+    result, printed = link([finding('f1', discussion: 'lib/tasks/validate.rake:2 breaks', suggestion: 'use `FooBar` instead', reproduction_steps: '1. open spree/admin/x/_form.html.erb:64')])
+    rewritten = result['findings'].first
+
+    assert_equal "[lib/tasks/validate.rake:2](#{main_blob('lib/tasks/validate.rake', '#L2')}) breaks", rewritten['discussion']
+    assert_equal "use [`FooBar`](#{main_blob('app/models/foo_bar.rb', '#L3')}) instead", rewritten['suggestion']
+    assert_equal "1. open [spree/admin/x/_form.html.erb:64](#{main_blob('app/views/spree/admin/x/_form.html.erb', '#L64')})", rewritten['reproduction_steps']
+    assert_equal "3 links in 1 findings written to #{out_file} (0 left unlinked)\n", printed
+  end
+
+  def test_each_finding_is_linked_at_its_own_commit
+    result, = link([finding('f1', commit: repo.first, discussion: 'app/models/shifted.rb:5'), finding('f2', discussion: 'app/models/shifted.rb:5')])
+
+    assert_equal 'app/models/shifted.rb:5', result['findings'][0]['discussion']
+    assert_equal "[app/models/shifted.rb:5](https://github.com/acme/shop/blob/#{repo.head}/app/models/shifted.rb#L5)", result['findings'][1]['discussion']
+  end
+
+  def test_other_fields_and_findings_are_untouched
+    original = [finding('f1'), finding('f2', discussion: 'plain text', line: 9)]
+    result, printed = link(original)
+
+    assert_equal original, result['findings']
+    assert_equal doc(original).reject { |key, _| key == 'findings' }, result.reject { |key, _| key == 'findings' }
+    assert_equal "0 links in 0 findings written to #{out_file} (0 left unlinked)\n", printed
+  end
+
+  def test_missing_fields_are_not_added
+    result, = link([finding('f1', discussion: 'lib/tasks/validate.rake')])
+
+    refute result['findings'].first.key?('suggestion')
+    refute result['findings'].first.key?('reproduction_steps')
+  end
+
+  def test_report_lists_links_and_unlinked_with_finding_and_field
+    link([finding('f1', discussion: 'lib/tasks/validate.rake and missing/file.rb'), finding('f2', suggestion: '`KeyError` and `DupThing`', reproduction_steps: 'shared/_row.html.erb')], '--report', report_file)
+    report = JSON.parse(File.read(report_file))
+
+    assert_equal [{ 'ref' => 'lib/tasks/validate.rake', 'url' => main_blob('lib/tasks/validate.rake'), 'id' => 'f1', 'field' => 'discussion' }], report['links']
+    assert_equal [{ 'ref' => 'missing/file.rb', 'reason' => 'not found', 'id' => 'f1', 'field' => 'discussion' },
+                  { 'ref' => '`DupThing`', 'reason' => 'ambiguous: 2 candidates', 'id' => 'f2', 'field' => 'suggestion' },
+                  { 'ref' => 'shared/_row.html.erb', 'reason' => 'ambiguous: 2 candidates', 'id' => 'f2', 'field' => 'reproduction_steps' }], report['unlinked'].reject { it['ref'] == '`KeyError`' }
+  end
+
+  def test_summary_counts_links_findings_and_unlinked
+    _, printed = link([finding('f1', discussion: 'lib/tasks/validate.rake lib/tasks/validate.rake:2'), finding('f2', discussion: 'nothing'), finding('f3', discussion: 'invoice.rb:1 gone/away.rb')])
+
+    assert_equal "3 links in 2 findings written to #{out_file} (1 left unlinked)\n", printed
+  end
+
+  def test_second_run_changes_nothing
+    first, = link([finding('f1', discussion: 'lib/tasks/validate.rake:2 `FooBar`')])
+    File.write(in_file, JSON.generate(first))
+    capture_io { FindingsLink.run(['--findings', in_file, '--out', out_file, '--git-dir', repo.git_dir, '--head', repo.head, '--base', repo.base, '--main', repo.main]) }
+
+    assert_equal first, JSON.parse(File.read(out_file))
+  end
+
+  def test_main_is_optional
+    File.write(in_file, JSON.generate(doc([finding('f1', discussion: 'lib/tasks/validate.rake')])))
+    capture_io { FindingsLink.run(['--findings', in_file, '--out', out_file, '--git-dir', repo.git_dir, '--head', repo.head, '--base', repo.base]) }
+
+    assert_includes JSON.parse(File.read(out_file))['findings'].first['discussion'], "/blob/#{repo.head}/lib/tasks/validate.rake"
+  end
+
+  def test_unknown_option_is_refused
+    File.write(in_file, JSON.generate(doc([finding('f1')])))
+
+    assert_raises(Refused) { FindingsLink.run(['--findings', in_file, '--out', out_file, '--git-dir', repo.git_dir, '--head', repo.head, '--base', repo.base, '--bogus', 'x']) }
+  end
+
+  def test_missing_required_options_are_refused
+    error = assert_raises(Refused) { FindingsLink.run(['--findings', in_file, '--out', out_file]) }
+
+    assert_includes error.message, 'findings link --findings'
+  end
+
+  def test_unknown_head_is_refused_and_nothing_is_written
+    File.write(in_file, JSON.generate(doc([finding('f1')])))
+
+    assert_raises(Refused) { FindingsLink.run(['--findings', in_file, '--out', out_file, '--git-dir', repo.git_dir, '--head', '1' * 40, '--base', repo.base]) }
+    refute File.exist?(out_file)
+  end
+
+  def test_missing_findings_file_is_refused
+    assert_raises(Refused) { FindingsLink.run(['--findings', in_file, '--out', out_file, '--git-dir', repo.git_dir, '--head', repo.head, '--base', repo.base]) }
+  end
+
+  def test_findings_without_a_repo_are_refused
+    File.write(in_file, JSON.generate(doc([finding('f1')]).merge('pr' => { 'number' => 7 })))
+
+    assert_raises(Refused) { FindingsLink.run(['--findings', in_file, '--out', out_file, '--git-dir', repo.git_dir, '--head', repo.head, '--base', repo.base]) }
+  end
+
+  def test_invalid_findings_are_refused_before_writing
+    File.write(in_file, JSON.generate(doc([finding('f1', label: 'bogus')])))
+
+    assert_raises(Refused) { FindingsLink.run(['--findings', in_file, '--out', out_file, '--git-dir', repo.git_dir, '--head', repo.head, '--base', repo.base]) }
+    refute File.exist?(out_file)
+  end
+end
