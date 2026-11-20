@@ -55,6 +55,13 @@ class FindingsLinkTest < Minitest::Test
     assert_equal "3 links in 1 findings written to #{out_file} (0 left unlinked)\n", printed
   end
 
+  def test_a_short_reference_links_to_the_findings_own_file
+    result, printed = link([finding('f1', discussion: 'the guard fails at :2 and line 3', file: 'lib/tasks/validate.rake')])
+
+    assert_equal "the guard fails at [:2](#{main_blob('lib/tasks/validate.rake', '#L2')}) and [line 3](#{main_blob('lib/tasks/validate.rake', '#L3')})", result['findings'].first['discussion']
+    assert_equal "2 links in 1 findings written to #{out_file} (0 left unlinked)\n", printed
+  end
+
   def test_each_finding_is_linked_at_its_own_commit
     result, = link([finding('f1', commit: repo.first, discussion: 'app/models/shifted.rb:5'), finding('f2', discussion: 'app/models/shifted.rb:5')])
 
@@ -354,6 +361,15 @@ class FindingsLinkTest < Minitest::Test
                   [{ 'op' => 'update', 'collection' => 'assess', 'id' => 'r1-1', 'if_version' => 1, 'data' => { 'draft_reply' => "fixed in #{validate_link('#L3')}" } }]], site.writes
   end
 
+  def test_page_mode_resolves_short_references_against_the_finding_file_and_the_thread_anchor_file
+    site = page_site('findings/f1' => page_finding('f1', discussion: 'breaks at :2'), 'threads/q-x' => page_thread.tap { it['messages'][1]['text'] = 'yes, line 3' }, 'assess/r1-1' => { 'thread' => 'q-x', 'evidence' => 'at :2', 'draft_reply' => 'plain' })
+    run_page(site)
+
+    assert_equal "breaks at [:2](#{main_blob('lib/tasks/validate.rake', '#L2')})", data_of(site, 'findings/f1')['discussion']
+    assert_equal "yes, [line 3](#{main_blob('lib/tasks/validate.rake', '#L3')})", data_of(site, 'threads/q-x')['messages'][1]['text']
+    assert_equal 'at :2', data_of(site, 'assess/r1-1')['evidence']
+  end
+
   def test_page_mode_links_a_thread_message_at_the_anchor_commit
     site = page_site('threads/q-x' => page_thread(commit: repo.first).tap { it['messages'][1]['text'] = 'see app/models/shifted.rb:5' }, 'threads/q-y' => page_thread.tap { it.delete('anchor'); it['messages'][1]['text'] = 'see app/models/shifted.rb:5' })
     run_page(site)
@@ -442,6 +458,14 @@ class FindingsLinkTest < Minitest::Test
 
     assert_equal text, FindingsLink.link_answer(site, KEY, 'q-x', text, github_for: github)
     assert_equal "see [app/models/shifted.rb:5](https://github.com/acme/shop/blob/#{repo.head}/app/models/shifted.rb#L5)", FindingsLink.link_answer(site, KEY, 'q-y', text, github_for: github)
+  end
+
+  def test_link_answer_resolves_short_references_against_the_threads_anchor_file
+    checkout
+    site = page_site('threads/q-x' => page_thread, 'threads/q-y' => page_thread.tap { it.delete('anchor') })
+
+    assert_equal "see [line 2](#{main_blob('lib/tasks/validate.rake', '#L2')})", FindingsLink.link_answer(site, KEY, 'q-x', 'see line 2', github_for: github)
+    assert_equal 'see line 2', FindingsLink.link_answer(site, KEY, 'q-y', 'see line 2', github_for: github)
   end
 
   def test_an_answer_is_written_unchanged_with_a_note_when_linking_cannot_run

@@ -13,12 +13,18 @@ module GenerateReviewArtifact
     COLON_LINES = ':(?<l1>\d+)(?:-(?<l2>\d+))?'.freeze
     FILE = '(?<pfile>(?:[\w@.-]+/)*\.?[\w-]+(?:\.[\w-]+)*\.(?<ext>[A-Za-z][A-Za-z0-9]*)(?![\w-]))'.freeze
     LINES_WORD = ->(a, b) { "[ ]+lines?[ ]+(?<#{a}>\\d+)(?:[ ]*(?:-|–|to)[ ]*(?<#{b}>\\d+))?" }
+    SHORT_COLON = '(?<![\w/.)])(?<sext>\.[A-Za-z][A-Za-z0-9]*(?:\.[A-Za-z][A-Za-z0-9]*)*)?:(?<s1>\d+)(?:-(?<s2>\d+))?(?!\w)'.freeze
+    SHORT_WORD = '(?<!\w)(?:(?<tpl>[Tt]emplate)[ ]+)?(?i:lines?)[ ]+(?<w1>\d+)(?:[ ]*(?:-|–|to)[ ]*(?<w2>\d+))?(?!\w)'.freeze
+    SHORT_SPAN = /\A(?:#{SHORT_COLON}|#{SHORT_WORD})\z/
+    TEMPLATE_PATH = %r{(?:\A|/)app/views/|\.(?:erb|haml|slim)\z}
     SPAN_PATH = /\A#{FILE}(?:#{COLON_LINES}|#{LINES_WORD.call('m1', 'm2')})?\z/
     SCAN = %r{
       (?<skip>!?\[[^\]\n]*\]\([^)\n]*\)|https?://\S+)
       |(?<span>`[^`\n]+`)(?<tail>#{LINES_WORD.call('t1', 't2')})?
       |(?<![\w/.@-])#{FILE}(?:#{COLON_LINES}|#{LINES_WORD.call('m1', 'm2')})?
       |(?<![\w])(?<const>[A-Z]\w*(?:::[A-Z]\w*)+)(?!\w)
+      |#{SHORT_COLON}
+      |#{SHORT_WORD}
     }x
     FENCE_OPEN = /\A {0,3}(`{3,}(?=[^`]*\z)|~{3,})/
     SENTENCE_END = /[.!?](?=\s|\z)/
@@ -42,14 +48,18 @@ module GenerateReviewArtifact
       @check = check
       @gems = gems
       @checked = {}
+      @located = {}
     end
 
-    def rewrite(text, at: nil)
+    def rewrite(text, at: nil, file: nil)
       @at = at ? @commits[at] ||= commit(at, 'commit') : @head
+      @file = file
+      @named = []
       links = []
       unlinked = []
       fence = nil
       lines = text.to_s.lines.map do |line|
+        @named = [] if line.strip.empty?
         if fence
           fence = nil if line.match?(/\A {0,3}#{Regexp.escape(fence[0])}{#{fence.size},}[ \t]*\r?\n?\z/)
           line
@@ -69,10 +79,12 @@ module GenerateReviewArtifact
       line.gsub(SCAN) do
         match = Regexp.last_match
         ref = reference(match)
+        note_named(match, ref)
         next match[0] unless ref
 
         original = ref.tail ? match[0] : match[0].delete_suffix(match[:tail].to_s)
-        url, reason = resolve(ref, sentence_at(line, match.begin(0), match.end(0)))
+        sentence = sentence_at(line, match.begin(0), match.end(0))
+        url, reason = ref.kind == :short ? resolve_short(ref, sentence) : resolve(ref, sentence)
         if url
           links << { 'ref' => original, 'url' => url }
           "[#{original}](#{url})#{match[0][original.size..]}"
@@ -89,7 +101,11 @@ module GenerateReviewArtifact
       elsif match[:span]
         span_reference(match)
       elsif match[:pfile]
+        return colon_short(match[:pfile], match[:l1], match[:l2]) if match[:l1] && match[:pfile].match?(/\A\.[^\/]*\z/)
+
         path_reference(match[:pfile], match[:ext], match[:l1] || match[:m1], match[:l2] || match[:m2])
+      elsif match[:s1] || match[:w1]
+        short_reference(match)
       else
         Ref.new(:constant, match[:const])
       end
@@ -99,6 +115,8 @@ module GenerateReviewArtifact
       content = match[:span][1..-2].strip
       if content.match?(CONSTANT_SPAN)
         Ref.new(:constant, content.delete_prefix('::'))
+      elsif (short = content.match(SHORT_SPAN))
+        short_reference(short)
       elsif (inner = content.match(SPAN_PATH))
         first = inner[:l1] || inner[:m1]
         last = inner[:l2] || inner[:m2]
@@ -107,6 +125,65 @@ module GenerateReviewArtifact
         path_reference(inner[:pfile], inner[:ext], first, last, tail)
       end
     end
+
+    def short_reference(match)
+      return colon_short(match[:sext], match[:s1], match[:s2]) if match[:s1]
+
+      Ref.new(:short, (:template if match[:tpl]), match[:w1].to_i, match[:w2]&.to_i)
+    end
+
+    def colon_short(ext, first, last)
+      return Ref.new(:short, nil, first.to_i, last&.to_i) unless ext
+      return unless extensions.include?(ext.split('.').last)
+
+      located(ext).first ? Ref.new(:path, ext, first.to_i, last&.to_i, false) : Ref.new(:short, ext, first.to_i, last&.to_i)
+    end
+
+    def note_named(match, ref)
+      name = ref.name if ref&.kind == :path
+      name ||= link_label_path(match[:skip]) if match[:skip]
+      path = name && located(name).first
+      return unless path
+
+      @named.delete(path)
+      @named << path
+    end
+
+    def link_label_path(link)
+      label = link[/\A\[([^\]\n]*)\]\(/, 1]&.strip&.delete_prefix('`')&.delete_suffix('`')&.strip
+      inner = label&.match(SPAN_PATH)
+      inner[:pfile] if inner && extensions.include?(inner[:ext])
+    end
+
+    def resolve_short(ref, sentence)
+      own = located(@file).first if @file
+      candidates = [*@named, own].compact.uniq.select { short_qualifies?(it, ref.name) }
+      return [nil, 'no file named'] if candidates.empty?
+
+      words = identifiers(sentence)
+      cited = words.empty? ? candidates : candidates.select { cites_word?(it, ref.first, ref.last || ref.first, words) }
+      return [nil, 'file unclear'] unless cited.size == 1
+
+      resolve(Ref.new(:path, cited.first, ref.first, ref.last, false), sentence)
+    end
+
+    def cites_word?(path, first, last, words)
+      [@at, @head, parent_of(@at)].compact.uniq.select { tree(it).key?(path) }.any? { cites?(path, it, first, last, words) }
+    end
+
+    def cites?(path, sha, first, last, words) = contents(path, sha).lines[(first - 1)..(last - 1)].to_a.any? { it.match?(word_pattern(words)) }
+
+    def word_pattern(words) = /(?<![\w$])(?:#{words.map { Regexp.escape(it) }.join('|')})(?![\w$])/
+
+    def short_qualifies?(path, filter)
+      case filter
+      when nil then true
+      when :template then path.match?(TEMPLATE_PATH)
+      else path.end_with?(filter)
+      end
+    end
+
+    def located(name) = @located[[@at, name]] ||= find_path(name)
 
     def path_reference(file, ext, first, last, tail = false)
       return unless extensions.include?(ext)
@@ -145,7 +222,7 @@ module GenerateReviewArtifact
     end
 
     def resolve_path(ref, sentence)
-      path, reason = find_path(ref.name)
+      path, reason = located(ref.name)
       return [nil, reason] unless path
 
       first = ref.first
@@ -177,8 +254,7 @@ module GenerateReviewArtifact
       return [@at, nil] if cited.none?(&:nil?) && cited.uniq.size == 1
 
       words = identifiers(sentence)
-      pattern = /(?<![\w$])(?:#{words.map { Regexp.escape(it) }.join('|')})(?![\w$])/
-      matching = words.empty? ? [] : versions.select { contents(path, it.first).lines[(first - 1)..(last - 1)].to_a.any? { |text| text.match?(pattern) } }
+      matching = words.empty? ? [] : versions.select { cites?(path, it.first, first, last, words) }
       matching.size == 1 ? [matching.first.first, nil] : [nil, 'version unclear']
     end
 

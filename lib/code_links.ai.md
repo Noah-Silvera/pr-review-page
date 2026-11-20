@@ -10,6 +10,11 @@
   2. If the cited lines read the same in every version, the link goes to the finding commit.
   3. Otherwise a backticked identifier (3+ characters, not a keyword) in the sentence must appear in the cited lines of exactly one version.
   Anything else is `version unclear`. A sentence ends at `.`, `!` or `?` before whitespace and never spans lines, so a sha or identifier in the next sentence does not count. A file identical at the finding commit and the head skips all of this.
+- **Short references** (`:40`, `:44-50`, `.html.erb:19`, `line 68`, `lines 22-28`, `template line 15`) have no file name, so the file is chosen from candidates: every file named in the same paragraph (a blank line ends it; a file only counts when it resolves to one path, linked or not, and a markdown link whose label is a path counts too, so a second run sees the same files) plus the finding's own file (`file:`; a thread's anchor `path`). `.ext:` keeps candidates ending in that extension, `template` keeps view templates.
+  - With a backticked name in the sentence, the link goes to the one candidate whose cited lines contain it, even when there is only one candidate. Without one, it links only when there is a single candidate.
+  - Otherwise `file unclear`, or `no file named` when nothing qualifies. The chosen file then goes through the version rules above.
+  - "Last file named in the paragraph" was tried first and linked the wrong file on #11466, where a paragraph names the slider template and then cites the finding's own `player_controller.js` by line.
+  - A bare number with no `:` or `line` word is never a reference.
 - **Link target sha:** the `--main` sha when the file's blob there equals its blob at `at`, otherwise `at`. It is never a branch name.
 - **Path resolution order:**
   1. The exact path.
@@ -48,5 +53,5 @@
 
 ## Not done (rest of layer 3)
 
-- Short references (`:40`, `line 68`), methods (`Foo#bar`), `CONST`, bare class names in prose, repro spec paths.
+- Methods (`Foo#bar`), `CONST`, bare class names in prose, repro spec paths.
 - Plan: `~/.claude/plans/review-page-code-links/plan.md`.

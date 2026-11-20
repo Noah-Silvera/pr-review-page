@@ -61,7 +61,7 @@ module GenerateReviewArtifact
 
     def linker(key, github_for: ->(repo) { GitHub.new(repo) }, gem_fetcher: GemLinks::Fetcher.new)
       built = nil
-      lambda do |text, at: nil|
+      lambda do |text, at: nil, file: nil|
         built ||= begin
           { links: code_links_for(from_checkout(key, github_for), key_pr(key)['repo'], github_for, gem_fetcher) }
         rescue StandardError => e
@@ -69,18 +69,18 @@ module GenerateReviewArtifact
         end
         raise built[:error] if built[:error]
 
-        built[:links].rewrite(text, at:)['text']
+        built[:links].rewrite(text, at:, file:)['text']
       rescue StandardError => e
         warn "not linked: #{e.message}"
         text
       end
     end
 
-    def link_text(key, text, at: nil, github_for: ->(repo) { GitHub.new(repo) }, gem_fetcher: GemLinks::Fetcher.new) = linker(key, github_for:, gem_fetcher:).call(text, at:)
+    def link_text(key, text, at: nil, file: nil, github_for: ->(repo) { GitHub.new(repo) }, gem_fetcher: GemLinks::Fetcher.new) = linker(key, github_for:, gem_fetcher:).call(text, at:, file:)
 
     def link_answer(site, key, thread_id, text, github_for: ->(repo) { GitHub.new(repo) }, gem_fetcher: GemLinks::Fetcher.new)
-      at = site.doc(key, 'threads', thread_id)&.dig('data', 'anchor', 'commit')
-      link_text(key, text, at:, github_for:, gem_fetcher:)
+      anchor = site.doc(key, 'threads', thread_id)&.dig('data', 'anchor')
+      link_text(key, text, at: anchor&.dig('commit'), file: anchor&.dig('path'), github_for:, gem_fetcher:)
     rescue StandardError => e
       warn "not linked: #{e.message}"
       text
@@ -136,28 +136,28 @@ module GenerateReviewArtifact
 
     def page_skipped?(data) = %w[github reviewer].include?(data['source']) || data['finalized']
 
-    def finding_edit(data, code_links) = rewrite_fields(data, PAGE_FIELDS, data['commit'], code_links)
+    def finding_edit(data, code_links) = rewrite_fields(data, PAGE_FIELDS, data['commit'], code_links, file: data['file'])
 
-    def assess_edit(data, code_links) = rewrite_fields(data, ASSESS_FIELDS, nil, code_links)
+    def assess_edit(data, code_links, file: nil) = rewrite_fields(data, ASSESS_FIELDS, nil, code_links, file:)
 
     def thread_edit(data, code_links)
       messages = data['messages']
       return unless messages.is_a?(Array)
 
       texts = messages.each_with_index.filter_map { |message, i| ["messages[#{i}]", message['text']] if message.is_a?(Hash) && message['who'] == 'claude' && message['text'].is_a?(String) }.to_h
-      edit = rewrite_texts(texts, data.dig('anchor', 'commit'), code_links)
+      edit = rewrite_texts(texts, data.dig('anchor', 'commit'), code_links, file: data.dig('anchor', 'path'))
       return edit.merge('data' => {}) if edit['data'].empty?
 
       rewritten = messages.each_with_index.map { |message, i| edit['data'].key?("messages[#{i}]") ? message.merge('text' => edit['data']["messages[#{i}]"]) : message }
       edit.merge('data' => { 'messages' => rewritten })
     end
 
-    def rewrite_fields(data, fields, at, code_links) = rewrite_texts(data.slice(*fields).select { |_, text| text.is_a?(String) }, at, code_links)
+    def rewrite_fields(data, fields, at, code_links, file: nil) = rewrite_texts(data.slice(*fields).select { |_, text| text.is_a?(String) }, at, code_links, file:)
 
-    def rewrite_texts(texts, at, code_links)
+    def rewrite_texts(texts, at, code_links, file: nil)
       edit = { 'data' => {}, 'links' => [], 'unlinked' => [] }
       texts.each do |field, text|
-        result = code_links.rewrite(text, at:)
+        result = code_links.rewrite(text, at:, file:)
         edit['data'][field] = result['text'] unless result['text'] == text
         %w[links unlinked].each { |kind| edit[kind].concat(result[kind].map { it.merge('field' => field) }) }
       end
@@ -208,7 +208,7 @@ module GenerateReviewArtifact
         FIELDS.each_with_object(finding.dup) do |field, rewritten|
           next unless finding[field].is_a?(String)
 
-          result = code_links.rewrite(finding[field], at: finding['commit'])
+          result = code_links.rewrite(finding[field], at: finding['commit'], file: finding['file'])
           rewritten[field] = result['text']
           %w[links unlinked].each { |kind| report[kind].concat(result[kind].map { it.merge('id' => finding['id'], 'field' => field) }) }
         end

@@ -3,6 +3,14 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.6.62
+
+- Short line references with no file name link now: `:40`, `:44-50`, `.html.erb:19`, `line 68`,
+  `lines 22-28` and `template line 15`. The file comes from the same paragraph or the finding's own file
+  (a thread's anchor file). When there is more than one, or the sentence has a backticked name, the cited
+  lines must contain that name in exactly one file; otherwise the reference stays plain text with the reason
+  `file unclear` or `no file named`.
+
 ## 0.6.61
 
 - The "Reproduced by", "Checked by" and "Tried without the code by" line in a finding comment is plain
