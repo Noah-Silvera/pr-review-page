@@ -62,7 +62,7 @@ class AnchorBasisTest < Minitest::Test
   def anchor(docs, texts)
     github = FakeGitHub.new(head: 'c2', texts:, patches: { 'app.rb' => '@@ -1 +1 @@' })
     store = GenerateReviewArtifact::Store.new(meta: { 'pr' => { 'number' => 7, 'repo' => 'acme/shop', 'head_sha' => 'c2' } },
-                                              findings: docs.transform_values { it.merge('decision' => 'approved') }, gh: {}, assess: {}, gh_reply: {}, submit: nil, snapshot: nil, repro: {})
+                                              findings: docs.transform_values { it.merge('decision' => 'approved', 'body' => 'my comment') }, gh: {}, assess: {}, gh_reply: {}, submit: nil, snapshot: nil, repro: {})
     GenerateReviewArtifact::Sync.new(store, github, clock: -> { 'now' }, terms: [], publisher: Object.new).run['plan']
   end
 

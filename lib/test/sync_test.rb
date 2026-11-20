@@ -772,6 +772,31 @@ class SyncTest < Minitest::Test
     assert(result['plan']['problems'].any? { it.start_with?('the review is not submitted while a repro is unpublished') })
   end
 
+  def test_an_approved_finding_with_a_blank_comment_posts_nothing_and_publishes_nothing
+    submit = { 'want' => 'submitted', 'event' => 'COMMENT', 'body' => '', 'requested_at' => 't1' }
+    result = sync(findings: [finding('decision' => 'approved', 'body' => " \n", 'claude_body' => nil, 'reproduction_steps' => STEPS)], repro: new_repro, submit:)
+
+    assert_empty kinds(result)
+    assert_includes result['plan']['problems'], 'f1: the comment is empty; write it on the page'
+    assert_includes result['plan']['problems'], 'the review is not submitted while f1 has no written comment: write it on the page or take it out, then sync again'
+    refute(result['plan']['problems'].any? { it.include?('a repro is unpublished') })
+  end
+
+  def test_a_comment_holding_only_a_repro_block_is_not_written
+    result = sync(findings: [repro_finding('body' => repro_block('it {}'), 'decision' => 'post_now')], repro: new_repro)
+
+    assert_empty kinds(result)
+    assert_includes result['plan']['problems'], 'f1: the comment is empty; write it on the page'
+  end
+
+  def test_a_pending_comment_emptied_on_the_page_is_not_pushed
+    gh = { 'f1' => { 'state' => 'pending', 'comment_id' => 1, 'node_id' => 'N1', 'body_synced' => 'my text' } }
+    result = sync(findings: [finding('decision' => 'approved', 'body' => '')], gh:, comments: [pending_comment], apply: 'private')
+
+    assert_empty @github.mutations
+    assert_includes result['plan']['problems'], 'f1: the comment is empty; write it on the page'
+  end
+
   def bare_finding(**overrides) = finding('decision' => 'approved', 'reproduction_steps' => STEPS, **overrides)
   def removal_record(sensitivity) = SyncTest.repro_record.merge('mode_kind' => 'removal', 'sensitivity' => sensitivity)
 

@@ -320,7 +320,8 @@ module GenerateReviewArtifact
       handled = @submit_handled || @store.snapshot&.dig('last_submit_handled')
       if submit && submit['want'] == 'submitted' && submit['requested_at'] != handled
         if held.any?
-          @problems << "the review is not submitted while a repro is unpublished: publish it, let its comment update, then sync again"
+          @problems << "the review is not submitted while #{@unwritten.join(', ')} #{@unwritten.size == 1 ? 'has' : 'have'} no written comment: write it on the page or take it out, then sync again" if @unwritten.any?
+          @problems << "the review is not submitted while a repro is unpublished: publish it, let its comment update, then sync again" if (held - @unwritten).any?
         elsif submitted_since?(state, submit['requested_at'])
           @submit_handled = submit['requested_at']
         else
@@ -332,7 +333,15 @@ module GenerateReviewArtifact
     end
 
     def plan_repro(actions)
+      @unwritten = []
       @findings.each_with_object([]) do |(fid, f), held|
+        if unwritten?(fid, f)
+          @problems << "#{fid}: the comment is empty; write it on the page"
+          @unwritten << fid
+          held << fid
+          next
+        end
+
         record = @repro[fid]
         add_default_repro_block(fid, f, record)
         next unless record.is_a?(Hash) && record['subject'] && %w[approved post_now].include?(effective_decision(f)) && repro_pending?(fid, f['body'])
@@ -371,6 +380,10 @@ module GenerateReviewArtifact
         (record['mode_kind'] != 'removal' || record['sensitivity'] == 'shown') &&
         %w[approved post_now].include?(effective_decision(finding)) && finding['repro_include'] != false &&
         !finding['body'].to_s.include?("<!-- repro:start #{fid} -->") && @gh.dig(fid, 'state') != 'posted'
+    end
+
+    def unwritten?(fid, finding)
+      %w[approved post_now].include?(effective_decision(finding)) && %w[none pending].include?(@gh.dig(fid, 'state') || 'none') && !Schema.written?(finding['body'])
     end
 
     def effective_decision(finding) = finding['parked'] ? 'open' : finding['decision']
