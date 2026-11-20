@@ -5,6 +5,7 @@ require_relative 'commands'
 require_relative 'findings_merge'
 require_relative 'gem_links'
 require_relative 'github'
+require_relative 'repro_store'
 require_relative 'repro_vcs'
 require_relative 'schema'
 require_relative 'state'
@@ -56,7 +57,14 @@ module GenerateReviewArtifact
 
     def code_links_for(options, repo, github_for, gem_fetcher)
       gems = GemLinks.new(fetcher: gem_fetcher, cache_dir: File.join(ENV['XDG_CACHE_HOME'] || File.expand_path('~/.cache'), 'framework-review-page', 'gems'))
-      CodeLinks.new(git_dir: options['git-dir'], repo:, head: options['head'], base: options['base'], main: options['main'], check: github_check(github_for), gems:)
+      repro = repro_data(State.new(options['key'])) if options['key']
+      CodeLinks.new(git_dir: options['git-dir'], repo:, head: options['head'], base: options['base'], main: options['main'], check: github_check(github_for), gems:, repro:)
+    end
+
+    def repro_data(state)
+      published = ReproStore.published(state).map { |id, entry| { 'id' => id, 'sha' => entry['sha'], 'files' => Array(entry['files']) } }
+      ids = Dir.glob('*/meta.json', base: ReproStore.root(state)).map { File.dirname(it) } - published.map { it['id'] }
+      { 'published' => published, 'unpublished' => ids.filter_map { ReproStore.meta(state, it)&.dig('spec_path') } }
     end
 
     def linker(key, github_for: ->(repo) { GitHub.new(repo) }, gem_fetcher: GemLinks::Fetcher.new)
@@ -174,7 +182,7 @@ module GenerateReviewArtifact
       head = pr['head']['sha']
       tip = pr['base']['sha']
       base = github.rest("compare/#{tip}...#{head}")['merge_base_commit']['sha']
-      { 'git-dir' => git_dir, 'head' => head, 'base' => base, 'main' => (tip if commit?(git_dir, tip)) }
+      { 'git-dir' => git_dir, 'head' => head, 'base' => base, 'main' => (tip if commit?(git_dir, tip)), 'key' => key }
     end
 
     def key_pr(key)

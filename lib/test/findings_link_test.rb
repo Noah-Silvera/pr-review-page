@@ -237,6 +237,41 @@ class FindingsLinkTest < Minitest::Test
     assert_equal "[lib/tasks/validate.rake:2](#{main_blob('lib/tasks/validate.rake', '#L2')})", result['findings'].first['discussion']
   end
 
+  def repro_commit
+    blob = Open3.capture2('git', '--git-dir', repo.git_dir, 'hash-object', '-w', '--stdin', stdin_data: "a\nb\nc\n").first.strip
+    tree = Open3.capture2('git', '--git-dir', repo.git_dir, 'mktree', stdin_data: "100644 blob #{blob}\trepro_total_spec.rb\n").first.strip
+    CodeLinksFixture.git(repo.dir, 'commit-tree', tree, '-p', repo.base, '-m', 'repro')
+  end
+
+  def write_repro_state(sha)
+    root = File.join(GenerateReviewArtifact::State.new('acme/shop/7').dir, 'repro')
+    FileUtils.mkdir_p(File.join(root, 'f2'))
+    File.write(File.join(root, 'f1.json'), JSON.generate('finding' => 'f1', 'published' => [{ 'sha' => sha, 'branch' => 'repro/7/f1-1', 'files' => ['repro_total_spec.rb'] }]))
+    File.write(File.join(root, 'f2', 'meta.json'), JSON.generate('finding' => 'f2', 'spec_path' => 'spec/draft_spec.rb'))
+  end
+
+  def test_key_passes_the_published_and_unpublished_repro_specs_to_the_links
+    sha = repro_commit
+    write_repro_state(sha)
+    checkout
+    result = link_by_key([finding('f1', discussion: 'repro_total_spec.rb:2 and spec/draft_spec.rb and spec/other_spec.rb')])
+
+    assert_equal "[repro_total_spec.rb:2](https://github.com/acme/shop/blob/#{sha}/repro_total_spec.rb#L2) and spec/draft_spec.rb and spec/other_spec.rb", result['findings'].first['discussion']
+  end
+
+  def test_repro_data_lists_published_entries_and_the_spec_paths_of_unpublished_repros
+    write_repro_state('a' * 40)
+
+    assert_equal({ 'published' => [{ 'id' => 'f1', 'sha' => 'a' * 40, 'files' => ['repro_total_spec.rb'] }], 'unpublished' => ['spec/draft_spec.rb'] }, FindingsLink.repro_data(GenerateReviewArtifact::State.new('acme/shop/7')))
+  end
+
+  def test_explicit_shas_pass_no_repro_data
+    write_repro_state(repro_commit)
+    result, = link([finding('f1', discussion: 'repro_total_spec.rb:2')])
+
+    assert_equal 'repro_total_spec.rb:2', result['findings'].first['discussion']
+  end
+
   def test_key_without_a_checkout_is_refused
     File.write(in_file, JSON.generate(doc([finding('f1')])))
     error = assert_raises(Refused) { FindingsLink.run(['--findings', in_file, '--out', out_file, '--key', 'acme/shop/7'], github_for: github) }

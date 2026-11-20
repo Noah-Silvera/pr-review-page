@@ -15,6 +15,7 @@
   - Otherwise `file unclear`, or `no file named` when nothing qualifies. The chosen file then goes through the version rules above.
   - "Last file named in the paragraph" was tried first and linked the wrong file on #11466, where a paragraph names the slider template and then cites the finding's own `player_controller.js` by line.
   - A bare number with no `:` or `line` word is never a reference.
+- **Repro spec paths.** A path in no candidate tree is looked up in the PR's local repro records, only when there is a `--key` (`FindingsLink.repro_data`). One record's published entries containing it link at that record's latest entry sha (never main), with lines checked against that blob and the GitHub check as usual. Two records give `ambiguous`, a spec only in an unpublished repro gives `unpublished repro`, and a published commit missing from the local git dir gives `repro commit missing`. A repro-only path does not count as a named file for short references.
 - **Link target sha:** the `--main` sha when the file's blob there equals its blob at `at`, otherwise `at`. It is never a branch name.
 - **Path resolution order:**
   1. The exact path.
@@ -57,8 +58,3 @@
 - **Pending findings are linked on purpose.** The next private sync pushes the new `body` to GitHub (`update_comment`).
 - **Writes use `if_version` and never retry.** A conflict is reported and that doc is skipped. Re-reading and overwriting could clobber a reviewer's edit.
 - **`answer` and `round record` link their text through `FindingsLink.linker`.** Any failure prints `not linked: <reason>` and writes the text as it was. Linking must never block an answer or a round. Round links run after the local-terms check, so the terms are checked on the text before linking.
-
-## Not done (rest of layer 3)
-
-- Repro spec paths.
-- Plan: `~/.claude/plans/review-page-code-links/plan.md`.

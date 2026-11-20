@@ -3,6 +3,12 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.6.64
+
+- A spec path that exists only on a published repro branch now links at that repro's latest commit, when
+  `findings link`, `answer` or a round runs with a review key. A spec in a repro that was never published
+  stays plain text with the reason `unpublished repro`.
+
 ## 0.6.63
 
 - Definitions link to their line: `Class#meth`, `Class.meth`, `` `#meth` `` with its class in the same

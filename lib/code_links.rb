@@ -47,7 +47,7 @@ module GenerateReviewArtifact
     IDENTIFIER = /[A-Za-z_$][\w$]*/
     IDENTIFIER_STOPLIST = %w[this self return true false null nil undefined const let var def end await async new function class module].freeze
 
-    def initialize(git_dir:, repo:, head:, base:, main: nil, check: nil, gems: nil)
+    def initialize(git_dir:, repo:, head:, base:, main: nil, check: nil, gems: nil, repro: nil)
       raise Refused, "no git directory at #{git_dir}" unless File.directory?(git_dir)
 
       @git_dir = git_dir
@@ -62,6 +62,7 @@ module GenerateReviewArtifact
       @parents = {}
       @check = check
       @gems = gems
+      @repro = repro
       @checked = {}
       @located = {}
       @constant_files = {}
@@ -282,6 +283,7 @@ module GenerateReviewArtifact
 
     def resolve_path(ref, sentence)
       path, reason = located(ref.name)
+      return resolve_repro(ref) if @repro && !path && reason == 'not found'
       return [nil, reason] unless path
 
       first = ref.first
@@ -295,11 +297,53 @@ module GenerateReviewArtifact
       return [nil, reason] unless sha
       return [nil, 'lines outside the file'] unless last <= line_count(path, sha)
 
-      anchor = first == last ? "#L#{first}" : "#L#{first}-L#{last}"
+      anchor = line_anchor(first, last)
       return [[path, anchor], nil] if sha == @at
 
       blob = tree(sha)[path]
       [{ 'repo' => @repo, 'sha' => @main && main_tree[path] == blob ? @main : sha, 'path' => path, 'blob' => blob, 'anchor' => anchor }, nil]
+    end
+
+    def line_anchor(first, last) = first == last ? "#L#{first}" : "#L#{first}-L#{last}"
+
+    def resolve_repro(ref)
+      sha, path, reason = repro_entry(ref.name)
+      return [nil, reason] unless sha
+
+      anchor = ''
+      if ref.first
+        last = ref.last || ref.first
+        return [nil, 'lines outside the file'] unless ref.first >= 1 && last >= ref.first && last <= line_count(path, sha)
+
+        anchor = line_anchor(ref.first, last)
+      end
+      [{ 'repo' => @repo, 'sha' => sha, 'path' => path, 'blob' => tree(sha)[path], 'anchor' => anchor }, nil]
+    end
+
+    def repro_entry(name)
+      published = Array(@repro['published'])
+      hits = published.select { Array(it['files']).include?(name) }
+      hits = published.select { |entry| repro_paths(entry['files'], name).any? } if hits.empty?
+      return [nil, nil, repro_paths(@repro['unpublished'], name).size == 1 ? 'unpublished repro' : 'not found'] if hits.empty?
+
+      records = hits.group_by { it['id'] }
+      return [nil, nil, "ambiguous: #{records.size} candidates"] if records.size > 1
+
+      entry = hits.last
+      paths = repro_paths(entry['files'], name)
+      return [nil, nil, "ambiguous: #{paths.size} candidates"] if paths.size > 1
+
+      sha = entry['sha'].to_s.match?(/\A\h{4,64}\z/) ? rev_parse("#{entry['sha']}^{commit}") : nil
+      return [nil, nil, 'repro commit missing'] unless sha
+
+      tree(sha).key?(paths.first) ? [sha, paths.first, nil] : [nil, nil, 'not found']
+    end
+
+    def repro_paths(files, name)
+      files = Array(files)
+      return [name] if files.include?(name)
+
+      name.include?('/') ? files.grep(suffix_pattern(name)) : files.select { File.basename(it) == name }
     end
 
     def pick_version(path, first, last, sentence)
