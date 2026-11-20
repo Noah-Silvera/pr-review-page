@@ -64,7 +64,7 @@ class SchemaTest < Minitest::Test
   def valid
     { 'pr' => { 'repo' => 'acme/shop', 'number' => 7 },
       'findings' => [{ 'id' => 'f1', 'label' => 'issue', 'tag' => 'blocking', 'confidence' => 'verified', 'commit' => 'abc',
-                       'file' => 'a.rb', 'line' => 2, 'subject' => 'S', 'discussion' => 'D', 'impact' => 'I', 'behavior_claim' => true }] }
+                       'file' => 'a.rb', 'line' => 2, 'subject' => 'S', 'explanation' => 'E', 'impact' => 'I', 'behavior_claim' => true }] }
   end
 
   def test_a_valid_document_has_no_problems
@@ -90,12 +90,6 @@ class SchemaTest < Minitest::Test
     doc['findings'][0].delete('impact')
 
     assert_empty GenerateReviewArtifact::Schema.problems(doc, draft: true)
-  end
-
-  def test_the_comment_body_never_carries_the_impact
-    finding = valid['findings'][0].merge('impact' => 'charges a customer twice')
-
-    refute_includes GenerateReviewArtifact::Schema.body_for(finding), 'charges a customer twice'
   end
 
   def test_a_finding_without_behavior_claim_is_refused
@@ -136,25 +130,11 @@ class SchemaTest < Minitest::Test
     assert_empty GenerateReviewArtifact::Schema.problems(doc)
   end
 
-  def test_the_comment_body_never_carries_the_behavior_fields
-    finding = valid['findings'][0].merge('reproduction_steps' => '1. open the cart twice')
-    body = GenerateReviewArtifact::Schema.body_for(finding)
-
-    refute_includes body, 'open the cart twice'
-    refute_includes body, 'behavior'
-  end
-
   def test_unknown_labels_and_bad_lines_are_reported
     doc = valid
     doc['findings'][0].merge!('label' => 'bug', 'line' => 0)
 
     assert_equal 2, GenerateReviewArtifact::Schema.problems(doc).size
-  end
-
-  def test_body_puts_the_label_first_and_a_suggestion_block_last
-    body = GenerateReviewArtifact::Schema.body_for(valid['findings'][0].merge('suggestion_code' => 'fixed'))
-
-    assert_equal "**issue (blocking):** S\n\nD\n\n```suggestion\nfixed\n```", body
   end
 
   def with_finding(attrs)
@@ -168,10 +148,8 @@ class SchemaTest < Minitest::Test
     assert_empty with_finding('tag' => 'deferred', 'deferred_to' => 'layer 3 (S2)')
   end
 
-  def test_a_leftover_deferred_to_on_a_retagged_finding_stays_valid_and_out_of_the_body
+  def test_a_leftover_deferred_to_on_a_retagged_finding_stays_valid
     assert_empty with_finding('tag' => 'blocking', 'deferred_to' => 'layer 3')
-    finding = valid['findings'][0].merge('tag' => 'blocking', 'deferred_to' => 'layer 3')
-    assert_equal "**issue (blocking):** S\n\nD", GenerateReviewArtifact::Schema.body_for(finding)
   end
 
   def test_deferred_to_must_be_a_non_empty_string
@@ -179,10 +157,54 @@ class SchemaTest < Minitest::Test
     assert_equal ['findings[0].deferred_to must be a non-empty string'], with_finding('tag' => 'deferred', 'deferred_to' => ' ')
   end
 
-  def test_body_names_the_layer_a_finding_is_deferred_to
-    finding = valid['findings'][0].merge('tag' => 'deferred', 'deferred_to' => 'layer 3 (S2)')
+  def test_discussion_is_an_alias_for_explanation
+    doc = valid
+    doc['findings'][0]['discussion'] = doc['findings'][0].delete('explanation')
 
-    assert_equal "**issue (deferred to layer 3 (S2)):** S\n\nD", GenerateReviewArtifact::Schema.body_for(finding)
-    assert_equal "**issue (deferred):** S\n\nD", GenerateReviewArtifact::Schema.body_for(finding.except('deferred_to'))
+    assert_empty GenerateReviewArtifact::Schema.problems(doc)
+  end
+
+  def test_an_explanation_is_required
+    doc = valid
+    doc['findings'][0].delete('explanation')
+
+    assert_equal ['findings[0].explanation is required'], GenerateReviewArtifact::Schema.problems(doc)
+  end
+
+  def test_root_cause_needs_a_string_and_a_basis_that_is_not_proven
+    assert_empty with_finding('root_cause' => 'the guard reads a stale flag', 'root_cause_basis' => 'traced')
+    assert_empty with_finding('root_cause' => 'the guard reads a stale flag', 'root_cause_basis' => 'hypothesis')
+    assert_equal ['findings[0].root_cause must be a string'], with_finding('root_cause' => ['x'], 'root_cause_basis' => 'traced')
+    assert_equal ['findings[0].root_cause_basis is required when root_cause is set'], with_finding('root_cause' => 'cause')
+    assert_equal ['findings[0].root_cause_basis "guess" not in proven|traced|hypothesis'], with_finding('root_cause' => 'cause', 'root_cause_basis' => 'guess')
+  end
+
+  def test_proven_is_refused_in_a_findings_file
+    problems = with_finding('root_cause' => 'cause', 'root_cause_basis' => 'proven')
+
+    assert_equal 1, problems.size
+    assert_includes problems.first, 'proven needs a reproduced repro or a seen walk on the page'
+    assert_includes problems.first, 'findings edit --root-cause-basis proven'
+  end
+
+  def written?(text) = GenerateReviewArtifact::Schema.written?(text)
+
+  def test_text_is_written_only_when_something_other_than_marker_blocks_remains
+    repro = "<!-- repro:start f1 -->\n<details>spec</details>\n<!-- repro:end f1 -->"
+    fix = "<!-- fix:start f1 -->\n```suggestion\nx\n```\n<!-- fix:end f1 -->"
+
+    refute written?(nil)
+    refute written?('')
+    refute written?("  \n\t ")
+    refute written?(repro)
+    refute written?(fix)
+    refute written?("#{repro}\n\n#{fix}\n")
+    assert written?("Looks wrong.\n\n#{repro}")
+    assert written?("#{fix}\n\nbecause")
+    assert written?('Looks wrong.')
+  end
+
+  def test_a_block_with_a_different_id_at_the_end_is_not_removed
+    assert written?("<!-- repro:start f1 -->\nx\n<!-- repro:end f2 -->")
   end
 end

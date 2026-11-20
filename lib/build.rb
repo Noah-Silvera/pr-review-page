@@ -10,7 +10,7 @@ module GenerateReviewArtifact
     class Refused < StandardError; end
 
     def initialize(doc, github, terms: LocalTerms.load, previous: nil)
-      @doc = doc
+      @doc = Schema.normalize(doc)
       @previous = previous
       @github = github
       @terms = terms
@@ -32,7 +32,7 @@ module GenerateReviewArtifact
       rewritten = carry_rewritten(commits)
       findings = Array(@doc['findings']).map { finding_doc(it, commits, rewritten, pr['head']['sha'], head_files) }
       own_text = -> { [pr['title'], pr['body'], *commits.map { it['message'] }, *@blobs.values].join("\n") }
-      leaks = LocalTerms.problems(findings.map { [it['id'], it['body']] }, @terms, own_text)
+      leaks = LocalTerms.problems(Schema.leak_entries(findings), @terms, own_text)
       raise Refused, leaks.join("\n") if leaks.any?
       dropped = Array(@doc['dropped']).each_with_index.map { |entry, index| dropped_doc(entry, index) }
       built_at = Time.now.utc.iso8601
@@ -124,10 +124,9 @@ module GenerateReviewArtifact
       line_text = Anchor.line_at(blob, line)
       raise Refused, "#{finding['id']}: #{finding['file']}:#{line} does not exist at #{commit['sha'][0, 10]}" if line_text.nil?
 
-      body = Schema.body_for(finding)
-      finding.slice('id', 'label', 'tag', 'deferred_to', 'confidence', 'subject', 'discussion', 'impact', 'behavior_claim', 'reproduction_steps', 'suggestion', 'suggestion_code', 'file', 'line', 'found_by', 'merged_from').merge(
+      finding.slice('id', 'label', 'tag', 'deferred_to', 'confidence', 'subject', 'explanation', 'impact', 'root_cause', 'root_cause_basis', 'behavior_claim', 'reproduction_steps', 'suggestion', 'suggestion_code', 'file', 'line', 'found_by', 'merged_from').merge(
         'commit' => commit['sha'], 'line_text' => line_text, 'source' => 'claude', 'author' => nil,
-        'decision' => 'open', 'body' => body, 'claude_body' => body, 'reason' => nil
+        'decision' => 'open', 'body' => '', 'claude_body' => nil, 'reason' => nil
       ).merge('line' => line).merge(old ? { 'rewritten' => true } : { 'line_basis' => 'commit' })
     end
 
@@ -151,7 +150,7 @@ module GenerateReviewArtifact
     def dropped_doc(entry, index)
       {
         'id' => "dropped-#{index + 1}", 'label' => entry['label'] || 'thought', 'tag' => entry['tag'] || 'non-blocking',
-        'confidence' => 'verified', 'subject' => entry['subject'], 'discussion' => entry['discussion'].to_s,
+        'confidence' => 'verified', 'subject' => entry['subject'], 'explanation' => entry['explanation'].to_s,
         'file' => entry['file'], 'line' => entry['line'], 'commit' => nil, 'line_text' => nil,
         'source' => 'claude', 'author' => nil, 'decision' => 'dropped', 'reason' => entry['reason'],
         'body' => nil, 'claude_body' => nil

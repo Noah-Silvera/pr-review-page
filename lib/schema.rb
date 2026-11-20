@@ -5,11 +5,15 @@ module GenerateReviewArtifact
     CONFIDENCE = %w[verified plausible reproduced not_reproduced].freeze
     DECISIONS = %w[open approved post_now dropped].freeze
     EVENTS = %w[COMMENT APPROVE REQUEST_CHANGES].freeze
+    ROOT_CAUSE_BASES = %w[proven traced hypothesis].freeze
+    MARKER_BLOCKS = %w[repro fix].freeze
+    LEAK_FIELDS = %w[subject explanation impact reproduction_steps root_cause suggestion suggestion_code].freeze
 
     module_function
 
     def problems(doc, draft: false)
       errors = []
+      doc = normalize(doc)
       pr = doc['pr'] || {}
       errors << 'pr.repo must be owner/name' unless pr['repo'].to_s.match?(%r{\A[\w.-]+/[\w.-]+\z})
       errors << 'pr.number must be an integer' unless pr['number'].is_a?(Integer)
@@ -24,12 +28,13 @@ module GenerateReviewArtifact
           errors << "#{where}.deferred_to must be a non-empty string" unless finding['deferred_to'].is_a?(String) && !finding['deferred_to'].strip.empty?
         end
         errors << "#{where}.confidence not in #{CONFIDENCE.join('|')}" unless CONFIDENCE.include?(finding['confidence'])
-        %w[commit file subject discussion].each do |key|
+        %w[commit file subject explanation].each do |key|
           errors << "#{where}.#{key} is required" if finding[key].to_s.strip.empty?
         end
         errors << "#{where}.impact is required" if !draft && finding['label'] != 'praise' && finding['impact'].to_s.strip.empty?
         errors << "#{where}.behavior_claim must be true or false" unless [true, false].include?(finding['behavior_claim'])
         errors << "#{where}.reproduction_steps must be a string" if finding.key?('reproduction_steps') && !finding['reproduction_steps'].is_a?(String)
+        errors.concat(root_cause_problems(finding, where))
         errors << "#{where}.line must be a positive integer" unless finding['line'].is_a?(Integer) && finding['line'].positive?
       end
       errors << 'finding ids must be unique' unless ids.uniq.size == ids.size
@@ -39,12 +44,42 @@ module GenerateReviewArtifact
       errors
     end
 
-    def body_for(finding)
-      tag = finding['tag'] == 'deferred' && finding['deferred_to'].to_s.strip != '' ? "deferred to #{finding['deferred_to']}" : finding['tag']
-      parts = ["**#{finding['label']} (#{tag}):** #{finding['subject']}", finding['discussion']]
-      parts << finding['suggestion'] if finding['suggestion'].to_s.strip != ''
-      parts << "```suggestion\n#{finding['suggestion_code'].chomp}\n```" if finding['suggestion_code'].to_s.strip != ''
-      parts.join("\n\n")
+    def root_cause_problems(finding, where)
+      errors = []
+      cause = finding['root_cause']
+      basis = finding['root_cause_basis']
+      errors << "#{where}.root_cause must be a string" unless cause.nil? || cause.is_a?(String)
+      errors << "#{where}.root_cause_basis is required when root_cause is set" if cause.is_a?(String) && !cause.strip.empty? && basis.nil?
+      if basis == 'proven'
+        errors << "#{where}.root_cause_basis proven needs a reproduced repro or a seen walk on the page; set it later with findings edit --root-cause-basis proven"
+      elsif !basis.nil? && !ROOT_CAUSE_BASES.include?(basis)
+        errors << "#{where}.root_cause_basis #{basis.inspect} not in #{ROOT_CAUSE_BASES.join('|')}"
+      end
+      errors
+    end
+
+    def explained(entry)
+      return entry unless entry.is_a?(Hash)
+
+      entry = entry.merge('merged_from' => Array(entry['merged_from']).map { explained(it) }) if entry.key?('merged_from')
+      return entry unless entry.key?('discussion')
+
+      rest = entry.except('discussion')
+      entry.key?('explanation') ? rest : rest.merge('explanation' => entry['discussion'])
+    end
+
+    def normalize(doc)
+      return doc unless doc.is_a?(Hash)
+
+      doc.merge(doc.slice('findings', 'dropped').transform_values { |list| Array(list).map { explained(it) } })
+    end
+
+    def leak_entries(findings)
+      Array(findings).flat_map { |finding| LEAK_FIELDS.map { ["#{finding['id']} #{it}", finding[it]] } }
+    end
+
+    def written?(text)
+      MARKER_BLOCKS.reduce(text.to_s) { |rest, kind| rest.gsub(/<!-- #{kind}:start ([a-z0-9-]+) -->.*?<!-- #{kind}:end \1 -->/m, '') }.match?(/\S/)
     end
   end
 end

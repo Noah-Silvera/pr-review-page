@@ -13,7 +13,7 @@ class FindingsMergeTest < Minitest::Test
 
   def finding(id, file: 'a.rb', line: 3, subject: 'nil deref', **extra)
     { 'id' => id, 'commit' => 'c1', 'label' => 'issue', 'tag' => 'blocking', 'confidence' => 'verified', 'file' => file, 'line' => line,
-      'subject' => subject, 'discussion' => 'it breaks', 'impact' => 'checkout 500s', 'behavior_claim' => true }.merge(extra.transform_keys(&:to_s))
+      'subject' => subject, 'explanation' => 'it breaks', 'impact' => 'checkout 500s', 'behavior_claim' => true }.merge(extra.transform_keys(&:to_s))
   end
 
   def doc(findings, number: 7, commits: [], dropped: [])
@@ -42,10 +42,20 @@ class FindingsMergeTest < Minitest::Test
     assert_equal "3 findings written to #{out_file} (0 duplicates dropped)\n", printed
   end
 
-  def test_exact_duplicates_keep_the_first
-    merged, printed = merge(doc([finding('a', discussion: 'first')]), doc([finding('a', discussion: 'second'), finding('b', subject: 'other')]))
+  def test_a_file_written_with_discussion_is_read_as_explanation
+    old = finding('a').except('explanation').merge('discussion' => 'it breaks', 'merged_from' => [{ 'subject' => 's', 'discussion' => 'd' }])
+    merged, = merge(doc([old], dropped: [{ 'subject' => 's', 'reason' => 'r', 'discussion' => 'dd' }]))
 
-    assert_equal %w[first it\ breaks], merged['findings'].map { it['discussion'] }
+    assert_equal 'it breaks', merged['findings'][0]['explanation']
+    assert_equal [{ 'subject' => 's', 'explanation' => 'd' }], merged['findings'][0]['merged_from']
+    assert_equal 'dd', merged['dropped'][0]['explanation']
+    refute_includes merged['findings'][0], 'discussion'
+  end
+
+  def test_exact_duplicates_keep_the_first
+    merged, printed = merge(doc([finding('a', explanation: 'first')]), doc([finding('a', explanation: 'second'), finding('b', subject: 'other')]))
+
+    assert_equal %w[first it\ breaks], merged['findings'].map { it['explanation'] }
     assert_includes printed, '(1 duplicates dropped)'
   end
 

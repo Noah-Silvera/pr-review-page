@@ -69,7 +69,7 @@ module GenerateReviewArtifact
       doc = JSON.parse(File.read(file))
       raise Refused, "#{file} is not a findings.json object" unless doc.is_a?(Hash)
 
-      doc
+      Schema.normalize(doc)
     rescue Errno::ENOENT, JSON::ParserError => e
       raise Refused, "#{file}: #{e.message}"
     end

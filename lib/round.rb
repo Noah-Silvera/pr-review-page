@@ -28,7 +28,7 @@ module GenerateReviewArtifact
       new_findings = findings_of(findings, review, number)
       own_text = -> { [review['pr']['title'], *Array(review['commits']).map { it['message'] }, *review['blobs']&.values].join("\n") }
       entries = verdicts.flat_map { |v| [["assess/r#{number}-#{v['index']} evidence", v['evidence']], ["assess/r#{number}-#{v['index']} draft_reply", v['draft_reply']]] }
-      entries += [['summary', summary]] + new_findings.map { [it['id'], it['body']] }
+      entries += [['summary', summary]] + Schema.leak_entries(new_findings)
       leaks = LocalTerms.problems(entries, terms, own_text)
       raise Refused, leaks.join("\n") if leaks.any?
 
@@ -75,19 +75,18 @@ module GenerateReviewArtifact
     def findings_of(findings, review, number)
       return [] unless findings
 
-      doc = { 'pr' => review['pr'], 'findings' => findings['findings'] }
+      doc = Schema.normalize('pr' => review['pr'], 'findings' => findings['findings'])
       errors = Schema.problems(doc)
-      Array(findings['findings']).each do |finding|
+      Array(doc['findings']).each do |finding|
         errors << "#{finding['id']}: id must be r#{number}-f<k>" unless finding['id'].to_s.match?(/\Ar#{number}-f\d+\z/)
       end
       raise Refused, errors.join("\n") if errors.any?
 
-      Array(findings['findings']).map do |finding|
-        body = Schema.body_for(finding)
-        finding.slice('id', 'label', 'tag', 'deferred_to', 'confidence', 'subject', 'discussion', 'impact', 'behavior_claim', 'reproduction_steps', 'suggestion', 'suggestion_code', 'file', 'line', 'commit', 'line_text', 'found_by', 'merged_from').merge(
+      Array(doc['findings']).map do |finding|
+        finding.slice('id', 'label', 'tag', 'deferred_to', 'confidence', 'subject', 'explanation', 'impact', 'root_cause', 'root_cause_basis', 'behavior_claim', 'reproduction_steps', 'suggestion', 'suggestion_code', 'file', 'line', 'commit', 'line_text', 'found_by', 'merged_from').merge(
           'line_text' => finding['line_text'] || head_line(review, finding['file'], finding['line'])
         ).merge(
-          'source' => 'claude', 'author' => nil, 'decision' => 'open', 'body' => body, 'claude_body' => body, 'reason' => nil, 'round' => number
+          'source' => 'claude', 'author' => nil, 'decision' => 'open', 'body' => '', 'claude_body' => nil, 'reason' => nil, 'round' => number
         )
       end
     end

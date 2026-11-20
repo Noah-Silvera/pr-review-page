@@ -57,7 +57,7 @@ class RoundTest < Minitest::Test
 
   def finding(**overrides)
     { 'id' => 'r2-f1', 'label' => 'issue', 'tag' => 'blocking', 'confidence' => 'verified', 'commit' => 'c9', 'file' => 'a.rb',
-      'subject' => 'nil deref', 'discussion' => 'it breaks', 'impact' => 'checkout 500s', 'behavior_claim' => true, 'reproduction_steps' => '1. check out', 'line' => 3 }.merge(overrides.transform_keys(&:to_s))
+      'subject' => 'nil deref', 'explanation' => 'it breaks', 'impact' => 'checkout 500s', 'behavior_claim' => true, 'reproduction_steps' => '1. check out', 'line' => 3 }.merge(overrides.transform_keys(&:to_s))
   end
 
   def record_round(verdicts: [verdict], findings: nil, specs: 'ran', terms: [], summary: 'sum', session: nil, number: 2, static_reason: nil, head: 'h2')
@@ -179,7 +179,7 @@ class RoundTest < Minitest::Test
   def test_terms_in_verdicts_summary_or_findings_are_refused_and_nothing_is_written
     assert_raises(Refused) { record_round(terms: ['secret-box'], verdicts: [verdict(evidence: 'ran on secret-box')]) }
     assert_raises(Refused) { record_round(terms: ['secret-box'], summary: 'secret-box') }
-    assert_raises(Refused) { record_round(terms: ['secret-box'], findings: [finding(discussion: 'secret-box')]) }
+    assert_raises(Refused) { record_round(terms: ['secret-box'], findings: [finding(explanation: 'secret-box')]) }
     assert_empty @site.writes
   end
 
@@ -201,7 +201,28 @@ class RoundTest < Minitest::Test
     data = @site.doc(KEY, 'findings', 'r2-f1')['data']
 
     assert_equal [2, 'open', 'claude'], data.values_at('round', 'decision', 'source')
-    assert_match(/nil deref/, data['body'])
+    assert_equal ['', nil], data.values_at('body', 'claude_body')
+    assert_equal ['nil deref', 'it breaks', 'checkout 500s'], data.values_at('subject', 'explanation', 'impact')
+  end
+
+  def test_a_round_finding_carries_its_root_cause_and_basis_and_reads_discussion_as_explanation
+    record_round(findings: [finding(root_cause: 'stale flag', root_cause_basis: 'traced').except('explanation').merge('discussion' => 'old name')])
+    data = @site.doc(KEY, 'findings', 'r2-f1')['data']
+
+    assert_equal ['old name', 'stale flag', 'traced'], data.values_at('explanation', 'root_cause', 'root_cause_basis')
+    refute data.key?('discussion')
+  end
+
+  def test_a_proven_root_cause_is_refused_in_a_round_findings_file
+    assert_raises(Refused) { record_round(findings: [finding(root_cause: 'stale flag', root_cause_basis: 'proven')]) }
+    assert_empty @site.writes
+  end
+
+  def test_terms_in_a_findings_impact_steps_or_root_cause_are_refused
+    assert_raises(Refused) { record_round(terms: ['secret-box'], findings: [finding(impact: 'secret-box')]) }
+    assert_raises(Refused) { record_round(terms: ['secret-box'], findings: [finding(reproduction_steps: 'open secret-box')]) }
+    assert_raises(Refused) { record_round(terms: ['secret-box'], findings: [finding(root_cause: 'secret-box', root_cause_basis: 'traced')]) }
+    assert_empty @site.writes
   end
 
   def test_retry_after_partial_failure_skips_existing_and_writes_round

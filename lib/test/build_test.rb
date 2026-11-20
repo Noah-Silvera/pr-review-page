@@ -47,7 +47,7 @@ class BuildTest < Minitest::Test
   def doc(commit)
     { 'pr' => { 'repo' => 'acme/shop', 'number' => 7 }, 'commits' => [],
       'findings' => [{ 'id' => 'f1', 'commit' => commit, 'label' => 'issue', 'tag' => 'blocking', 'confidence' => 'verified',
-                       'file' => 'app.rb', 'line' => 3, 'subject' => 's', 'discussion' => 'd', 'impact' => 'charges twice', 'behavior_claim' => true,
+                       'file' => 'app.rb', 'line' => 3, 'subject' => 's', 'explanation' => 'd', 'impact' => 'charges twice', 'behavior_claim' => true,
                        'reproduction_steps' => '1. add two items' }] }
   end
 
@@ -79,11 +79,63 @@ class BuildTest < Minitest::Test
 
   def test_found_by_and_merged_from_reach_the_finding_doc
     source = doc('c1')
-    source['findings'][0].merge!('found_by' => %w[a b], 'merged_from' => [{ 'found_by' => ['c'], 'subject' => 's2', 'discussion' => 'd2' }])
+    source['findings'][0].merge!('found_by' => %w[a b], 'merged_from' => [{ 'found_by' => ['c'], 'subject' => 's2', 'explanation' => 'd2' }])
     finding = Build.new(source, PrGitHub.new(sha: 'c1', text: FILE), terms: []).run['docs']['findings/f1']
 
     assert_equal %w[a b], finding['found_by']
     assert_equal 's2', finding['merged_from'][0]['subject']
+  end
+
+  def built(source) = Build.new(source, PrGitHub.new(sha: 'c1', text: FILE), terms: []).run['docs']['findings/f1']
+
+  def test_the_finding_doc_carries_the_fields_and_no_claude_draft
+    source = doc('c1')
+    source['findings'][0].merge!('root_cause' => 'stale flag', 'root_cause_basis' => 'traced')
+    finding = built(source)
+
+    assert_equal ['d', 'charges twice', 'stale flag', 'traced'], finding.values_at('explanation', 'impact', 'root_cause', 'root_cause_basis')
+    assert_equal '', finding['body']
+    assert_nil finding['claude_body']
+  end
+
+  def test_a_findings_file_written_with_discussion_builds_the_same_doc
+    old = doc('c1')
+    old['findings'][0]['discussion'] = old['findings'][0].delete('explanation')
+
+    assert_equal built(doc('c1')), built(old)
+    refute built(old).key?('discussion')
+  end
+
+  def test_a_dropped_entry_written_with_discussion_keeps_its_text_as_explanation
+    source = doc('c1').merge('dropped' => [{ 'subject' => 's', 'reason' => 'r', 'discussion' => 'why' }])
+    dropped = Build.new(source, PrGitHub.new(sha: 'c1', text: FILE), terms: []).run['docs']['findings/dropped-1']
+
+    assert_equal 'why', dropped['explanation']
+    refute dropped.key?('discussion')
+  end
+
+  def test_root_cause_without_a_basis_a_bad_basis_and_proven_are_refused
+    [{ 'root_cause' => 'x' }, { 'root_cause' => 'x', 'root_cause_basis' => 'guess' }, { 'root_cause' => 'x', 'root_cause_basis' => 'proven' }].each do |extra|
+      source = doc('c1')
+      source['findings'][0].merge!(extra)
+
+      assert_raises(Build::Refused) { built(source) }
+    end
+  end
+
+  def test_local_terms_in_the_fields_are_refused_and_the_pr_own_text_is_allowed
+    {
+      'explanation' => 'secret-box', 'impact' => 'secret-box', 'reproduction_steps' => 'open secret-box', 'root_cause' => 'secret-box'
+    }.each do |field, text|
+      source = doc('c1')
+      source['findings'][0].merge!('root_cause_basis' => 'traced', field => text)
+
+      assert_raises(Build::Refused) { Build.new(source, PrGitHub.new(sha: 'c1', text: FILE), terms: ['secret-box']).run }
+    end
+    own = doc('c1')
+    own['findings'][0]['explanation'] = 'secret-box'
+
+    assert Build.new(own, PrGitHub.new(sha: 'c1', text: "secret-box\nb\ntarget\n"), terms: ['secret-box']).run
   end
 
   def test_impact_reaches_the_finding_doc_but_not_the_body

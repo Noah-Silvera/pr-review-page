@@ -281,7 +281,7 @@ module GenerateReviewArtifact
         'label' => Schema::LABELS.include?(label) ? label : (label == 'nit' ? 'nitpick' : 'comment'),
         'tag' => prefix && prefix[2]&.downcase, 'confidence' => nil,
         'subject' => comment['body'].sub(LABEL_PREFIX, '').lines.first.to_s.delete('*').strip[0, 140],
-        'discussion' => '', 'file' => comment['path'], 'line' => comment['line'], 'commit' => comment['commit'],
+        'explanation' => '', 'file' => comment['path'], 'line' => comment['line'], 'commit' => comment['commit'],
         'line_text' => line_text, 'decision' => comment['author'] == state['viewer'] && comment['state'] == 'pending' ? 'approved' : 'open',
         'body' => comment['body'], 'claude_body' => nil, 'reason' => nil
       }

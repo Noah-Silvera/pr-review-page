@@ -239,6 +239,17 @@ class CommandsTest < Minitest::Test
     end
   end
 
+  def test_replace_keeps_the_body_the_reviewer_wrote_on_an_existing_finding
+    site = seeded_site('body' => 'my own words', 'claude_body' => nil)
+    Dir.mktmpdir do |dir|
+      replace_dir(dir)
+      capture_io { Commands.publish(site, dir, github:, replace: true, sync: false) }
+
+      assert_equal ['my own words', nil], site.doc(KEY, 'findings', 'f1')['data'].values_at('body', 'claude_body')
+      assert_equal 'claude text', site.doc(KEY, 'findings', 'f2')['data']['body']
+    end
+  end
+
   def test_page_only_swaps_the_page_code_and_keeps_the_live_data_and_docs
     site = seeded_site
     live = JSON.generate(META.merge('built_at' => 'live'))

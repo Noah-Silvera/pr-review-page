@@ -15,8 +15,9 @@ module GenerateReviewArtifact
     Refused = Commands::Refused
 
     USAGE = 'findings link --findings <findings.json> --out <findings.json> (--key <owner/repo/n> | --git-dir <dir> --head <sha> --base <sha> [--main <sha>]) [--report <file>] | findings link --key <owner/repo/n> --page [--dry-run] [--report <file>]'.freeze
-    FIELDS = %w[discussion suggestion reproduction_steps impact].freeze
-    PAGE_FIELDS = %w[discussion suggestion reproduction_steps impact body claude_body].freeze
+    FIELDS = %w[explanation suggestion reproduction_steps impact root_cause].freeze
+    PAGE_FIELDS = %w[explanation discussion suggestion reproduction_steps impact root_cause].freeze
+    DRAFT_FIELDS = %w[body claude_body].freeze
     ASSESS_FIELDS = %w[evidence draft_reply].freeze
     PAGE_OPTIONS = %w[page key dry-run report].freeze
 
@@ -144,7 +145,9 @@ module GenerateReviewArtifact
 
     def page_skipped?(data) = %w[github reviewer].include?(data['source']) || data['finalized']
 
-    def finding_edit(data, code_links) = rewrite_fields(data, PAGE_FIELDS, data['commit'], code_links, file: data['file'])
+    def finding_edit(data, code_links) = rewrite_fields(data, old_draft?(data) ? PAGE_FIELDS + DRAFT_FIELDS : PAGE_FIELDS, data['commit'], code_links, file: data['file'])
+
+    def old_draft?(data) = data['claude_body'].is_a?(String) && data['body'] == data['claude_body']
 
     def assess_edit(data, code_links, file: nil) = rewrite_fields(data, ASSESS_FIELDS, nil, code_links, file:)
 

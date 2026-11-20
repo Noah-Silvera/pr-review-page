@@ -37,6 +37,7 @@ class FakeSite
 
   def put_page(key, files, replace: false)
     raise GenerateReviewArtifact::Site::Error.new('exists', 'page exists') if @pages.key?(key) && !replace
+    raise error('bad_request', 'invalid file path or content') unless files.all? { |path, content| name_ok?(path, '.') && content.is_a?(String) }
 
     @pages[key] = files
   end
@@ -53,6 +54,8 @@ class FakeSite
   end
 
   def doc(key, collection, id)
+    raise error('bad_key', 'invalid collection or id') unless name_ok?(collection) && name_ok?(id)
+
     entry = @docs[key]["#{collection}/#{id}"]
     entry && { 'id' => id, 'data' => entry[:data], 'version' => entry[:version] }
   end
@@ -79,7 +82,13 @@ class FakeSite
 
   def error(code, message, current: nil) = GenerateReviewArtifact::Site::Error.new(code, message, current:)
 
+  def name_ok?(name, extra = '')
+    name.is_a?(String) && !name.empty? && name.length <= 100 && name.match?(/\A[A-Za-z0-9_#{Regexp.escape(extra)}-]+\z/)
+  end
+
   def apply(staged, op)
+    raise error('bad_key', 'invalid collection or id') unless name_ok?(op['collection']) && name_ok?(op['id'])
+
     path = "#{op['collection']}/#{op['id']}"
     current = staged[path]&.fetch(:version) || 0
     raise error('version_conflict', "#{path} is at #{current}", current:) if op['if_version'] && op['if_version'] != current

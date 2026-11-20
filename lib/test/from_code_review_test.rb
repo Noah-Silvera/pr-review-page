@@ -34,7 +34,7 @@ class FromCodeReviewTest < Minitest::Test
     f = build['findings'].first
 
     assert_equal({ 'id' => 'f1', 'commit' => C2, 'label' => 'issue', 'tag' => 'non-blocking', 'confidence' => 'verified', 'file' => 'b.rb',
-                   'line' => 3, 'subject' => 'Total is off', 'discussion' => "It adds twice.\n\nFailure scenario: cart of 2 shows 4", 'behavior_claim' => true }, f)
+                   'line' => 3, 'subject' => 'Total is off', 'explanation' => "It adds twice.\n\nFailure scenario: cart of 2 shows 4", 'behavior_claim' => true }, f)
     assert_equal({ 'repo' => 'acme/shop', 'number' => 7 }, build['pr'])
   end
 

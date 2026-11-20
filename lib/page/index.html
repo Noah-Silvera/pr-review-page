@@ -1088,7 +1088,8 @@ function findingView(id) {
   const locked = st.key === 'posted' || f.source === 'github' || !S.canEdit || !!f.finalized;
   const all = list().filter((x) => x.decision !== 'dropped');
   const pos = all.findIndex((x) => x.id === id);
-  const restated = !f.discussion || String(f.body || '').includes(f.discussion.trim());
+  const explanation = f.explanation ?? f.discussion;
+  const restated = !explanation || String(f.body || '').includes(explanation.trim());
   const fields = h('details', { class: 'card pad', open: S.fieldsOpen, ontoggle: (e) => { S.fieldsOpen = e.target.open; } },
     h('summary', {}, h('span', { class: 'row', style: 'display: inline-flex; gap: 8px' }, labelPill(f), reproBadge(f), f.finalized ? h('span', { class: 'pill good' }, 'Finalized') : null,
       st.key !== 'posted' && incomplete(f) ? h('span', { class: 'pill edit', title: INCOMPLETE_TIP }, 'Incomplete') : null,
@@ -1103,7 +1104,7 @@ function findingView(id) {
         h('input', { class: 'input', id: 'f-subject', value: f.subject || '', disabled: locked,
           oninput: (e) => saveSoon(`findings/${id}`, { subject: e.target.value }) })),
       provenance(f),
-      restated ? null : h('p', { style: 'margin: 0; color: var(--fg-2)' }, f.discussion)));
+      restated ? null : h('p', { style: 'margin: 0; color: var(--fg-2)' }, explanation)));
   const evidence = f.source === 'github' ? null : h('section', { class: 'card pad stack' },
     h('div', { class: 'row', style: 'justify-content: space-between' },
       h('h2', { style: 'font-size: 15px' }, 'Impact and reproduction'),

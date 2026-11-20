@@ -26,7 +26,7 @@ class FindingsLinkTest < Minitest::Test
 
   def finding(id, **extra)
     { 'id' => id, 'commit' => repo.head, 'label' => 'issue', 'tag' => 'non-blocking', 'confidence' => 'plausible', 'file' => 'lib/tasks/validate.rake', 'line' => 3,
-      'subject' => "see lib/tasks/validate.rake #{id}", 'discussion' => "discussion #{id}", 'impact' => "impact #{id}", 'behavior_claim' => false }.merge(extra.transform_keys(&:to_s))
+      'subject' => "see lib/tasks/validate.rake #{id}", 'explanation' => "explanation #{id}", 'impact' => "impact #{id}", 'behavior_claim' => false }.merge(extra.transform_keys(&:to_s))
   end
 
   def doc(findings) = { 'pr' => { 'repo' => 'acme/shop', 'number' => 7 }, 'commits' => [{ 'sha' => repo.head }], 'findings' => findings, 'dropped' => [] }
@@ -45,32 +45,32 @@ class FindingsLinkTest < Minitest::Test
 
   def main_blob(path, anchor = '') = "https://github.com/acme/shop/blob/#{repo.main}/#{path}#{anchor}"
 
-  def test_discussion_suggestion_and_reproduction_steps_are_rewritten
-    result, printed = link([finding('f1', discussion: 'lib/tasks/validate.rake:2 breaks', suggestion: 'use `FooBar` instead', reproduction_steps: '1. open spree/admin/x/_form.html.erb:64')])
+  def test_explanation_suggestion_and_reproduction_steps_are_rewritten
+    result, printed = link([finding('f1', explanation: 'lib/tasks/validate.rake:2 breaks', suggestion: 'use `FooBar` instead', reproduction_steps: '1. open spree/admin/x/_form.html.erb:64')])
     rewritten = result['findings'].first
 
-    assert_equal "[lib/tasks/validate.rake:2](#{main_blob('lib/tasks/validate.rake', '#L2')}) breaks", rewritten['discussion']
+    assert_equal "[lib/tasks/validate.rake:2](#{main_blob('lib/tasks/validate.rake', '#L2')}) breaks", rewritten['explanation']
     assert_equal "use [`FooBar`](#{main_blob('app/models/foo_bar.rb', '#L3')}) instead", rewritten['suggestion']
     assert_equal "1. open [spree/admin/x/_form.html.erb:64](#{main_blob('app/views/spree/admin/x/_form.html.erb', '#L64')})", rewritten['reproduction_steps']
     assert_equal "3 links in 1 findings written to #{out_file} (0 left unlinked)\n", printed
   end
 
   def test_a_short_reference_links_to_the_findings_own_file
-    result, printed = link([finding('f1', discussion: 'the guard fails at :2 and line 3', file: 'lib/tasks/validate.rake')])
+    result, printed = link([finding('f1', explanation: 'the guard fails at :2 and line 3', file: 'lib/tasks/validate.rake')])
 
-    assert_equal "the guard fails at [:2](#{main_blob('lib/tasks/validate.rake', '#L2')}) and [line 3](#{main_blob('lib/tasks/validate.rake', '#L3')})", result['findings'].first['discussion']
+    assert_equal "the guard fails at [:2](#{main_blob('lib/tasks/validate.rake', '#L2')}) and [line 3](#{main_blob('lib/tasks/validate.rake', '#L3')})", result['findings'].first['explanation']
     assert_equal "2 links in 1 findings written to #{out_file} (0 left unlinked)\n", printed
   end
 
   def test_each_finding_is_linked_at_its_own_commit
-    result, = link([finding('f1', commit: repo.first, discussion: 'app/models/shifted.rb:5'), finding('f2', discussion: 'app/models/shifted.rb:5')])
+    result, = link([finding('f1', commit: repo.first, explanation: 'app/models/shifted.rb:5'), finding('f2', explanation: 'app/models/shifted.rb:5')])
 
-    assert_equal 'app/models/shifted.rb:5', result['findings'][0]['discussion']
-    assert_equal "[app/models/shifted.rb:5](https://github.com/acme/shop/blob/#{repo.head}/app/models/shifted.rb#L5)", result['findings'][1]['discussion']
+    assert_equal 'app/models/shifted.rb:5', result['findings'][0]['explanation']
+    assert_equal "[app/models/shifted.rb:5](https://github.com/acme/shop/blob/#{repo.head}/app/models/shifted.rb#L5)", result['findings'][1]['explanation']
   end
 
   def test_other_fields_and_findings_are_untouched
-    original = [finding('f1'), finding('f2', discussion: 'plain text', line: 9)]
+    original = [finding('f1'), finding('f2', explanation: 'plain text', line: 9)]
     result, printed = link(original)
 
     assert_equal original, result['findings']
@@ -79,30 +79,30 @@ class FindingsLinkTest < Minitest::Test
   end
 
   def test_missing_fields_are_not_added
-    result, = link([finding('f1', discussion: 'lib/tasks/validate.rake')])
+    result, = link([finding('f1', explanation: 'lib/tasks/validate.rake')])
 
     refute result['findings'].first.key?('suggestion')
     refute result['findings'].first.key?('reproduction_steps')
   end
 
   def test_report_lists_links_and_unlinked_with_finding_and_field
-    link([finding('f1', discussion: 'lib/tasks/validate.rake and missing/file.rb'), finding('f2', suggestion: '`KeyError` and `DupThing`', reproduction_steps: 'shared/_row.html.erb')], '--report', report_file)
+    link([finding('f1', explanation: 'lib/tasks/validate.rake and missing/file.rb'), finding('f2', suggestion: '`KeyError` and `DupThing`', reproduction_steps: 'shared/_row.html.erb')], '--report', report_file)
     report = JSON.parse(File.read(report_file))
 
-    assert_equal [{ 'ref' => 'lib/tasks/validate.rake', 'url' => main_blob('lib/tasks/validate.rake'), 'id' => 'f1', 'field' => 'discussion' }], report['links']
-    assert_equal [{ 'ref' => 'missing/file.rb', 'reason' => 'not found', 'id' => 'f1', 'field' => 'discussion' },
+    assert_equal [{ 'ref' => 'lib/tasks/validate.rake', 'url' => main_blob('lib/tasks/validate.rake'), 'id' => 'f1', 'field' => 'explanation' }], report['links']
+    assert_equal [{ 'ref' => 'missing/file.rb', 'reason' => 'not found', 'id' => 'f1', 'field' => 'explanation' },
                   { 'ref' => '`DupThing`', 'reason' => 'ambiguous: 2 candidates', 'id' => 'f2', 'field' => 'suggestion' },
                   { 'ref' => 'shared/_row.html.erb', 'reason' => 'ambiguous: 2 candidates', 'id' => 'f2', 'field' => 'reproduction_steps' }], report['unlinked'].reject { it['ref'] == '`KeyError`' }
   end
 
   def test_summary_counts_links_findings_and_unlinked
-    _, printed = link([finding('f1', discussion: 'lib/tasks/validate.rake lib/tasks/validate.rake:2'), finding('f2', discussion: 'nothing'), finding('f3', discussion: 'invoice.rb:1 gone/away.rb')])
+    _, printed = link([finding('f1', explanation: 'lib/tasks/validate.rake lib/tasks/validate.rake:2'), finding('f2', explanation: 'nothing'), finding('f3', explanation: 'invoice.rb:1 gone/away.rb')])
 
     assert_equal "3 links in 2 findings written to #{out_file} (1 left unlinked)\n", printed
   end
 
   def test_second_run_changes_nothing
-    first, = link([finding('f1', discussion: 'lib/tasks/validate.rake:2 `FooBar`')])
+    first, = link([finding('f1', explanation: 'lib/tasks/validate.rake:2 `FooBar`')])
     File.write(in_file, JSON.generate(first))
     capture_io { FindingsLink.run(['--findings', in_file, '--out', out_file, '--git-dir', repo.git_dir, '--head', repo.head, '--base', repo.base, '--main', repo.main], github_for: github) }
 
@@ -111,24 +111,24 @@ class FindingsLinkTest < Minitest::Test
 
   def test_a_link_github_does_not_have_is_left_unlinked
     missing = ->(_path, ref) { raise GenerateReviewArtifact::GitHubError, "gh: No commit found for the ref #{ref} (HTTP 404)" }
-    result, = link([finding('f1', discussion: 'lib/tasks/validate.rake:2')], '--report', report_file, github_for: github(contents: missing))
+    result, = link([finding('f1', explanation: 'lib/tasks/validate.rake:2')], '--report', report_file, github_for: github(contents: missing))
 
-    assert_equal 'lib/tasks/validate.rake:2', result['findings'].first['discussion']
-    assert_equal [{ 'ref' => 'lib/tasks/validate.rake:2', 'reason' => 'not on GitHub', 'id' => 'f1', 'field' => 'discussion' }], JSON.parse(File.read(report_file))['unlinked']
+    assert_equal 'lib/tasks/validate.rake:2', result['findings'].first['explanation']
+    assert_equal [{ 'ref' => 'lib/tasks/validate.rake:2', 'reason' => 'not on GitHub', 'id' => 'f1', 'field' => 'explanation' }], JSON.parse(File.read(report_file))['unlinked']
   end
 
   def test_a_link_whose_file_differs_on_github_is_left_unlinked
-    result, = link([finding('f1', discussion: 'lib/tasks/validate.rake:2')], '--report', report_file, github_for: github(contents: ->(_path, _ref) { { 'sha' => 'f' * 40 } }))
+    result, = link([finding('f1', explanation: 'lib/tasks/validate.rake:2')], '--report', report_file, github_for: github(contents: ->(_path, _ref) { { 'sha' => 'f' * 40 } }))
 
-    assert_equal 'lib/tasks/validate.rake:2', result['findings'].first['discussion']
+    assert_equal 'lib/tasks/validate.rake:2', result['findings'].first['explanation']
     assert_equal 'not on GitHub', JSON.parse(File.read(report_file))['unlinked'].first['reason']
   end
 
   def test_a_link_github_could_not_be_asked_about_is_left_unlinked
     failing = ->(_path, _ref) { raise GenerateReviewArtifact::GitHubError, 'gh: Server Error (HTTP 502)' }
-    result, = link([finding('f1', discussion: 'lib/tasks/validate.rake:2')], '--report', report_file, github_for: github(contents: failing))
+    result, = link([finding('f1', explanation: 'lib/tasks/validate.rake:2')], '--report', report_file, github_for: github(contents: failing))
 
-    assert_equal 'lib/tasks/validate.rake:2', result['findings'].first['discussion']
+    assert_equal 'lib/tasks/validate.rake:2', result['findings'].first['explanation']
     assert_equal 'could not check GitHub', JSON.parse(File.read(report_file))['unlinked'].first['reason']
   end
 
@@ -138,16 +138,16 @@ class FindingsLinkTest < Minitest::Test
       asked << [path, ref]
       { 'sha' => `git --git-dir #{repo.git_dir} rev-parse #{ref}:#{path}`.strip }
     end
-    link([finding('f1', discussion: 'lib/tasks/validate.rake:2 and lib/tasks/validate.rake:3'), finding('f2', suggestion: 'see lib/tasks/validate.rake')], github_for: github(contents:))
+    link([finding('f1', explanation: 'lib/tasks/validate.rake:2 and lib/tasks/validate.rake:3'), finding('f2', suggestion: 'see lib/tasks/validate.rake')], github_for: github(contents:))
 
     assert_equal [['lib/tasks/validate.rake', repo.main]], asked
   end
 
   def test_main_is_optional
-    File.write(in_file, JSON.generate(doc([finding('f1', discussion: 'lib/tasks/validate.rake')])))
+    File.write(in_file, JSON.generate(doc([finding('f1', explanation: 'lib/tasks/validate.rake')])))
     capture_io { FindingsLink.run(['--findings', in_file, '--out', out_file, '--git-dir', repo.git_dir, '--head', repo.head, '--base', repo.base], github_for: github) }
 
-    assert_includes JSON.parse(File.read(out_file))['findings'].first['discussion'], "/blob/#{repo.head}/lib/tasks/validate.rake"
+    assert_includes JSON.parse(File.read(out_file))['findings'].first['explanation'], "/blob/#{repo.head}/lib/tasks/validate.rake"
   end
 
   def test_unknown_option_is_refused
@@ -215,26 +215,26 @@ class FindingsLinkTest < Minitest::Test
 
   def test_key_takes_the_git_dir_and_shas_from_the_checkout_and_the_pull_request
     checkout
-    result = link_by_key([finding('f1', discussion: 'lib/tasks/validate.rake:2')])
+    result = link_by_key([finding('f1', explanation: 'lib/tasks/validate.rake:2')])
 
-    assert_equal "[lib/tasks/validate.rake:2](#{main_blob('lib/tasks/validate.rake', '#L2')})", result['findings'].first['discussion']
+    assert_equal "[lib/tasks/validate.rake:2](#{main_blob('lib/tasks/validate.rake', '#L2')})", result['findings'].first['explanation']
   end
 
   def test_key_links_at_the_head_when_the_base_tip_is_not_in_the_git_dir
     checkout
-    result = link_by_key([finding('f1', discussion: 'lib/tasks/validate.rake:2')], github_for: github(tip: 'f' * 40))
+    result = link_by_key([finding('f1', explanation: 'lib/tasks/validate.rake:2')], github_for: github(tip: 'f' * 40))
 
-    assert_equal "[lib/tasks/validate.rake:2](https://github.com/acme/shop/blob/#{repo.head}/lib/tasks/validate.rake#L2)", result['findings'].first['discussion']
+    assert_equal "[lib/tasks/validate.rake:2](https://github.com/acme/shop/blob/#{repo.head}/lib/tasks/validate.rake#L2)", result['findings'].first['explanation']
   end
 
   def test_key_links_a_round_findings_file_without_a_pr
     checkout
-    File.write(in_file, JSON.generate('findings' => [finding('r1-f1', discussion: 'lib/tasks/validate.rake:2')]))
+    File.write(in_file, JSON.generate('findings' => [finding('r1-f1', explanation: 'lib/tasks/validate.rake:2')]))
     capture_io { FindingsLink.run(['--findings', in_file, '--out', out_file, '--key', 'acme/shop/7'], github_for: github) }
     result = JSON.parse(File.read(out_file))
 
     refute result.key?('pr')
-    assert_equal "[lib/tasks/validate.rake:2](#{main_blob('lib/tasks/validate.rake', '#L2')})", result['findings'].first['discussion']
+    assert_equal "[lib/tasks/validate.rake:2](#{main_blob('lib/tasks/validate.rake', '#L2')})", result['findings'].first['explanation']
   end
 
   def repro_commit
@@ -254,9 +254,9 @@ class FindingsLinkTest < Minitest::Test
     sha = repro_commit
     write_repro_state(sha)
     checkout
-    result = link_by_key([finding('f1', discussion: 'repro_total_spec.rb:2 and spec/draft_spec.rb and spec/other_spec.rb')])
+    result = link_by_key([finding('f1', explanation: 'repro_total_spec.rb:2 and spec/draft_spec.rb and spec/other_spec.rb')])
 
-    assert_equal "[repro_total_spec.rb:2](https://github.com/acme/shop/blob/#{sha}/repro_total_spec.rb#L2) and spec/draft_spec.rb and spec/other_spec.rb", result['findings'].first['discussion']
+    assert_equal "[repro_total_spec.rb:2](https://github.com/acme/shop/blob/#{sha}/repro_total_spec.rb#L2) and spec/draft_spec.rb and spec/other_spec.rb", result['findings'].first['explanation']
   end
 
   def test_repro_data_lists_published_entries_and_the_spec_paths_of_unpublished_repros
@@ -267,9 +267,9 @@ class FindingsLinkTest < Minitest::Test
 
   def test_explicit_shas_pass_no_repro_data
     write_repro_state(repro_commit)
-    result, = link([finding('f1', discussion: 'repro_total_spec.rb:2')])
+    result, = link([finding('f1', explanation: 'repro_total_spec.rb:2')])
 
-    assert_equal 'repro_total_spec.rb:2', result['findings'].first['discussion']
+    assert_equal 'repro_total_spec.rb:2', result['findings'].first['explanation']
   end
 
   def test_key_without_a_checkout_is_refused
@@ -289,9 +289,9 @@ class FindingsLinkTest < Minitest::Test
   def gem_repo = CodeLinksGemFixture.repo
 
   def link_with_gems(fetcher, github_for, text, repo: gem_repo, commit: repo.head)
-    File.write(in_file, JSON.generate(doc([finding('g1', commit:, discussion: text)])))
+    File.write(in_file, JSON.generate(doc([finding('g1', commit:, explanation: text)])))
     capture_io { FindingsLink.run(['--findings', in_file, '--out', out_file, '--git-dir', repo.git_dir, '--head', repo.head, '--base', repo.base, '--report', report_file], github_for:, gem_fetcher: fetcher) }
-    JSON.parse(File.read(out_file))['findings'].first['discussion']
+    JSON.parse(File.read(out_file))['findings'].first['explanation']
   end
 
   def clients_by_repo(asked, sha_of: ->(_path) { GenerateReviewArtifact::GemIndex.blob_sha(GemArchiveFixture::ERROR_SOURCE) })
@@ -317,7 +317,7 @@ class FindingsLinkTest < Minitest::Test
     text = link_with_gems(GemArchiveFixture.faraday_fetcher, clients_by_repo([], sha_of: ->(_path) { 'f' * 40 }), 'raised Faraday::ConnectionFailed')
 
     assert_equal 'raised Faraday::ConnectionFailed', text
-    assert_equal [{ 'ref' => 'Faraday::ConnectionFailed', 'reason' => 'not on GitHub', 'id' => 'g1', 'field' => 'discussion' }], JSON.parse(File.read(report_file))['unlinked']
+    assert_equal [{ 'ref' => 'Faraday::ConnectionFailed', 'reason' => 'not on GitHub', 'id' => 'g1', 'field' => 'explanation' }], JSON.parse(File.read(report_file))['unlinked']
   end
 
   def test_the_gem_cache_lives_under_the_cache_home
@@ -345,8 +345,12 @@ class FindingsLinkTest < Minitest::Test
   def validate_link(anchor = '') = "[lib/tasks/validate.rake#{anchor.empty? ? '' : ":#{anchor.delete_prefix('#L')}"}](#{main_blob('lib/tasks/validate.rake', anchor)})"
 
   def page_finding(id, **extra)
-    finding(id, source: 'claude', discussion: 'lib/tasks/validate.rake:2 discussion', suggestion: 'lib/tasks/validate.rake:3 suggestion', reproduction_steps: '1. open lib/tasks/validate.rake',
-                impact: 'impact lib/tasks/validate.rake:2', body: 'lib/tasks/validate.rake:2 body', claude_body: 'lib/tasks/validate.rake:2 claude body', **extra)
+    finding(id, source: 'claude', explanation: 'lib/tasks/validate.rake:2 explanation', suggestion: 'lib/tasks/validate.rake:3 suggestion', reproduction_steps: '1. open lib/tasks/validate.rake',
+                impact: 'impact lib/tasks/validate.rake:2', root_cause: 'cause in lib/tasks/validate.rake:3', body: 'lib/tasks/validate.rake:2 body', claude_body: nil, **extra)
+  end
+
+  def old_page_finding(id, **extra)
+    page_finding(id).except('explanation').merge('discussion' => 'lib/tasks/validate.rake:2 discussion', 'body' => 'lib/tasks/validate.rake:2 draft', 'claude_body' => 'lib/tasks/validate.rake:2 draft').merge(extra.transform_keys(&:to_s))
   end
 
   def page_thread(commit: repo.head)
@@ -373,17 +377,26 @@ class FindingsLinkTest < Minitest::Test
     printed = run_page(site)
     finding = data_of(site, 'findings/f1')
 
-    assert_equal "#{validate_link('#L2')} discussion", finding['discussion']
+    assert_equal "#{validate_link('#L2')} explanation", finding['explanation']
     assert_equal "#{validate_link('#L3')} suggestion", finding['suggestion']
     assert_equal "1. open #{validate_link}", finding['reproduction_steps']
     assert_equal "impact #{validate_link('#L2')}", finding['impact']
-    assert_equal "#{validate_link('#L2')} body", finding['body']
-    assert_equal "#{validate_link('#L2')} claude body", finding['claude_body']
+    assert_equal "cause in #{validate_link('#L3')}", finding['root_cause']
+    assert_equal 'lib/tasks/validate.rake:2 body', finding['body']
+    assert_nil finding['claude_body']
     assert_equal 'is lib/tasks/validate.rake:2 right?', data_of(site, 'threads/q-x')['messages'][0]['text']
     assert_equal({ 'who' => 'claude', 'text' => "yes, see #{validate_link('#L2')}", 'at' => 'b' }, data_of(site, 'threads/q-x')['messages'][1])
     assert_equal "see #{validate_link('#L2')}", data_of(site, 'assess/r1-1')['evidence']
     assert_equal "fixed in #{validate_link('#L3')}", data_of(site, 'assess/r1-1')['draft_reply']
-    assert_equal "9 links in 3 docs (0 left unlinked)\n", printed
+    assert_equal "8 links in 3 docs (0 left unlinked)\n", printed
+  end
+
+  def test_page_mode_links_the_body_only_of_an_old_doc_whose_body_is_still_the_draft
+    site = page_site('findings/f1' => old_page_finding('f1'), 'findings/f2' => old_page_finding('f2', body: 'lib/tasks/validate.rake:2 written by the reviewer'))
+    run_page(site)
+
+    assert_equal ["#{validate_link('#L2')} discussion", "#{validate_link('#L2')} draft", "#{validate_link('#L2')} draft"], data_of(site, 'findings/f1').values_at('discussion', 'body', 'claude_body')
+    assert_equal ["#{validate_link('#L2')} discussion", 'lib/tasks/validate.rake:2 written by the reviewer', 'lib/tasks/validate.rake:2 draft'], data_of(site, 'findings/f2').values_at('discussion', 'body', 'claude_body')
   end
 
   def test_page_mode_writes_one_update_per_doc_with_only_the_changed_fields_and_the_version_read
@@ -391,16 +404,16 @@ class FindingsLinkTest < Minitest::Test
     run_page(site)
 
     assert_equal [[{ 'op' => 'update', 'collection' => 'findings', 'id' => 'f1', 'if_version' => 1,
-                     'data' => { 'discussion' => "#{validate_link('#L2')} discussion", 'reproduction_steps' => "1. open #{validate_link}", 'impact' => "impact #{validate_link('#L2')}",
-                                 'body' => "#{validate_link('#L2')} body", 'claude_body' => "#{validate_link('#L2')} claude body" } }],
+                     'data' => { 'explanation' => "#{validate_link('#L2')} explanation", 'reproduction_steps' => "1. open #{validate_link}", 'impact' => "impact #{validate_link('#L2')}",
+                                 'root_cause' => "cause in #{validate_link('#L3')}" } }],
                   [{ 'op' => 'update', 'collection' => 'assess', 'id' => 'r1-1', 'if_version' => 1, 'data' => { 'draft_reply' => "fixed in #{validate_link('#L3')}" } }]], site.writes
   end
 
   def test_page_mode_resolves_short_references_against_the_finding_file_and_the_thread_anchor_file
-    site = page_site('findings/f1' => page_finding('f1', discussion: 'breaks at :2'), 'threads/q-x' => page_thread.tap { it['messages'][1]['text'] = 'yes, line 3' }, 'assess/r1-1' => { 'thread' => 'q-x', 'evidence' => 'at :2', 'draft_reply' => 'plain' })
+    site = page_site('findings/f1' => page_finding('f1', explanation: 'breaks at :2'), 'threads/q-x' => page_thread.tap { it['messages'][1]['text'] = 'yes, line 3' }, 'assess/r1-1' => { 'thread' => 'q-x', 'evidence' => 'at :2', 'draft_reply' => 'plain' })
     run_page(site)
 
-    assert_equal "breaks at [:2](#{main_blob('lib/tasks/validate.rake', '#L2')})", data_of(site, 'findings/f1')['discussion']
+    assert_equal "breaks at [:2](#{main_blob('lib/tasks/validate.rake', '#L2')})", data_of(site, 'findings/f1')['explanation']
     assert_equal "yes, [line 3](#{main_blob('lib/tasks/validate.rake', '#L3')})", data_of(site, 'threads/q-x')['messages'][1]['text']
     assert_equal 'at :2', data_of(site, 'assess/r1-1')['evidence']
   end
@@ -427,10 +440,10 @@ class FindingsLinkTest < Minitest::Test
 
   def test_a_version_conflict_is_reported_and_the_other_docs_are_still_written
     site = page_site('findings/f1' => page_finding('f1'), 'threads/q-x' => page_thread, 'assess/r1-1' => { 'draft_reply' => 'lib/tasks/validate.rake' })
-    site.before_write = -> { site.touch(KEY, 'findings/f1', page_finding('f1', discussion: 'edited meanwhile')) }
+    site.before_write = -> { site.touch(KEY, 'findings/f1', page_finding('f1', explanation: 'edited meanwhile')) }
     printed = run_page(site, '--report', report_file)
 
-    assert_equal 'edited meanwhile', data_of(site, 'findings/f1')['discussion']
+    assert_equal 'edited meanwhile', data_of(site, 'findings/f1')['explanation']
     assert_includes data_of(site, 'threads/q-x')['messages'][1]['text'], 'github.com'
     assert_includes data_of(site, 'assess/r1-1')['draft_reply'], 'github.com'
     assert_equal "2 links in 2 docs (0 left unlinked)\nfindings/f1 changed meanwhile; run it again\n", printed
@@ -447,12 +460,12 @@ class FindingsLinkTest < Minitest::Test
 
     assert_empty site.writes
     assert_equal page_finding('f1'), data_of(site, 'findings/f1')
-    assert_equal "7 links in 2 docs (1 left unlinked) (dry run)\n", printed
+    assert_equal "6 links in 2 docs (1 left unlinked) (dry run)\n", printed
     report = JSON.parse(File.read(report_file))
 
     assert_equal [{ 'ref' => 'gone/away.rb', 'reason' => 'not found', 'doc' => 'assess/r1-1', 'field' => 'draft_reply' }], report['unlinked']
     assert_equal %w[findings/f1 assess/r1-1], report['links'].map { it['doc'] }.uniq
-    assert_includes report['links'].select { it['doc'] == 'findings/f1' }.map { it['field'] }, 'claude_body'
+    assert_includes report['links'].select { it['doc'] == 'findings/f1' }.map { it['field'] }, 'root_cause'
   end
 
   def test_a_second_page_run_changes_nothing

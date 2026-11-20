@@ -13,12 +13,12 @@ class FindingsCombineTest < Minitest::Test
 
   def finding(id, **extra)
     { 'id' => id, 'commit' => 'c1', 'label' => 'issue', 'tag' => 'non-blocking', 'confidence' => 'plausible', 'file' => 'a.rb', 'line' => 3,
-      'subject' => "subject #{id}", 'discussion' => "discussion #{id}", 'impact' => "impact #{id}", 'behavior_claim' => false }.merge(extra.transform_keys(&:to_s))
+      'subject' => "subject #{id}", 'explanation' => "explanation #{id}", 'impact' => "impact #{id}", 'behavior_claim' => false }.merge(extra.transform_keys(&:to_s))
   end
 
   def doc(findings) = { 'pr' => { 'repo' => 'acme/shop', 'number' => 7 }, 'commits' => [], 'findings' => findings, 'dropped' => [] }
 
-  def decision(ids, subject: 'combined', discussion: 'both rules apply', impact: 'both rules break', **extra) = { 'ids' => ids, 'subject' => subject, 'discussion' => discussion, 'impact' => impact }.merge(extra.transform_keys(&:to_s))
+  def decision(ids, subject: 'combined', explanation: 'both rules apply', impact: 'both rules break', **extra) = { 'ids' => ids, 'subject' => subject, 'explanation' => explanation, 'impact' => impact }.merge(extra.transform_keys(&:to_s))
 
   def out_file = File.join(@tmp, 'out.json')
 
@@ -35,7 +35,7 @@ class FindingsCombineTest < Minitest::Test
     merged, printed = combine([finding('f1'), finding('f2', line: 4), finding('f3', line: 50)], [decision(%w[f2 f1])])
 
     assert_equal %w[f1 f2], merged['findings'].map { it['id'] }
-    assert_equal ['combined', 'discussion f3'], merged['findings'].map { it['subject'] == 'combined' ? 'combined' : it['discussion'] }
+    assert_equal ['combined', 'explanation f3'], merged['findings'].map { it['subject'] == 'combined' ? 'combined' : it['explanation'] }
     assert_equal 4, merged['findings'][0]['line']
     assert_empty merged['dropped']
     assert_equal "2 findings written to #{out_file} (1 combined)\n", printed
@@ -68,15 +68,15 @@ class FindingsCombineTest < Minitest::Test
 
   def test_found_by_is_unioned_and_members_are_recorded
     merged, = combine(
-      [finding('f1', found_by: %w[a], merged_from: [{ 'found_by' => ['z'], 'subject' => 'old', 'discussion' => 'old d', 'impact' => 'old i' }]), finding('f2', found_by: %w[b a]), finding('f3', found_by: %w[c])],
+      [finding('f1', found_by: %w[a], merged_from: [{ 'found_by' => ['z'], 'subject' => 'old', 'explanation' => 'old d', 'impact' => 'old i' }]), finding('f2', found_by: %w[b a]), finding('f3', found_by: %w[c])],
       [decision(%w[f1 f2 f3])]
     )
     kept = merged['findings'][0]
 
     assert_equal %w[a b c], kept['found_by']
-    assert_equal [{ 'found_by' => ['z'], 'subject' => 'old', 'discussion' => 'old d', 'impact' => 'old i' },
-                  { 'found_by' => %w[b a], 'subject' => 'subject f2', 'discussion' => 'discussion f2', 'impact' => 'impact f2', 'behavior_claim' => false },
-                  { 'found_by' => ['c'], 'subject' => 'subject f3', 'discussion' => 'discussion f3', 'impact' => 'impact f3', 'behavior_claim' => false }], kept['merged_from']
+    assert_equal [{ 'found_by' => ['z'], 'subject' => 'old', 'explanation' => 'old d', 'impact' => 'old i' },
+                  { 'found_by' => %w[b a], 'subject' => 'subject f2', 'explanation' => 'explanation f2', 'impact' => 'impact f2', 'behavior_claim' => false },
+                  { 'found_by' => ['c'], 'subject' => 'subject f3', 'explanation' => 'explanation f3', 'impact' => 'impact f3', 'behavior_claim' => false }], kept['merged_from']
   end
 
   def test_no_decisions_changes_nothing
@@ -159,8 +159,16 @@ class FindingsCombineTest < Minitest::Test
     refute_includes entries[1], 'reproduction_steps'
   end
 
-  def test_empty_discussion_fails_the_schema
-    assert_raises(Refused) { combine([finding('f1'), finding('f2')], [decision(%w[f1 f2], discussion: '')]) }
+  def test_a_decision_and_findings_written_with_discussion_are_accepted
+    old = ->(id) { finding(id).except('explanation').merge('discussion' => "old #{id}") }
+    merged, = combine([old.call('f1'), old.call('f2')], [decision(%w[f1 f2]).except('explanation').merge('discussion' => 'old combined')])
+
+    assert_equal 'old combined', merged['findings'][0]['explanation']
+    assert_equal [{ 'found_by' => [], 'subject' => 'subject f2', 'explanation' => 'old f2', 'impact' => 'impact f2', 'behavior_claim' => false }], merged['findings'][0]['merged_from']
+  end
+
+  def test_empty_explanation_fails_the_schema
+    assert_raises(Refused) { combine([finding('f1'), finding('f2')], [decision(%w[f1 f2], explanation: '')]) }
   end
 
   def test_missing_arguments_are_refused
