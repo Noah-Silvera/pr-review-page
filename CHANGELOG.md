@@ -3,6 +3,22 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.6.50
+
+- A finding without reproduction steps, a spec that ran, or both gets a button for each one it
+  lacks, above its comment: "Ask for reproduction steps" and "Ask for reproduction spec". Each holds
+  a question for Claude that goes out with your next "Copy prompt" like any other: one asks for
+  manual steps a user can follow in the UI, the other for a creative spec that proves the finding.
+  Claude writes the steps into the finding's Reproduction steps, and the spec runs as a repro (only
+  when `repro_on_request` is on).
+- An Incomplete finding shows both buttons in an amber box that says why: Claude's spec could not
+  run, Claude did not attempt one, or nothing has been tried yet.
+- A review now checks every finding on an earlier commit against the PR's head before it builds
+  the page. A finding a later commit fixed is listed as dropped, with "Fixed in <sha>" as the
+  reason, and a note on the fixing commit when the fix belongs in the earlier one. A finding that is
+  still true opens with "Still at head <sha>: ..." whenever a later commit touches the same code,
+  so you no longer have to ask whether the next commit fixed it.
+
 ## 0.6.49
 
 - Each file in a commit has a Viewed checkbox. Ticking it collapses that file's diff, and it stays

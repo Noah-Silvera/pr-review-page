@@ -1111,7 +1111,7 @@ function findingView(id) {
     h('span', { style: 'font-weight: 500' }, f.subject), provenance(f)) : fields;
   return [crumbs([commitHref(f.commit) ? h('a', { class: 'mono', href: commitHref(f.commit) }, short(f.commit)) : null, pos >= 0 ? `Finding ${pos + 1} of ${all.length}` : 'Finding'],
     prev && `#finding-${prev.id}`, next && `#finding-${next.id}`),
-    ...banners(), head, evidence, code, reproCard(f, locked), ...(onGithub ? [postedThread(f)] : [ghReplies(id), bodyCard]), findingQuestions(f), actionRow(f, st)];
+    ...banners(), head, evidence, code, reproCard(f, locked), ...(onGithub ? [postedThread(f)] : [ghReplies(id), reproAsks(f), bodyCard]), findingQuestions(f), actionRow(f, st)];
 }
 function ghReplies(id) {
   const rs = S.gh[id]?.replies;
@@ -1130,7 +1130,27 @@ function findingQuestions(f) {
     mine.map((t) => threadView(t, false)),
     S.canEdit ? h('div', { class: 'row', style: 'align-items: flex-end; flex-wrap: nowrap' },
       h('label', { class: 'sr', for: `fq-${f.id}` }, 'Question'), q,
-      h('button', { class: 'btn ask small', onclick: () => startThread({ kind: 'finding', finding_id: f.id, commit: f.commit, path: f.file, start: f.start_line || f.line, end: f.line }, q.value) }, 'Ask')) : null);
+      h('button', { class: 'btn ask small', onclick: () => startThread(findingAnchor(f), q.value) }, 'Ask')) : null);
+}
+const findingAnchor = (f) => ({ kind: 'finding', finding_id: f.id, commit: f.commit, path: f.file, start: f.start_line || f.line, end: f.line });
+const REPRO_ASK = 'Write a reproduction spec that proves this problem. Be creative about what makes it show: the data, the order of steps, or the level (request, system or unit) at which the claim becomes a failing assertion.';
+const STEPS_ASK = 'Write manual steps a user can follow to see this problem in the product\'s UI: where to go, what to click or enter with exact values and links, and what they see instead of what they should see. Use a console only for setup the UI cannot do.';
+function reproAsks(f) {
+  if (!S.canEdit) return null;
+  const r = S.repro[f.id];
+  const hasSteps = !!String(f.reproduction_steps || '').trim(), hasSpec = ['reproduced', 'not_reproduced'].includes(r?.verdict);
+  if (hasSteps && hasSpec) return null;
+  const hold = 'Holds a question for Claude; it goes with your next “Copy prompt”';
+  const buttons = h('div', { class: 'row', style: 'justify-content: flex-end; gap: 8px' },
+    hasSteps ? null : h('button', { class: 'btn ask small', title: hold, onclick: () => startThread(findingAnchor(f), STEPS_ASK) }, 'Ask for reproduction steps'),
+    hasSpec ? null : h('button', { class: 'btn ask small', title: hold, onclick: () => startThread(findingAnchor(f), REPRO_ASK) }, 'Ask for reproduction spec'));
+  if (!incomplete(f)) return buttons;
+  const why = r?.verdict === 'could_not_check' ? 'Claude’s spec could not run, and there are no reproduction steps.'
+    : r?.verdict === 'not_attempted' ? 'Claude did not attempt a spec, and there are no reproduction steps.'
+    : 'Nothing has reproduced it yet: no reproduction steps and no spec.';
+  return h('div', { class: 'card pad row', style: 'justify-content: space-between; background: var(--edit-soft); border-color: var(--edit)' },
+    h('span', { style: 'color: var(--edit); font-size: 13px; font-weight: 600' }, `Incomplete: ${why}`),
+    buttons);
 }
 function select(label, id, options, value, disabled, onchange) {
   return h('label', { class: 'field', for: id }, label,
