@@ -3,6 +3,14 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.6.57
+
+- `findings link` links gem constants (`Faraday::ConnectionFailed`, `Spree::RefundReason`) to their definition
+  line on GitHub, at the exact version or revision `Gemfile.lock` pins. It finds the gem by indexing every public
+  gem in the lockfile once, so it needs no config. The first run on a machine downloads them, about 150 MB for
+  marketplace, and keeps only a small index under `~/.cache/framework-review-page/gems/`. Private gems (Sidekiq
+  Enterprise) and network failures leave the reference as plain text with the reason.
+
 ## 0.6.56
 
 - A finding's line is now a line of its own commit. `build` maps the head line in `findings.json` onto the

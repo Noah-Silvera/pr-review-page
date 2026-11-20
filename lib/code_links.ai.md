@@ -15,8 +15,19 @@
 - **Every link is checked on GitHub before it is written.** `findings link` asks the contents API once per commit and file for the blob sha and keeps the link only when it equals the blob read locally. A 404 (commit never pushed, or dropped after a force-push) gives `not on GitHub`; any other failure gives `could not check GitHub`. So with GitHub unreachable a run links nothing. `CodeLinks` without `check:` (its unit tests) skips this.
 - **Not linked:** fenced code, existing links, URLs, and spans with other words in them. A second run changes nothing.
 
-## Not done (layer 2 and later)
+## Gem constants (`gem_links.rb`, `gem_index.rb`, `gem_sources.rb`)
 
-- Gem constants (`Faraday::ConnectionFailed`) via `Gemfile.lock`.
-- Method references (`Foo#bar`).
+- **Only a fallback.** A `::` constant that the repository does not define, with a `Gemfile.lock` at the finding's commit, goes to `GemLinks#resolve`; nothing the repository links changes.
+- **The defining gem comes from the gems, not from names or config.** Every public gem in the lockfile is indexed once per name and version (full constant name → file and line). That is how `Spree::Refund` finds solidus_core with no mapping. Rubygems gems come from their `.gem`, `GIT` gems from the GitHub tarball at their lockfile revision.
+- **Archives are data.** They are streamed through `TarReader` and never extracted or run. Only the index is cached, as JSON under `$XDG_CACHE_HOME/framework-review-page/gems/`. Names, versions and repos with `..` or odd characters are never fetched, because they become URLs and cache paths.
+- **The link line comes from GitHub.** A rubygems gem links at the commit of tag `v<version>` (else `<version>`) in the repo its `source_code_uri`/`homepage_uri` names. The line is found by indexing that GitHub tree, so a monorepo path (`core/app/models/spree/refund.rb`) needs no mapping. A `GIT` gem links at its lockfile revision.
+- **Unique or nothing.** Several definitions resolve to the conventionally named file only when exactly one is.
+- **Failures cost links, never the run.**
+  - Reasons: `no public source` (a private remote such as Sidekiq Enterprise), `no GitHub source`, `no tag`, `not on GitHub at <tag>`, `could not fetch <gem>`.
+  - Fetch failures are never cached, so the next run retries.
+  - The GitHub blob check applies to gem links too, against the gem's repo.
+
+## Not done (layer 3)
+
+- Line numbers in files the PR changed, short references (`:40`, `line 68`), methods (`Foo#bar`), `CONST`, bare class names in prose, repro spec paths, and page mode (`findings link --page`).
 - Plan: `~/.claude/plans/review-page-code-links/plan.md`.

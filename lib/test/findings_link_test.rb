@@ -1,4 +1,6 @@
 require_relative 'code_links_fixture'
+require_relative 'code_links_gem_fixture'
+require_relative 'gem_archive_fixture'
 require_relative '../findings_link'
 
 class FindingsLinkTest < Minitest::Test
@@ -9,10 +11,13 @@ class FindingsLinkTest < Minitest::Test
     @tmp = Dir.mktmpdir
     @state_home = ENV.fetch('XDG_STATE_HOME', nil)
     ENV['XDG_STATE_HOME'] = File.join(@tmp, 'state')
+    @cache_home = ENV.fetch('XDG_CACHE_HOME', nil)
+    ENV['XDG_CACHE_HOME'] = File.join(@tmp, 'cache')
   end
 
   def teardown
     @state_home ? ENV['XDG_STATE_HOME'] = @state_home : ENV.delete('XDG_STATE_HOME')
+    @cache_home ? ENV['XDG_CACHE_HOME'] = @cache_home : ENV.delete('XDG_CACHE_HOME')
     FileUtils.rm_rf(@tmp)
   end
 
@@ -236,5 +241,53 @@ class FindingsLinkTest < Minitest::Test
     error = assert_raises(Refused) { FindingsLink.run(['--findings', in_file, '--out', out_file, '--key', 'acme/shop/7', '--head', repo.head], github_for: github) }
 
     assert_equal FindingsLink::USAGE, error.message
+  end
+
+  def gem_repo = CodeLinksGemFixture.repo
+
+  def link_with_gems(fetcher, github_for, text, repo: gem_repo, commit: repo.head)
+    File.write(in_file, JSON.generate(doc([finding('g1', commit:, discussion: text)])))
+    capture_io { FindingsLink.run(['--findings', in_file, '--out', out_file, '--git-dir', repo.git_dir, '--head', repo.head, '--base', repo.base, '--report', report_file], github_for:, gem_fetcher: fetcher) }
+    JSON.parse(File.read(out_file))['findings'].first['discussion']
+  end
+
+  def clients_by_repo(asked, sha_of: ->(_path) { GenerateReviewArtifact::GemIndex.blob_sha(GemArchiveFixture::ERROR_SOURCE) })
+    lambda do |name|
+      client = Object.new
+      client.define_singleton_method(:rest) do |request|
+        asked << [name, request]
+        { 'sha' => sha_of.call(request) }
+      end
+      client
+    end
+  end
+
+  def test_a_gem_constant_is_linked_and_checked_against_the_gem_repository
+    asked = []
+    text = link_with_gems(GemArchiveFixture.faraday_fetcher, clients_by_repo(asked), 'raised `Faraday::ConnectionFailed`')
+
+    assert_equal "raised [`Faraday::ConnectionFailed`](https://github.com/lostisland/faraday/blob/#{'a' * 40}/lib/faraday/error.rb#L5)", text
+    assert_equal [['lostisland/faraday', "contents/lib/faraday/error.rb?ref=#{'a' * 40}"]], asked
+  end
+
+  def test_a_gem_link_github_does_not_have_is_left_unlinked
+    text = link_with_gems(GemArchiveFixture.faraday_fetcher, clients_by_repo([], sha_of: ->(_path) { 'f' * 40 }), 'raised Faraday::ConnectionFailed')
+
+    assert_equal 'raised Faraday::ConnectionFailed', text
+    assert_equal [{ 'ref' => 'Faraday::ConnectionFailed', 'reason' => 'not on GitHub', 'id' => 'g1', 'field' => 'discussion' }], JSON.parse(File.read(report_file))['unlinked']
+  end
+
+  def test_the_gem_cache_lives_under_the_cache_home
+    link_with_gems(GemArchiveFixture.faraday_fetcher, clients_by_repo([]), 'Faraday::ConnectionFailed')
+
+    assert_equal ["github/lostisland/faraday/#{'a' * 40}.json", 'rubygems/faraday-2.14.0.json'], Dir.glob('**/*.json', base: File.join(@tmp, 'cache', 'framework-review-page', 'gems')).sort
+  end
+
+  def test_without_a_gemfile_lock_no_gem_fetch_happens
+    fetcher = GemArchiveFixture.faraday_fetcher
+    text = link_with_gems(fetcher, github, 'raised Faraday::ConnectionFailed', repo:, commit: repo.head)
+
+    assert_equal 'raised Faraday::ConnectionFailed', text
+    assert_empty fetcher.calls
   end
 end

@@ -1,5 +1,8 @@
 require_relative 'code_links_fixture'
+require_relative 'code_links_gem_fixture'
+require_relative 'gem_archive_fixture'
 require_relative '../code_links'
+require_relative '../gem_links'
 
 class CodeLinksTest < Minitest::Test
   Refused = GenerateReviewArtifact::Commands::Refused
@@ -339,5 +342,109 @@ class CodeLinksTest < Minitest::Test
     assert_raises(Refused) { GenerateReviewArtifact::CodeLinks.new(git_dir: repo.git_dir, repo: 'acme/shop', head: repo.head, base: repo.base, main: missing) }
     assert_raises(Refused) { GenerateReviewArtifact::CodeLinks.new(git_dir: repo.git_dir, repo: 'acme/shop', head: '--bad', base: repo.base) }
     assert_raises(Refused) { GenerateReviewArtifact::CodeLinks.new(git_dir: File.join(repo.dir, 'nope'), repo: 'acme/shop', head: repo.head, base: repo.base) }
+  end
+
+  GEM_BLOB = 'https://github.com/lostisland/faraday/blob/%s/lib/faraday/error.rb'
+
+  def gem_repo = CodeLinksGemFixture.repo
+
+  def with_gems(fetcher = GemArchiveFixture.faraday_fetcher, repo: gem_repo, check: nil)
+    Dir.mktmpdir do |cache|
+      gems = GenerateReviewArtifact::GemLinks.new(fetcher:, cache_dir: cache)
+      yield GenerateReviewArtifact::CodeLinks.new(git_dir: repo.git_dir, repo: 'acme/shop', head: repo.head, base: repo.base, gems:, check:), fetcher
+    end
+  end
+
+  def test_a_gem_constant_links_to_its_definition_on_github
+    with_gems do |links, _|
+      result = links.rewrite('`Faraday::ConnectionFailed` and Faraday::Error')
+
+      assert_equal "[`Faraday::ConnectionFailed`](#{format(GEM_BLOB, 'a' * 40)}#L5) and [Faraday::Error](#{format(GEM_BLOB, 'a' * 40)}#L2)", result['text']
+      assert_empty result['unlinked']
+    end
+  end
+
+  def test_a_gem_constant_the_lockfile_gems_do_not_define_stays_not_found
+    with_gems do |links, _|
+      assert_equal [{ 'ref' => 'Faraday::Missing', 'reason' => 'not found' }], links.rewrite('Faraday::Missing')['unlinked']
+    end
+  end
+
+  def test_a_gem_reason_is_reported_as_the_unlinked_reason
+    with_gems do |links, _|
+      assert_equal [{ 'ref' => 'Sidekiq::Limiter', 'reason' => 'no public source: sidekiq-ent' }], links.rewrite('Sidekiq::Limiter')['unlinked']
+    end
+  end
+
+  def test_a_gem_constant_without_a_namespace_never_asks_the_gems
+    with_gems do |links, fetcher|
+      assert_equal [{ 'ref' => '`Error`', 'reason' => 'not found' }], links.rewrite('`Error`')['unlinked']
+      assert_empty fetcher.calls
+    end
+  end
+
+  def test_repository_constants_never_ask_the_gems
+    with_gems do |links, fetcher|
+      assert_equal "[Shop::Order](https://github.com/acme/shop/blob/#{gem_repo.head}/app/models/shop/order.rb#L2)", links.rewrite('Shop::Order')['text']
+      assert_empty fetcher.calls
+    end
+  end
+
+  def test_ambiguous_and_undefined_repository_constants_never_ask_the_gems
+    with_gems do |links, fetcher|
+      assert_equal [{ 'ref' => 'Shop::Twin', 'reason' => 'ambiguous: 2 candidates' }, { 'ref' => 'Shop::Empty', 'reason' => 'no definition' }], links.rewrite('Shop::Twin and Shop::Empty')['unlinked']
+      assert_empty fetcher.calls
+    end
+  end
+
+  def test_without_a_gemfile_lock_at_the_commit_the_gems_are_not_asked
+    with_gems do |links, fetcher|
+      assert_equal [{ 'ref' => 'Faraday::ConnectionFailed', 'reason' => 'not found' }], links.rewrite('Faraday::ConnectionFailed', at: gem_repo.base)['unlinked']
+      assert_empty fetcher.calls
+    end
+  end
+
+  def test_without_a_gemfile_lock_anywhere_the_gems_are_not_asked
+    fetcher = GemArchiveFixture.faraday_fetcher
+    with_gems(fetcher, repo: repo) do |links, _|
+      assert_equal [{ 'ref' => 'Faraday::ConnectionFailed', 'reason' => 'not found' }], links.rewrite('Faraday::ConnectionFailed')['unlinked']
+    end
+    assert_empty fetcher.calls
+  end
+
+  def test_without_gems_a_gem_constant_stays_not_found
+    result = GenerateReviewArtifact::CodeLinks.new(git_dir: gem_repo.git_dir, repo: 'acme/shop', head: gem_repo.head, base: gem_repo.base).rewrite('Faraday::ConnectionFailed')
+
+    assert_equal [{ 'ref' => 'Faraday::ConnectionFailed', 'reason' => 'not found' }], result['unlinked']
+  end
+
+  def test_gem_links_go_through_the_check_with_the_gem_repository_and_blob
+    asked = []
+    check = lambda do |*args|
+      asked << args
+      nil
+    end
+    with_gems(check:) do |links, _|
+      links.rewrite('Faraday::ConnectionFailed and Faraday::ConnectionFailed and Faraday::Error')
+    end
+
+    assert_equal [['lostisland/faraday', 'a' * 40, 'lib/faraday/error.rb', GenerateReviewArtifact::GemIndex.blob_sha(GemArchiveFixture::ERROR_SOURCE)]], asked
+  end
+
+  def test_a_gem_link_the_check_rejects_is_left_unlinked
+    with_gems(check: ->(*) { 'not on GitHub' }) do |links, _|
+      result = links.rewrite('Faraday::ConnectionFailed')
+
+      assert_empty result['links']
+      assert_equal [{ 'ref' => 'Faraday::ConnectionFailed', 'reason' => 'not on GitHub' }], result['unlinked']
+    end
+  end
+
+  def test_a_gem_link_is_idempotent
+    with_gems do |links, _|
+      first = links.rewrite('Faraday::ConnectionFailed')
+
+      assert_empty links.rewrite(first['text'])['links']
+    end
   end
 end

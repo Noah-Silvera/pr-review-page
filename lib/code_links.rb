@@ -22,7 +22,7 @@ module GenerateReviewArtifact
     }x
     FENCE_OPEN = /\A {0,3}(`{3,}(?=[^`]*\z)|~{3,})/
 
-    def initialize(git_dir:, repo:, head:, base:, main: nil, check: nil)
+    def initialize(git_dir:, repo:, head:, base:, main: nil, check: nil, gems: nil)
       raise Refused, "no git directory at #{git_dir}" unless File.directory?(git_dir)
 
       @git_dir = git_dir
@@ -35,6 +35,7 @@ module GenerateReviewArtifact
       @trees = {}
       @commits = {}
       @check = check
+      @gems = gems
       @checked = {}
     end
 
@@ -111,16 +112,25 @@ module GenerateReviewArtifact
     def resolve(ref)
       @resolved[[@at, *ref.to_a.first(4)]] ||= begin
         target, reason = ref.kind == :path ? resolve_path(ref) : resolve_constant(ref)
-        target ? on_github(*target) : [nil, reason]
+        case target
+        when Hash then permalink(target['repo'], target['sha'], target['path'], target['blob'], target['anchor'])
+        when Array then on_github(*target)
+        else [nil, reason]
+        end
       end
     end
 
     def on_github(path, anchor)
       sha = @main && main_tree[path] == at_tree[path] ? @main : @at
-      @checked[[sha, path]] = @check&.call(@repo, sha, path, at_tree[path]) unless @checked.key?([sha, path])
-      return [nil, @checked[[sha, path]]] if @checked[[sha, path]]
+      permalink(@repo, sha, path, at_tree[path], anchor)
+    end
 
-      ["https://github.com/#{@repo}/blob/#{sha}/#{path.split('/').map { ERB::Util.url_encode(it) }.join('/')}#{anchor}", nil]
+    def permalink(repo, sha, path, blob, anchor)
+      key = [repo, sha, path]
+      @checked[key] = @check&.call(repo, sha, path, blob) unless @checked.key?(key)
+      return [nil, @checked[key]] if @checked[key]
+
+      ["https://github.com/#{repo}/blob/#{sha}/#{path.split('/').map { ERB::Util.url_encode(it) }.join('/')}#{anchor}", nil]
     end
 
     def resolve_path(ref)
@@ -163,7 +173,11 @@ module GenerateReviewArtifact
       roots = %r{\A(?:.*/)?(?:lib|app/[^/]+(?:/concerns)?)/#{Regexp.escape(relative)}\z}
       found = at_tree.keys.grep(roots)
       found = at_tree.keys.grep(%r{(?:\A|/)#{Regexp.escape(relative)}\z}) if found.empty?
-      return [nil, 'not found'] if found.empty?
+      if found.empty?
+        return [nil, 'not found'] unless @gems && ref.name.include?('::') && at_tree.key?('Gemfile.lock')
+
+        return @gems.resolve(ref.name, contents('Gemfile.lock'))
+      end
       return [nil, "ambiguous: #{found.size} candidates"] if found.size > 1
 
       path = found.first

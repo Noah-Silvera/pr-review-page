@@ -3,6 +3,7 @@ require 'optparse'
 require_relative 'code_links'
 require_relative 'commands'
 require_relative 'findings_merge'
+require_relative 'gem_links'
 require_relative 'github'
 require_relative 'repro_vcs'
 require_relative 'schema'
@@ -17,7 +18,7 @@ module GenerateReviewArtifact
 
     module_function
 
-    def run(arguments, github_for: ->(repo) { GitHub.new(repo) })
+    def run(arguments, github_for: ->(repo) { GitHub.new(repo) }, gem_fetcher: GemLinks::Fetcher.new)
       options = {}
       rest = OptionParser.new do |o|
         %w[findings out key git-dir head base main report].each { |name| o.on("--#{name} VALUE") { options[name] = it } }
@@ -33,7 +34,8 @@ module GenerateReviewArtifact
       repo = pr&.dig('repo')
       raise Refused, "#{options['findings']} has no pr.repo" unless repo.is_a?(String) && !repo.empty?
 
-      code_links = CodeLinks.new(git_dir: options['git-dir'], repo:, head: options['head'], base: options['base'], main: options['main'], check: github_check(github_for.call(repo)))
+      gems = GemLinks.new(fetcher: gem_fetcher, cache_dir: File.join(ENV['XDG_CACHE_HOME'] || File.expand_path('~/.cache'), 'framework-review-page', 'gems'))
+      code_links = CodeLinks.new(git_dir: options['git-dir'], repo:, head: options['head'], base: options['base'], main: options['main'], check: github_check(github_for), gems:)
       result, report = link(doc, code_links)
       problems = Schema.problems(result.merge('pr' => pr))
       raise Refused, problems.join("\n") if problems.any?
@@ -72,8 +74,10 @@ module GenerateReviewArtifact
       File.expand_path(out.strip, dir)
     end
 
-    def github_check(github)
-      lambda do |_repo, sha, path, blob|
+    def github_check(github_for)
+      clients = {}
+      lambda do |repo, sha, path, blob|
+        github = clients[repo] ||= github_for.call(repo)
         github.rest("contents/#{ERB::Util.url_encode(path).gsub('%2F', '/')}?ref=#{sha}")['sha'] == blob ? nil : 'not on GitHub'
       rescue GitHubError => e
         e.message.include?('HTTP 404') ? 'not on GitHub' : 'could not check GitHub'
