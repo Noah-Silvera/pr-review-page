@@ -1111,7 +1111,7 @@ function findingView(id) {
     h('span', { style: 'font-weight: 500' }, f.subject), provenance(f)) : fields;
   return [crumbs([commitHref(f.commit) ? h('a', { class: 'mono', href: commitHref(f.commit) }, short(f.commit)) : null, pos >= 0 ? `Finding ${pos + 1} of ${all.length}` : 'Finding'],
     prev && `#finding-${prev.id}`, next && `#finding-${next.id}`),
-    ...banners(), head, evidence, code, reproCard(f, locked), ...(onGithub ? [postedThread(f)] : [ghReplies(id), reproAsks(f), bodyCard]), findingQuestions(f), actionRow(f, st)];
+    ...banners(), head, code, ...(onGithub ? [postedThread(f)] : [ghReplies(id), bodyCard]), evidence, reproCard(f, locked), ...(onGithub ? [] : [reproAsks(f)]), findingQuestions(f), actionRow(f, st)];
 }
 function ghReplies(id) {
   const rs = S.gh[id]?.replies;

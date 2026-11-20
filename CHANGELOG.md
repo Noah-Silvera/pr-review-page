@@ -3,6 +3,11 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.6.53
+
+- A finding's page now reads code, comment, Impact and reproduction, then the reproduction spec and the
+  buttons that ask for steps or a spec. Impact used to sit above the code and the spec above the comment.
+
 ## 0.6.52
 
 - The files, lines and classes a finding names now link to GitHub, in the posted comment as well as on the
