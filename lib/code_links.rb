@@ -21,6 +21,10 @@ module GenerateReviewArtifact
       |(?<![\w])(?<const>[A-Z]\w*(?:::[A-Z]\w*)+)(?!\w)
     }x
     FENCE_OPEN = /\A {0,3}(`{3,}(?=[^`]*\z)|~{3,})/
+    SENTENCE_END = /[.!?](?=\s|\z)/
+    COMMIT_TOKEN = /(?<!\w)(?<hex>\h{7,40})(?<parent>\^)?(?!\w)/
+    IDENTIFIER = /[A-Za-z_$][\w$]*/
+    IDENTIFIER_STOPLIST = %w[this self return true false null nil undefined const let var def end await async new function class module].freeze
 
     def initialize(git_dir:, repo:, head:, base:, main: nil, check: nil, gems: nil)
       raise Refused, "no git directory at #{git_dir}" unless File.directory?(git_dir)
@@ -34,6 +38,7 @@ module GenerateReviewArtifact
       @resolved = {}
       @trees = {}
       @commits = {}
+      @parents = {}
       @check = check
       @gems = gems
       @checked = {}
@@ -67,7 +72,7 @@ module GenerateReviewArtifact
         next match[0] unless ref
 
         original = ref.tail ? match[0] : match[0].delete_suffix(match[:tail].to_s)
-        url, reason = resolve(ref)
+        url, reason = resolve(ref, sentence_at(line, match.begin(0), match.end(0)))
         if url
           links << { 'ref' => original, 'url' => url }
           "[#{original}](#{url})#{match[0][original.size..]}"
@@ -109,9 +114,15 @@ module GenerateReviewArtifact
       Ref.new(:path, file, first&.to_i, last&.to_i, tail)
     end
 
-    def resolve(ref)
-      @resolved[[@at, *ref.to_a.first(4)]] ||= begin
-        target, reason = ref.kind == :path ? resolve_path(ref) : resolve_constant(ref)
+    def sentence_at(line, from, to)
+      ends = line.enum_for(:scan, SENTENCE_END).map { Regexp.last_match.begin(0) }
+      start = (ends.select { it < from }.max || -1) + 1
+      line[start..(ends.find { it >= to } || line.size - 1)]
+    end
+
+    def resolve(ref, sentence)
+      @resolved[[@at, *ref.to_a.first(4), (sentence if ref.kind == :path && ref.first)]] ||= begin
+        target, reason = ref.kind == :path ? resolve_path(ref, sentence) : resolve_constant(ref)
         case target
         when Hash then permalink(target['repo'], target['sha'], target['path'], target['blob'], target['anchor'])
         when Array then on_github(*target)
@@ -133,18 +144,71 @@ module GenerateReviewArtifact
       ["https://github.com/#{repo}/blob/#{sha}/#{path.split('/').map { ERB::Util.url_encode(it) }.join('/')}#{anchor}", nil]
     end
 
-    def resolve_path(ref)
+    def resolve_path(ref, sentence)
       path, reason = find_path(ref.name)
       return [nil, reason] unless path
 
       first = ref.first
       return [[path, ''], nil] unless first
-      return [nil, 'lines differ between the finding commit and head'] unless at_tree[path] == tree(@head)[path]
 
       last = ref.last || first
-      return [nil, 'lines outside the file'] unless first >= 1 && last >= first && last <= line_count(path)
+      return [nil, 'lines outside the file'] unless first >= 1 && last >= first
 
-      [[path, first == last ? "#L#{first}" : "#L#{first}-L#{last}"], nil]
+      sha = @at
+      sha, reason = pick_version(path, first, last, sentence) unless at_tree[path] == tree(@head)[path]
+      return [nil, reason] unless sha
+      return [nil, 'lines outside the file'] unless last <= line_count(path, sha)
+
+      anchor = first == last ? "#L#{first}" : "#L#{first}-L#{last}"
+      return [[path, anchor], nil] if sha == @at
+
+      blob = tree(sha)[path]
+      [{ 'repo' => @repo, 'sha' => @main && main_tree[path] == blob ? @main : sha, 'path' => path, 'blob' => blob, 'anchor' => anchor }, nil]
+    end
+
+    def pick_version(path, first, last, sentence)
+      versions = [@at, @head, parent_of(@at)].compact.uniq.select { tree(it).key?(path) }.group_by { tree(it)[path] }.values
+      commits = named_commits(sentence)
+      named = versions.select { (it & commits).any? }
+      return [named.first.first, nil] if named.size == 1
+      return [nil, 'version unclear'] if named.size > 1
+
+      cited = versions.map { cited_lines(path, it.first, first, last) }
+      return [@at, nil] if cited.none?(&:nil?) && cited.uniq.size == 1
+
+      words = identifiers(sentence)
+      pattern = /(?<![\w$])(?:#{words.map { Regexp.escape(it) }.join('|')})(?![\w$])/
+      matching = words.empty? ? [] : versions.select { contents(path, it.first).lines[(first - 1)..(last - 1)].to_a.any? { |text| text.match?(pattern) } }
+      matching.size == 1 ? [matching.first.first, nil] : [nil, 'version unclear']
+    end
+
+    def named_commits(sentence)
+      sentence.to_s.scan(COMMIT_TOKEN).filter_map do |hex, parent|
+        sha = rev_parse("#{hex}^{commit}")
+        parent && sha ? rev_parse("#{sha}^") : sha
+      end
+    end
+
+    def identifiers(sentence)
+      sentence.to_s.scan(/`[^`\n]+`/).filter_map do |span|
+        content = span[1..-2].strip
+        inner = content.match(SPAN_PATH)
+        next if inner && extensions.include?(inner[:ext])
+
+        content.scan(IDENTIFIER).select { it.size >= 3 && !IDENTIFIER_STOPLIST.include?(it) }
+      end.flatten.uniq
+    end
+
+    def cited_lines(path, sha, first, last)
+      lines = contents(path, sha).lines
+      lines[(first - 1)..(last - 1)] if lines.size >= last
+    end
+
+    def parent_of(sha) = @parents.fetch(sha) { @parents[sha] = rev_parse("#{sha}^") }
+
+    def rev_parse(spec)
+      out, _, status = Open3.capture3('git', '--git-dir', @git_dir, 'rev-parse', '--verify', '--quiet', spec)
+      status.success? ? out.strip : nil
     end
 
     def find_path(name)
@@ -188,9 +252,9 @@ module GenerateReviewArtifact
 
     def underscore(segment) = segment.gsub(/([A-Z\d]+)([A-Z][a-z])/, '\1_\2').gsub(/([a-z\d])([A-Z])/, '\1_\2').downcase
 
-    def line_count(path) = contents(path).lines.size
+    def line_count(path, sha = @at) = contents(path, sha).lines.size
 
-    def contents(path) = @blobs[at_tree.fetch(path)] ||= git('cat-file', '-p', at_tree.fetch(path)).force_encoding(Encoding::UTF_8).scrub
+    def contents(path, sha = @at) = @blobs[tree(sha).fetch(path)] ||= git('cat-file', '-p', tree(sha).fetch(path)).force_encoding(Encoding::UTF_8).scrub
 
     def extensions = @extensions ||= (COMMON_EXTENSIONS + tree(@head).keys.map { File.extname(it).delete_prefix('.') }).reject(&:empty?).uniq
 

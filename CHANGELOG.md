@@ -3,6 +3,13 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.6.60
+
+- Line references in a file the PR changed (`app/x.rb:12`) now link when the sentence says which version
+  they mean: a commit sha in the same sentence, lines that read the same in the finding's commit, its parent
+  and the head, or a backticked name that only one version's lines contain. Otherwise they stay plain text
+  with the reason `version unclear`, which replaces `lines differ between the finding commit and head`.
+
 ## 0.6.59
 
 - A repro's "Reproduced by", "Checked by" and "Tried without the code by" link in a finding comment now

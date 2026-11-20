@@ -230,7 +230,7 @@ class CodeLinksTest < Minitest::Test
   end
 
   def test_lines_in_a_file_that_differs_between_the_given_commit_and_head_are_left_unlinked
-    assert_equal [{ 'ref' => 'app/models/shifted.rb:2', 'reason' => 'lines differ between the finding commit and head' }], links.rewrite('app/models/shifted.rb:2', at: repo.first)['unlinked']
+    assert_equal [{ 'ref' => 'app/models/shifted.rb:5', 'reason' => 'version unclear' }], links.rewrite('app/models/shifted.rb:5', at: repo.first)['unlinked']
     assert_equal [head_blob('app/models/shifted.rb', '#L2')], links.rewrite('app/models/shifted.rb:2')['links'].map { it['url'] }
   end
 

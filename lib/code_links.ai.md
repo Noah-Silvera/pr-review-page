@@ -5,7 +5,11 @@
 ## Rules that look like bugs but are not
 
 - **Only unique matches link.** A reference that resolves to zero or several files stays plain text and goes in the report. A wrong link is worse than none.
-- **Line numbers link only when the file is identical at the finding's commit and the head.** Past reviews cite lines at either commit, and the text never says which. In the 2026-11-20 backtest, choosing either commit gave wrong lines.
+- **Line numbers in a file that differs between commits link only when the sentence settles the version.** The candidates are the finding commit, its parent and the head; past reviews cite lines at any of them and seldom say which. In order:
+  1. A sha in the same sentence (`<sha>^` for its parent) that names exactly one candidate version wins. A sha naming a commit that is not a candidate counts for nothing.
+  2. If the cited lines read the same in every version, the link goes to the finding commit.
+  3. Otherwise a backticked identifier (3+ characters, not a keyword) in the sentence must appear in the cited lines of exactly one version.
+  Anything else is `version unclear`. A sentence ends at `.`, `!` or `?` before whitespace and never spans lines, so a sha or identifier in the next sentence does not count. A file identical at the finding commit and the head skips all of this.
 - **Link target sha:** the `--main` sha when the file's blob there equals its blob at `at`, otherwise `at`. It is never a branch name.
 - **Path resolution order:**
   1. The exact path.
@@ -44,5 +48,5 @@
 
 ## Not done (rest of layer 3)
 
-- Line numbers in files the PR changed, short references (`:40`, `line 68`), methods (`Foo#bar`), `CONST`, bare class names in prose, repro spec paths.
+- Short references (`:40`, `line 68`), methods (`Foo#bar`), `CONST`, bare class names in prose, repro spec paths.
 - Plan: `~/.claude/plans/review-page-code-links/plan.md`.
