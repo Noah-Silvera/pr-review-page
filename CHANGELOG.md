@@ -3,6 +3,14 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.6.55
+
+- Edits on the review page no longer get lost when you switch to GitHub preview or the change view
+  right after typing. The page used to show the last saved copy until the save landed, and typing
+  over that copy saved the old text over your edit. Edits to two fields of one finding within half
+  a second now both save; the second used to cancel the first. Republish a page
+  (`publish --replace --page-only`) to get the fix.
+
 ## 0.6.54
 
 - `findings link` checks every link on GitHub before writing it, and leaves a reference as plain text when

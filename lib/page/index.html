@@ -368,9 +368,29 @@ async function write(path, data, mode = 'update', opts) {
 }
 function flash(text) { S.flash = text; render(); setTimeout(() => { if (S.flash === text) { S.flash = ''; render(); } }, 5000); }
 const debounced = {};
+const drafts = {};
+const overlay = (path, data) => (drafts[path] ? { ...data, ...drafts[path] } : data);
 function saveSoon(path, data, save = write) {
-  clearTimeout(debounced[path]);
-  debounced[path] = setTimeout(() => save(path, data), 600);
+  drafts[path] = { ...drafts[path], ...data };
+  const [collection, id] = path.split('/');
+  if (['findings', 'assess'].includes(collection) && S[collection]?.[id]) S[collection][id] = { ...S[collection][id], ...data };
+  clearTimeout(debounced[path]?.timer);
+  debounced[path] = { save, timer: setTimeout(() => saveDraft(path), 600) };
+}
+function saveDraft(path) {
+  const pending = debounced[path];
+  if (!pending) return;
+  clearTimeout(pending.timer);
+  delete debounced[path];
+  pending.save(path, { ...drafts[path] });
+}
+const saveDrafts = () => Object.keys(debounced).forEach(saveDraft);
+function settle(path, data) {
+  const draft = drafts[path];
+  if (!draft || debounced[path]) return overlay(path, data);
+  for (const k of Object.keys(draft)) if (data?.[k] === draft[k]) delete draft[k];
+  if (!Object.keys(draft).length) delete drafts[path];
+  return overlay(path, data);
 }
 function writeSubmit(_path, data) {
   return S.submit ? write('review/submit', data) : write('review/submit', { want: 'none', event: 'COMMENT', body: '', ...data }, 'set');
@@ -1094,7 +1114,7 @@ function findingView(id) {
     excerpt(f)) : null;
   const tabs = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Comment view' },
     [['edit', 'Edit'], ['preview', 'GitHub preview'], ['changes', 'Changes vs Claude’s draft']].filter(([k]) => k !== 'changes' || f.claude_body)
-      .map(([k, label]) => h('button', { role: 'tab', 'aria-selected': String(S.bodyTab === k), onclick: () => { S.bodyTab = k; render(); } }, label)));
+      .map(([k, label]) => h('button', { role: 'tab', 'aria-selected': String(S.bodyTab === k), onclick: () => { saveDrafts(); S.bodyTab = k; render(); } }, label)));
   const bodyView = S.bodyTab === 'preview' ? mdLite(f.body, f)
     : S.bodyTab === 'changes' && f.claude_body ? lineDiff(f.claude_body, f.body)
     : h('div', { class: 'stack', style: 'gap: 6px' }, h('label', { class: 'sr', for: 'f-body' }, 'Comment body'),
@@ -1290,7 +1310,7 @@ function reviewView() {
   const finalizable = all.filter((f) => f.decision !== 'dropped' && ghState(f) !== 'posted' && f.source !== 'github');
   const unproven = [...inReview, ...postNow].filter(incomplete);
   const replies = queuedReplies();
-  const sub = S.submit || {};
+  const sub = overlay('review/submit', S.submit || {});
   const waiting = sub.want === 'submitted' && sub.requested_at && sub.requested_at !== S.snapshot?.last_submit_handled;
   const pending = S.snapshot?.pending_review;
   const ev = sub.event || 'COMMENT';
@@ -1422,16 +1442,16 @@ async function boot() {
   S.canEdit = !!(user && await user.canEdit());
   if (!db) { render(); return; }
   const onErr = (e) => { S.flash = `Live updates stopped (${e?.code}). Reload the page.`; render(); };
-  db.collection('findings').onSnapshot((snap) => { S.findings = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
+  db.collection('findings').onSnapshot((snap) => { S.findings = Object.fromEntries(snap.docs.map((d) => [d.id, settle(`findings/${d.id}`, d.data())])); soon(); }, onErr);
   db.collection('threads').onSnapshot((snap) => { S.threads = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
   db.collection('round').onSnapshot((snap) => { S.rounds = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
-  db.collection('assess').onSnapshot((snap) => { S.assess = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
+  db.collection('assess').onSnapshot((snap) => { S.assess = Object.fromEntries(snap.docs.map((d) => [d.id, settle(`assess/${d.id}`, d.data())])); soon(); }, onErr);
   db.collection('gh_reply').onSnapshot((snap) => { S.ghReply = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
   db.collection('repro').onSnapshot((snap) => { S.repro = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
   db.collection('viewed').onSnapshot((snap) => { S.viewed = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
   db.collection('gh').onSnapshot((snap) => { S.gh = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
   db.doc('review/meta').onSnapshot((d) => { S.meta = d.exists ? d.data() : null; soon(); }, onErr);
-  db.doc('review/submit').onSnapshot((d) => { S.submit = d.exists ? d.data() : null; soon(); }, onErr);
+  db.doc('review/submit').onSnapshot((d) => { S.submit = d.exists ? d.data() : null; settle('review/submit', S.submit); soon(); }, onErr);
   db.doc('github/snapshot').onSnapshot((d) => { S.snapshot = d.exists ? d.data() : null; soon(); }, onErr);
   render();
 }
