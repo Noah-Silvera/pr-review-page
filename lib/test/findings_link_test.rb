@@ -31,9 +31,9 @@ class FindingsLinkTest < Minitest::Test
 
   def report_file = File.join(@tmp, 'report.json')
 
-  def link(findings, *extra)
+  def link(findings, *extra, github_for: github)
     File.write(in_file, JSON.generate(doc(findings)))
-    printed = capture_io { FindingsLink.run(['--findings', in_file, '--out', out_file, '--git-dir', repo.git_dir, '--head', repo.head, '--base', repo.base, '--main', repo.main, *extra]) }.first
+    printed = capture_io { FindingsLink.run(['--findings', in_file, '--out', out_file, '--git-dir', repo.git_dir, '--head', repo.head, '--base', repo.base, '--main', repo.main, *extra], github_for:) }.first
     [JSON.parse(File.read(out_file)), printed]
   end
 
@@ -91,14 +91,48 @@ class FindingsLinkTest < Minitest::Test
   def test_second_run_changes_nothing
     first, = link([finding('f1', discussion: 'lib/tasks/validate.rake:2 `FooBar`')])
     File.write(in_file, JSON.generate(first))
-    capture_io { FindingsLink.run(['--findings', in_file, '--out', out_file, '--git-dir', repo.git_dir, '--head', repo.head, '--base', repo.base, '--main', repo.main]) }
+    capture_io { FindingsLink.run(['--findings', in_file, '--out', out_file, '--git-dir', repo.git_dir, '--head', repo.head, '--base', repo.base, '--main', repo.main], github_for: github) }
 
     assert_equal first, JSON.parse(File.read(out_file))
   end
 
+  def test_a_link_github_does_not_have_is_left_unlinked
+    missing = ->(_path, ref) { raise GenerateReviewArtifact::GitHubError, "gh: No commit found for the ref #{ref} (HTTP 404)" }
+    result, = link([finding('f1', discussion: 'lib/tasks/validate.rake:2')], '--report', report_file, github_for: github(contents: missing))
+
+    assert_equal 'lib/tasks/validate.rake:2', result['findings'].first['discussion']
+    assert_equal [{ 'ref' => 'lib/tasks/validate.rake:2', 'reason' => 'not on GitHub', 'id' => 'f1', 'field' => 'discussion' }], JSON.parse(File.read(report_file))['unlinked']
+  end
+
+  def test_a_link_whose_file_differs_on_github_is_left_unlinked
+    result, = link([finding('f1', discussion: 'lib/tasks/validate.rake:2')], '--report', report_file, github_for: github(contents: ->(_path, _ref) { { 'sha' => 'f' * 40 } }))
+
+    assert_equal 'lib/tasks/validate.rake:2', result['findings'].first['discussion']
+    assert_equal 'not on GitHub', JSON.parse(File.read(report_file))['unlinked'].first['reason']
+  end
+
+  def test_a_link_github_could_not_be_asked_about_is_left_unlinked
+    failing = ->(_path, _ref) { raise GenerateReviewArtifact::GitHubError, 'gh: Server Error (HTTP 502)' }
+    result, = link([finding('f1', discussion: 'lib/tasks/validate.rake:2')], '--report', report_file, github_for: github(contents: failing))
+
+    assert_equal 'lib/tasks/validate.rake:2', result['findings'].first['discussion']
+    assert_equal 'could not check GitHub', JSON.parse(File.read(report_file))['unlinked'].first['reason']
+  end
+
+  def test_github_is_asked_once_per_file_and_commit
+    asked = []
+    contents = lambda do |path, ref|
+      asked << [path, ref]
+      { 'sha' => `git --git-dir #{repo.git_dir} rev-parse #{ref}:#{path}`.strip }
+    end
+    link([finding('f1', discussion: 'lib/tasks/validate.rake:2 and lib/tasks/validate.rake:3'), finding('f2', suggestion: 'see lib/tasks/validate.rake')], github_for: github(contents:))
+
+    assert_equal [['lib/tasks/validate.rake', repo.main]], asked
+  end
+
   def test_main_is_optional
     File.write(in_file, JSON.generate(doc([finding('f1', discussion: 'lib/tasks/validate.rake')])))
-    capture_io { FindingsLink.run(['--findings', in_file, '--out', out_file, '--git-dir', repo.git_dir, '--head', repo.head, '--base', repo.base]) }
+    capture_io { FindingsLink.run(['--findings', in_file, '--out', out_file, '--git-dir', repo.git_dir, '--head', repo.head, '--base', repo.base], github_for: github) }
 
     assert_includes JSON.parse(File.read(out_file))['findings'].first['discussion'], "/blob/#{repo.head}/lib/tasks/validate.rake"
   end
@@ -106,11 +140,11 @@ class FindingsLinkTest < Minitest::Test
   def test_unknown_option_is_refused
     File.write(in_file, JSON.generate(doc([finding('f1')])))
 
-    assert_raises(Refused) { FindingsLink.run(['--findings', in_file, '--out', out_file, '--git-dir', repo.git_dir, '--head', repo.head, '--base', repo.base, '--bogus', 'x']) }
+    assert_raises(Refused) { FindingsLink.run(['--findings', in_file, '--out', out_file, '--git-dir', repo.git_dir, '--head', repo.head, '--base', repo.base, '--bogus', 'x'], github_for: github) }
   end
 
   def test_missing_required_options_are_refused
-    error = assert_raises(Refused) { FindingsLink.run(['--findings', in_file, '--out', out_file]) }
+    error = assert_raises(Refused) { FindingsLink.run(['--findings', in_file, '--out', out_file], github_for: github) }
 
     assert_includes error.message, 'findings link --findings'
   end
@@ -118,32 +152,39 @@ class FindingsLinkTest < Minitest::Test
   def test_unknown_head_is_refused_and_nothing_is_written
     File.write(in_file, JSON.generate(doc([finding('f1')])))
 
-    assert_raises(Refused) { FindingsLink.run(['--findings', in_file, '--out', out_file, '--git-dir', repo.git_dir, '--head', '1' * 40, '--base', repo.base]) }
+    assert_raises(Refused) { FindingsLink.run(['--findings', in_file, '--out', out_file, '--git-dir', repo.git_dir, '--head', '1' * 40, '--base', repo.base], github_for: github) }
     refute File.exist?(out_file)
   end
 
   def test_missing_findings_file_is_refused
-    assert_raises(Refused) { FindingsLink.run(['--findings', in_file, '--out', out_file, '--git-dir', repo.git_dir, '--head', repo.head, '--base', repo.base]) }
+    assert_raises(Refused) { FindingsLink.run(['--findings', in_file, '--out', out_file, '--git-dir', repo.git_dir, '--head', repo.head, '--base', repo.base], github_for: github) }
   end
 
   def test_findings_without_a_repo_are_refused
     File.write(in_file, JSON.generate(doc([finding('f1')]).merge('pr' => { 'number' => 7 })))
 
-    assert_raises(Refused) { FindingsLink.run(['--findings', in_file, '--out', out_file, '--git-dir', repo.git_dir, '--head', repo.head, '--base', repo.base]) }
+    assert_raises(Refused) { FindingsLink.run(['--findings', in_file, '--out', out_file, '--git-dir', repo.git_dir, '--head', repo.head, '--base', repo.base], github_for: github) }
   end
 
   def test_invalid_findings_are_refused_before_writing
     File.write(in_file, JSON.generate(doc([finding('f1', label: 'bogus')])))
 
-    assert_raises(Refused) { FindingsLink.run(['--findings', in_file, '--out', out_file, '--git-dir', repo.git_dir, '--head', repo.head, '--base', repo.base]) }
+    assert_raises(Refused) { FindingsLink.run(['--findings', in_file, '--out', out_file, '--git-dir', repo.git_dir, '--head', repo.head, '--base', repo.base], github_for: github) }
     refute File.exist?(out_file)
   end
 
-  def github(tip: repo.main)
+  def github(tip: repo.main, contents: nil)
     pulls = { 'head' => { 'sha' => repo.head }, 'base' => { 'sha' => tip } }
     compare = { 'merge_base_commit' => { 'sha' => repo.base } }
+    contents ||= ->(path, ref) { { 'sha' => `git --git-dir #{repo.git_dir} rev-parse #{ref}:#{path}`.strip } }
     fake = Object.new
-    fake.define_singleton_method(:rest) { |path| path == 'pulls/7' ? pulls : compare }
+    fake.define_singleton_method(:rest) do |request|
+      next pulls if request == 'pulls/7'
+      next compare unless request.start_with?('contents/')
+
+      path, ref = request.delete_prefix('contents/').split('?ref=')
+      contents.call(path, ref)
+    end
     ->(_repo) { fake }
   end
 

@@ -3,6 +3,12 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.6.54
+
+- `findings link` checks every link on GitHub before writing it, and leaves a reference as plain text when
+  GitHub does not have that file at that commit (a commit that was never pushed, or was dropped after a
+  force-push). The report gives the reason: `not on GitHub` or `could not check GitHub`.
+
 ## 0.6.53
 
 - A finding's page now reads code, comment, Impact and reproduction, then the reproduction spec and the

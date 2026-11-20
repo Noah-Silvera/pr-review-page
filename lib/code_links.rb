@@ -22,7 +22,7 @@ module GenerateReviewArtifact
     }x
     FENCE_OPEN = /\A {0,3}(`{3,}(?=[^`]*\z)|~{3,})/
 
-    def initialize(git_dir:, repo:, head:, base:, main: nil)
+    def initialize(git_dir:, repo:, head:, base:, main: nil, check: nil)
       raise Refused, "no git directory at #{git_dir}" unless File.directory?(git_dir)
 
       @git_dir = git_dir
@@ -34,6 +34,8 @@ module GenerateReviewArtifact
       @resolved = {}
       @trees = {}
       @commits = {}
+      @check = check
+      @checked = {}
     end
 
     def rewrite(text, at: nil)
@@ -107,7 +109,18 @@ module GenerateReviewArtifact
     end
 
     def resolve(ref)
-      @resolved[[@at, *ref.to_a.first(4)]] ||= ref.kind == :path ? resolve_path(ref) : resolve_constant(ref)
+      @resolved[[@at, *ref.to_a.first(4)]] ||= begin
+        target, reason = ref.kind == :path ? resolve_path(ref) : resolve_constant(ref)
+        target ? on_github(*target) : [nil, reason]
+      end
+    end
+
+    def on_github(path, anchor)
+      sha = @main && main_tree[path] == at_tree[path] ? @main : @at
+      @checked[[sha, path]] = @check&.call(@repo, sha, path, at_tree[path]) unless @checked.key?([sha, path])
+      return [nil, @checked[[sha, path]]] if @checked[[sha, path]]
+
+      ["https://github.com/#{@repo}/blob/#{sha}/#{path.split('/').map { ERB::Util.url_encode(it) }.join('/')}#{anchor}", nil]
     end
 
     def resolve_path(ref)
@@ -115,13 +128,13 @@ module GenerateReviewArtifact
       return [nil, reason] unless path
 
       first = ref.first
-      return [url(path), nil] unless first
+      return [[path, ''], nil] unless first
       return [nil, 'lines differ between the finding commit and head'] unless at_tree[path] == tree(@head)[path]
 
       last = ref.last || first
       return [nil, 'lines outside the file'] unless first >= 1 && last >= first && last <= line_count(path)
 
-      [url(path, first == last ? "#L#{first}" : "#L#{first}-L#{last}"), nil]
+      [[path, first == last ? "#L#{first}" : "#L#{first}-L#{last}"], nil]
     end
 
     def find_path(name)
@@ -156,15 +169,10 @@ module GenerateReviewArtifact
       path = found.first
       definition = /^\s*(class|module)\s+(\S+::)?#{Regexp.escape(segments.last)}\b/
       number = contents(path).lines.index { it.match?(definition) }
-      number ? [url(path, "#L#{number + 1}"), nil] : [nil, 'no definition']
+      number ? [[path, "#L#{number + 1}"], nil] : [nil, 'no definition']
     end
 
     def underscore(segment) = segment.gsub(/([A-Z\d]+)([A-Z][a-z])/, '\1_\2').gsub(/([a-z\d])([A-Z])/, '\1_\2').downcase
-
-    def url(path, anchor = '')
-      sha = @main && main_tree[path] == at_tree[path] ? @main : @at
-      "https://github.com/#{@repo}/blob/#{sha}/#{path.split('/').map { ERB::Util.url_encode(it) }.join('/')}#{anchor}"
-    end
 
     def line_count(path) = contents(path).lines.size
 

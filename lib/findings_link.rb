@@ -33,7 +33,7 @@ module GenerateReviewArtifact
       repo = pr&.dig('repo')
       raise Refused, "#{options['findings']} has no pr.repo" unless repo.is_a?(String) && !repo.empty?
 
-      code_links = CodeLinks.new(git_dir: options['git-dir'], repo:, head: options['head'], base: options['base'], main: options['main'])
+      code_links = CodeLinks.new(git_dir: options['git-dir'], repo:, head: options['head'], base: options['base'], main: options['main'], check: github_check(github_for.call(repo)))
       result, report = link(doc, code_links)
       problems = Schema.problems(result.merge('pr' => pr))
       raise Refused, problems.join("\n") if problems.any?
@@ -70,6 +70,14 @@ module GenerateReviewArtifact
       raise Refused, "#{dir}: no git directory: #{err.strip}" unless status.success? && !out.strip.empty?
 
       File.expand_path(out.strip, dir)
+    end
+
+    def github_check(github)
+      lambda do |_repo, sha, path, blob|
+        github.rest("contents/#{ERB::Util.url_encode(path).gsub('%2F', '/')}?ref=#{sha}")['sha'] == blob ? nil : 'not on GitHub'
+      rescue GitHubError => e
+        e.message.include?('HTTP 404') ? 'not on GitHub' : 'could not check GitHub'
+      end
     end
 
     def commit?(git_dir, sha) = ReproVcs.capture('git', '--git-dir', git_dir, 'cat-file', '-e', "#{sha}^{commit}")[2].success?

@@ -12,6 +12,7 @@
   2. A unique suffix (`...` matches one or more directories).
   3. For a bare file name: the one file the PR changed, else the one file of that name in the tree. Several changed files with that name make it ambiguous; it does not fall back.
 - **Constants:** a backticked constant, or a bare one containing `::`. Bare CamelCase in prose is never linked (Noah's call). The constant's file goes `lib/` or `app/*/` first, then anywhere whose path ends in the namespace plus the name, so `Spree::Refund` cannot land on some other `refund.rb`. The file must contain a `class`/`module` line for the last segment.
+- **Every link is checked on GitHub before it is written.** `findings link` asks the contents API once per commit and file for the blob sha and keeps the link only when it equals the blob read locally. A 404 (commit never pushed, or dropped after a force-push) gives `not on GitHub`; any other failure gives `could not check GitHub`. So with GitHub unreachable a run links nothing. `CodeLinks` without `check:` (its unit tests) skips this.
 - **Not linked:** fenced code, existing links, URLs, and spans with other words in them. A second run changes nothing.
 
 ## Not done (layer 2 and later)
