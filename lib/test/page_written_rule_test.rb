@@ -35,6 +35,12 @@ class PageWrittenRuleTest < Minitest::Test
     assert_includes PAGE, 'Write the comment first'
   end
 
+  def test_the_page_names_the_reply_it_is_waiting_for
+    assert_includes PAGE, 'Your reply'
+    assert_includes PAGE, 'Write the reply first'
+    assert_includes PAGE, 'Write the reply from the verdict and evidence above'
+  end
+
   def test_the_page_rule_gives_the_same_answers_as_the_ruby_rule
     skip 'node is not installed' unless system('command -v node > /dev/null 2>&1')
     source = PAGE[/^function written\(.*?^}$/m]

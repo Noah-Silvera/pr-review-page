@@ -49,7 +49,7 @@
 - **`findings link --key K --page` rewrites live docs.** It covers:
   - findings: the six text fields
   - threads: only the messages with `who == 'claude'`, linked at the anchor commit
-  - assess docs: `evidence` and `draft_reply`, linked at the head
+  - assess docs: `evidence` and, on old pages only, a `draft_reply`, linked at the head
 - **Docs it never touches:**
   - findings written by the reviewer or imported from GitHub
   - finalized findings

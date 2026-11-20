@@ -414,11 +414,12 @@ module GenerateReviewArtifact
     def plan_replies(state, actions)
       @assess.each do |aid, a|
         link = @gh_reply[aid] || {}
-        body = a['reply_body'] || a['draft_reply']
+        body = a['reply_body']
         approved = a['reply_decision'] == 'approved'
         case link['state'] || 'none'
         when 'none'
           next unless approved
+          next @problems << "#{aid}: the reply is empty; write it on the page" unless Schema.written?(body)
 
           thread_id = reply_thread(aid, a, state)
           actions << { 'kind' => 'add_reply', 'assess' => aid, 'thread_id' => thread_id, 'body' => body } if thread_id
@@ -426,6 +427,8 @@ module GenerateReviewArtifact
           if !approved
             actions << { 'kind' => 'remove_reply', 'assess' => aid, 'node_id' => link['node_id'] }
           elsif body != link['body_synced']
+            next @problems << "#{aid}: the reply is empty; write it on the page" unless Schema.written?(body)
+
             actions << { 'kind' => 'update_reply', 'assess' => aid, 'node_id' => link['node_id'], 'body' => body }
           end
         end

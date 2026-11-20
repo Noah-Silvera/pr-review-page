@@ -52,7 +52,7 @@ class RoundTest < Minitest::Test
   end
 
   def verdict(**overrides)
-    { 'thread' => 't1', 'verdict' => 'addressed', 'evidence' => 'fixed in a1', 'draft_reply' => 'Thanks', 'specs' => 'red→green' }.merge(overrides.transform_keys(&:to_s))
+    { 'thread' => 't1', 'verdict' => 'addressed', 'evidence' => 'fixed in a1', 'specs' => 'red→green' }.merge(overrides.transform_keys(&:to_s))
   end
 
   def finding(**overrides)
@@ -97,16 +97,15 @@ class RoundTest < Minitest::Test
     ->(_repo) { fake }
   end
 
-  def test_evidence_and_draft_reply_are_linked_at_the_head
+  def test_evidence_is_linked_at_the_head
     linked = "[lib/tasks/validate.rake:2](https://github.com/acme/shop/blob/#{CodeLinksFixture.repo.main}/lib/tasks/validate.rake#L2)"
     capture_io do
       Round.record(@site, @state, number: 2, specs: 'ran', head: 'h2', terms: [], clock: -> { 'now' }, linker: linker_for,
-                                  assess: { 'verdicts' => [verdict(evidence: 'see lib/tasks/validate.rake:2', draft_reply: 'fixed in lib/tasks/validate.rake:2')], 'summary' => 'lib/tasks/validate.rake:2' })
+                                  assess: { 'verdicts' => [verdict(evidence: 'see lib/tasks/validate.rake:2')], 'summary' => 'lib/tasks/validate.rake:2' })
     end
     data = @site.doc(KEY, 'assess', 'r2-1')['data']
 
     assert_equal "see #{linked}", data['evidence']
-    assert_equal "fixed in #{linked}", data['draft_reply']
     assert_equal 'lib/tasks/validate.rake:2', round_doc['summary']
   end
 
@@ -114,12 +113,12 @@ class RoundTest < Minitest::Test
     broken = ->(_repo) { raise GitHubError, 'gh: boom' }
     err = capture_io do
       Round.record(@site, @state, number: 2, specs: 'ran', head: 'h2', terms: [], clock: -> { 'now' }, linker: linker_for(broken),
-                                  assess: { 'verdicts' => [verdict(evidence: 'see lib/tasks/validate.rake:2', draft_reply: 'fixed in lib/tasks/validate.rake:2')], 'summary' => 's' })
+                                  assess: { 'verdicts' => [verdict(evidence: 'see lib/tasks/validate.rake:2')], 'summary' => 's' })
     end.last
     data = @site.doc(KEY, 'assess', 'r2-1')['data']
 
-    assert_equal ['see lib/tasks/validate.rake:2', 'fixed in lib/tasks/validate.rake:2'], data.values_at('evidence', 'draft_reply')
-    assert_equal ["not linked: gh: boom\n"] * 2, err.lines
+    assert_equal 'see lib/tasks/validate.rake:2', data['evidence']
+    assert_equal ["not linked: gh: boom\n"], err.lines
     assert_equal 'ran', round_doc['specs']
   end
 
@@ -127,6 +126,21 @@ class RoundTest < Minitest::Test
     error = assert_raises(Refused) { record_round(verdicts: [verdict(verdict: 'meh')]) }
 
     assert_match(/"meh"/, error.message)
+  end
+
+  def test_a_verdict_with_a_draft_reply_is_refused_naming_the_field
+    error = assert_raises(Refused) { record_round(verdicts: [verdict(draft_reply: 'Thanks')]) }
+
+    assert_match(/verdicts\[0\]\.draft_reply is no longer accepted; a round writes the verdict and evidence, and Noah writes the reply/, error.message)
+    assert_empty @site.writes
+  end
+
+  def test_a_verdict_without_a_draft_reply_records_an_assess_doc_without_one
+    record_round
+
+    data = @site.doc(KEY, 'assess', 'r2-1')['data']
+    assert_equal 'fixed in a1', data['evidence']
+    refute data.key?('draft_reply')
   end
 
   def test_unknown_specs_value_is_refused

@@ -282,10 +282,12 @@ function status(f) {
   return { key: 'open', text: 'Open', cls: 'outline' };
 }
 const replyText = (a) => a.reply_body ?? a.draft_reply ?? '';
+const WRITE_REPLY_FIRST = 'Write the reply first';
 function replyStatus(id, a) {
   const g = S.ghReply[id]?.state || 'none';
   const d = a.reply_decision || 'open';
   if (g === 'posted') return { key: 'posted', text: 'Replied on GitHub', cls: 'ok' };
+  if (d === 'approved' && !written(a.reply_body)) return { key: 'held', text: `${WRITE_REPLY_FIRST}: sync holds it`, cls: 'edit' };
   if (g === 'pending') {
     if (d !== 'approved') return { key: 'leaving', text: 'Leaves your review on sync', cls: 'edit' };
     if (replyText(a) !== S.ghReply[id].body_synced) return { key: 'pending', text: 'In your review · edit syncs', cls: 'edit' };
@@ -295,7 +297,7 @@ function replyStatus(id, a) {
   if (d === 'dropped') return { key: 'dropped', text: a.deleted_on_github_at ? `Dropped · gone from your pending review ${fmtTime(a.deleted_on_github_at)}` : 'Dropped', cls: '' };
   return { key: 'open', text: 'Draft', cls: 'outline' };
 }
-const queuedReplies = () => Object.entries(S.assess).filter(([, a]) => a && replyText(a) && a.reply_decision === 'approved')
+const queuedReplies = () => Object.entries(S.assess).filter(([, a]) => a && written(a.reply_body) && a.reply_decision === 'approved')
   .map(([id, a]) => ({ id, ...a })).filter((a) => (S.ghReply[a.id]?.state || 'none') !== 'posted')
   .sort((x, y) => Number(x.round) - Number(y.round) || (parseInt(x.id.split('-').pop(), 10) || 0) - (parseInt(y.id.split('-').pop(), 10) || 0));
 const findingForThread = (thread) => (S.findings[thread] ? thread : Object.keys(S.gh).find((id) => S.findings[id] && S.gh[id]?.thread_id === thread) || null);
@@ -308,16 +310,19 @@ function replyEditor(a) {
   const st = replyStatus(a.id, a);
   const g = S.ghReply[a.id];
   const locked = !S.canEdit || st.key === 'posted';
-  const set = (reply_decision) => write(`assess/${a.id}`, { reply_decision });
+  const set = (reply_decision) => {
+    const cur = S.assess[a.id] || a;
+    write(`assess/${a.id}`, reply_decision === 'approved' && cur.reply_body == null && cur.draft_reply ? { reply_decision, reply_body: cur.draft_reply } : { reply_decision });
+  };
   const d = a.reply_decision || 'open';
   return h('div', { class: 'stack', style: 'gap: 6px' },
     h('div', { class: 'row', style: 'gap: 6px' }, h('label', { class: 'eyebrow', for: `rep-${a.id}` }, a.draft_reply ? 'Draft reply' : 'Your reply'),
       st.key === 'posted' && g?.url ? h('a', { class: `pill ${st.cls}`, href: g.url, target: '_blank', rel: 'noopener' }, st.text) : h('span', { class: `pill ${st.cls}` }, st.text)),
-    h('textarea', { class: 'input code', id: `rep-${a.id}`, rows: '5', disabled: locked, maxlength: '60000',
+    h('textarea', { class: 'input code', id: `rep-${a.id}`, rows: '5', disabled: locked, maxlength: '60000', placeholder: 'Write the reply from the verdict and evidence above',
       oninput: (e) => saveSoon(`assess/${a.id}`, { reply_body: e.target.value }) }, replyText(a)),
     !locked ? h('div', { class: 'row' },
       d === 'approved' ? h('button', { class: 'btn good', onclick: () => set('open') }, '✓ In review')
-        : h('button', { class: 'btn primary', disabled: !replyText(a).trim(), onclick: () => set('approved') }, 'Add reply to review'),
+        : h('button', { class: 'btn primary', id: `rep-approve-${a.id}`, disabled: !written(replyText(a)), title: written(replyText(a)) ? null : WRITE_REPLY_FIRST, onclick: () => set('approved') }, 'Add reply to review'),
       d === 'dropped' ? h('button', { class: 'btn', onclick: () => write(`assess/${a.id}`, { reply_decision: 'open', deleted_on_github_at: null }) }, 'Restore') : h('button', { class: 'btn', onclick: () => set('dropped') }, 'Drop')) : null,
     h('p', { class: 'muted', style: 'margin: 0; font-size: 12px' }, 'Replies go into your pending review, never on their own; Claude shows them before anything is submitted.'));
 }
@@ -941,7 +946,7 @@ function roundView(n) {
         specs ? h('span', { class: `pill ${a.specs === 'red→green' ? 'ok' : a.specs === 'still red' ? 'del' : ''}` }, specs) : null),
       a.evidence ? mdLite(a.evidence) : null,
       latestGhReply(fid || a.thread),
-      a.draft_reply ? replyEditor(a) : null);
+      replyEditor(a));
   };
   return [crumbs([`Round ${n}`]),
     r.static ? h('div', { class: 'banner', role: 'alert' }, h('strong', {}, 'Static round: no specs were run.'), r.static_reason ? ` ${r.static_reason[0].toUpperCase()}${r.static_reason.slice(1)}.` : '') : null,

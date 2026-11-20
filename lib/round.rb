@@ -27,7 +27,7 @@ module GenerateReviewArtifact
       verdicts, summary = verdicts_of(assess, specs)
       new_findings = findings_of(findings, review, number)
       own_text = -> { [review['pr']['title'], *Array(review['commits']).map { it['message'] }, *review['blobs']&.values].join("\n") }
-      entries = verdicts.flat_map { |v| [["assess/r#{number}-#{v['index']} evidence", v['evidence']], ["assess/r#{number}-#{v['index']} draft_reply", v['draft_reply']]] }
+      entries = verdicts.map { |v| ["assess/r#{number}-#{v['index']} evidence", v['evidence']] }
       entries += [['summary', summary]] + Schema.leak_entries(new_findings)
       leaks = LocalTerms.problems(entries, terms, own_text)
       raise Refused, leaks.join("\n") if leaks.any?
@@ -57,11 +57,12 @@ module GenerateReviewArtifact
       errors = []
       list = Array(assess['verdicts']).each_with_index.map do |verdict, i|
         where = "verdicts[#{i}]"
+        errors << "#{where}.draft_reply is no longer accepted; a round writes the verdict and evidence, and Noah writes the reply" if verdict.key?('draft_reply')
         errors << "#{where}.thread is required" if verdict['thread'].to_s.strip.empty?
         errors << "#{where}.verdict #{verdict['verdict'].inspect} not in #{VERDICTS.join('|')}" unless VERDICTS.include?(verdict['verdict'])
         errors << "#{where}.specs #{verdict['specs'].inspect} not in #{SPECS.join('|')}" unless verdict['specs'].nil? || SPECS.include?(verdict['specs'])
         claimed = specs == 'ran' || ['not run', 'n/a'].include?(verdict['specs']) ? verdict['specs'] : 'not run'
-        verdict.slice('thread', 'verdict', 'evidence', 'draft_reply').merge('specs' => claimed, 'index' => i + 1)
+        verdict.slice('thread', 'verdict', 'evidence').merge('specs' => claimed, 'index' => i + 1)
       end
       raise Refused, errors.join("\n") if errors.any?
 
@@ -69,7 +70,7 @@ module GenerateReviewArtifact
     end
 
     def link_verdicts(verdicts, linker)
-      verdicts.map { |verdict| verdict.merge(%w[evidence draft_reply].select { verdict[it].is_a?(String) }.to_h { [it, linker.call(verdict[it])] }) }
+      verdicts.map { |verdict| verdict['evidence'].is_a?(String) ? verdict.merge('evidence' => linker.call(verdict['evidence'])) : verdict }
     end
 
     def findings_of(findings, review, number)

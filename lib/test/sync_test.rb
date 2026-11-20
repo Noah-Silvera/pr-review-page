@@ -491,7 +491,7 @@ class SyncTest < Minitest::Test
   end
 
   def on_github = { 'f1' => { 'state' => 'pending', 'comment_id' => 1, 'node_id' => 'N1', 'body_synced' => 'my text' } }
-  def assessment(**overrides) = { 'thread' => 'f1', 'verdict' => 'addressed', 'draft_reply' => 'draft', 'round' => 2 }.merge(overrides)
+  def assessment(**overrides) = { 'thread' => 'f1', 'verdict' => 'addressed', 'reply_body' => 'draft', 'round' => 2 }.merge(overrides)
   def my_reply(**overrides) = pending_comment(**{ 'id' => 'N2', 'databaseId' => 2, 'body' => 'draft', 'reply_to' => 1 }.merge(overrides))
   def reply_link(**overrides) = { 'state' => 'pending', 'comment_id' => 2, 'node_id' => 'N2', 'body_synced' => 'draft' }.merge(overrides)
 
@@ -512,10 +512,30 @@ class SyncTest < Minitest::Test
     assert_equal 'PRRT_1', reply_sync['docs']['gh/f1']['thread_id']
   end
 
-  def test_her_edited_reply_text_wins_over_the_draft
+  def test_an_approved_reply_goes_out_from_its_reply_body
     result = reply_sync(assess: { 'r2-1' => assessment('reply_decision' => 'approved', 'reply_body' => 'mine') })
 
     assert_equal 'mine', result['plan']['actions'].first['body']
+  end
+
+  def test_an_approved_reply_with_only_a_draft_reply_is_reported_and_not_planned
+    [{ 'reply_body' => nil }, { 'reply_body' => '' }, { 'reply_body' => "  \n" }].each do |blank|
+      result = reply_sync(assess: { 'r2-1' => assessment('reply_decision' => 'approved', 'draft_reply' => 'old draft', **blank) })
+
+      assert_empty kinds(result)
+      assert_includes result['plan']['problems'], 'r2-1: the reply is empty; write it on the page'
+    end
+  end
+
+  def test_an_approved_reply_with_no_reply_body_key_is_reported_and_not_planned
+    result = reply_sync(assess: { 'r2-1' => { 'thread' => 'f1', 'verdict' => 'addressed', 'draft_reply' => 'old draft', 'round' => 2, 'reply_decision' => 'approved' } })
+
+    assert_empty kinds(result)
+    assert_includes result['plan']['problems'], 'r2-1: the reply is empty; write it on the page'
+  end
+
+  def test_an_open_reply_with_no_text_is_not_reported
+    assert_empty reply_sync(assess: { 'r2-1' => assessment('reply_body' => nil) })['plan']['problems']
   end
 
   def test_an_open_reply_does_nothing
@@ -571,6 +591,15 @@ class SyncTest < Minitest::Test
     assert_equal %w[updatePullRequestReviewComment], @github.mutations
     assert_equal 'better', result['docs']['gh_reply/r2-1']['body_synced']
     assert_empty kinds(result)
+  end
+
+  def test_a_pending_reply_edited_to_blank_is_reported_and_not_updated
+    result = reply_sync(assess: { 'r2-1' => assessment('reply_decision' => 'approved', 'reply_body' => '  ') },
+                        gh_reply: { 'r2-1' => reply_link }, comments: [pending_comment, my_reply], apply: 'private')
+
+    assert_empty @github.mutations
+    assert_empty kinds(result)
+    assert_includes result['plan']['problems'], 'r2-1: the reply is empty; write it on the page'
   end
 
   def test_an_unapproved_pending_reply_is_removed
