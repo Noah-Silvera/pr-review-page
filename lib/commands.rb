@@ -76,6 +76,12 @@ module GenerateReviewArtifact
       puts url
     end
 
+    def publish_page(site, key)
+      data = site.file(key, 'review-data.json') || raise(Refused, "no review-data.json on #{key}; publish the page first")
+      site.put_page(key, { 'index.html' => render_page(JSON.parse(data)), 'review-data.json' => data }, replace: true)
+      puts "#{site.page_base}/r/#{key}/"
+    end
+
     def meta?(doc) = doc['collection'] == 'review' && doc['id'] == 'meta'
 
     def carry_referenced(build, files, existing, ops)

@@ -239,6 +239,26 @@ class CommandsTest < Minitest::Test
     end
   end
 
+  def test_page_only_swaps_the_page_code_and_keeps_the_live_data_and_docs
+    site = seeded_site
+    live = JSON.generate(META.merge('built_at' => 'live'))
+    site.put_page(KEY, { 'index.html' => '<html>old</html>', 'review-data.json' => live }, replace: true)
+    out, = capture_io { Commands.publish_page(site, KEY) }
+
+    assert_equal "https://pages.fake/r/acme/shop/7/\n", out
+    assert_equal live, site.pages[KEY]['review-data.json']
+    assert_includes site.pages[KEY]['index.html'], '<title>PR #7 Review</title>'
+    assert_empty site.writes
+  end
+
+  def test_page_only_refuses_without_the_live_review_data
+    site = FakeSite.new
+    error = assert_raises(Commands::Refused) { Commands.publish_page(site, KEY) }
+
+    assert_equal "no review-data.json on #{KEY}; publish the page first", error.message
+    refute site.page?(KEY)
+  end
+
   def test_replace_with_sync_syncs_once_and_a_second_sync_only_refreshes_the_snapshot
     site = seeded_site
     Dir.mktmpdir do |dir|

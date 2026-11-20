@@ -26,6 +26,7 @@ require_relative 'setup_command'
 USAGE = <<~TEXT.freeze
   usage: review-page build --findings <findings.json> [--out <dir>] [--previous <old review-data.json>]
          review-page publish --dir <dir> | --key <owner/repo/n> [--replace [--no-sync]]
+         review-page publish --key <owner/repo/n> --replace --page-only
          review-page sync --key <owner/repo/n> [--out <dir>] [--apply private] [--apply public --confirm <hash>]
          review-page findings from-code-review --input <report.json> --repo <owner/name> --pr <n> --out <findings.json> [--tag blocking|non-blocking|if-minor|deferred]
          review-page findings merge --out <findings.json> [--candidates <candidates.json>] [--source <skill>=<findings.json>]... [<findings.json>...]
@@ -62,6 +63,8 @@ USAGE = <<~TEXT.freeze
   publish --replace swaps the files of an existing page: only review/meta is rewritten, missing docs are created, the reviewer's docs stay;
   it drops each rewritten commit (and its texts) whose sha no doc on the page or in the build mentions, in the published data and in <dir>/build/review-data.json;
   --no-sync skips the sync.
+  publish --replace --page-only swaps only the page code: it renders this version's index.html around the page's live review-data.json
+  and writes no doc, so a page built before a findings.json field became required gets the current page without a rebuild.
   sync --key reads the site, compares it with GitHub, applies what --apply allows and writes the db updates back to the
   site (and <out>/plan.json). sync --dump is the legacy form for claude.ai pages: it reads a db dump and writes <out>/writes.json.
   serve ensure prints the server's URL, starting it if needed; serve install makes the user's service manager (systemd user units, launchd) own the port, start the server at login and again on the first request after an idle exit, so links survive restarts and the watch runs after a reboot (serve exec is what that service runs); serve uninstall goes back to starting on demand. serve restart restarts the running server (the installed service, or one started on demand) so it reads the config again.
@@ -129,6 +132,7 @@ parser = OptionParser.new do |o|
   o.on('--previous FILE') { options[:previous] = it }
   o.on('--replace') { options[:replace] = true }
   o.on('--no-sync') { options[:sync] = false }
+  o.on('--page-only') { options[:page_only] = true }
   o.on('--key KEY') { options[:key] = it }
   o.on('--thread ID') { options[:thread] = it }
   o.on('--text-file FILE') { options[:text_file] = it }
@@ -165,8 +169,13 @@ begin
          "#{data['head']['files'].size} files, #{data['blobs'].size} texts, #{count} db docs"
   when 'publish'
     usage! unless options[:dir].nil? ^ options[:key].nil?
-    dir = options[:dir] || GenerateReviewArtifact::State.new(options[:key]).dir
-    GenerateReviewArtifact::Commands.publish(site, dir, github: github_for, replace: options[:replace] || false, sync: options[:sync] != false)
+    if options[:page_only]
+      usage! unless options[:key] && options[:replace]
+      GenerateReviewArtifact::Commands.publish_page(site, options[:key])
+    else
+      dir = options[:dir] || GenerateReviewArtifact::State.new(options[:key]).dir
+      GenerateReviewArtifact::Commands.publish(site, dir, github: github_for, replace: options[:replace] || false, sync: options[:sync] != false)
+    end
   when 'findings'
     case arguments.shift
     when 'from-code-review' then GenerateReviewArtifact::FromCodeReview.run(arguments, github_for:)

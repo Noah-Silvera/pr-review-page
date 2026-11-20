@@ -3,6 +3,12 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.6.51
+
+- `review-page publish --key <key> --replace --page-only` puts this version's page code on an existing page
+  and changes nothing else: its data, findings, threads and your edits stay as they are. Use it for a page
+  built before 0.6.48, whose findings `build` now refuses because they lack `impact` and `behavior_claim`.
+
 ## 0.6.50
 
 - A finding without reproduction steps, a spec that ran, or both gets a button for each one it
