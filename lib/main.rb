@@ -2,6 +2,7 @@ require 'json'
 require 'fileutils'
 require 'optparse'
 require_relative 'github'
+require_relative 'review_app'
 require_relative 'build'
 require_relative 'store'
 require_relative 'sync'
@@ -54,6 +55,7 @@ USAGE = <<~TEXT.freeze
          review-page round record <key> --round N --specs ran|static [--static-reason TEXT] --head SHA --assess <assess.json> [--findings <findings.json>] [--session ID]
          review-page round status <key> [--json]
          review-page round specs <key> --spec-path <path>... [--since SHA] [--head SHA] [--json]
+         review-page review-app <owner/repo/n>
          review-page status <owner/repo/n | PR URL | n> [--json]
          review-page list [--json]
          review-page settings [get [<key>]|set <key> yes|no|<n>]
@@ -174,6 +176,8 @@ begin
     count = GenerateReviewArtifact::Commands.write_docs(out, result['docs'])
     puts "built ##{data['pr']['number']} at #{data['head']['sha'][0, 10]}: #{data['commits'].size} commits, " \
          "#{data['head']['files'].size} files, #{data['blobs'].size} texts, #{count} db docs"
+    app = data['pr']['review_app']
+    puts app['url'] ? "review app: #{app['url']}" : "review app: none (#{app['reason']})"
   when 'publish'
     usage! unless options[:dir].nil? ^ options[:key].nil?
     if options[:page_only]
@@ -209,6 +213,13 @@ begin
     exit code unless code.zero?
   when 'setup'
     exit GenerateReviewArtifact::SetupCommand.run(arguments)
+  when 'review-app'
+    usage! unless arguments.size == 1
+    owner, repo, number = GenerateReviewArtifact::State.split(GenerateReviewArtifact::State.parse_ref(arguments.first))
+    app = GenerateReviewArtifact::ReviewApp.lookup(GenerateReviewArtifact::GitHub.new("#{owner}/#{repo}"), number.to_i)
+    puts app['url'] || "none: #{app['reason']}"
+    exit 3 unless app['checked']
+    exit 1 unless app['url']
   when 'status'
     usage! unless arguments.size == 1
     GenerateReviewArtifact::Commands.status(site, arguments.first, json: options[:json] || false)

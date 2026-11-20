@@ -6,13 +6,17 @@ class FindingsEvidenceTest < Minitest::Test
   Refused = GenerateReviewArtifact::Commands::Refused
   Check = GenerateReviewArtifact::FindingsCheck
   Edit = GenerateReviewArtifact::FindingsEdit
+  Evidence = GenerateReviewArtifact::Evidence
   KEY = 'acme/shop/7'.freeze
+  APP = 'https://qa-pr-7.example.com'.freeze
+  STEPS = "1. Open #{APP}/cart".freeze
 
   def setup
     @site = FakeSite.new
     @site.put_page(KEY, { 'index.html' => '<html></html>' })
     @dir = Dir.mktmpdir
-    seed('f1', reproduction_steps: '1. Open the cart')
+    @site.touch(KEY, 'review/meta', { 'pr' => { 'review_app' => { 'url' => "#{APP}/", 'sha' => 'h1', 'checked' => true } } })
+    seed('f1', reproduction_steps: STEPS)
     seed('f2')
     seed('f3')
     seed('f4')
@@ -39,12 +43,15 @@ class FindingsEvidenceTest < Minitest::Test
 
   def finding(id) = @site.doc(KEY, 'findings', id)['data']
 
-  def test_check_lists_the_skipped_and_the_empty_ones
+  def test_check_lists_the_skipped_the_empty_and_the_flagged_steps
     out = check
     assert_equal 1, @code
-    assert_equal ["f3  a.rb:3  Subject f3  — claims behaviour: add reproduction steps or a spec repro that runs (the repro was skipped: needs production data)",
+    assert_equal ["review app: #{APP}/",
+                  "f3  a.rb:3  Subject f3  — claims behaviour: add reproduction steps or a spec repro that runs (the repro was skipped: needs production data)",
                   "f4  a.rb:4  Subject f4  — claims behaviour: add reproduction steps or a spec repro that runs",
-                  '2 incomplete'], out.lines.map(&:chomp)
+                  "f2  a.rb:2  Subject f2  — reproduced by a spec only: add manual steps on the review app #{APP}/",
+                  '2 incomplete',
+                  '1 steps flagged'], out.lines.map(&:chomp)
   end
 
   def test_check_json
@@ -52,14 +59,65 @@ class FindingsEvidenceTest < Minitest::Test
     assert_equal 1, @code
     assert_equal %w[f3 f4], JSON.parse(out)['incomplete'].map { it['id'] }
     assert_equal %w[id file line subject reason], JSON.parse(out)['incomplete'].first.keys
+    assert_equal({ 'url' => "#{APP}/", 'sha' => 'h1', 'checked' => true }, JSON.parse(out)['review_app'])
+    assert_equal [{ 'id' => 'f2', 'file' => 'a.rb', 'line' => 2, 'subject' => 'Subject f2', 'reason' => "#{Evidence::SPEC_ONLY} #{APP}/", 'fixable' => true }], JSON.parse(out)['steps']
+  end
+
+  def test_check_exits_one_for_a_fixable_steps_problem_alone
+    edit('f3', '--behavior-claim', 'no')
+    edit('f4', '--behavior-claim', 'no')
+    out = check
+    assert_equal 1, @code
+    assert_equal "0 incomplete\n1 steps flagged\n", out.lines.last(2).join
+  end
+
+  def test_check_prints_a_non_fixable_steps_problem_without_failing
+    @site.touch(KEY, 'review/meta', { 'pr' => { 'review_app' => { 'url' => nil, 'sha' => 'h1', 'checked' => true, 'reason' => 'GitHub records no deployment for this PR' } } })
+    edit('f3', '--behavior-claim', 'no')
+    edit('f4', '--behavior-claim', 'no')
+    @site.touch(KEY, 'repro/f2', { 'verdict' => 'not_reproduced' })
+    out = check
+
+    assert_equal 0, @code
+    assert_equal ['review app: none (GitHub records no deployment for this PR)',
+                  'f1  a.rb:1  Subject f1  — no review app for the PR head (GitHub records no deployment for this PR): the steps must say so; flagged for the reviewer',
+                  '0 incomplete', '1 steps flagged'], out.lines.map(&:chomp)
+  end
+
+  def test_check_on_a_page_without_a_review_app_lookup_says_so
+    @site.touch(KEY, 'review/meta', { 'pr' => {} })
+    out = check
+
+    assert_equal 'review app: none (not looked up)', out.lines.first.chomp
+    assert_includes out, "f1  a.rb:1  Subject f1  — #{Evidence::NOT_LOOKED_UP}"
+  end
+
+  def test_check_on_a_page_without_a_meta_doc_still_runs
+    site = FakeSite.new
+    site.put_page(KEY, { 'index.html' => '' })
+    site.touch(KEY, 'findings/f1', { 'source' => 'claude', 'file' => 'a.rb', 'line' => 1, 'subject' => 's', 'decision' => 'open' })
+    code = nil
+    out, = capture_io { code = Check.run([KEY], site:) }
+
+    assert_equal 0, code
+    assert_equal ['review app: none (not looked up)', '0 incomplete', '0 steps flagged'], out.lines.map(&:chomp)
+  end
+
+  def test_check_flags_steps_that_do_not_link_the_review_app
+    seed('f8', reproduction_steps: '1. Open https://other.example.com/cart')
+    out = check
+
+    assert_equal 1, @code
+    assert_includes out, "f8  a.rb:8  Subject f8  — #{Evidence::NOT_LINKED} #{APP}/"
   end
 
   def test_edit_with_steps_clears_check
-    assert_match(/f3: updated reproduction_steps/, edit('f3', '--steps-file', text_file("1. Do it\n")))
-    edit('f4', '--steps-file', text_file('1. Do that'))
+    assert_match(/f3: updated reproduction_steps/, edit('f3', '--steps-file', text_file("#{STEPS}\n")))
+    edit('f4', '--steps-file', text_file(STEPS))
+    edit('f2', '--steps-file', text_file(STEPS))
     out = check
     assert_equal 0, @code
-    assert_equal "0 incomplete\n", out
+    assert_equal "review app: #{APP}/\n0 incomplete\n0 steps flagged\n", out
   end
 
   def test_edit_changes_only_the_given_fields
@@ -73,6 +131,7 @@ class FindingsEvidenceTest < Minitest::Test
     assert_match(/f4: updated behavior_claim/, edit('f4', '--behavior-claim', 'no'))
     assert_equal false, finding('f4')['behavior_claim']
     edit('f3', '--behavior-claim', 'no')
+    edit('f2', '--steps-file', text_file(STEPS))
     check
     assert_equal 0, @code
   end

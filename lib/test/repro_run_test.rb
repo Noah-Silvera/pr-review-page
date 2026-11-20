@@ -27,7 +27,7 @@ class ReproRunTest < Minitest::Test
     assert_equal({ 'subject' => 'failed', 'parent' => 'passed', 'head' => 'failed' }, statuses(record))
     assert_equal %w[reproduced held changed].first(1), record.values_at('verdict')
     assert_equal ['held', 'same', 'introduced'], record.values_at('control', 'head_state', 'qualifier')
-    assert_equal "alpha: reproduced (introduced, unit) record #{File.join(@state.dir, 'repro', 'alpha.json')}\n", out
+    assert_equal "alpha: reproduced (introduced, unit) record #{File.join(@state.dir, 'repro', 'alpha.json')}\nalpha: write manual steps on the review app: review-page findings edit #{KEY} alpha --steps-file <file>\n", out
     assert_equal({ 'subject' => 'fail', 'parent' => 'any' }, record['expect'])
   end
 
@@ -129,6 +129,7 @@ class ReproRunTest < Minitest::Test
 
     assert_equal 3, @exit
     assert_match(/alpha: could_not_check/, out)
+    refute_match(/manual steps/, out)
     assert_equal 'unexpected exception class: RuntimeError', record['runs']['subject']['reason']
   end
 
@@ -353,7 +354,7 @@ class ReproRunTest < Minitest::Test
     assert_equal ['Drop legacy', ['legacy.txt'], nil, nil], rec['removal'].values_at('title', 'paths', 'change_id', 'tree')
     assert_equal ['Break lib', ['lib.txt']], rec['breaks'].values_at('title', 'paths')
     assert_match(/-old\n\+gone/, rec['removal']['patch'])
-    assert_equal "alpha: reproduced (sanity held · sensitivity shown, unit) record #{File.join(@state.dir, 'repro', 'alpha.json')}\n", out
+    assert_equal "alpha: reproduced (sanity held · sensitivity shown, unit) record #{File.join(@state.dir, 'repro', 'alpha.json')}\nalpha: write manual steps on the review app: review-page findings edit #{KEY} alpha --steps-file <file>\n", out
   end
 
   def test_removal_head_run_is_nil_when_the_subject_is_the_head

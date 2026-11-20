@@ -87,6 +87,7 @@ module GenerateReviewArtifact
       record, path = ReproRun.new(state:, id:, repo:, options:).call
       detail = record['mode_kind'] ? "sanity #{record['sanity']} · sensitivity #{record['sensitivity']}" : record['qualifier']
       puts "#{id}: #{record['verdict']} (#{detail}, #{record['level']}) record #{path}"
+      puts "#{id}: write manual steps on the review app: review-page findings edit #{state.key} #{id} --steps-file <file>" if record['verdict'] == 'reproduced'
       record['verdict'] == 'could_not_check' ? 3 : 0
     end
 

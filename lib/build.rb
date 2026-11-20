@@ -3,6 +3,7 @@ require 'time'
 require_relative 'schema'
 require_relative 'anchor'
 require_relative 'local_terms'
+require_relative 'review_app'
 
 module GenerateReviewArtifact
   class Build
@@ -60,7 +61,8 @@ module GenerateReviewArtifact
       {
         'repo' => @doc['pr']['repo'], 'number' => number, 'title' => pr['title'], 'url' => pr['html_url'],
         'author' => pr['user']['login'], 'base' => pr['base']['ref'], 'head_ref' => pr['head']['ref'],
-        'head_sha' => pr['head']['sha'], 'merge_base' => merge_base
+        'head_sha' => pr['head']['sha'], 'merge_base' => merge_base,
+        'review_app' => (@review_app ||= ReviewApp.lookup(@github, number, head: pr['head']['sha']))
       }
     end
 

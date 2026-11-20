@@ -744,6 +744,18 @@ const ICON = {
 const ICON_LABEL = { finalized: 'finalized', review: 'in your review', single: 'on its own', parked: 'parked', dropped: 'dropped', resolved: 'resolved', reply: 'new reply' };
 const INCOMPLETE_TIP = 'Claims behaviour: add reproduction steps or a spec repro that runs';
 const incomplete = (f) => f.source === 'claude' && f.behavior_claim === true && f.decision !== 'dropped' && !String(f.reproduction_steps || '').trim() && !['reproduced', 'not_reproduced'].includes(S.repro[f.id]?.verdict);
+function stepsProblem(f) {
+  if (f.source !== 'claude' || f.decision === 'dropped') return null;
+  const steps = String(f.reproduction_steps || '').trim(), app = S.meta?.pr?.review_app, url = app?.url;
+  if (!steps) {
+    if (S.repro[f.id]?.verdict !== 'reproduced') return null;
+    return { reason: url ? `reproduced by a spec only: add manual steps on the review app ${url}` : `reproduced by a spec only: add manual steps on the review app (none found: ${app ? app.reason : 'not looked up'}; say so in the steps)`, fixable: true };
+  }
+  if (/https?:\/\/[^\s/@]+@/.test(steps)) return { reason: 'steps put credentials in a URL; never write them', fixable: true };
+  if (!app) return { reason: 'review app not looked up: rebuild the review data', fixable: false };
+  if (!url) return { reason: `no review app for the PR head (${app.reason}): the steps must say so; flagged for the reviewer`, fixable: false };
+  return steps.includes(new URL(url).origin) ? null : { reason: `steps do not link the review app ${url}`, fixable: true };
+}
 function svgIcon(name, size = 12, cls = '') {
   const t = document.createElement('template');
   t.innerHTML = `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
@@ -1080,6 +1092,7 @@ function findingView(id) {
   const fields = h('details', { class: 'card pad', open: S.fieldsOpen, ontoggle: (e) => { S.fieldsOpen = e.target.open; } },
     h('summary', {}, h('span', { class: 'row', style: 'display: inline-flex; gap: 8px' }, labelPill(f), reproBadge(f), f.finalized ? h('span', { class: 'pill good' }, 'Finalized') : null,
       st.key !== 'posted' && incomplete(f) ? h('span', { class: 'pill edit', title: INCOMPLETE_TIP }, 'Incomplete') : null,
+      st.key !== 'posted' && stepsProblem(f) ? h('span', { class: 'pill edit', title: stepsProblem(f).reason }, 'Steps') : null,
       h('span', { class: 'mono muted', style: 'font-size: 13px; font-weight: 400' }, [f.tag, f.confidence].filter(Boolean).join(' · ')))),
     h('div', { class: 'stack', style: 'margin-top: 12px' },
       h('div', { class: 'row', style: 'align-items: flex-end' },
@@ -1154,15 +1167,25 @@ function findingQuestions(f) {
 }
 const findingAnchor = (f) => ({ kind: 'finding', finding_id: f.id, commit: f.commit, path: f.file, start: f.start_line || f.line, end: f.line });
 const REPRO_ASK = 'Write a reproduction spec that proves this problem. Be creative about what makes it show: the data, the order of steps, or the level (request, system or unit) at which the claim becomes a failing assertion.';
-const STEPS_ASK = 'Write manual steps a user can follow to see this problem in the product\'s UI: where to go, what to click or enter with exact values and links, and what they see instead of what they should see. Use a console only for setup the UI cannot do.';
+function stepsAsk() {
+  const app = S.meta?.pr?.review_app, url = app?.url;
+  const rest = 'Link every page you visit in full' + (url ? ` on ${url}` : '') + ', never "open the configurator". Hardcode the exact product, option labels and button text. '
+    + `Do any setup through the ${url ? 'review app\'s ' : ''}admin with full admin links; use a console snippet only for one-time setup the admin cannot reach. `
+    + `If a spec reproduced this with setup ${url ? 'the review app' : 'a real environment'} cannot do (synthetic media, factories, time travel), describe the closest real setup${url ? ' on the review app' : ''} and say what differs from the spec. `
+    + (url ? 'The review app may ask for a password: never write credentials into the steps. ' : 'Never write credentials into the steps. ')
+    + 'End with what you see and what you should see.';
+  return url ? `Write manual steps a reviewer can follow on this PR's review app, ${url}. ${rest}`
+    : `This PR has no review app GitHub knows of (${app ? app.reason : 'not looked up'}): say so at the top of the steps. Write manual steps a reviewer can follow to see this problem. ${rest}`;
+}
 function reproAsks(f) {
   if (!S.canEdit) return null;
   const r = S.repro[f.id];
   const hasSteps = !!String(f.reproduction_steps || '').trim(), hasSpec = ['reproduced', 'not_reproduced'].includes(r?.verdict);
-  if (hasSteps && hasSpec) return null;
+  const fix = stepsProblem(f)?.fixable;
+  if (hasSteps && hasSpec && !fix) return null;
   const hold = 'Holds a question for Claude; it goes with your next “Copy prompt”';
   const buttons = h('div', { class: 'row', style: 'justify-content: flex-end; gap: 8px' },
-    hasSteps ? null : h('button', { class: 'btn ask small', title: hold, onclick: () => startThread(findingAnchor(f), STEPS_ASK) }, 'Ask for reproduction steps'),
+    hasSteps && !fix ? null : h('button', { class: 'btn ask small', title: hold, onclick: () => startThread(findingAnchor(f), stepsAsk()) }, 'Ask for reproduction steps'),
     hasSpec ? null : h('button', { class: 'btn ask small', title: hold, onclick: () => startThread(findingAnchor(f), REPRO_ASK) }, 'Ask for reproduction spec'));
   if (!incomplete(f)) return buttons;
   const why = r?.verdict === 'could_not_check' ? 'Claude’s spec could not run, and there are no reproduction steps.'

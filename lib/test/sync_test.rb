@@ -54,6 +54,9 @@ class SyncTest < Minitest::Test
   FILE = "a\nb\ntarget\nc\n".freeze
   PATCH = "@@ -1,3 +1,4 @@\n a\n b\n+target\n c".freeze
 
+  APP = 'https://qa-pr-7.example.com'.freeze
+  STEPS = "1. Open #{APP}/cart".freeze
+
   def finding(**overrides)
     { 'id' => 'f1', 'source' => 'claude', 'file' => 'app.rb', 'line' => 3, 'line_text' => 'target', 'commit' => 'h1',
       'decision' => 'open', 'body' => 'claude text', 'claude_body' => 'claude text', 'label' => 'issue', 'subject' => 's' }.merge(overrides)
@@ -64,9 +67,9 @@ class SyncTest < Minitest::Test
       'state' => 'PENDING', 'author' => 'viewer', 'commit' => 'h1' }.merge(overrides)
   end
 
-  def sync(findings:, gh: {}, assess: {}, gh_reply: {}, comments: [], submit: nil, snapshot: nil, texts: { 'app.rb' => FILE }, apply: nil, confirm: nil, terms: [], repro: {}, empty_reviews: [], hidden: [], resolved: [], publisher: (@publisher ||= FakePublisher.new))
+  def sync(findings:, gh: {}, assess: {}, gh_reply: {}, comments: [], submit: nil, snapshot: nil, texts: { 'app.rb' => FILE }, apply: nil, confirm: nil, terms: [], repro: {}, empty_reviews: [], hidden: [], resolved: [], review_app: { 'url' => "#{APP}/" }, publisher: (@publisher ||= FakePublisher.new))
     @github = FakeGitHub.new(comments:, texts:, patches: { 'app.rb' => PATCH }, empty_reviews:, hidden:, resolved:)
-    store = GenerateReviewArtifact::Store.new(meta: { 'pr' => { 'number' => 7, 'repo' => 'acme/shop', 'head_sha' => 'h1' } },
+    store = GenerateReviewArtifact::Store.new(meta: { 'pr' => { 'number' => 7, 'repo' => 'acme/shop', 'head_sha' => 'h1', 'review_app' => review_app } },
                                        findings: findings.to_h { [it['id'], it] }, gh:, assess:, gh_reply:, submit:, snapshot:, repro:)
     GenerateReviewArtifact::Sync.new(store, @github, clock: -> { 'now' }, terms:, publisher:).run(apply:, confirm:)
   end
@@ -645,7 +648,7 @@ class SyncTest < Minitest::Test
   end
 
   def spec_body = "claude text\n\n#{repro_block('it {}')}"
-  def repro_finding(**overrides) = finding('decision' => 'approved', 'body' => spec_body, **overrides)
+  def repro_finding(**overrides) = finding('decision' => 'approved', 'body' => spec_body, 'reproduction_steps' => STEPS, **overrides)
   def new_repro = { 'f1' => SyncTest.repro_record }
 
   def test_a_spec_block_with_a_new_repro_plans_a_publish_and_holds_the_comment
@@ -769,7 +772,7 @@ class SyncTest < Minitest::Test
     assert(result['plan']['problems'].any? { it.start_with?('the review is not submitted while a repro is unpublished') })
   end
 
-  def bare_finding(**overrides) = finding('decision' => 'approved', **overrides)
+  def bare_finding(**overrides) = finding('decision' => 'approved', 'reproduction_steps' => STEPS, **overrides)
   def removal_record(sensitivity) = SyncTest.repro_record.merge('mode_kind' => 'removal', 'sensitivity' => sensitivity)
 
   def test_an_approved_reproduced_finding_without_a_block_gets_the_publish_on_by_default
@@ -902,7 +905,7 @@ class SyncTest < Minitest::Test
   end
 
   def test_public_apply_submits_once_the_claim_has_reproduction_steps
-    findings = [claim('reproduction_steps' => '1. open the cart')]
+    findings = [claim('reproduction_steps' => STEPS)]
     result = sync(findings:, gh: claim_gh, comments: claim_comments, submit: claim_submit, publisher: nil)
     assert_empty result['plan']['problems']
 
@@ -953,5 +956,39 @@ class SyncTest < Minitest::Test
     result = sync(findings:, gh: claim_gh, comments: claim_comments, submit: claim_submit, publisher: nil)
     sync(findings:, gh: claim_gh, comments: claim_comments, submit: claim_submit, apply: 'public', confirm: result['plan']['public_hash'], publisher: nil)
     assert_includes @github.mutations, 'submitPullRequestReview'
+  end
+
+  def spec_only = { 'f1' => { 'verdict' => 'reproduced' } }
+  def steps_line(url = "#{APP}/") = "f1: #{GenerateReviewArtifact::Evidence::SPEC_ONLY} #{url}"
+
+  def test_a_reproduced_finding_without_manual_steps_is_reported_and_never_blocks_the_public_apply
+    findings = [finding('decision' => 'post_now')]
+    result = sync(findings:, repro: spec_only, publisher: nil)
+
+    assert_equal [steps_line], result['plan']['problems']
+    assert_includes result['report'], "problem: #{steps_line}"
+
+    sync(findings:, repro: spec_only, apply: 'public', confirm: result['plan']['public_hash'], publisher: nil)
+    assert(@github.calls.any? { it.first == 'rest' })
+  end
+
+  def test_steps_that_do_not_link_the_review_app_are_reported
+    result = sync(findings: [finding('reproduction_steps' => '1. Open the configurator')], publisher: nil)
+
+    assert_equal ["f1: #{GenerateReviewArtifact::Evidence::NOT_LINKED} #{APP}/"], result['plan']['problems']
+  end
+
+  def test_the_steps_report_names_why_there_is_no_review_app
+    none = { 'url' => nil, 'sha' => 'h1', 'checked' => true, 'reason' => 'GitHub records no deployment for this PR' }
+    result = sync(findings: [finding], repro: spec_only, review_app: none, publisher: nil)
+
+    assert_equal ["f1: #{GenerateReviewArtifact::Evidence::SPEC_ONLY} (none found: GitHub records no deployment for this PR; say so in the steps)"], result['plan']['problems']
+  end
+
+  def test_a_posted_finding_is_not_reported_for_its_steps
+    posted = { 'f1' => { 'state' => 'posted', 'comment_id' => 1, 'node_id' => 'N1', 'body_synced' => 'claude text' } }
+    result = sync(findings: [finding], repro: spec_only, gh: posted, comments: [pending_comment('state' => 'COMMENTED', 'body' => 'claude text')], publisher: nil)
+
+    assert_empty result['plan']['problems']
   end
 end

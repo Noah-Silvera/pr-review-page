@@ -187,4 +187,14 @@ class CodeLinksShortRefsTest < Minitest::Test
     assert_empty second['links']
     assert_equal first['unlinked'], second['unlinked']
   end
+
+  def test_review_app_urls_are_left_alone
+    app = 'https://shop-pr-11466.example.com'
+    text = "Open #{app}/configure/widget16 then #{app}/admin/products/widget-16/edit, see [the configurator](#{app}/configure/widget16) and #{app}/#{SPEC}:40."
+    result = rewrite(text)
+
+    assert_equal text, result['text']
+    assert_empty result['links']
+    assert_empty result['unlinked']
+  end
 end

@@ -3,6 +3,20 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.6.65
+
+- Reproduction steps are written for the PR's review app. `build` and the new `review-page review-app <key>`
+  find it from the PR's GitHub deployment of its head commit, never from a naming pattern; with none, they
+  print why.
+- `findings check`, the sync report and the page flag a `reproduced` finding that has no steps, steps that
+  do not link the review app, and steps with credentials in a URL. A missing review app is flagged for the
+  reviewer without failing `findings check`. These flags never block posting.
+- "Ask for reproduction steps" asks for steps on the review app, and `repro run` prints the steps command
+  after a reproduced verdict.
+- A page built before this version learns its review app only when rebuilt (`build`, then
+  `publish --replace`). Until then its findings with steps show "review app not looked up", which does not
+  fail `findings check`.
+
 ## 0.6.64
 
 - A spec path that exists only on a published repro branch now links at that repro's latest commit, when

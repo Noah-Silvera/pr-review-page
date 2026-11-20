@@ -68,4 +68,65 @@ class EvidenceTest < Minitest::Test
   def test_reason_for_a_repro_that_could_not_run
     assert_includes Evidence.reason({ 'verdict' => 'could_not_check' }), 'the spec repro could not run'
   end
+
+  APP = { 'url' => 'https://qa-pr-7.example.com/', 'environment' => 'qa-pr-7', 'sha' => 'c1', 'checked' => true }.freeze
+  NO_APP = { 'url' => nil, 'sha' => 'c1', 'checked' => true, 'reason' => 'GitHub records no deployment for this PR' }.freeze
+  REPRODUCED = { 'verdict' => 'reproduced' }.freeze
+  LINKED = '1. Open https://qa-pr-7.example.com/configure/widget16'.freeze
+
+  def problem(steps: '', repro: nil, app: APP, **data) = Evidence.steps_problem(finding(reproduction_steps: steps, **data), repro, app)
+
+  def test_steps_that_link_the_review_app_are_fine
+    assert_nil problem(steps: LINKED)
+  end
+
+  def test_a_finding_without_steps_and_without_a_reproduced_spec_is_not_flagged
+    assert_nil problem
+    assert_nil problem(repro: { 'verdict' => 'not_reproduced' })
+    assert_nil problem(steps: ' ', repro: { 'verdict' => 'not_attempted', 'reason' => 'x' })
+  end
+
+  def test_a_reproduced_finding_without_steps_asks_for_steps_on_the_review_app
+    assert_equal({ 'reason' => 'reproduced by a spec only: add manual steps on the review app https://qa-pr-7.example.com/', 'fixable' => true }, problem(repro: REPRODUCED))
+  end
+
+  def test_a_reproduced_finding_without_steps_and_without_a_review_app_says_why_none_was_found
+    assert_equal({ 'reason' => 'reproduced by a spec only: add manual steps on the review app (none found: GitHub records no deployment for this PR; say so in the steps)', 'fixable' => true },
+                 problem(repro: REPRODUCED, app: NO_APP))
+  end
+
+  def test_a_reproduced_finding_without_steps_on_a_page_without_a_lookup_is_fixable
+    assert_equal true, problem(repro: REPRODUCED, app: nil)['fixable']
+  end
+
+  def test_steps_with_credentials_in_a_url_are_flagged
+    assert_equal({ 'reason' => 'steps put credentials in a URL; never write them', 'fixable' => true },
+                 problem(steps: '1. Open https://user:secret@qa-pr-7.example.com/configure/widget16'))
+  end
+
+  def test_a_page_built_before_the_lookup_cannot_be_judged
+    assert_equal({ 'reason' => 'review app not looked up: rebuild the review data', 'fixable' => false }, problem(steps: LINKED, app: nil))
+  end
+
+  def test_steps_for_a_pr_without_a_review_app_are_flagged_for_the_reviewer_only
+    assert_equal({ 'reason' => 'no review app for the PR head (GitHub records no deployment for this PR): the steps must say so; flagged for the reviewer', 'fixable' => false },
+                 problem(steps: '1. Open the configurator', app: NO_APP))
+  end
+
+  def test_steps_that_do_not_link_the_review_app_are_flagged
+    assert_equal({ 'reason' => 'steps do not link the review app https://qa-pr-7.example.com/', 'fixable' => true }, problem(steps: '1. Open https://other.example.com/configure/widget16'))
+    assert_equal true, problem(steps: '1. Open the configurator')['fixable']
+  end
+
+  def test_the_review_app_origin_keeps_its_port
+    app = APP.merge('url' => 'http://localhost:3000/')
+
+    assert_nil problem(steps: '1. Open http://localhost:3000/cart', app:)
+    assert problem(steps: '1. Open http://localhost/cart', app:)
+  end
+
+  def test_dropped_and_other_sources_are_never_flagged
+    assert_nil problem(steps: '1. Do it', decision: 'dropped')
+    assert_nil problem(repro: REPRODUCED, source: 'github')
+  end
 end

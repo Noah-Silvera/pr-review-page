@@ -19,21 +19,34 @@ module GenerateReviewArtifact
 
       key = arguments.first
       repro = site.docs(key, 'repro').to_h { [it['id'], it['data']] }
-      incomplete = site.docs(key, 'findings').filter_map do |doc|
+      review_app = site.doc(key, 'review', 'meta')&.dig('data', 'pr', 'review_app')
+      findings = site.docs(key, 'findings')
+      incomplete = findings.filter_map do |doc|
         finding = doc['data']
         next unless Evidence.missing?(finding, repro[doc['id']])
 
-        { 'id' => doc['id'], 'file' => finding['file'], 'line' => finding['line'], 'subject' => finding['subject'], 'reason' => Evidence.reason(repro[doc['id']]) }
+        row(doc, Evidence.reason(repro[doc['id']]))
+      end
+      steps = findings.filter_map do |doc|
+        problem = Evidence.steps_problem(doc['data'], repro[doc['id']], review_app)
+        row(doc, problem['reason']).merge('fixable' => problem['fixable']) if problem
       end
       if json
-        puts JSON.generate('incomplete' => incomplete)
+        puts JSON.generate('review_app' => review_app, 'incomplete' => incomplete, 'steps' => steps)
       else
-        incomplete.each { puts "#{it['id']}  #{it['file']}:#{it['line']}  #{it['subject']}  — #{it['reason']}" }
+        puts review_app && review_app['url'] ? "review app: #{review_app['url']}" : "review app: none (#{review_app ? review_app['reason'] : 'not looked up'})"
+        (incomplete + steps).each { puts "#{it['id']}  #{it['file']}:#{it['line']}  #{it['subject']}  — #{it['reason']}" }
         puts "#{incomplete.size} incomplete"
+        puts "#{steps.size} steps flagged"
       end
-      incomplete.empty? ? 0 : 1
+      incomplete.empty? && steps.none? { it['fixable'] } ? 0 : 1
     rescue OptionParser::ParseError => e
       raise Refused, "#{e.message}. #{USAGE}"
+    end
+
+    def row(doc, reason)
+      finding = doc['data']
+      { 'id' => doc['id'], 'file' => finding['file'], 'line' => finding['line'], 'subject' => finding['subject'], 'reason' => reason }
     end
   end
 end

@@ -64,6 +64,10 @@ module GenerateReviewArtifact
         actions = plan(state)
       end
       @problems.concat(unproven(unsent))
+      @problems.concat(@findings.filter_map do |fid, finding|
+        problem = @gh.dig(fid, 'state') != 'posted' && Evidence.steps_problem(finding, @repro[fid], pr['review_app'])
+        "#{fid}: #{problem['reason']}" if problem
+      end)
       {
         'plan' => { 'actions' => actions, 'public_hash' => public_hash(actions), 'problems' => @problems },
         'docs' => docs(state),

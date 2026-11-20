@@ -7,13 +7,22 @@ class BuildTest < Minitest::Test
   NEW_FILE = "a\nb\nretargeted\nc\n".freeze
 
   class PrGitHub
-    attr_reader :compared
+    attr_reader :compared, :owner, :name, :graphql_calls
 
     def initialize(sha:, text:, base_ref: 'main', base_sha: 'b0')
       @sha = sha
       @text = text
       @base_ref = base_ref
       @base_sha = base_sha
+      @owner = 'acme'
+      @name = 'shop'
+    end
+
+    def graphql(_query, **_variables)
+      (@graphql_calls ||= []) << 1
+      { 'repository' => { 'pullRequest' => { 'headRefOid' => @sha, 'timelineItems' => { 'nodes' => [
+        { 'deployment' => { 'environment' => 'qa-pr-7', 'commitOid' => @sha, 'latestStatus' => { 'state' => 'SUCCESS', 'environmentUrl' => 'https://qa-pr-7.example.com/' } } }
+      ] } } } }
     end
 
     def rest(path)
@@ -48,6 +57,16 @@ class BuildTest < Minitest::Test
 
     assert_equal 'compare/stacked-base...c1', github.compared
     assert_equal 'layer-1', data['pr']['base']
+  end
+
+  def test_the_review_app_of_the_head_is_recorded_in_the_data_and_the_meta_doc_from_one_lookup
+    github = PrGitHub.new(sha: 'c1', text: FILE)
+    result = Build.new(doc('c1'), github, terms: []).run
+    expected = { 'url' => 'https://qa-pr-7.example.com/', 'environment' => 'qa-pr-7', 'sha' => 'c1', 'checked' => true }
+
+    assert_equal expected, result['review_data']['pr']['review_app']
+    assert_equal expected, result['docs']['review/meta']['pr']['review_app']
+    assert_equal 1, github.graphql_calls.size
   end
 
   def previous

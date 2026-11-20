@@ -9,11 +9,17 @@ class AnchorBasisTest < Minitest::Test
   Anchor = GenerateReviewArtifact::Anchor
 
   class StackGitHub
+    attr_reader :owner, :name
+
     def initialize(head:, texts:, patches: {})
       @head = head
       @texts = texts
       @patches = patches
+      @owner = 'acme'
+      @name = 'shop'
     end
+
+    def graphql(_query, **_variables) = { 'repository' => { 'pullRequest' => { 'headRefOid' => @head, 'timelineItems' => { 'nodes' => [] } } } }
 
     def rest(path)
       case path
