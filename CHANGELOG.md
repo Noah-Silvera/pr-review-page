@@ -3,6 +3,14 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.6.66
+
+- Claude walks reproduction steps on the PR's review app before writing them, when its browser reaches the
+  review app without a password being typed, and ends the steps with `Checked on the review app at <sha>: ...`.
+  When the review app does not show what the finding claims, the steps say `Not seen on the review app` and
+  the finding stays for the reviewer to judge. When it cannot walk them, the last line says
+  `Not checked on the review app` and why. This covers reviews, rounds and "Ask for reproduction steps".
+
 ## 0.6.65
 
 - Reproduction steps are written for the PR's review app. `build` and the new `review-page review-app <key>`
