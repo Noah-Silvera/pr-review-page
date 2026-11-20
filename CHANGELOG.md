@@ -3,6 +3,14 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.6.52
+
+- The files, lines and classes a finding names now link to GitHub, in the posted comment as well as on the
+  page: `spree/admin/x/_form.html.erb:64`, `player_controller.js lines 23-25`, `` `Product::PurgePagesJob` ``.
+  A review and a round run `review-page findings link` before building. It links only what resolves to exactly
+  one file, and line numbers only when the file is the same at the finding's commit and the head; anything else
+  stays plain text. Gem and Ruby core classes are not linked yet.
+
 ## 0.6.51
 
 - `review-page publish --key <key> --replace --page-only` puts this version's page code on an existing page

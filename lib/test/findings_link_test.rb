@@ -5,9 +5,16 @@ class FindingsLinkTest < Minitest::Test
   Refused = GenerateReviewArtifact::Commands::Refused
   FindingsLink = GenerateReviewArtifact::FindingsLink
 
-  def setup = @tmp = Dir.mktmpdir
+  def setup
+    @tmp = Dir.mktmpdir
+    @state_home = ENV.fetch('XDG_STATE_HOME', nil)
+    ENV['XDG_STATE_HOME'] = File.join(@tmp, 'state')
+  end
 
-  def teardown = FileUtils.rm_rf(@tmp)
+  def teardown
+    @state_home ? ENV['XDG_STATE_HOME'] = @state_home : ENV.delete('XDG_STATE_HOME')
+    FileUtils.rm_rf(@tmp)
+  end
 
   def repo = CodeLinksFixture.repo
 
@@ -130,5 +137,63 @@ class FindingsLinkTest < Minitest::Test
 
     assert_raises(Refused) { FindingsLink.run(['--findings', in_file, '--out', out_file, '--git-dir', repo.git_dir, '--head', repo.head, '--base', repo.base]) }
     refute File.exist?(out_file)
+  end
+
+  def github(tip: repo.main)
+    pulls = { 'head' => { 'sha' => repo.head }, 'base' => { 'sha' => tip } }
+    compare = { 'merge_base_commit' => { 'sha' => repo.base } }
+    fake = Object.new
+    fake.define_singleton_method(:rest) { |path| path == 'pulls/7' ? pulls : compare }
+    ->(_repo) { fake }
+  end
+
+  def checkout(dir = repo.dir)
+    state = GenerateReviewArtifact::State.new('acme/shop/7').dir
+    FileUtils.mkdir_p(state)
+    File.write(File.join(state, 'checkout.json'), JSON.generate('dir' => dir))
+  end
+
+  def link_by_key(findings, github_for: github)
+    File.write(in_file, JSON.generate(doc(findings)))
+    capture_io { FindingsLink.run(['--findings', in_file, '--out', out_file, '--key', 'acme/shop/7'], github_for:) }
+    JSON.parse(File.read(out_file))
+  end
+
+  def test_key_takes_the_git_dir_and_shas_from_the_checkout_and_the_pull_request
+    checkout
+    result = link_by_key([finding('f1', discussion: 'lib/tasks/validate.rake:2')])
+
+    assert_equal "[lib/tasks/validate.rake:2](#{main_blob('lib/tasks/validate.rake', '#L2')})", result['findings'].first['discussion']
+  end
+
+  def test_key_links_at_the_head_when_the_base_tip_is_not_in_the_git_dir
+    checkout
+    result = link_by_key([finding('f1', discussion: 'lib/tasks/validate.rake:2')], github_for: github(tip: 'f' * 40))
+
+    assert_equal "[lib/tasks/validate.rake:2](https://github.com/acme/shop/blob/#{repo.head}/lib/tasks/validate.rake#L2)", result['findings'].first['discussion']
+  end
+
+  def test_key_links_a_round_findings_file_without_a_pr
+    checkout
+    File.write(in_file, JSON.generate('findings' => [finding('r1-f1', discussion: 'lib/tasks/validate.rake:2')]))
+    capture_io { FindingsLink.run(['--findings', in_file, '--out', out_file, '--key', 'acme/shop/7'], github_for: github) }
+    result = JSON.parse(File.read(out_file))
+
+    refute result.key?('pr')
+    assert_equal "[lib/tasks/validate.rake:2](#{main_blob('lib/tasks/validate.rake', '#L2')})", result['findings'].first['discussion']
+  end
+
+  def test_key_without_a_checkout_is_refused
+    File.write(in_file, JSON.generate(doc([finding('f1')])))
+    error = assert_raises(Refused) { FindingsLink.run(['--findings', in_file, '--out', out_file, '--key', 'acme/shop/7'], github_for: github) }
+
+    assert_equal 'no checkout for acme/shop/7; run checkout up acme/shop/7 first', error.message
+  end
+
+  def test_key_with_explicit_shas_is_refused
+    File.write(in_file, JSON.generate(doc([finding('f1')])))
+    error = assert_raises(Refused) { FindingsLink.run(['--findings', in_file, '--out', out_file, '--key', 'acme/shop/7', '--head', repo.head], github_for: github) }
+
+    assert_equal FindingsLink::USAGE, error.message
   end
 end

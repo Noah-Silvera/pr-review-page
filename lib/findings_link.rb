@@ -3,31 +3,39 @@ require 'optparse'
 require_relative 'code_links'
 require_relative 'commands'
 require_relative 'findings_merge'
+require_relative 'github'
+require_relative 'repro_vcs'
 require_relative 'schema'
+require_relative 'state'
 
 module GenerateReviewArtifact
   module FindingsLink
     Refused = Commands::Refused
 
-    USAGE = 'findings link --findings <findings.json> --out <findings.json> --git-dir <dir> --head <sha> --base <sha> [--main <sha>] [--report <file>]'.freeze
+    USAGE = 'findings link --findings <findings.json> --out <findings.json> (--key <owner/repo/n> | --git-dir <dir> --head <sha> --base <sha> [--main <sha>]) [--report <file>]'.freeze
     FIELDS = %w[discussion suggestion reproduction_steps].freeze
 
     module_function
 
-    def run(arguments)
+    def run(arguments, github_for: ->(repo) { GitHub.new(repo) })
       options = {}
       rest = OptionParser.new do |o|
-        %w[findings out git-dir head base main report].each { |name| o.on("--#{name} VALUE") { options[name] = it } }
+        %w[findings out key git-dir head base main report].each { |name| o.on("--#{name} VALUE") { options[name] = it } }
       end.parse(arguments)
-      raise Refused, USAGE unless %w[findings out git-dir head base].all? { options[it] } && rest.empty?
+      shas = %w[git-dir head base main].select { options[it] }
+      raise Refused, USAGE unless options['findings'] && options['out'] && rest.empty?
+      raise Refused, USAGE unless options['key'] ? shas.empty? : %w[git-dir head base].all? { options[it] }
+
+      options.merge!(from_checkout(options['key'], github_for)) if options['key']
 
       doc = FindingsMerge.read(options['findings'])
-      repo = doc.dig('pr', 'repo')
+      pr = doc['pr'] || options['key'] && key_pr(options['key'])
+      repo = pr&.dig('repo')
       raise Refused, "#{options['findings']} has no pr.repo" unless repo.is_a?(String) && !repo.empty?
 
       code_links = CodeLinks.new(git_dir: options['git-dir'], repo:, head: options['head'], base: options['base'], main: options['main'])
       result, report = link(doc, code_links)
-      problems = Schema.problems(result)
+      problems = Schema.problems(result.merge('pr' => pr))
       raise Refused, problems.join("\n") if problems.any?
 
       File.write(options['out'], JSON.pretty_generate(result))
@@ -37,6 +45,34 @@ module GenerateReviewArtifact
     rescue OptionParser::ParseError, Errno::ENOENT => e
       raise Refused, "#{e.message}. #{USAGE}"
     end
+
+    def from_checkout(key, github_for)
+      state = State.new(key)
+      dir = state.checkout_dir || raise(Refused, "no checkout for #{key}; run checkout up #{key} first")
+      git_dir = git_dir(dir)
+      owner, name, number = State.split(key)
+      github = github_for.call("#{owner}/#{name}")
+      pr = github.rest("pulls/#{number}")
+      head = pr['head']['sha']
+      tip = pr['base']['sha']
+      base = github.rest("compare/#{tip}...#{head}")['merge_base_commit']['sha']
+      { 'git-dir' => git_dir, 'head' => head, 'base' => base, 'main' => (tip if commit?(git_dir, tip)) }
+    end
+
+    def key_pr(key)
+      owner, name, number = State.split(key)
+      { 'repo' => "#{owner}/#{name}", 'number' => number.to_i }
+    end
+
+    def git_dir(dir)
+      git = File.exist?(File.join(dir, '.git'))
+      out, err, status = ReproVcs.capture(*(git ? ['git', '-C', dir, 'rev-parse', '--path-format=absolute', '--git-common-dir'] : ['jj', '-R', dir, 'git', 'root']))
+      raise Refused, "#{dir}: no git directory: #{err.strip}" unless status.success? && !out.strip.empty?
+
+      File.expand_path(out.strip, dir)
+    end
+
+    def commit?(git_dir, sha) = ReproVcs.capture('git', '--git-dir', git_dir, 'cat-file', '-e', "#{sha}^{commit}")[2].success?
 
     def link(doc, code_links)
       report = { 'links' => [], 'unlinked' => [] }
