@@ -390,8 +390,9 @@ module GenerateReviewArtifact
         run = preview.dig('runs', label) || {}
         "- [#{run_name(label, removal: !removal.nil?)} `#{run['commit'].to_s[0, 10]}`: #{run['status']}](#{file['url']})"
       end
+      subject = preview['files'].find { it['path'] == 'repro-runs/subject.md' }&.dig('url') || preview['commit_url']
       removed = removal ? ['', "What was removed: [#{removal['title']}](#{removal['commit_url']})"] : []
-      ["<!-- repro:start #{fid} -->", "#{verb} [#{preview['title']}](#{preview['commit_url']})", *removed, '', *runs, "<!-- repro:end #{fid} -->"].join("\n")
+      ["<!-- repro:start #{fid} -->", "#{verb} [#{preview['title']}](#{subject})", *removed, '', *runs, "<!-- repro:end #{fid} -->"].join("\n")
     end
 
     def plan_replies(state, actions)

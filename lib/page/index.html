@@ -947,7 +947,8 @@ function reproLinks(r, p) {
   });
   const removed = isRemoval(r) && p.removal ? ['', `What was removed: [${p.removal.title}](${base}/commit/${p.removal.sha})`] : [];
   const verb = isRemoval(r) ? 'Tried without the code by' : r.verdict === 'reproduced' ? 'Reproduced by' : 'Checked by';
-  return [`${verb} [${p.title || 'this repro'}](${base}/commit/${p.sha})`, ...removed, '', ...runs].join('\n');
+  const subject = (p.files || []).includes('repro-runs/subject.md') ? `${base}/blob/${p.sha}/repro-runs/subject.md` : `${base}/commit/${p.sha}`;
+  return [`${verb} [${p.title || 'this repro'}](${subject})`, ...removed, '', ...runs].join('\n');
 }
 function reproBadge(f) {
   const r = S.repro[f.id];

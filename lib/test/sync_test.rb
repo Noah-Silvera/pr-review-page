@@ -658,7 +658,7 @@ class SyncTest < Minitest::Test
     assert_equal "Show the total is off\n\nRan subject.\n", action['message']
     assert_equal [[:preview, 7, 'f1']], @publisher.calls
     assert_match(/^PUBLIC  publish_repro f1: push pppppppppp \(on cccccccccc\) to the new branch alice\/repro\/7\/f1-1$/, result['report'])
-    assert_match(/^      Reproduced by \[Show the total is off\]\(https:\/\/github.com\/acme\/shop\/commit\/p{40}\)$/, result['report'])
+    assert_match(/^      Reproduced by \[Show the total is off\]\(https:\/\/github.com\/acme\/shop\/blob\/p{40}\/repro-runs\/subject\.md\?plain=1\)$/, result['report'])
     refute_nil result['plan']['public_hash']
   end
 
@@ -722,7 +722,7 @@ class SyncTest < Minitest::Test
 
     assert_equal [:publish, 7, 'f1', FakePublisher::P], @publisher.calls.find { it.first == :publish }
     assert_empty @github.mutations
-    assert_equal "claude text\n\n<!-- repro:start f1 -->\nReproduced by [Show the total is off](https://github.com/acme/shop/commit/#{FakePublisher::P})\n\n" \
+    assert_equal "claude text\n\n<!-- repro:start f1 -->\nReproduced by [Show the total is off](https://github.com/acme/shop/blob/#{FakePublisher::P}/repro-runs/subject.md?plain=1)\n\n" \
                  "- [affected commit `cccccccccc`: failed](https://github.com/acme/shop/blob/#{FakePublisher::P}/repro-runs/subject.md?plain=1)\n<!-- repro:end f1 -->", body
     assert_equal %w[add_to_review], kinds(result)
     assert_equal body, result['plan']['actions'].first['body']
@@ -736,12 +736,20 @@ class SyncTest < Minitest::Test
     result = sync(findings: [repro_finding], repro: { 'f1' => SyncTest.repro_record.merge('published' => [entry]) })
     body = result['docs']['findings/f1']['body']
 
-    assert_equal "claude text\n\n<!-- repro:start f1 -->\nReproduced by [Show the total is off](https://github.com/acme/shop/commit/#{FakePublisher::P})\n\n" \
+    assert_equal "claude text\n\n<!-- repro:start f1 -->\nReproduced by [Show the total is off](https://github.com/acme/shop/blob/#{FakePublisher::P}/repro-runs/subject.md)\n\n" \
                  "- [affected commit `cccccccccc`: failed](https://github.com/acme/shop/blob/#{FakePublisher::P}/repro-runs/subject.md)\n<!-- repro:end f1 -->", body
     assert_equal %w[add_to_review], kinds(result)
     assert_equal body, result['plan']['actions'].first['body']
     assert_empty @publisher.calls
     assert_nil result['plan']['public_hash']
+  end
+
+  def test_a_published_repro_with_no_subject_run_file_links_its_commit
+    entry = { 'sha' => FakePublisher::P, 'branch' => 'alice/repro/7/f1-1', 'subject' => FakePublisher::C, 'title' => 'Show the total is off',
+              'files' => %w[spec/x_spec.rb] }
+    result = sync(findings: [repro_finding], repro: { 'f1' => SyncTest.repro_record.merge('published' => [entry]) })
+
+    assert_includes result['docs']['findings/f1']['body'], "Reproduced by [Show the total is off](https://github.com/acme/shop/commit/#{FakePublisher::P})"
   end
 
   def test_a_repro_published_on_another_subject_is_published_again
@@ -852,7 +860,7 @@ class SyncTest < Minitest::Test
     body = result['docs']['findings/f1']['body']
 
     assert_equal %w[add_to_review], kinds(result)
-    assert_includes body, "Reproduced by [Show the total is off](https://github.com/acme/shop/commit/#{FakePublisher::P})"
+    assert_includes body, "Reproduced by [Show the total is off](https://github.com/acme/shop/blob/#{FakePublisher::P}/repro-runs/subject.md)"
     refute_includes body, 'Spec that reproduces this'
     assert_empty @publisher.calls
   end

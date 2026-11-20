@@ -3,6 +3,13 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.6.59
+
+- A repro's "Reproduced by", "Checked by" and "Tried without the code by" link in a finding comment now
+  opens the repro's subject run page (`repro-runs/subject.md`) instead of the bare commit. A repro
+  published before it had that page still links the commit. A sync leaves an existing repro block alone, so
+  a finding that already has one keeps the commit link until you untick and tick its repro checkbox.
+
 ## 0.6.58
 
 - `findings link --key <key> --page [--dry-run]` links code references on a page that is already published:
