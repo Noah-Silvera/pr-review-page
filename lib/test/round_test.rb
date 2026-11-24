@@ -265,6 +265,11 @@ class RoundTest < Minitest::Test
     assert_match(%r{\Around 2: 2 addressed.* \(specs ran\)\nhttps://pages.fake/r/acme/shop/7/\n\z}m, out)
   end
 
+  def test_round_doc_carries_the_head_it_checked
+    record_round
+    assert_equal 'h2', round_doc['head']
+  end
+
   def test_round_doc_carries_specs_and_the_static_reason
     reasons = [['ran', nil], ['static', nil], ['static', 'replies only, no new code']].map.with_index(1) do |(specs, reason), number|
       record_round(specs:, static_reason: reason, number:)

@@ -183,6 +183,19 @@ tr.note td { white-space: normal; font: 500 12px var(--font-ui); padding: 2px 12
 .diffline.a { background: var(--ok-soft); } .diffline.r { background: var(--del-soft); text-decoration: line-through; }
 details > summary { cursor: pointer; font-weight: 600; min-height: 28px; }
 .empty { padding: 24px; text-align: center; color: var(--muted); }
+.tc-grid { display: grid; grid-template-columns: minmax(0, 1fr) 130px 170px 190px; gap: 12px; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.tc-grid:last-child { border-bottom: 0; }
+.tc-grid.tc-head { font-size: 12px; color: var(--muted); font-weight: 600; }
+.tc-title { font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+.tc-sub { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.tc-card { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 14px 18px; }
+.tc-card > .stack { flex: 1 1 320px; min-width: 0; gap: 4px; }
+.tc-cell { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; min-width: 0; }
+@media (max-width: 640px) {
+  .tc-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .tc-grid.tc-head { display: none; }
+  .tc-cell[data-label]::before { content: attr(data-label); font-size: 12px; font-weight: 600; color: var(--muted); margin-right: 4px; }
+}
 .sr { position: absolute; left: -9999px; }
 @media (prefers-reduced-motion: no-preference) { .btn, .side-c, .side-f { transition: border-color .12s, background-color .12s; } }
 </style>
@@ -708,6 +721,7 @@ function crumbs(parts, prev, next) {
     parts.filter(Boolean).map((x) => [h('span', { class: 'muted', 'aria-hidden': 'true' }, '/'), x instanceof Node ? x : h('span', {}, x)]),
     h('span', { class: 'row', style: 'margin-left: auto; gap: 6px 14px' },
       roundList().map((r) => h('a', { href: `#round-${r.round}`, title: r.static ? 'Static round' : (r.specs === 'ran' || r.stack === 'up') ? 'Specs ran' : null }, `Round ${r.round}`)),
+      h('a', { href: '#to-check', style: location.hash === '#to-check' ? 'font-weight: 700' : null }, `To check · ${toCheckCount()}`),
       h('a', { href: p.url, target: '_blank', rel: 'noopener' }, 'GitHub ↗'),
       prev ? h('a', { href: prev }, '← Previous') : null,
       next ? h('a', { href: next }, 'Next →') : null,
@@ -802,10 +816,21 @@ function lifecycle(f, g, check, viewer, myReplies) {
   if (needsCall(f, g, check, viewer, myReplies || [])) return 'to_check';
   return g.state === 'posted' ? 'waiting' : 'draft';
 }
+const myPostedReplies = (f) => repliesFor(f).filter((a) => S.ghReply[a.id]?.state === 'posted').map((a) => S.ghReply[a.id].created_at);
 function stateOf(f) {
-  const mine = repliesFor(f).filter((a) => S.ghReply[a.id]?.state === 'posted').map((a) => S.ghReply[a.id].created_at);
-  return lifecycle(f, S.gh[f.id] || {}, S.check[f.id] || null, S.snapshot?.viewer, mine);
+  return lifecycle(f, S.gh[f.id] || {}, S.check[f.id] || null, S.snapshot?.viewer, myPostedReplies(f));
 }
+const TO_CHECK_SECTION = { to_check: 'mine', waiting: 'waiting', draft: 'draft', done: 'done' };
+function toCheckGroups(findings, gh, checks, viewer, myReplies) {
+  const out = { mine: [], others: [], waiting: [], draft: [], done: [] };
+  for (const f of findings) {
+    const state = lifecycle(f, gh[f.id] || {}, checks[f.id] || null, viewer, myReplies(f));
+    if (f.source === 'github' && f.author !== viewer) { if (state === 'to_check') out.others.push(f); } else out[TO_CHECK_SECTION[state]].push(f);
+  }
+  return out;
+}
+const toCheckSplit = () => toCheckGroups(list(), S.gh, S.check, S.snapshot?.viewer, myPostedReplies);
+const toCheckCount = () => { const g = toCheckSplit(); return g.mine.length + g.others.length; };
 const awaitingCall = (f) => { const c = S.check[f.id]; return c && c.head !== f.call?.head ? c : null; };
 const SHORT_VERDICT = { fixed: 'fixed', partly: 'partly', not_fixed: 'not fixed', looks_fixed: 'looks fixed', looks_not_fixed: 'looks not fixed', conflict: 'conflict', cant_tell: "can't tell", checked_in_diff: 'checked in diff' };
 function statePill(f, state) {
@@ -952,12 +977,15 @@ function sidebar(active) {
 }
 const roundList = () => Object.values(S.rounds).filter((r) => r && r.round != null).sort((a, b) => Number(b.round) - Number(a.round));
 const VERDICT_CLS = { addressed: 'ok', partly: 'edit', 'pushed back: unsound': 'del', 'pushed back: sound': 'accent', 'asks you a question': 'purple' };
+const checksAtHead = (head) => head ? Object.values(S.check).filter((c) => c && c.head === head) : [];
 function roundView(n) {
   const r = Object.values(S.rounds).find((x) => x && Number(x.round) === n);
   if (!r) return [crumbs([]), h('div', { class: 'card pad empty' }, 'No such round in this review. ', h('a', { href: '#' }, 'Back to the first commit'))];
   const c = r.counts || {};
   const parts = [['addressed', 'addressed'], ['partly', 'partly'], ['pushed_back', 'pushed back'], ['question', 'asking you'], ['untouched', 'untouched'], ['outdated', 'outdated'], ['new_findings', 'new findings']]
     .filter(([k]) => c[k]).map(([k, label]) => `${c[k]} ${label}`);
+  const checked = checksAtHead(r.head || r.reviewed_head).length;
+  if (checked) parts.push(`${checked} fix ${checked === 1 ? 'check' : 'checks'}`);
   const queued = queuedReplies().filter((a) => Number(a.round) === n);
   if (queued.length) parts.push(`${queued.length} ${queued.length === 1 ? 'reply' : 'replies'} queued`);
   const rows = Object.entries(S.assess).filter(([, a]) => a && Number(a.round) === n)
@@ -1285,6 +1313,8 @@ function proofCard(f) {
         h('span', { class: 'muted', style: 'font-size: 12px' }, `Checked ${fmtTime(c.at)}`))),
     callRow(f));
 }
+const markDone = (f) => write(`findings/${f.id}`, { done_at: now() });
+const reopen = (f) => write(`findings/${f.id}`, { reopened_at: now(), call: null });
 function agree(f, check) {
   const t = now();
   return write(`findings/${f.id}`, { call: { verdict: 'agree', at: t, head: check.head }, done_at: t });
@@ -1402,13 +1432,13 @@ const unpark = (f, extra = {}) => write(`findings/${f.id}`, { parked: false, par
 const finalizeButton = (f) => f.finalized
   ? h('button', { class: 'btn quiet', onclick: () => write(`findings/${f.id}`, { finalized: false, finalized_at: null }) }, 'Unfinalize')
   : h('button', { class: 'btn quiet', onclick: () => write(`findings/${f.id}`, { finalized: true, finalized_at: new Date().toISOString() }) }, 'Finalize');
+function doneReason(f, g) {
+  return f.decision === 'dropped' ? 'dropped on this page, never on GitHub' : f.resolved ? 'resolved on this page, never on GitHub'
+    : g.resolved ? 'resolved on GitHub' : f.call?.verdict === 'agree' ? 'you agreed with the check' : 'marked done';
+}
 function stateNote(f, g, state) {
   if (state === 'waiting') return 'Waiting on the author.';
-  if (state === 'done') {
-    const why = f.decision === 'dropped' ? 'dropped on this page, never on GitHub' : f.resolved ? 'resolved on this page, never on GitHub'
-      : g.resolved ? 'resolved on GitHub' : f.call?.verdict === 'agree' ? 'you agreed with the check' : 'marked done';
-    return `Done: ${why}. Reopen brings it back to To check.`;
-  }
+  if (state === 'done') return `Done: ${doneReason(f, g)}. Reopen brings it back to To check.`;
   if (state !== 'to_check') return null;
   const back = reopened(f);
   const why = back ? `new reply on GitHub ${fmtTime(back)}` : awaitingCall(f) ? 'a check is waiting for your call' : f.call?.verdict === 'disagree' ? 'you disagreed with the check'
@@ -1427,8 +1457,8 @@ function actionRow(f, st) {
     const mayMark = S.canEdit && (st.key === 'posted' || mayDrop);
     buttons = [h('span', {}, f.source === 'github' ? `Written on GitHub by @${f.author}` : 'Posted to the PR'),
       url ? h('a', { class: 'btn small', href: url, target: '_blank', rel: 'noopener' }, 'Open on GitHub ↗') : null,
-      mayMark && state !== 'done' ? h('button', { class: 'btn primary', onclick: () => write(`findings/${f.id}`, { done_at: now() }) }, 'Mark done') : null,
-      mayMark && state === 'done' ? h('button', { class: 'btn', onclick: () => write(`findings/${f.id}`, { reopened_at: now(), call: null }) }, 'Reopen') : null,
+      mayMark && state !== 'done' ? h('button', { class: 'btn primary', onclick: () => markDone(f) }, 'Mark done') : null,
+      mayMark && state === 'done' ? h('button', { class: 'btn', onclick: () => reopen(f) }, 'Reopen') : null,
       mayDrop && filed ? h('button', { class: 'btn', onclick: () => write(`findings/${f.id}`, { decision: 'open', dropped_at: null, resolved: false, resolved_at: null }) }, 'Restore') : null,
       mayDrop && !filed && !g.resolved ? h('button', { class: 'btn', onclick: () => write(`findings/${f.id}`, { resolved: true, resolved_at: now() }) }, 'Resolve') : null,
       mayDrop && !filed ? h('button', { class: 'btn', onclick: () => write(`findings/${f.id}`, { decision: 'dropped', dropped_at: now() }) }, 'Drop') : null];
@@ -1602,6 +1632,80 @@ function reviewsCard() {
       r.url ? h('a', { href: r.url, target: '_blank', rel: 'noopener' }, fmtTime(r.submitted_at)) : null)));
 }
 
+function evidenceChips(check) {
+  if (!check) return [];
+  const rungs = check.rungs || {};
+  const chips = [];
+  const spec = { fixed: 'spec red→green', partly: 'spec partly green', not_fixed: 'spec still red', cant_tell: 'spec could not tell' }[rungs.spec?.status];
+  if (spec) chips.push(spec);
+  if (rungs.walk?.status && !['none', 'not_needed'].includes(rungs.walk.status)) chips.push('walked');
+  if (rungs.reading?.status === 'checked_in_diff') chips.push('diff only');
+  else if (rungs.reading?.status && rungs.reading.status !== 'none') chips.push('reading');
+  return chips.length ? chips : check.verdict === 'checked_in_diff' ? ['diff only'] : [];
+}
+const dotted = (...parts) => parts.filter(Boolean).flatMap((p, i) => (i ? [' · ', p] : [p]));
+function replier(f) {
+  const g = S.gh[f.id] || {}, me = S.snapshot?.viewer;
+  return [...(g.replies || []).map((r) => r.author), g.author || f.author].filter((a) => a && a !== me)[0] || null;
+}
+function toCheckWhere(f) {
+  const i = commitIndex(f.commit);
+  const at = i >= 0 ? `commit ${i + 1}` : rewrittenOf(f.commit) ? 'rewritten commit' : null;
+  const file = f.file ? h('span', { class: 'mono', title: f.file }, `${f.file.split('/').pop()}${f.line ? `:${f.line}` : ''}`) : null;
+  return at || file ? h('span', {}, at, at && file ? ' ' : null, file) : null;
+}
+function toCheckRow(f, other) {
+  const c = other ? null : awaitingCall(f);
+  const said = other ? repliesFor(f).filter((a) => a.verdict).at(-1) : null;
+  const v = c ? proofView(c) : null;
+  const back = other ? null : reopened(f);
+  const chips = evidenceChips(c);
+  const call = !S.canEdit ? null : c
+    ? [h('button', { class: 'btn primary small', onclick: () => agree(f, c) }, 'Agree'), h('button', { class: 'btn small', onclick: () => disagree(f, c) }, 'Disagree')]
+    : h('button', { class: 'btn primary small', onclick: () => markDone(f) }, 'Mark done');
+  return h('div', { class: 'tc-grid', id: `tc-${f.id}` },
+    h('div', { class: 'stack', style: 'gap: 4px; min-width: 0' },
+      h('a', { class: 'tc-title', href: `#finding-${f.id}` }, f.subject || '(no subject)'),
+      h('span', { class: 'tc-sub' }, dotted(f.id, f.label, other ? `@${f.author}` : null, toCheckWhere(f), back ? `@${replier(f) || pr().author} replied` : null))),
+    h('span', { class: 'tc-cell', 'data-label': 'Claude thinks' },
+      v ? h('span', { class: `pill ${v.cls}`, style: 'white-space: normal' }, v.label)
+        : said ? h('span', { class: `pill ${VERDICT_CLS[said.verdict] || ''}`, style: 'white-space: normal' }, said.verdict) : '—'),
+    h('span', { class: 'tc-cell', 'data-label': 'Checked by' }, chips.length ? chips.map((t) => h('span', { class: 'pill outline' }, t)) : '—'),
+    h('span', { class: 'tc-cell', 'data-label': 'You' }, call || '—'));
+}
+function toCheckTable(rows, other) {
+  return h('div', { class: 'card' },
+    h('div', { class: 'tc-grid tc-head' }, h('span', {}, 'Finding'), h('span', {}, 'Claude thinks'), h('span', {}, 'Checked by'), h('span', {}, 'You')),
+    rows.map((f) => toCheckRow(f, other)));
+}
+function toCheckCard(f, line, ...actions) {
+  return h('div', { class: 'card tc-card' },
+    h('div', { class: 'stack' }, h('a', { class: 'tc-title', href: `#finding-${f.id}` }, f.subject || '(no subject)'), h('span', { class: 'tc-sub' }, line)),
+    actions);
+}
+function toCheckView() {
+  const g = toCheckSplit();
+  const button = (label, cls, fn) => (S.canEdit ? h('button', { class: `btn ${cls}`.trim(), onclick: fn }, label) : null);
+  return [crumbs(['To check']), ...banners(),
+    h('section', { class: 'stack', style: 'gap: 10px' },
+      h('div', { class: 'row', style: 'align-items: baseline; gap: 8px 16px' }, h('h2', {}, `Your findings: ${g.mine.length} to check`),
+        h('span', { class: 'muted', style: 'font-size: 13px' }, "Claude's call on each, and what it checked. Yours decides.")),
+      g.mine.length ? toCheckTable(g.mine, false) : h('div', { class: 'card pad empty' }, 'Nothing of yours is waiting for a call.'),
+      g.others.length ? [h('h2', { style: 'margin-top: 10px' }, `Comments from others · ${g.others.length}`), toCheckTable(g.others, true)] : null,
+      h('h2', { style: 'margin-top: 10px' }, `Waiting on @${pr().author || 'the author'} · ${g.waiting.length}`),
+      g.waiting.map((f) => toCheckCard(f, dotted(f.id, `posted ${fmtTime(S.gh[f.id]?.created_at)}`), button('Mark done', '', () => markDone(f)))),
+      h('h2', { style: 'margin-top: 10px' }, `Drafts · ${g.draft.length}`),
+      g.draft.map((f) => toCheckCard(f, dotted(f.id, f.label))),
+      h('details', { style: 'margin-top: 10px' }, h('summary', { style: 'font-size: 17px' }, `Done · ${g.done.length}`),
+        h('div', { class: 'stack', style: 'gap: 8px; margin-top: 8px' }, g.done.map((f) => {
+          const gh = S.gh[f.id] || {}, at = doneMoment(f, gh), agreed = f.call?.verdict === 'agree';
+          const check = agreed && S.check[f.id]?.head === f.call.head ? S.check[f.id] : null;
+          return toCheckCard(f, dotted(f.id, doneReason(f, gh), at && Date.parse(at) > 0 ? fmtTime(at) : null),
+            agreed ? h('span', { class: `pill ${check ? proofView(check).cls : ''}` }, check ? proofView(check).label : 'agreed') : null,
+            button('Reopen', '', () => reopen(f)));
+        }))))];
+}
+
 function render() {
   if (!S.data) return;
   if (stale()) {
@@ -1628,6 +1732,7 @@ function render() {
     view = commitView(null, nav.rewritten);
   } else if (hash.startsWith('round-')) view = roundView(parseInt(hash.slice(6), 10));
   else if (hash === 'review') view = reviewView();
+  else if (hash === 'to-check') view = toCheckView();
   else {
     nav.commit = hash.startsWith('commit-') ? parseInt(hash.slice(7), 10) : 1;
     view = commitView(nav.commit);

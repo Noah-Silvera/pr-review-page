@@ -46,7 +46,7 @@ module GenerateReviewArtifact
       docs.each { |path, data| create_once(site, key, path, data) }
       now = clock.call
       round_doc = { 'round' => number, 'specs' => specs, 'static' => specs == 'static', 'static_reason' => specs == 'static' ? (static_reason.to_s.strip.then { it.empty? ? STATIC_REASON : it }) : nil,
-                    'counts' => counts, 'summary' => summary, 'created_at' => now }
+                    'counts' => counts, 'summary' => summary, 'head' => head, 'created_at' => now }
       created = create_once(site, key, "round/#{number}", round_doc)
       update_rounds(state, number:, head:, session:, at: now)
       puts created ? "round #{number}: #{counts.map { |name, n| "#{n} #{name}" }.join(', ')} (specs #{specs})" : "round #{number} already recorded"
