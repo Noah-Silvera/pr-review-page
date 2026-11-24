@@ -14,7 +14,15 @@ The review page: one file of vanilla JS. `h()` builds elements, the global `S` h
 | 1310–1599 | docked 300 px (`--lw`), folds | docked 520 px |
 | from 1600 | docked 320 px | docked 640 px |
 
-`panelMode()` returns `phone`, `inline` or `dock`; `render()` re-runs when the 600 or 1024 breakpoint is crossed, so the panel moves without a reload. Views other than the finding and commit render in the centre with their old insides.
+`panelMode()` returns `phone`, `inline` or `dock`; `render()` re-runs when the 600 or 1024 breakpoint is crossed, so the panel moves without a reload. On the PR page the right slot holds the send panel instead (below). To check, Pushes, round and changes pages render in the centre with their old insides.
+
+## The PR page
+
+`reviewView()` is the landing page: `#review`, the bare URL and any unknown hash. `outcomeBucket(f)` sorts the reviewer's own findings (not `theirs`) into review / posted / parked / dropped / open; the outcome bar and the top bar's n/m both count with it, so they always agree. Your review lists To decide, In your review, Posting on its own, Leaving, Replies and Parked.
+
+The send panel holds Summary (`#r-summary`), the Comment / Approve / Block switch, "Copy prompt: Post review", "Copy prompt: Sync as pending", the count line and the after-copy line. In `dock` it is `rightPanel` as `.pr-send`, which is not `.rpanel`, so the right fold never hides it and `render()` adds no `.rslim` for it; below 1024 the summary card follows the lists and the switch and buttons are a sticky `.abar.sendbar`. A button starts `navigator.clipboard.writeText` inside the click (a phone drops the copy after an `await`), then writes `review/submit`: Post `{want: 'submitted', event, body, requested_at, finding_ids}`, Pending `{want: 'none'}`. A refused copy falls back to `S.promptFallback`. Nothing locks after a copy; Post reads "Copied" until sync handles that `requested_at`.
+
+`postPrompt()` and `pendingPrompt()` are pure (`test/page_send_prompt_test.rb`). The Post prompt is the reviewer's go for exactly what it names: event, comment and reply counts, findings posted on their own, and the unproven ids that become `--allow-unproven`; the skill posts only when the sync preview matches it. Change the wording together with `skills/review-page/SKILL.md` § "Prompts pasted from the page".
 
 ## The commit page
 

@@ -3,6 +3,22 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.15.0
+
+- The page opens on the pull request: its title, an outcome bar (in your review, posted, parked, dismissed, to
+  decide), one row per commit with "Start here" on the first one left, rows for To check and Pushes, then Your review
+  grouped into To decide, In your review, Posting on its own, Leaving, Replies and Parked. The top bar's count uses
+  the same buckets.
+- A finding that claims behaviour without a reproduction shows a "No reproduction" badge. You can still post it:
+  the Post review prompt names it, and sync takes `--allow-unproven` with exactly those ids.
+- The Submit card is replaced by a send panel: Summary, Comment / Approve / Block, "Copy prompt: Post review" and
+  "Copy prompt: Sync as pending". Paste the prompt into a Claude session. Pasting Post review is your go: Claude posts
+  only when the sync preview matches the prompt, and otherwise shows you the difference and waits. Nothing locks
+  after a copy. The panel docks right from 1024 px and never folds; below that it is a bar at the bottom.
+- Sync finalizes a finding when it matches your pending GitHub comment to it, and unlocks it again when that comment
+  or the whole pending review goes away.
+  Pages already published pick all this up with `publish --replace --page-only`.
+
 ## 0.14.0
 
 - GitHub findings and your posted findings get the tile bar too: Dismiss or Restore, Resolve, Done or Reopen, Ask,
