@@ -3,6 +3,18 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.8.0
+
+- A round checks whether each of your findings is fixed at the new head with the strongest proof it allows: the
+  repro spec re-run against the run that reproduced the bug, then a walk of the steps on the review app, then
+  Claude's reading of the diff. The finding shows the verdict and what decided it, with each proof's evidence.
+- A reading alone never says fixed: it says "looks fixed" or "looks not fixed". When two proofs disagree the
+  finding says so and you decide.
+- A round no longer re-runs repros in place, so the run that proved a bug is kept. `repro run --on fix` keeps
+  its result beside the repro, per head.
+- New commands: `fix plan` (what to check next), `fix walk` and `fix record`. Round verdicts remain for
+  other people's comments.
+
 ## 0.7.0
 
 - Claude no longer drafts comments or round replies. Each finding shows, in order, an explanation, its
