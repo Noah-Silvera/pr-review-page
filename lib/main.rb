@@ -22,6 +22,7 @@ require_relative 'findings_link'
 require_relative 'findings_reanchor'
 require_relative 'findings_check'
 require_relative 'findings_edit'
+require_relative 'fix_command'
 require_relative 'hook_command'
 require_relative 'setup_command'
 
@@ -38,6 +39,7 @@ USAGE = <<~TEXT.freeze
          review-page findings reanchor --key <owner/repo/n> [--dry-run]
          review-page findings check <owner/repo/n> [--json]
          review-page findings edit <owner/repo/n> <finding-id> [--explanation-file <file>] [--impact-file <file>] [--steps-file <file>] [--root-cause-file <file>] [--root-cause-basis proven|traced|hypothesis] [--behavior-claim yes|no] [--line <head line>] [--walked seen|not_seen --head <sha> --screenshot <image>...]
+         review-page fix walk <owner/repo/n> <finding-id> --head <sha> --result seen|not_seen --screenshot <image>...
          review-page checkout up|finish <owner/repo/n | PR URL | n>
          review-page hook session-start
          review-page setup status [--json] | done
@@ -93,6 +95,7 @@ USAGE = <<~TEXT.freeze
   findings link --key K --page does the same to the live docs of a published page, in place: the explanation, suggestion, reproduction_steps, impact and root_cause of each finding, and its body and claude_body only while the body is still Claude's old draft (not one a reviewer wrote or GitHub imported, not a finalized one, not one posted to GitHub), Claude's messages in the question threads, and the evidence and draft_reply of the round assessments (not one already posted). Each doc is written with the version it was read at; one that changed meanwhile is reported and skipped, and the run goes on. --dry-run writes nothing and prints the same summary; --report writes {links, unlinked, conflicts}. A second run changes nothing. review-page answer and round record link their text the same way before writing it, and write it unlinked (printing "not linked: <reason>") when they cannot.
   findings check reads the page's findings and repros and lists every finding Claude wrote that claims behaviour (behavior_claim true) and has neither reproduction steps nor a spec repro that ran (a reproduced or not reproduced record); a dropped finding, a GitHub comment and a page built before the claim was recorded are never listed. It prints one line for each and "N incomplete"; exit 0 when none, 1 when some, 3 when the page cannot be read; --json prints {"incomplete": [{"id", "file", "line", "subject", "reason"}]}.
   findings edit changes only the fields it is given on one finding's doc on the page: --explanation-file, --impact-file, --steps-file (reproduction steps), --root-cause-file with --root-cause-basis proven|traced|hypothesis (proven needs a reproduced repro or a seen walk), --behavior-claim yes|no, --line <head line> (a line of the PR head's file: it is mapped onto the finding's commit and kept against a rebuild) and the walk record --walked seen|not_seen --head <sha> --screenshot <jpg|jpeg|webp|png, at most 800 KB, repeatable in step order> (needs reproduction steps and a head at or after the finding's commit; each screenshot is its own walk/<id>-<n> doc). It refuses (exit 1) with no option, an unknown finding, a GitHub comment, a finalized finding, a finding already posted to GitHub, an empty file, or a --line that is not a line of the file at the PR head.
+  fix walk records a walk of a finding's reproduction steps on the review app at a newer head, to see whether the bug still shows: --head <sha> (the full sha or at least 7 characters of a commit the page lists or its head), --result seen (the bug still shows) or not_seen, and --screenshot <image> as in findings edit, repeatable in step order. It works on findings already posted to GitHub and on commits a force-push rewrote, and it never changes the finding or its reproduction walk: it writes fixwalk/<id> (the latest fix walk, fixed or not_fixed) and one walk/<id>_<head12>-<n> doc per screenshot, and removes the screenshots of the fix walk before it. It refuses (exit 1) an unknown finding, a dropped one, a GitHub comment, a finding without reproduction steps, or a head that is not in the PR.
   findings reanchor moves the findings left on rewritten commits, imported GitHub comments included, onto the head's commits after the page was replaced. A line whose text is gone from the head goes to the nearest line that survives, read from the old commit's file (the page's data, else GitHub). It only changes the page, never GitHub; it never moves dropped, finalized or pending findings. Afterwards it drops the rewritten commits (and their texts) no doc on the page mentions any more from the page's review-data.json. --dry-run only prints the plan.
   checkout up makes a checkout of the pull request head and prints its directory (checkout.json in the state dir records it): review.checkout auto adds a detached worktree from your local checkout of the repo (run it inside that checkout), command runs review.checkout_command and takes the last line of its stdout. Running it again at the same head prints the same directory. checkout finish removes the worktree (auto) or runs review.finish_command and forgets the checkout once its directory is gone (command). Keys: review.checkout, review.checkout_command, review.finish_command, review.skills (config show --repo).
   setup status says what this user still has to do before using the plugin: setup due (nothing set up yet: run the skill's Guided setup), or upgrade due (set up at an older version, and upgrades.json lists keys or settings added since that the user has not set), or nothing due. setup done records this version as set up. Run it first in a session that uses the plugin. While setup or an upgrade is due, every command except setup, config, settings, serve, status and hook exits 4 (blocked) and prints the same list, unless REVIEW_PAGE_UNATTENDED=1.
@@ -126,7 +129,7 @@ rescue GenerateReviewArtifact::ExtensionError, GenerateReviewArtifact::Config::I
 end
 
 command, *arguments = ARGV
-if %w[build publish findings repro round checkout list threads answer sync].include?(command) || GenerateReviewArtifact::Registry.verbs.key?(command)
+if %w[build publish findings repro fix round checkout list threads answer sync].include?(command) || GenerateReviewArtifact::Registry.verbs.key?(command)
   gated = GenerateReviewArtifact::SetupCommand.gate
   exit gated unless gated.zero?
 end
@@ -149,7 +152,7 @@ parser = OptionParser.new do |o|
   o.on('--repo REPO') { options[:repo] = it }
 end
 extension_verb = GenerateReviewArtifact::Registry.verbs[command]
-own_parser = %w[findings config repro round checkout setup].include?(command)
+own_parser = %w[findings config repro fix round checkout setup].include?(command)
 begin
   parser.parse!(arguments) unless extension_verb || own_parser
 rescue OptionParser::ParseError => e
@@ -204,6 +207,9 @@ begin
     GenerateReviewArtifact::ConfigCommand.run(arguments)
   when 'repro'
     code = GenerateReviewArtifact::ReproCommand.run(arguments, site:)
+    exit code unless code.zero?
+  when 'fix'
+    code = GenerateReviewArtifact::FixCommand.run(arguments, site:)
     exit code unless code.zero?
   when 'round'
     code = GenerateReviewArtifact::RoundCommand.run(arguments, site:, github_for:)

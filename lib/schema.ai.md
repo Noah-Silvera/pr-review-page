@@ -11,6 +11,7 @@ The findings file schema, the `discussion` alias, and the written-comment rule.
 | `impact` | the review | `findings.json` (required except praise); `findings edit --impact-file` | no |
 | `reproduction_steps` | the review | `findings.json` or `findings edit --steps-file` after walking them on the review app | no |
 | `steps_walk` + `walk/<id>-<n>` docs | the review | `findings edit --walked` after the walk, one screenshot doc per step | no |
+| `fixwalk/<id>` + `walk/<id>_<head12>-<n>` docs | the review | `fix walk` after the author pushed; the latest fix walk only: `finding`, `head`, `result` (seen\|not_seen), `status` (not_fixed\|fixed), `was` (the `steps_walk.head` when that walk saw the bug, else nil), `at`, `screenshots`; the finding and its `steps_walk` are never touched | no |
 | `root_cause`, `root_cause_basis` | the review | after the repros and the walk, `findings edit --root-cause-file --root-cause-basis` | no |
 | `suggestion`, `suggestion_code` | the review | `findings.json` | only `suggestion_code`, when the reviewer ticks the fix toggle |
 | `body` | the reviewer, on the page | any time | yes: the comment |

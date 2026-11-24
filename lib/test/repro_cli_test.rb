@@ -34,6 +34,13 @@ class ReproCliTest < Minitest::Test
     assert_match(/repro takes one of/, err)
   end
 
+  def test_fix_without_a_known_verb_is_exit_two
+    _out, err, code = cli('fix')
+
+    assert_equal 2, code
+    assert_match(/fix takes one of walk/, err)
+  end
+
   def test_repro_option_errors_are_exit_two
     assert_equal 2, cli('repro', 'list', KEY, '--bogus')[2]
   end
