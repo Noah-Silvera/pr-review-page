@@ -27,7 +27,7 @@
 
 ## What `fix plan` decides
 
-`FixPlan.plan` (`fix_plan.rb`) lists, for one head, the findings still to check and the one command to run for each, so the session never picks the order. It skips dropped findings, praise, `source: github` and findings resolved on GitHub. The first match wins:
+`FixPlan.plan` (`fix_plan.rb`) lists, for one head, the findings still to check and the one command to run for each, so the session never picks the order. It skips dropped findings, praise, `source: github` and Done findings (a thread resolved on GitHub is Done until someone else replies). The first match wins:
 
 1. **A `check/<id>` at the head exists:** done and not listed, except: a fix walk at the head that the check does not include (its walk rung is `none` or `not_needed`, so it was recorded before the walk) is `read` again; and a `conflict` decided by spec and reading with no fix walk at the head, steps present and the review app running the head: `walk`, because a walk is the only proof left that can settle it.
 2. **No behaviour claim (`behavior_claim == false`):** `read`. Nothing to run.
@@ -36,5 +36,7 @@
 5. **A decisive fix check at the head (`fixed`, `partly`, `not_fixed`):** `read`. The spec decided; a walk adds nothing unless the reading disagrees, which rule 1 catches next round.
 6. **Reproduction steps, a review app running the head and no fix walk at the head:** `walk`.
 7. **Otherwise:** `read`.
+
+- **Done findings are skipped** (`lifecycle.rb`), and `fix walk` and `fix record` refuse them with "Reopen it there first", because Done stays done until a person reopens it on the page.
 
 `read` is always last because every finding gets a recorded verdict, and `fix record` is what writes it. A missing `behavior_claim` counts as behaviour. The review app is usable only when `review/meta`'s `pr.review_app` has a `url` and its `sha` is the head.

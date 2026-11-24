@@ -116,6 +116,21 @@ class FixCommandTest < Minitest::Test
     assert_nil fixwalk
   end
 
+  def test_a_done_finding_is_refused_on_walk
+    seed('f1', commit: SHAS[0], reproduction_steps: STEPS, done_at: '2026-11-23T10:00:00Z')
+
+    error = assert_raises(Refused) { walk }
+    assert_equal 'f1 is done on the page; Reopen it there first', error.message
+    assert_nil fixwalk
+  end
+
+  def test_a_reopened_finding_is_walked
+    seed('f1', commit: SHAS[0], reproduction_steps: STEPS, done_at: '2026-11-23T10:00:00Z', reopened_at: '2026-11-24T10:00:00Z')
+    walk
+
+    refute_nil fixwalk
+  end
+
   def test_a_github_comment_is_refused
     seed('f1', commit: SHAS[0], reproduction_steps: STEPS, source: 'github')
 
@@ -362,12 +377,20 @@ class FixCommandTest < Minitest::Test
     assert_empty @site.writes
   end
 
+  def test_record_refuses_a_done_finding
+    seed_behaviour(done_at: '2026-11-23T10:00:00Z')
+
+    error = assert_raises(Refused) { record }
+    assert_equal 'f1 is done on the page; Reopen it there first', error.message
+    assert_nil check
+  end
+
   def test_record_refuses_a_finding_resolved_on_github
     seed_behaviour
     @site.touch(KEY, 'gh/f1', { 'state' => 'posted', 'resolved' => true })
 
     error = assert_raises(Refused) { record }
-    assert_includes error.message, 'resolved stays resolved'
+    assert_equal 'f1 is done on the page; Reopen it there first', error.message
     assert_nil check
   end
 

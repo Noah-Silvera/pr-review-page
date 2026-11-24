@@ -1,5 +1,6 @@
 require 'json'
 require_relative 'commands'
+require_relative 'lifecycle'
 require_relative 'proof'
 require_relative 'repro_store'
 require_relative 'state'
@@ -15,7 +16,8 @@ module GenerateReviewArtifact
       state = State.new(key)
       app = review_app(site, key, head)
       docs = %w[gh repro fixwalk check].to_h { |collection| [collection, site.docs(key, collection).to_h { [it['id'], it['data']] }] }
-      rows = site.docs(key, 'findings').select { listed?(it, docs['gh']) }.sort_by { order(it['id']) }.filter_map do |doc|
+      viewer = site.doc(key, 'github', 'snapshot')&.dig('data', 'viewer')
+      rows = site.docs(key, 'findings').select { listed?(it, docs, viewer) }.sort_by { order(it['id']) }.filter_map do |doc|
         action = decide(inputs(state, doc, docs, head, app))
         action && row(doc, action, head, app, key)
       end
@@ -28,9 +30,10 @@ module GenerateReviewArtifact
       { 'usable' => usable ? app['url'] : nil, 'reason' => app && app['reason'] || NOT_DEPLOYED }
     end
 
-    def listed?(doc, gh)
+    def listed?(doc, docs, viewer)
       finding = doc['data']
-      finding['source'] != 'github' && finding['decision'] != 'dropped' && finding['label'] != 'praise' && !gh.dig(doc['id'], 'resolved')
+      finding['source'] != 'github' && finding['decision'] != 'dropped' && finding['label'] != 'praise' &&
+        !Lifecycle.done?(finding:, gh: docs['gh'][doc['id']] || {}, viewer:)
     end
 
     def order(id)

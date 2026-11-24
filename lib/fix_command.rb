@@ -6,6 +6,7 @@ require_relative 'findings_edit'
 require_relative 'findings_link'
 require_relative 'fix_plan'
 require_relative 'github'
+require_relative 'lifecycle'
 require_relative 'proof'
 require_relative 'repro_config'
 require_relative 'repro_store'
@@ -77,6 +78,7 @@ module GenerateReviewArtifact
       Commands::MAX_TRIES.times do
         doc = site.doc(key, 'findings', id) || raise(Refused, "no such finding #{id} on #{key}")
         check(doc['data'], id)
+        check_done(site, key, id, doc['data'])
         head = resolve(site, key, given)
         previous = site.doc(key, 'fixwalk', id)
         names = images.each_index.map { "#{id}_#{head[0, 12]}-#{it + 1}" }
@@ -129,7 +131,7 @@ module GenerateReviewArtifact
         finding = doc['data']
         check_finding(finding, id)
         check_reading(finding, id, reading)
-        raise Refused, "#{id} is resolved on GitHub; resolved stays resolved" if site.doc(key, 'gh', id)&.dig('data', 'resolved')
+        check_done(site, key, id, finding)
 
         head = resolve(site, key, given)
         previous = site.doc(key, 'check', id)
@@ -175,6 +177,12 @@ module GenerateReviewArtifact
     def check(finding, id)
       check_finding(finding, id)
       raise Refused, "#{id} has no reproduction steps to walk" if finding['reproduction_steps'].to_s.strip.empty?
+    end
+
+    def check_done(site, key, id, finding)
+      gh = site.doc(key, 'gh', id)&.dig('data') || {}
+      viewer = site.doc(key, 'github', 'snapshot')&.dig('data', 'viewer')
+      raise Refused, "#{id} is done on the page; Reopen it there first" if Lifecycle.done?(finding:, gh:, viewer:)
     end
 
     def check_finding(finding, id)

@@ -302,6 +302,14 @@ class FixPlanTest < Minitest::Test
     assert_equal({ 'f5' => 'read' }, actions)
   end
 
+  def test_a_done_finding_is_skipped_and_a_reopened_one_is_listed
+    seed('f1', done_at: '2026-11-23T10:00:00Z')
+    seed('f2', done_at: '2026-11-23T10:00:00Z', reopened_at: '2026-11-24T10:00:00Z')
+    seed('f3', call: { 'verdict' => 'agree', 'at' => '2026-11-23T10:00:00Z', 'head' => HEAD })
+
+    assert_equal({ 'f2' => 'read' }, actions)
+  end
+
   def test_findings_come_in_natural_order
     %w[r1-f1 f10 f2 r2-f1 r1-f12 r1-f2 f1].each { seed(it) }
 
