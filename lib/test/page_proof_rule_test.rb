@@ -6,14 +6,14 @@ class PageProofRuleTest < Minitest::Test
   PAGE = File.read(File.expand_path('../page/index.html', __dir__))
 
   VERDICTS = {
-    'fixed' => ['Fixed', 'ok'],
-    'partly' => ['Partly fixed', 'accent'],
-    'not_fixed' => ['Not fixed', 'del'],
-    'looks_fixed' => ['Looks fixed · not proven', 'outline'],
-    'looks_not_fixed' => ['Looks not fixed · not proven', 'outline'],
-    'checked_in_diff' => ['Checked in the diff', 'outline'],
-    'conflict' => ['Conflict · needs you', 'edit'],
-    'cant_tell' => ["Can't tell", 'outline']
+    'fixed' => ['Fixed', 'chip-fixed'],
+    'partly' => ['Partly fixed', 'chip-partly'],
+    'not_fixed' => ['Not fixed', 'chip-notfixed'],
+    'looks_fixed' => ['Looks fixed · not proven', 'chip-gone'],
+    'looks_not_fixed' => ['Looks not fixed · not proven', 'chip-gone'],
+    'checked_in_diff' => ['Checked in the diff', 'chip-gone'],
+    'conflict' => ['Conflict · needs you', 'chip-conflict'],
+    'cant_tell' => ["Can't tell", 'chip-gone']
   }.freeze
 
   def view(checks)

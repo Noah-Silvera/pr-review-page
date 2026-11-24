@@ -42,7 +42,7 @@ class PageProofLadderTest < Minitest::Test
 
   def test_a_spec_decided_partly_marks_the_spec_and_offers_to_walk_it_anyway
     m = model(finding('tag' => 'blocking'), spec_decides_partly)
-    assert_equal({ 'label' => 'Partly fixed', 'cls' => 'accent' }, m['verdict'])
+    assert_equal({ 'label' => 'Partly fixed', 'cls' => 'chip-partly' }, m['verdict'])
     assert_equal 'Decided by the spec', m['decidedBy']
     assert_equal [1, 2, 3], m['rungs'].map { |r| r['n'] }
     assert_equal [%w[spec walk reading], [true, false, false]], [m['rungs'].map { |r| r['key'] }, m['rungs'].map { |r| r['decides'] }]
@@ -68,7 +68,7 @@ class PageProofLadderTest < Minitest::Test
     m = model(finding('tag' => 'blocking'), check)
     assert_equal [false, false, false], m['rungs'].map { |r| r['decides'] }
     assert_equal 'Nothing could decide', m['decidedBy']
-    assert_equal({ 'label' => 'Looks fixed · not proven', 'cls' => 'outline' }, m['verdict'])
+    assert_equal({ 'label' => 'Looks fixed · not proven', 'cls' => 'chip-gone' }, m['verdict'])
     assert_equal ['Not available', 'Not available', 'Looks fixed · not proven'], m['rungs'].map { |r| r['label'] }
   end
 

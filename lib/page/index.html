@@ -10,6 +10,9 @@
   --accent: #1F5FD1; --accent-ink: #16479E; --accent-soft: #E7F0FF; --sel: #EAF1FD;
   --ok: #17703D; --ok-soft: #E4F4EA; --edit: #8A4300; --edit-soft: #FFF3E0;
   --del: #A1271F; --del-soft: #FBE9E9; --purple: #5B3BA8; --purple-soft: #EFE9FB; --on-accent: #FFFFFF;
+  --chip-fixed-bg: #E4F4EA; --chip-fixed-fg: #17703D; --chip-partly-bg: #FFF3E0; --chip-partly-fg: #8A4300;
+  --chip-notfixed-bg: #FBE9E9; --chip-notfixed-fg: #A1271F; --chip-conflict-bg: #EFE9FB; --chip-conflict-fg: #5B3BA8;
+  --chip-gone-bg: #EEF0F3; --chip-gone-fg: #3A404C;
   --who-l: 36%; --font-ui: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-code: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
 }
@@ -19,6 +22,9 @@
   --accent: #6E9BFF; --accent-ink: #9DBBFF; --accent-soft: #1A2742; --sel: #1A2742;
   --ok: #5CC98A; --ok-soft: #15301F; --edit: #F0A65C; --edit-soft: #33240F;
   --del: #F08A80; --del-soft: #3A1A1A; --purple: #B79CFF; --purple-soft: #2A2142; --on-accent: #0F1115; --who-l: 72%;
+  --chip-fixed-bg: #15301F; --chip-fixed-fg: #5CC98A; --chip-partly-bg: #33240F; --chip-partly-fg: #F0A65C;
+  --chip-notfixed-bg: #3A1A1A; --chip-notfixed-fg: #F08A80; --chip-conflict-bg: #2A2142; --chip-conflict-fg: #B79CFF;
+  --chip-gone-bg: #232831; --chip-gone-fg: #C3C8D2;
   color-scheme: dark;
 } }
 :root[data-theme="dark"] {
@@ -27,6 +33,9 @@
   --accent: #6E9BFF; --accent-ink: #9DBBFF; --accent-soft: #1A2742; --sel: #1A2742;
   --ok: #5CC98A; --ok-soft: #15301F; --edit: #F0A65C; --edit-soft: #33240F;
   --del: #F08A80; --del-soft: #3A1A1A; --purple: #B79CFF; --purple-soft: #2A2142; --on-accent: #0F1115; --who-l: 72%;
+  --chip-fixed-bg: #15301F; --chip-fixed-fg: #5CC98A; --chip-partly-bg: #33240F; --chip-partly-fg: #F0A65C;
+  --chip-notfixed-bg: #3A1A1A; --chip-notfixed-fg: #F08A80; --chip-conflict-bg: #2A2142; --chip-conflict-fg: #B79CFF;
+  --chip-gone-bg: #232831; --chip-gone-fg: #C3C8D2;
   color-scheme: dark;
 }
 body { background: var(--bg); color: var(--fg); font: 400 14px/1.5 var(--font-ui); }
@@ -35,31 +44,33 @@ a { color: var(--accent); } a:hover { color: var(--accent-ink); }
 .wrap { max-width: 1480px; margin: 0 auto; padding-block: 0 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 .shell { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 28px; align-items: start; }
 .shell > .main { min-width: 0; display: flex; flex-direction: column; gap: 20px; padding-top: 10px; }
-.side { position: sticky; top: env(safe-area-inset-top, 0px); max-height: calc(100vh - env(safe-area-inset-top, 0px)); overflow-y: auto; padding: 20px 4px 20px 0; display: flex; flex-direction: column; gap: 2px; }
-.side .eyebrow { padding: 0 10px 8px; }
-.side-c { display: grid; grid-template-columns: 24px 1fr auto; gap: 8px; align-items: start; padding: 8px 10px; border-radius: 8px; color: var(--fg); text-decoration: none; }
-.side-c .n { font: 600 12px/20px var(--font-code); color: var(--muted); text-align: center; border: 1px solid var(--line-strong); border-radius: 6px; height: 22px; box-sizing: border-box; }
-.side-c .tt { font-weight: 600; font-size: 13px; line-height: 1.35; min-width: 0; overflow-wrap: anywhere; }
+.side { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 10px); max-height: calc(100vh - env(safe-area-inset-top, 0px) - 20px); overflow-y: auto; margin-top: 10px; padding: 18px 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; display: flex; flex-direction: column; gap: 4px; }
+.side .eyebrow { padding: 0 8px 6px; }
+.side-c { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 8px; border-radius: 8px; color: var(--fg); text-decoration: none; }
+.side-c .n { font: 600 12px/20px var(--font-ui); color: var(--fg); text-align: center; border: 1px solid var(--line-strong); border-radius: 6px; height: 22px; box-sizing: border-box; }
+.side-c .tt { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-weight: 600; font-size: 13px; line-height: 1.35; min-width: 0; overflow-wrap: anywhere; }
 .side-c .ct { font-size: 12px; line-height: 20px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .side-c[aria-current] { background: var(--sel); }
 .side-c[aria-current] .n { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.side-f { display: grid; grid-template-columns: 24px 10px minmax(0, 1fr); gap: 8px; align-items: center; padding: 4px 10px; border-radius: 6px; font-size: 12.5px; line-height: 1.4; color: var(--fg-2); text-decoration: none; }
+.side-f { display: flex; gap: 8px; align-items: center; padding: 3px 8px; border-radius: 6px; font-size: 12px; line-height: 1.4; color: var(--fg-2); text-decoration: none; }
+.side-f > .side-g { width: 24px; flex: none; }
+.side-f > .dot, .side-f > .pill { flex: none; }
 .side-g { display: inline-flex; justify-content: flex-end; align-items: center; gap: 1px; color: var(--muted); }
 .side-g.amber, .side-tog .amber { color: var(--edit); }
 .side-g svg, .side-tog svg, .legend svg { display: block; flex: none; }
 .dot.who { background: hsl(var(--hue) 55% var(--who-l)); }
 .side-f .who-human { font-weight: 600; color: hsl(var(--hue) 55% var(--who-l)); }
 .side-f .who-bot { color: var(--muted); font-style: italic; }
-.side-f .s { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-f .s { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-f.blk .s { font-weight: 600; color: var(--fg); }
 .side-asks { display: flex; align-items: center; gap: 6px; margin: 0 10px 8px; font-size: 12px; color: var(--fg-2); }
-.side-f.ask-s { grid-template-columns: 24px 10px minmax(0, 1fr) auto; }
 .side-f.parked { opacity: .6; }
 .side-f.dropped .s { text-decoration: line-through; opacity: .55; }
 .side-f.dropped .dot { opacity: .45; }
-.side-f.outdated .s { text-decoration: line-through; opacity: .7; }
-.side-f.outdated { grid-template-columns: 24px 10px minmax(0, 1fr) auto auto; }
-.side-tog { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 8px; align-items: center; width: 100%; margin: 2px 0; padding: 4px 10px; border: 0; border-top: 1px dashed var(--line); background: transparent; font: 500 12px/1.4 var(--font-ui); color: var(--muted); text-align: left; cursor: pointer; }
+.side-f.outdated .s { text-decoration: line-through; }
+.side-f.outdated { color: var(--muted); }
+.side-f.outdated .dot { background: var(--line-strong); }
+.side-tog { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 8px; align-items: center; width: 100%; margin: 0; padding: 2px 8px; border: 0; background: transparent; font: 500 12px/1.4 var(--font-ui); color: var(--muted); text-align: left; cursor: pointer; }
 .side-tog:hover { color: var(--fg); }
 .side-tog .chev { justify-self: end; transition: transform .15s; }
 .side-tog[aria-expanded="true"] .chev { transform: rotate(90deg); }
@@ -69,31 +80,31 @@ a { color: var(--accent); } a:hover { color: var(--accent-ink); }
 @media (prefers-reduced-motion: reduce) { .side-tog .chev { transition: none; } }
 .side-f[aria-current] { background: var(--accent-soft); color: var(--accent-ink); }
 .side-c:hover, .side-f:hover { background: var(--chip); color: var(--fg); }
-.side-gap { height: 8px; flex: none; }
+.side-gap { height: 2px; flex: none; }
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: var(--muted); transform: translateY(-1px); }
 .dot.issue { background: var(--del); } .dot.suggestion { background: var(--accent); } .dot.question { background: var(--purple); } .dot.praise { background: var(--ok); }
 .dot.ask { background: transparent; border: 2px solid var(--purple); width: 8px; height: 8px; box-sizing: border-box; }
-.legend { margin-top: 12px; padding: 12px 10px 0; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11.5px; color: var(--muted); }
+.legend { margin-top: 12px; padding: 12px 8px 0; border-top: 1px dashed var(--line); display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11.5px; color: var(--muted); }
 .legend span { display: inline-flex; align-items: center; gap: 5px; }
 .btn.navtoggle { display: none; }
 @media (max-width: 860px) {
   .shell { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .side { display: none; position: static; max-height: none; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .side { display: none; position: static; max-height: none; margin-top: 0; padding: 12px 8px; }
   .side.open { display: flex; }
   .btn.navtoggle { display: flex; justify-content: space-between; width: 100%; margin-top: 12px; }
 }
 .crumb-pr { min-width: 0; max-width: 46ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--fg); text-decoration: none; }
 .filechips { display: flex; flex-wrap: wrap; gap: 6px; }
-.filechips button { font: 12px var(--font-code); padding: 3px 8px; border-radius: 6px; border: 0; background: var(--chip); color: var(--fg-2); cursor: pointer; min-height: 26px; }
+.filechips button { max-width: 100%; overflow-wrap: anywhere; text-align: left; font: 12px var(--font-code); padding: 3px 8px; border-radius: 6px; border: 0; background: var(--chip); color: var(--fg-2); cursor: pointer; min-height: 26px; }
 .filechips button b { color: var(--del); margin-left: 4px; }
 .mono { font-family: var(--font-code); }
 .muted { color: var(--muted); }
-h1 { margin: 0; font-size: 26px; line-height: 1.25; font-weight: 700; text-wrap: balance; }
-h2 { margin: 0; font-size: 17px; font-weight: 600; text-wrap: balance; }
-.eyebrow { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 0; }
+h1 { margin: 0; font-size: 24px; line-height: 1.25; font-weight: 700; text-wrap: balance; }
+h2 { margin: 0; font-size: 16px; font-weight: 600; text-wrap: balance; }
+.eyebrow { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; margin: 0; }
 .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
 .stack { display: flex; flex-direction: column; gap: 12px; }
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
 .pad { padding: 16px 20px; }
 .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--chip); color: var(--fg-2); }
 .pill.accent { background: var(--accent-soft); color: var(--accent-ink); }
@@ -103,6 +114,13 @@ h2 { margin: 0; font-size: 17px; font-weight: 600; text-wrap: balance; }
 .pill.del { background: var(--del-soft); color: var(--del); }
 .pill.muted { background: transparent; color: var(--muted); border: 1px dashed var(--line-strong); }
 .pill.outline { background: transparent; border: 1px solid var(--line); }
+.pill.chip-fixed { background: var(--chip-fixed-bg); color: var(--chip-fixed-fg); }
+.pill.chip-partly { background: var(--chip-partly-bg); color: var(--chip-partly-fg); }
+.pill.chip-notfixed { background: var(--chip-notfixed-bg); color: var(--chip-notfixed-fg); }
+.pill.chip-conflict { background: var(--chip-conflict-bg); color: var(--chip-conflict-fg); }
+.pill.chip-gone { background: var(--chip-gone-bg); color: var(--chip-gone-fg); }
+.pill.basis { font-weight: 500; }
+.pill.sm { padding: 1px 8px; font-size: 11px; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: 8px; font: 600 14px var(--font-ui); cursor: pointer; text-decoration: none; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
 .btn:hover { border-color: var(--line-strong); color: var(--fg); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
@@ -151,6 +169,15 @@ tr.note td { white-space: normal; font: 500 12px var(--font-ui); padding: 2px 12
 .tabs { display: flex; gap: 4px; background: var(--chip); border-radius: 8px; padding: 3px; }
 .tabs button { border: 0; border-radius: 6px; background: transparent; padding: 5px 12px; font: 500 13px var(--font-ui); color: var(--fg-2); cursor: pointer; min-height: 30px; }
 .tabs button[aria-selected="true"] { background: var(--surface); color: var(--fg); font-weight: 600; }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; }
+.seg button { min-height: 34px; padding: 0 14px; border: 0; background: var(--surface); font: 600 13px var(--font-ui); color: var(--fg-2); cursor: pointer; }
+.seg button[aria-selected="true"] { background: var(--accent); color: var(--on-accent); }
+.tab-note { font-size: 13px; color: var(--fg-2); min-width: 0; overflow-wrap: anywhere; }
+.outdated-card { margin: 14px 18px; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface-2); display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.outdated-card summary { font-size: 12px; font-weight: 400; color: var(--muted); }
+.outdated-card tr.add, .outdated-card tr.rem { background: transparent; }
+.outdated-card tr.focus td { box-shadow: none; background: var(--chip-partly-bg); }
+.outdated-card .code-scroll { margin-top: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 0; }
 .gh { border: 1px solid var(--line); border-radius: 6px; padding: 12px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.55; min-width: 0; overflow-wrap: anywhere; }
 .gh p { margin: 0; }
 .msg { border-left: 3px solid var(--line-strong); padding: 2px 0 2px 14px; display: flex; flex-direction: column; gap: 6px; }
@@ -185,15 +212,20 @@ tr.note td { white-space: normal; font: 500 12px var(--font-ui); padding: 2px 12
 .diffline.a { background: var(--ok-soft); } .diffline.r { background: var(--del-soft); text-decoration: line-through; }
 details > summary { cursor: pointer; font-weight: 600; min-height: 28px; }
 .empty { padding: 24px; text-align: center; color: var(--muted); }
-.tc-grid { display: grid; grid-template-columns: minmax(0, 1fr) 130px 170px 190px; gap: 12px; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.tc-grid { display: grid; grid-template-columns: minmax(0, 1fr) 150px 230px 200px; gap: 12px; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--line); }
 .tc-grid:last-child { border-bottom: 0; }
-.tc-grid.tc-head { font-size: 12px; color: var(--muted); font-weight: 600; }
+.tc-grid.tc-head { padding-block: 10px; font-size: 12px; color: var(--muted); font-weight: 600; }
+.tc-grid .btn, .tc-card .btn { min-height: 36px; padding: 0 14px; font-size: 13px; }
 .tc-title { font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+.tc-push { padding: 20px 24px; gap: 16px; }
+.tc-h1 { font-size: 20px; }
+.tc-done { font-size: 16px; font-weight: 700; padding-top: 10px; }
 .tc-sub { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .tc-card { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 14px 18px; }
-.tc-card > .stack { flex: 1 1 320px; min-width: 0; gap: 4px; }
+.tc-card > .stack { flex: 1 1 360px; min-width: 0; gap: 4px; }
 .tc-cell { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; min-width: 0; }
 @media (max-width: 640px) {
+  .tc-push { padding: 16px; }
   .tc-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .tc-grid.tc-head { display: none; }
   .tc-cell[data-label]::before { content: attr(data-label); font-size: 12px; font-weight: 600; color: var(--muted); margin-right: 4px; }
@@ -204,7 +236,7 @@ details > summary { cursor: pointer; font-weight: 600; min-height: 28px; }
 .pu-row { display: flex; gap: 12px; align-items: center; min-height: 52px; padding: 8px 18px; border-left: 3px solid transparent; color: var(--fg); text-decoration: none; }
 a.pu-row:hover { background: var(--surface-2); color: var(--fg); }
 .pu-row.in { border-left-color: var(--accent); background: var(--accent-soft); }
-.pu-dot { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; flex: none; background: var(--chip); color: var(--fg-2); }
+.pu-dot { box-sizing: border-box; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; flex: none; background: var(--chip); color: var(--fg-2); }
 .pu-row.in .pu-dot { background: var(--accent); color: var(--on-accent); }
 .pu-row.base .pu-dot { background: var(--surface); color: var(--accent); border: 2px solid var(--accent); }
 .pu-mark { display: flex; gap: 8px; align-items: center; padding: 6px 18px 6px 25px; font-size: 12px; color: var(--purple); }
@@ -212,19 +244,24 @@ a.pu-row:hover { background: var(--surface-2); color: var(--fg); }
 .pu-pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 18px 8px; border-top: 1px solid var(--line); margin-top: 8px; }
 .pu-pick label { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); }
 .pu-pick select { font: inherit; font-size: 13px; min-height: 36px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--fg); }
-.pu-grid { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 12px; align-items: center; padding: 12px 18px; border-bottom: 1px solid var(--line); color: var(--fg); text-decoration: none; }
+.pu-grid { display: grid; grid-template-columns: 28px minmax(0, 1fr) 190px; gap: 12px; align-items: center; padding: 12px 18px; border-bottom: 1px solid var(--line); color: var(--fg); text-decoration: none; }
 a.pu-grid:hover, summary.pu-grid:hover { background: var(--surface-2); }
-.pu-grid.pu-head { font-size: 12px; color: var(--muted); font-weight: 600; }
+.pu-grid.pu-head { padding-block: 10px; font-size: 12px; color: var(--muted); font-weight: 600; }
+.pu-n { font-weight: 600; }
+.pu-side .btn.small { min-height: 32px; font-size: 12px; }
+.pu-main .btn { min-height: 36px; font-size: 13px; }
+.pu-link { min-height: 36px; padding: 0 10px; background: var(--surface-2); color: var(--fg-2); }
 .pu-detail > summary { list-style: none; cursor: pointer; }
 .pu-detail > summary::-webkit-details-marker { display: none; }
 .pu-detail > .pu-body { padding: 0 0 8px; border-bottom: 1px solid var(--line); }
 .pu-scroll { overflow-x: auto; }
 .pu-table { border-collapse: collapse; font-size: 13px; min-width: 640px; width: 100%; }
 .pu-table td { padding: 7px 8px; border-top: 1px solid var(--line); vertical-align: top; }
+.pu-table tr:last-child td { border-bottom: 1px solid var(--line); }
 .pu-table td:last-child { text-align: right; }
 @media (max-width: 640px) {
   .pu-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  .pu-grid.pu-head { display: none; }
+  .pu-grid.pu-head, .pu-n { display: none; }
 }
 .sr { position: absolute; left: -9999px; }
 @media (prefers-reduced-motion: no-preference) { .btn, .side-c, .side-f { transition: border-color .12s, background-color .12s; } }
@@ -778,17 +815,18 @@ function outdatedCard({ item, collection, w }) {
   const line = collection === 'threads' ? own.end : own.line;
   const rows = oldRows(w.from, path, line);
   const old = rewrittenOf(w.from);
-  const head = h('span', { class: 'mono', style: 'font-size: 12px' }, `The code it was on (${short(w.from)})`);
+  const head = `The code it was on (${short(w.from)})`;
   const subject = collection === 'findings' ? h('a', { href: `#finding-${item.id}` }, h('strong', {}, itemSubject(item, collection))) : h('strong', {}, itemSubject(item, collection));
-  return h('div', { class: 'card stack outdated-card', style: 'gap: 0' },
-    h('div', { class: 'pad row', style: 'gap: 8px' }, h('span', { class: 'pill muted' }, 'Outdated'), subject, line != null ? h('span', { class: 'muted', style: 'font-size: 13px' }, `was line ${line}`) : null),
-    h('div', { class: 'code-head', style: 'border-top: 1px solid var(--line)' }, old ? h('a', { href: `#rewritten-${w.from}` }, head) : head),
-    rows ? h('div', { class: 'code-scroll' }, h('table', {}, h('tbody', {}, rows.map((r) => h('tr', { class: [r.type === '+' ? 'add' : r.type === '-' ? 'rem' : '', r.focus ? 'focus' : ''].join(' ') },
-      h('td', { class: 'ln' }, r.type === '-' ? h('span', { style: 'padding: 0 10px 0 12px' }, r.old) : ''),
-      h('td', { class: 'ln' }, r.n ? h('span', { style: 'padding: 0 10px 0 12px' }, r.n) : ''),
-      h('td', { class: 'mk' }, r.type === '+' ? '+' : r.type === '-' ? '−' : ''),
-      h('td', { class: 'src' }, r.text))))))
-      : h('p', { class: 'muted pad', style: 'margin: 0' }, 'The old code is no longer stored.'));
+  return h('div', { class: 'outdated-card' },
+    h('div', { class: 'row', style: 'gap: 8px' }, h('span', { class: 'pill chip-gone' }, 'Outdated'), subject, line != null ? h('span', { class: 'muted', style: 'font-size: 12px' }, `was line ${line}`) : null),
+    h('details', { open: true },
+      h('summary', {}, old ? h('a', { href: `#rewritten-${w.from}` }, head) : head),
+      rows ? h('div', { class: 'code-scroll' }, h('table', {}, h('tbody', {}, rows.map((r) => h('tr', { class: [r.type === '+' ? 'add' : r.type === '-' ? 'rem' : '', r.focus ? 'focus' : ''].join(' ') },
+        h('td', { class: 'ln' }, r.type === '-' ? h('span', { style: 'padding: 0 10px 0 12px' }, r.old) : ''),
+        h('td', { class: 'ln' }, r.n ? h('span', { style: 'padding: 0 10px 0 12px' }, r.n) : ''),
+        h('td', { class: 'mk' }, r.type === '+' ? '+' : r.type === '-' ? '−' : ''),
+        h('td', { class: 'src' }, r.text))))))
+        : h('p', { class: 'muted', style: 'margin: 6px 0 0' }, 'The old code is no longer stored.')));
 }
 
 const PAIR_OVERLAP = 0.5;
@@ -902,7 +940,7 @@ function changeLabel(row) {
   if (row.kind === 'rewritten') return row.plus == null ? 'rewritten' : `rewritten · +${row.plus} −${row.minus}`;
   return { new: 'new', rebased: 'rebased, same diff', unchanged: 'unchanged', dropped: 'dropped' }[row.kind] || row.kind;
 }
-const changeChip = (row) => h('span', { class: `pill ${{ new: 'ok', rewritten: 'edit', dropped: 'del' }[row.kind] || ''}` }, changeLabel(row));
+const changeChip = (row) => h('span', { class: `pill ${{ new: 'chip-fixed', rewritten: 'chip-partly', dropped: 'chip-notfixed' }[row.kind] || 'chip-gone'}` }, changeLabel(row));
 
 /* ---------- views ---------- */
 function crumbs(parts, prev, next) {
@@ -1030,7 +1068,7 @@ function statePill(f, state) {
   if (theirs(f) || !['to_check', 'waiting'].includes(state)) return null;
   const c = state === 'to_check' ? awaitingCall(f) : null;
   if (c) return { text: SHORT_VERDICT[c.verdict] || 'to check', cls: proofView(c).cls };
-  return { text: state === 'waiting' ? 'waiting' : 'to check', cls: '' };
+  return { text: state === 'waiting' ? 'waiting' : 'to check', cls: 'chip-gone' };
 }
 function reopened(f) {
   const g = S.gh[f.id];
@@ -1080,9 +1118,9 @@ function sideComments() {
   return by;
 }
 const ASK_STATE = {
-  held: { pill: 'to send', cls: '', title: 'not sent to Claude yet' },
-  sent: { pill: 'waiting', cls: '', title: 'waiting for Claude' },
-  answered: { pill: 'answered', cls: 'purple', title: 'Claude answered, not resolved' },
+  held: { pill: 'to send', cls: 'chip-gone', title: 'not sent to Claude yet' },
+  sent: { pill: 'waiting', cls: 'chip-gone', title: 'waiting for Claude' },
+  answered: { pill: 'answered', cls: 'chip-conflict', title: 'Claude answered, not resolved' },
 };
 const handledKey = () => `review-page:handled-open:${pr().repo}#${pr().number}`;
 function handledOpen() {
@@ -1115,14 +1153,14 @@ function toggleHandled(slot) {
 }
 function sidebar(active) {
   const by = sideComments();
-  const item = (x) => h('a', { class: `side-f${x.blocking ? ' blk' : ''}${x.parked ? ' parked' : ''}${x.dropped ? ' dropped' : ''}${x.outdated ? ' outdated' : ''}${x.ask || x.needs || x.outdated ? ' ask-s' : ''}`, href: x.href, title: `${x.title}: ${x.who ? `@${x.who}: ` : ''}${x.text}`, 'aria-current': x.id && x.id === active.finding ? 'true' : null },
+  const item = (x) => h('a', { class: `side-f${x.blocking ? ' blk' : ''}${x.parked ? ' parked' : ''}${x.dropped ? ' dropped' : ''}${x.outdated ? ' outdated' : ''}`, href: x.href, title: `${x.title}: ${x.who ? `@${x.who}: ` : ''}${x.text}`, 'aria-current': x.id && x.id === active.finding ? 'true' : null },
     h('span', { class: `side-g${x.amber ? ' amber' : ''}`, 'aria-hidden': 'true' }, x.lock ? svgIcon('finalized', 11) : null, x.icon ? svgIcon(x.icon) : null),
     h('span', { class: `dot ${x.kind}${x.who && !x.bot && !['issue', 'suggestion', 'question', 'praise'].includes(x.kind) ? ' who' : ''}`, style: x.who && !x.bot ? `--hue: ${Math.round(humanHue(x.who))}` : '', 'aria-hidden': 'true' }),
     h('span', { class: 's' }, x.lacking ? h('span', { style: 'color: var(--edit); font-weight: 700', 'aria-hidden': 'true' }, '! ') : null, x.who ? [h('span', { class: x.bot ? 'who-bot' : 'who-human', style: x.bot ? '' : `--hue: ${Math.round(humanHue(x.who))}` }, `@${x.who}`), `: ${x.text}`] : x.text),
-    x.ask && ASK_STATE[x.ask] ? h('span', { class: `pill ${ASK_STATE[x.ask].cls}`, style: 'padding: 0 6px; font-size: 11px' }, ASK_STATE[x.ask].pill) : null,
-    x.pill ? h('span', { class: `pill ${x.pill.cls}`, style: 'padding: 0 6px; font-size: 11px' }, x.pill.text) : null,
-    x.needs ? h('span', { class: 'pill edit', style: 'padding: 0 6px; font-size: 11px' }, NEEDS_COMMENT) : null,
-    x.outdated ? h('span', { class: 'pill muted', style: 'padding: 0 6px; font-size: 11px', title: 'The code this was on is not in the pull request any more' }, 'outdated') : null);
+    x.ask && ASK_STATE[x.ask] ? h('span', { class: `pill sm ${ASK_STATE[x.ask].cls}` }, ASK_STATE[x.ask].pill) : null,
+    x.pill ? h('span', { class: `pill sm ${x.pill.cls}` }, x.pill.text) : null,
+    x.needs ? h('span', { class: 'pill sm chip-partly' }, NEEDS_COMMENT) : null,
+    x.outdated ? h('span', { class: 'pill sm chip-gone', title: 'The code this was on is not in the pull request any more' }, 'outdated') : null);
   const slotKey = (slot) => (typeof slot === 'number' && slot >= 0 ? S.data.commits[slot].sha : String(slot));
   const group = (slot) => {
     const items = by.get(slot) || [];
@@ -1147,13 +1185,21 @@ function sidebar(active) {
   const asks = all.filter((x) => x.ask);
   const askCounts = Object.entries(ASK_STATE).map(([k, v]) => [asks.filter((x) => x.ask === k).length, v.pill]).filter(([n]) => n);
   const kinds = new Set(all.map((x) => x.kind));
+  const pushes = pushList();
+  const since = sincePush(pushes);
+  const moved = new Map(since ? stackRows(pushes, pushes[since.from].head, pushes[pushes.length - 1].head).map((r) => [r.sha, r]) : []);
+  const pushChip = (c) => {
+    const r = moved.get(c.sha);
+    if (r?.kind === 'new') return h('span', { class: 'pill sm chip-fixed side-chip' }, 'new commit');
+    return r?.kind === 'rewritten' ? h('span', { class: 'pill sm chip-gone side-chip' }, r.plus == null ? 'changed' : `changed · +${r.plus} −${r.minus}`) : null;
+  };
   const icons = new Set(all.flatMap((x) => [x.icon, x.lock ? 'finalized' : null]).filter(Boolean));
   return h('nav', { class: `side${S.navOpen ? ' open' : ''}`, id: 'side', 'aria-label': 'Commits and comments' },
     h('p', { class: 'eyebrow' }, 'Commits and comments'),
     askCounts.length ? h('p', { class: 'side-asks', title: 'Your open questions to Claude, by state' }, h('span', { class: 'dot ask', 'aria-hidden': 'true' }), `${asks.length} open ${asks.length === 1 ? 'question' : 'questions'}: `, askCounts.map(([n, label]) => `${n} ${label}`).join(' · ')) : null,
     S.data.commits.map((c, i) => [
       h('a', { class: 'side-c', href: `#commit-${i + 1}`, 'aria-current': active.commit === i + 1 ? 'page' : null },
-        h('span', { class: 'n' }, String(i + 1)), h('span', { class: 'tt' }, c.title), count(i)),
+        h('span', { class: 'n' }, String(i + 1)), h('span', { class: 'tt' }, c.title, pushChip(c)), count(i)),
       group(i), h('div', { class: 'side-gap' })]),
     by.has(-1) ? [h('p', { class: 'eyebrow', style: 'padding-top: 8px' }, 'Not on a commit'), group(-1)] : null,
     h('div', { class: 'legend' },
@@ -1166,7 +1212,7 @@ function sidebar(active) {
       all.some((x) => x.amber) ? h('span', { style: 'color: var(--edit)' }, h('span', { class: 'sync-dot' }), 'changes on the next sync') : null) : null);
 }
 const roundList = () => Object.values(S.rounds).filter((r) => r && r.round != null).sort((a, b) => Number(b.round) - Number(a.round));
-const VERDICT_CLS = { addressed: 'ok', partly: 'edit', 'pushed back: unsound': 'del', 'pushed back: sound': 'accent', 'asks you a question': 'purple' };
+const VERDICT_CLS = { addressed: 'chip-fixed', partly: 'chip-partly', 'pushed back: unsound': 'chip-notfixed', 'pushed back: sound': 'chip-conflict', 'asks you a question': 'chip-conflict' };
 const checksAtHead = (head) => head ? Object.values(S.check).filter((c) => c && c.head === head) : [];
 function roundView(n) {
   const r = Object.values(S.rounds).find((x) => x && Number(x.round) === n);
@@ -1196,7 +1242,7 @@ function roundView(n) {
       h('div', { class: 'row', style: 'gap: 6px' },
         h('span', { class: `pill ${VERDICT_CLS[a.verdict] || ''}` }, a.verdict),
         f ? h('a', { href: `#finding-${f.id}` }, f.subject) : h('span', { class: 'mono muted', style: 'font-size: 12px; overflow-wrap: anywhere' }, String(a.thread)),
-        specs ? h('span', { class: `pill ${a.specs === 'red→green' ? 'ok' : a.specs === 'still red' ? 'del' : ''}` }, specs) : null),
+        specs ? h('span', { class: `pill ${a.specs === 'red→green' ? 'chip-fixed' : a.specs === 'still red' ? 'chip-notfixed' : ''}` }, specs) : null),
       a.evidence ? mdLite(a.evidence) : null,
       latestGhReply(fid || a.thread),
       replyEditor(a));
@@ -1387,7 +1433,7 @@ function findingView(id) {
       provenance(f)));
   const explainCard = restated ? null : h('section', { class: 'card pad stack', id: 'f-explanation' },
     h('h2', { style: 'font-size: 15px' }, 'Explanation'),
-    h('p', { style: 'margin: 0; color: var(--fg-2); white-space: pre-wrap' }, explanation));
+    h('p', { style: 'margin: 0; color: var(--fg-2); white-space: pre-wrap; overflow-wrap: anywhere' }, explanation));
   const impactCard = f.source === 'github' || (!String(f.impact || '').trim() && (locked || f.label === 'praise')) ? null : h('section', { class: 'card pad stack', id: 'f-impactcard' },
     h('h2', { style: 'font-size: 15px' }, 'Impact'),
     h('label', { class: 'sr', for: 'f-impact' }, 'Impact'),
@@ -1474,13 +1520,13 @@ function walkView(f) {
 }
 function proofView(check) {
   const VERDICTS = {
-    fixed: ['Fixed', 'ok'], partly: ['Partly fixed', 'accent'], not_fixed: ['Not fixed', 'del'],
-    looks_fixed: ['Looks fixed · not proven', 'outline'], looks_not_fixed: ['Looks not fixed · not proven', 'outline'],
-    checked_in_diff: ['Checked in the diff', 'outline'], conflict: ['Conflict · needs you', 'edit'], cant_tell: ["Can't tell", 'outline'],
-    none: ['Not available', 'muted'], not_needed: ['Not needed', 'muted'],
+    fixed: ['Fixed', 'chip-fixed'], partly: ['Partly fixed', 'chip-partly'], not_fixed: ['Not fixed', 'chip-notfixed'],
+    looks_fixed: ['Looks fixed · not proven', 'chip-gone'], looks_not_fixed: ['Looks not fixed · not proven', 'chip-gone'],
+    checked_in_diff: ['Checked in the diff', 'chip-gone'], conflict: ['Conflict · needs you', 'chip-conflict'], cant_tell: ["Can't tell", 'chip-gone'],
+    none: ['Not available', 'chip-gone'], not_needed: ['Not needed', 'chip-gone'],
   };
   const NAMES = { spec: ['the spec', 'Spec'], walk: ['the walk', 'Walk'], reading: ["Claude's reading", 'Reading'] };
-  const pick = (v) => VERDICTS[v] || [String(v), 'outline'];
+  const pick = (v) => VERDICTS[v] || [String(v), 'chip-gone'];
   const by = (check.decided_by || []).filter((k) => NAMES[k]);
   const decidedBy = !by.length ? 'Nothing could decide'
     : check.verdict === 'conflict' ? `${by.map((k) => NAMES[k][1]).join(' and ')} disagree`
@@ -1523,7 +1569,7 @@ function proofModel(f, check, pushes, canEdit, hasRepro) {
     agreeLabel: `Agree: ${v.label}`,
   };
 }
-const EXAMPLE_CLS = { fails: 'del', passes: 'ok' };
+const EXAMPLE_CLS = { fails: 'chip-notfixed', passes: 'chip-fixed' };
 function proofMeta(m) {
   const where = (label, push, sha) => [`${label} `, push ? `push ${push} ` : null, h('span', { class: 'mono' }, sha)];
   return h('p', { class: 'muted', style: 'margin: 0; font-size: 12px' }, m.id, ' · ', where('found at', m.foundPush, m.foundSha), ' · ', where('now', m.nowPush, m.nowSha));
@@ -1533,7 +1579,7 @@ function rungBody(f, c, m, r) {
   const was = data?.was ? h('span', { class: 'mono muted', style: 'font-size: 12px' }, `was ${short(data.was)} → now ${short(c.head)}`) : null;
   if (r.key === 'spec') {
     const rows = data?.examples || [];
-    const chip = (v) => h('span', { class: `pill ${EXAMPLE_CLS[v] || 'muted'}` }, String(v ?? '—'));
+    const chip = (v) => h('span', { class: `pill ${EXAMPLE_CLS[v] || 'chip-gone'}` }, String(v ?? '—'));
     return [was, data?.reason ? h('p', { style: 'margin: 0; font-size: 13px; color: var(--fg-2)' }, data.reason) : null,
       rows.length ? h('div', { style: 'overflow-x: auto' }, h('table', { style: 'border-collapse: collapse; font-size: 13px; width: 100%' },
         h('thead', {}, h('tr', { style: 'color: var(--muted); font-size: 12px; text-align: left' },
@@ -1550,7 +1596,7 @@ function rungBody(f, c, m, r) {
 }
 function proofSection(f, c, m) {
   const head = S.data?.head.sha;
-  const border = { ok: 'var(--ok)', del: 'var(--del)', accent: 'var(--accent)', edit: 'var(--edit)' }[m.verdict.cls] || 'var(--line-strong)';
+  const border = { 'chip-fixed': 'var(--chip-fixed-fg)', 'chip-partly': 'var(--chip-partly-fg)', 'chip-notfixed': 'var(--chip-notfixed-fg)', 'chip-conflict': 'var(--chip-conflict-fg)' }[m.verdict.cls] || 'var(--line-strong)';
   const verdict = h('section', { class: 'card pad row', id: 'f-proof', style: `gap: 8px 16px; border: 2px solid ${border}` },
     h('span', { class: `pill ${m.verdict.cls}`, style: 'font-size: 15px; padding: 4px 12px; white-space: normal' }, m.verdict.label),
     h('div', { class: 'stack', style: 'gap: 2px; flex: 1 1 260px; min-width: 0' },
@@ -1618,7 +1664,7 @@ function fixCard(f, locked) {
   const on = String(f.body || '').includes(`<!-- fix:start ${f.id} -->`);
   return h('section', { class: 'card pad stack', id: 'f-fix' },
     h('h2', { style: 'font-size: 15px' }, 'Suggested fix'),
-    prose ? h('p', { style: 'margin: 0; color: var(--fg-2); white-space: pre-wrap' }, prose) : null,
+    prose ? h('p', { style: 'margin: 0; color: var(--fg-2); white-space: pre-wrap; overflow-wrap: anywhere' }, prose) : null,
     code.trim() ? mdLite(`\`\`\`suggestion\n${code.replace(/\n+$/, '')}\n\`\`\``, f) : null,
     code.trim() ? h('label', { style: 'display: flex; gap: 10px; align-items: center; min-height: 32px' },
       h('input', { type: 'checkbox', id: 'f-fix-include', checked: on, disabled: locked, onchange: (e) => write(`findings/${f.id}`, { body: fixBody(f, e.target.checked) }) }),
@@ -1815,16 +1861,18 @@ function commitView(i, sha, range) {
   const tab = tabs.find((t) => t.key === S.tab) || tabs.find((t) => t.key === (range ? 'range' : 'whole'));
   return [crumbs([label], !sha && i > 1 && `#commit-${i - 1}`, !sha && i < n && `#commit-${i + 1}`), ...banners(),
     sha ? h('div', { class: 'banner info' }, 'A force-push removed this commit from the pull request. It stays here while something on the page still refers to it.') : null,
-    h('header', { class: 'stack', style: 'gap: 6px' },
+    h('header', { class: 'stack', style: 'gap: 10px' },
       h('a', { class: 'mono', style: 'font-size: 13px', href: ghUrl(`pull/${pr().number}/commits/${c.sha}`), target: '_blank', rel: 'noopener' }, `${short(c.sha)} ↗`),
       h('h1', {}, c.title),
-      tabs.length > 1 ? h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Diff to show', style: 'align-self: flex-start' },
-        tabs.map((t) => h('button', { role: 'tab', 'aria-selected': String(t === tab), onclick: () => { S.tab = t.key; render(); } }, t.label))) : null),
+      tabs.length > 1 ? h('div', { class: 'row', style: 'gap: 8px 10px' },
+        h('div', { class: 'seg', role: 'tablist', 'aria-label': 'Diff to show' },
+          tabs.map((t) => h('button', { role: 'tab', 'aria-selected': String(t === tab), onclick: () => { S.tab = t.key; render(); } }, t.label))),
+        tab.key !== 'whole' ? h('span', { class: 'tab-note' }, tab.note) : null) : null),
     h('section', { class: 'card pad stack', style: 'gap: 8px' },
       verdict ? h('p', { style: 'margin: 0' }, h('strong', {}, 'Claude’s verdict: '), verdict) : null,
       h('details', { open: S.msgOpen, ontoggle: (e) => { S.msgOpen = e.target.open; } },
         h('summary', { class: 'muted', style: 'font-size: 13px' }, 'Commit message'),
-        h('pre', { class: 'mono', style: 'margin: 8px 0 0; white-space: pre-wrap; font-size: 13px; color: var(--fg-2)' }, c.message.split('\n').slice(1).join('\n').trim() || '(no message body)'))),
+        h('pre', { class: 'mono', style: 'margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; color: var(--fg-2)' }, c.message.split('\n').slice(1).join('\n').trim() || '(no message body)'))),
     ...(tab.key !== 'whole' ? [tabBody(tab, c)] : [chips,
     S.canEdit ? h('p', { class: 'muted', style: 'margin: 0; font-size: 13px' }, 'Click a line number to comment on it or ask Claude; shift-click another to cover a range.') : null,
     looseOutdated.map(outdatedCard),
@@ -1947,16 +1995,16 @@ function toCheckRow(f, other) {
   const back = other ? null : reopened(f);
   const chips = evidenceChips(c);
   const call = !S.canEdit ? null : c
-    ? [h('button', { class: 'btn primary small', onclick: () => agree(f, c) }, 'Agree'), h('button', { class: 'btn small', onclick: () => disagree(f, c) }, 'Disagree')]
-    : h('button', { class: 'btn primary small', onclick: () => markDone(f) }, 'Mark done');
+    ? [h('button', { class: 'btn small', onclick: () => agree(f, c) }, 'Agree'), h('button', { class: 'btn small', onclick: () => disagree(f, c) }, 'Disagree')]
+    : h('button', { class: 'btn small', onclick: () => markDone(f) }, 'Mark done');
   return h('div', { class: 'tc-grid', id: `tc-${f.id}` },
     h('div', { class: 'stack', style: 'gap: 4px; min-width: 0' },
       h('a', { class: 'tc-title', href: `#finding-${f.id}` }, f.subject || '(no subject)'),
       h('span', { class: 'tc-sub' }, dotted(f.id, f.label, other ? `@${f.author}` : null, toCheckWhere(f), back ? `@${replier(f) || pr().author} replied` : null))),
     h('span', { class: 'tc-cell', 'data-label': 'Claude thinks' },
       v ? h('span', { class: `pill ${v.cls}`, style: 'white-space: normal' }, v.label)
-        : said ? h('span', { class: `pill ${VERDICT_CLS[said.verdict] || ''}`, style: 'white-space: normal' }, said.verdict) : '—'),
-    h('span', { class: 'tc-cell', 'data-label': 'Checked by' }, chips.length ? chips.map((t) => h('span', { class: 'pill outline' }, t)) : '—'),
+        : said ? h('span', { class: `pill ${VERDICT_CLS[said.verdict] || 'chip-gone'}`, style: 'white-space: normal' }, said.verdict) : '—'),
+    h('span', { class: 'tc-cell', 'data-label': 'Checked by' }, chips.length ? chips.map((t) => h('span', { class: 'pill chip-gone basis' }, t)) : '—'),
     h('span', { class: 'tc-cell', 'data-label': 'You' }, call || '—'));
 }
 function toCheckTable(rows, other) {
@@ -1997,12 +2045,12 @@ function toCheckView() {
       g.draft.map((f) => toCheckCard(f, dotted(f.id, f.label))),
       lost.length ? [h('h2', { style: 'margin-top: 10px' }, `Outdated · ${lost.length}`),
         h('p', { class: 'muted', style: 'margin: 0; font-size: 13px' }, 'The code these were on is gone and nothing in the pull request matches it.'), lost.map(outdatedRow)] : null,
-      h('details', { style: 'margin-top: 10px' }, h('summary', { style: 'font-size: 17px' }, `Done · ${g.done.length}`),
+      h('details', { style: 'margin-top: 10px' }, h('summary', { class: 'tc-done' }, `Done · ${g.done.length}`),
         h('div', { class: 'stack', style: 'gap: 8px; margin-top: 8px' }, g.done.map((f) => {
           const gh = S.gh[f.id] || {}, at = doneMoment(f, gh), agreed = f.call?.verdict === 'agree';
           const check = agreed && S.check[f.id]?.head === f.call.head ? S.check[f.id] : null;
           return toCheckCard(f, dotted(f.id, doneReason(f, gh), at && Date.parse(at) > 0 ? fmtTime(at) : null),
-            agreed ? h('span', { class: `pill ${check ? proofView(check).cls : ''}` }, check ? proofView(check).label : 'agreed') : null,
+            agreed ? h('span', { class: `pill ${check ? proofView(check).cls : 'chip-gone'}` }, check ? proofView(check).label : 'agreed') : null,
             button('Reopen', '', () => reopen(f)));
         }))))];
 }
@@ -2032,9 +2080,9 @@ function pushesCard() {
   const author = pr().author;
   const rows = stackRows(pushes, a, b).filter((r) => r.kind !== 'dropped');
   const cell = (style, ...kids) => h('td', { style }, ...kids);
-  return h('section', { class: 'card pad stack', style: 'gap: 12px' },
+  return h('section', { class: 'card stack tc-push' },
     h('div', { class: 'row', style: 'align-items: baseline; gap: 8px 16px' },
-      h('h2', {}, `${author ? `@${author}` : 'The author'} pushed ${count === 1 ? 'once' : count === 2 ? 'twice' : `${count} times`} since ${since.round ? 'your last round' : 'your review'}`),
+      h('h2', { class: 'tc-h1' }, `${author ? `@${author}` : 'The author'} pushed ${count === 1 ? 'once' : count === 2 ? 'twice' : `${count} times`} since ${since.round ? 'your last round' : 'your review'}`),
       h('span', { class: 'muted', style: 'font-size: 13px' }, 'head ', h('span', { class: 'mono' }, short(a)), ' → ', h('span', { class: 'mono' }, short(b))),
       h('a', { href: `#changes-${short(a)}..${short(b)}` }, 'See the changes')),
     h('div', { class: 'stack', style: 'gap: 6px' },
@@ -2057,11 +2105,11 @@ function interdiffView(oldFiles, newCommit, scope) {
   if (oldFiles == null || newCommit.files == null) return h('div', { class: 'card pad empty' }, 'One of the two versions of this commit is no longer stored, so there is nothing to compare.');
   const d = interdiff({ files: oldFiles }, newCommit);
   const cards = d.files.map((file) => h('section', { class: 'card code-card' },
-    h('div', { class: 'code-head' }, h('span', { class: 'mono', style: 'font-size: 13px; font-weight: 500; overflow-wrap: anywhere; min-width: 0' }, file.path)),
+    h('div', { class: 'code-head' }, h('span', { class: 'mono', style: 'font-size: 13px; font-weight: 500; overflow-wrap: anywhere; min-width: 0' }, file.path), h('span', { class: 'pill sm chip-gone' }, `changed in ${scope}`)),
     h('div', { class: 'code-scroll' }, h('table', {}, h('tbody', {}, file.rows.map((r) => h('tr', { class: r.type === '+' ? 'add' : 'rem' },
       h('td', { class: 'mk' }, r.type === '+' ? '+' : '−'), h('td', { class: 'src' }, r.text))))))));
   const left = d.unchanged.length ? h('section', { class: 'card pad row', style: 'gap: 8px' },
-    h('span', { class: 'pill' }, `${d.unchanged.length} ${d.unchanged.length === 1 ? 'file' : 'files'}`),
+    h('span', { class: 'pill chip-gone' }, `${d.unchanged.length} ${d.unchanged.length === 1 ? 'file' : 'files'}`),
     h('span', { style: 'font-size: 13px; color: var(--fg-2)' }, `unchanged by ${scope}: `, d.unchanged.map((path, i) => [i ? ', ' : '', h('span', { class: 'mono' }, path.split('/').pop())]))) : null;
   return h('div', { class: 'stack', style: 'gap: 16px' },
     h('p', { class: 'muted', style: 'margin: 0; font-size: 13px' }, 'Only what differs between the two versions: lines only in the new one are +, lines only in the old one are −.'),
@@ -2088,7 +2136,6 @@ function commitTabs(c, range) {
 }
 function tabBody(tab, c) {
   return h('div', { class: 'stack', style: 'gap: 12px' },
-    h('p', { style: 'margin: 0; font-size: 13px; color: var(--fg-2)' }, tab.note),
     tab.from ? interdiffView(commitFiles(tab.from), c, tab.scope) : null);
 }
 function rowHref(row, a, b) {
@@ -2100,7 +2147,8 @@ function rowHref(row, a, b) {
 function rangeRow(row, a, b) {
   const href = rowHref(row, a, b);
   const shas = row.kind === 'rewritten' || row.kind === 'rebased' ? `${short(row.from)} → ${short(row.sha)}` : short(row.sha);
-  const cells = [h('span', { class: 'stack', style: 'gap: 2px; min-width: 0' }, h('span', { class: 'tc-title' }, row.title || '(no title)'), h('span', { class: 'tc-sub mono' }, shas)),
+  const n = commitIndex(row.sha);
+  const cells = [h('span', { class: 'pu-n' }, n >= 0 ? String(n + 1) : ''), h('span', { class: 'stack', style: 'gap: 2px; min-width: 0' }, h('span', { class: 'tc-title' }, row.title || '(no title)'), h('span', { class: 'tc-sub mono' }, shas)),
     h('span', { class: 'tc-cell' }, changeChip(row))];
   if (href) return h('a', { class: 'pu-grid', href }, cells);
   const before = row.kind === 'rewritten' ? commitFiles(row.from) : null;
@@ -2159,13 +2207,13 @@ function changesView(text) {
     h('div', { class: 'row', style: 'align-items: baseline; gap: 8px 14px' }, h('h1', { style: 'font-size: 20px' }, title),
       h('span', { class: 'mono muted', style: 'font-size: 12.5px' }, `${short(fromHead)} → ${short(toHead)}`)),
     h('div', { class: 'row', style: 'gap: 8px' },
-      h('input', { class: 'input mono', readonly: true, value: link, 'aria-label': 'Link to these changes', style: 'flex: 1 1 360px; min-width: 0; font-size: 12px', onfocus: (e) => e.target.select() }),
+      h('input', { class: 'input mono pu-link', readonly: true, value: link, 'aria-label': 'Link to these changes', style: 'flex: 1 1 360px; min-width: 0; font-size: 12px', onfocus: (e) => e.target.select() }),
       h('button', { class: 'btn primary', onclick: (e) => copyLink(e, link) }, 'Copy link'),
       h('a', { class: 'btn', href: compare, target: '_blank', rel: 'noopener' }, 'GitHub compare ↗')),
     h('label', { style: 'display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--fg-2)' },
       h('input', { type: 'checkbox', checked: S.hideMain, onchange: () => { S.hideMain = !S.hideMain; render(); } }), 'Hide what came in from main'));
   const list = h('div', { class: 'card' },
-    h('div', { class: 'pu-grid pu-head' }, h('span', {}, 'Commit'), h('span', {}, 'In this range')),
+    h('div', { class: 'pu-grid pu-head' }, h('span', {}, '#'), h('span', {}, 'Commit'), h('span', {}, 'In this range')),
     rows.map((row) => rangeRow(row, short(fromHead), short(toHead))),
     !rows.length ? h('p', { class: 'muted', style: 'margin: 0; padding: 12px 18px; font-size: 13px' },
       a === b ? 'Pick a different push on either side.' : unknown ? 'GitHub no longer has the commits of one of these pushes, so they cannot be compared.' : 'No commit changed in this range.') : null,
