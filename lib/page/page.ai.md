@@ -14,7 +14,15 @@ The review page: one file of vanilla JS. `h()` builds elements, the global `S` h
 | 1310–1599 | docked 300 px (`--lw`), folds | docked 520 px |
 | from 1600 | docked 320 px | docked 640 px |
 
-`panelMode()` returns `phone`, `inline` or `dock`; `render()` re-runs when the 600 or 1024 breakpoint is crossed, so the panel moves without a reload. Views other than the finding render in the centre with their old insides.
+`panelMode()` returns `phone`, `inline` or `dock`; `render()` re-runs when the 600 or 1024 breakpoint is crossed, so the panel moves without a reload. Views other than the finding and commit render in the centre with their old insides.
+
+## The commit page
+
+`commitView()` opens on an overview: eyebrow "Commit i of n", title, `sha ↗ · n files · +a −d`, the commit message fold, Claude's read (`.ov-read`), then `.ov` blocks Findings, External findings and Files. The finding rows are filled inside the loop that already places findings on the commit, and handled state comes from `f.resolved` / `g.resolved` / `f.done_at`, not `stateOf` (which walks replies per finding). `+a −d` counts `+`/`-` lines of each `file.patch`; a file with no patch shows "—" and is left out of the total. File rows scroll to `#file-<k>`. The tabs and diffs stay below the overview.
+
+## The left column
+
+`sidebar(active)` opens only `active.commit` (`nav.commit` from `render()`: the commit on screen or the one holding the finding on screen; null on Your review, To check, Pushes, round and changes pages). The open commit lists Findings (items without `who`, plus questions), External findings (items with `who`) and Files; each findings section keeps the "n done" fold, keyed by the commit sha and `<sha>:ext` in `handledOpen()`. A file row on another page sets `fileTarget` and changes the hash; the hashchange handler scrolls to it after rendering. Every other commit is one row with up to three dots (first distinct kind, or human author, of its not-done items). `crumbs()` shows only the trail inside the PR; its `.crumb-gh` link is hidden from 820 px, where the top bar's `.tb-gh` shows.
 
 ## Fold state is per viewer
 

@@ -3,6 +3,18 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.14.0
+
+- GitHub findings and your posted findings get the tile bar too: Dismiss or Restore, Resolve, Done or Reopen, Ask,
+  and a reply button that writes, adds to your review or takes back the newest open reply. Resolve settles a thread
+  still open on GitHub, so Mark done no longer shows beside it. Resolving is still page-only.
+- The commit page opens on an overview: the title, sha, files and lines changed, Claude's read, then one row per
+  finding, external finding and file. A row opens the finding or scrolls to the file's diff, which stays below.
+- The left column opens only the commit on screen, into Findings, External findings and Files. Every other commit
+  is one row with up to three dots for what still needs you.
+- The crumb bar no longer repeats the pull request title, and shows its GitHub link only on narrow screens.
+  Pages already published pick all this up with `publish --replace --page-only`.
+
 ## 0.13.1
 
 - Unfinalize only unlocks a finding now; it stays in your review. In 0.13.0 it also took the finding out, so the next
