@@ -15,10 +15,15 @@ class FixCommandTest < Minitest::Test
     data = { 'commits' => SHAS.first(3).map { { 'sha' => it } }, 'head' => { 'sha' => HEAD } }
     @site.put_page(KEY, { 'index.html' => '<html></html>', 'review-data.json' => JSON.generate(data) })
     @dir = Dir.mktmpdir
+    @saved_state_home = ENV.fetch('XDG_STATE_HOME', nil)
+    ENV['XDG_STATE_HOME'] = File.join(@dir, 'state')
     seed('f1', commit: SHAS[0], reproduction_steps: STEPS)
   end
 
-  def teardown = FileUtils.remove_entry(@dir)
+  def teardown
+    @saved_state_home ? ENV['XDG_STATE_HOME'] = @saved_state_home : ENV.delete('XDG_STATE_HOME')
+    FileUtils.remove_entry(@dir)
+  end
 
   def seed(id, **data)
     @site.touch(KEY, "findings/#{id}", { 'source' => 'claude', 'file' => 'a.rb', 'line' => 3, 'subject' => id, 'decision' => 'open' }.merge(data.transform_keys(&:to_s)))
@@ -197,5 +202,208 @@ class FixCommandTest < Minitest::Test
 
     assert_raises(Refused) { fix('walk', KEY, 'f1', '--head', HEAD, '--result', 'seen', '--screenshot', path) }
     assert_empty @site.writes
+  end
+
+  def stub_linker = ->(text, at:, file:) { "#{text} [linked at #{at[0, 7]} in #{file}]" }
+
+  def record(id = 'f1', reading: 'looks_fixed', head: HEAD, text: 'The guard is now in place.', linker: stub_linker)
+    path = File.join(@dir, 'reading.md').tap { File.write(it, text) }
+    capture_io { Fix.run(['record', KEY, id, '--head', head, '--reading', reading, '--reading-file', path], site: @site, linker:) }.first
+  end
+
+  def check(id = 'f1') = @site.doc(KEY, 'check', id)&.fetch('data')
+
+  def seed_behaviour(claim = true, **data) = seed('f1', commit: SHAS[0], reproduction_steps: STEPS, behavior_claim: claim, **data)
+
+  def spec_check(head: HEAD, result: 'fixed', **extra)
+    state = GenerateReviewArtifact::State.new(KEY)
+    fix = GenerateReviewArtifact::ReproStore.load_fix(state, 'f1') || { 'was' => { 'sha' => SHAS[0], 'spec_digest' => 'abc', 'run' => {} }, 'checks' => {} }
+    fix['checks'][head] = { 'run' => {}, 'result' => result, 'examples' => [{ 'name' => 'ex', 'was' => 'fail', 'now' => 'pass' }], 'at' => '2026-11-24T00:00:00Z' }.merge(extra)
+    GenerateReviewArtifact::ReproStore.write_fix(state, 'f1', fix)
+  end
+
+  def test_a_record_with_a_spec_at_the_head_is_decided_by_the_spec
+    seed_behaviour
+    spec_check
+
+    out = record(reading: 'looks_fixed')
+
+    assert_equal "f1: fixed at #{HEAD[0, 10]} (decided by spec)\n", out
+    assert_equal ['f1', HEAD, 'fixed', ['spec']], check.values_at('finding', 'head', 'verdict', 'decided_by')
+    assert_match(/\A\d{4}-\d\d-\d\dT/, check['at'])
+    assert_equal({ 'status' => 'fixed', 'was' => SHAS[0], 'examples' => [{ 'name' => 'ex', 'was' => 'fail', 'now' => 'pass' }] }, check['rungs']['spec'])
+    assert_equal({ 'status' => 'not_needed' }, check['rungs']['walk'])
+  end
+
+  def test_a_finding_from_before_behaviour_claims_takes_either_reading
+    seed_behaviour(nil)
+    spec_check
+
+    assert_equal "f1: fixed at #{HEAD[0, 10]} (decided by spec)\n", record(reading: 'looks_fixed')
+    assert_equal "f1: checked_in_diff at #{HEAD[0, 10]} (decided by reading)\n", record(reading: 'checked_in_diff')
+  end
+
+  def test_a_cant_tell_spec_keeps_its_reason
+    seed_behaviour
+    spec_check(result: 'cant_tell', reason: 'the run errored at the head')
+    record
+
+    assert_equal 'the run errored at the head', check['rungs']['spec']['reason']
+    assert_equal 'cant_tell', check['rungs']['spec']['status']
+  end
+
+  def test_a_spec_check_at_another_head_is_none_and_the_walk_at_the_head_decides
+    seed_behaviour
+    spec_check(head: SHAS[2])
+    walk(result: 'not_seen')
+
+    out = record
+
+    assert_equal "f1: fixed at #{HEAD[0, 10]} (decided by walk)\n", out
+    assert_equal({ 'status' => 'none' }, check['rungs']['spec'])
+    assert_equal ['fixed', 'walk/f1_444444444444-1'], [check['rungs']['walk']['status'], *check['rungs']['walk']['screenshots']]
+  end
+
+  def test_a_walk_at_another_head_is_none
+    seed_behaviour
+    walk(head: SHAS[2])
+
+    out = record
+
+    assert_equal "f1: looks_fixed at #{HEAD[0, 10]} (decided by reading)\n", out
+    assert_equal({ 'status' => 'none' }, check['rungs']['walk'])
+  end
+
+  def test_a_spec_and_a_walk_that_disagree_are_a_conflict
+    seed_behaviour
+    spec_check
+    walk
+
+    out = record
+
+    assert_equal "f1: conflict at #{HEAD[0, 10]} (decided by spec + walk)\n", out
+    assert_equal 'not_fixed', check['rungs']['walk']['status']
+  end
+
+  def test_a_reading_against_the_spec_is_a_conflict
+    seed_behaviour
+    spec_check
+
+    assert_includes record(reading: 'looks_not_fixed'), '(decided by spec + reading)'
+    assert_equal 'conflict', check['verdict']
+  end
+
+  def test_nothing_decisive_and_an_unsure_reading_is_decided_by_nothing
+    seed_behaviour
+
+    assert_equal "f1: cant_tell at #{HEAD[0, 10]} (decided by nothing)\n", record(reading: 'cant_tell')
+    assert_equal [], check['decided_by']
+  end
+
+  def test_a_finding_without_a_behaviour_claim_is_checked_in_the_diff
+    seed_behaviour(false)
+    spec_check
+
+    assert_equal "f1: checked_in_diff at #{HEAD[0, 10]} (decided by reading)\n", record(reading: 'checked_in_diff')
+    assert_equal ['checked_in_diff', ['reading']], check.values_at('verdict', 'decided_by')
+  end
+
+  def test_the_reading_text_is_stored_through_the_linker
+    seed_behaviour
+
+    record(text: "Fixed in `a.rb:3`.\n")
+
+    assert_equal({ 'status' => 'looks_fixed', 'text' => "Fixed in `a.rb:3`. [linked at 4444444 in a.rb]" }, check['rungs']['reading'])
+  end
+
+  def test_a_posted_finding_can_be_recorded
+    seed_behaviour
+    @site.touch(KEY, 'gh/f1', { 'state' => 'posted' })
+    record
+
+    assert_equal 'looks_fixed', check['verdict']
+  end
+
+  def test_a_second_record_replaces_the_check
+    seed_behaviour
+    record
+    record(reading: 'looks_not_fixed', head: SHAS[2])
+
+    assert_equal ['looks_not_fixed', SHAS[2]], check.values_at('verdict', 'head')
+    assert_equal 1, @site.docs(KEY, 'check').size
+  end
+
+  def test_a_version_conflict_is_retried
+    seed_behaviour
+    record
+    @site.before_write = -> { @site.touch(KEY, 'check/f1', check) }
+    record(reading: 'cant_tell')
+
+    assert_equal 'cant_tell', check['verdict']
+    assert_equal 3, @site.writes.size
+  end
+
+  def test_a_record_never_touches_the_finding_or_the_repro_record
+    seed_behaviour
+    spec_check
+    before = [finding, @site.doc(KEY, 'findings', 'f1')['version'], File.read(GenerateReviewArtifact::ReproStore.fix_path(GenerateReviewArtifact::State.new(KEY), 'f1'))]
+    record
+
+    assert_equal before, [finding, @site.doc(KEY, 'findings', 'f1')['version'], File.read(GenerateReviewArtifact::ReproStore.fix_path(GenerateReviewArtifact::State.new(KEY), 'f1'))]
+  end
+
+  def test_record_refuses_a_dropped_finding_a_github_comment_and_an_unknown_finding
+    seed_behaviour(decision: 'dropped')
+    assert_raises(Refused) { record }
+    seed_behaviour(source: 'github')
+    assert_raises(Refused) { record }
+    assert_raises(Refused) { record('nope') }
+    assert_nil check
+    assert_empty @site.writes
+  end
+
+  def test_record_refuses_a_finding_resolved_on_github
+    seed_behaviour
+    @site.touch(KEY, 'gh/f1', { 'state' => 'posted', 'resolved' => true })
+
+    error = assert_raises(Refused) { record }
+    assert_includes error.message, 'resolved stays resolved'
+    assert_nil check
+  end
+
+  def test_record_refuses_a_head_that_is_not_in_the_pr
+    seed_behaviour
+
+    assert_raises(Refused) { record(head: '9' * 40) }
+    assert_nil check
+  end
+
+  def test_record_refuses_a_reading_that_does_not_match_the_behaviour_claim
+    seed_behaviour(true)
+    error = assert_raises(Refused) { record(reading: 'checked_in_diff') }
+    assert_includes error.message, 'looks_fixed'
+    seed_behaviour(false)
+    %w[looks_fixed looks_not_fixed cant_tell].each { |reading| assert_includes assert_raises(Refused) { record(reading:) }.message, 'checked_in_diff' }
+    assert_nil check
+  end
+
+  def test_an_unknown_reading_is_a_usage_error
+    seed_behaviour
+
+    assert_raises(Usage) { record(reading: 'fixed') }
+    assert_nil check
+  end
+
+  def test_missing_record_options_are_usage_errors
+    assert_raises(Usage) { capture_io { Fix.run(['record', KEY, 'f1', '--head', HEAD], site: @site) } }
+    assert_raises(Usage) { capture_io { Fix.run(['record', KEY, 'f1', '--reading', 'looks_fixed', '--reading-file', 'x'], site: @site) } }
+  end
+
+  def test_an_empty_or_missing_reading_file_is_refused
+    seed_behaviour
+    assert_raises(Refused) { record(text: " \n") }
+    args = ['record', KEY, 'f1', '--head', HEAD, '--reading', 'looks_fixed', '--reading-file', File.join(@dir, 'absent.md')]
+    assert_raises(Refused) { capture_io { Fix.run(args, site: @site, linker: stub_linker) } }
+    assert_nil check
   end
 end
