@@ -1136,8 +1136,10 @@ function banners() {
 }
 
 const isDropped = (f) => f.decision === 'dropped' && ghState(f) === 'none';
-const plainLine = (...texts) => texts.map((s) => String(s || '').replace(/<!--[\s\S]*?(-->|$)/g, '').replace(/<[^>]+>/g, '').replace(/[*_`#>]+/g, '')
-  .split('\n').map((x) => x.trim()).find(Boolean)).find(Boolean) || '(no text)';
+function plainLine(...texts) {
+  return texts.map((s) => String(s || '').replace(/<!--[\s\S]*?(-->|$)/g, '').replace(/<[^>]+>/g, '').replace(/[*_`#>]+/g, '')
+    .split('\n').map((x) => x.trim()).find(Boolean)).find(Boolean) || '(no text)';
+}
 const ICON = {
   review: '<path d="M2.5 9.5 4.2 3.5h7.6l1.7 6v3h-11z"/><path d="M2.5 9.5h3l1 1.5h3l1-1.5h3"/>',
   single: '<path d="M14 2 2 6.8l5 2.2 2.2 5z"/><path d="M14 2 7 9"/>',
