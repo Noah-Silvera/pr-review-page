@@ -3,6 +3,16 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.11.0
+
+- Each sync records the pull request's pushes: when it was opened, every force-push from the GitHub timeline, and a
+  plain push it sees, with the commits each push left and which of them are new, rebased or rewritten. Every
+  version of a commit the page has seen is kept, so a force-push no longer loses the old diff.
+- New Pushes page (`#changes-<from>..<to>`): pick any two pushes, or last push, since the last round, since your
+  review, and see which commits changed in between. A rewritten commit opens with tabs that show only the lines
+  that differ between its two versions.
+- To check starts with "pushed since your last round" and the stack before and after.
+
 ## 0.10.0
 
 - After a force-push, every finding, GitHub comment and question on a removed commit is shown on the commit that
