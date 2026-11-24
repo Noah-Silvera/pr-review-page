@@ -182,6 +182,7 @@ tr.note td { white-space: normal; font: 500 12px var(--font-ui); padding: 2px 12
 .gh p { margin: 0; }
 .msg { border-left: 3px solid var(--line-strong); padding: 2px 0 2px 14px; display: flex; flex-direction: column; gap: 6px; }
 .msg .gh { border: 0; padding: 0; color: var(--fg-2); }
+.plain .gh { border: 0; padding: 0; color: var(--fg-2); }
 .msg-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; font-size: 13px; color: var(--muted); }
 .msg-head strong { color: var(--fg); }
 .msg.human { border-left-color: hsl(var(--hue) 55% var(--who-l)); }
@@ -1433,11 +1434,12 @@ function findingView(id) {
       provenance(f)));
   const explainCard = restated ? null : h('section', { class: 'card pad stack', id: 'f-explanation' },
     h('h2', { style: 'font-size: 15px' }, 'Explanation'),
-    h('p', { style: 'margin: 0; color: var(--fg-2); white-space: pre-wrap; overflow-wrap: anywhere' }, explanation));
+    h('div', { class: 'plain' }, mdLite(explanation)));
   const impactCard = f.source === 'github' || (!String(f.impact || '').trim() && (locked || f.label === 'praise')) ? null : h('section', { class: 'card pad stack', id: 'f-impactcard' },
     h('h2', { style: 'font-size: 15px' }, 'Impact'),
     h('label', { class: 'sr', for: 'f-impact' }, 'Impact'),
-    h('textarea', { class: 'input', id: 'f-impact', rows: '3', disabled: locked, placeholder: 'Not recorded', oninput: (e) => saveSoon(`findings/${id}`, { impact: e.target.value }) }, f.impact || ''));
+    h('textarea', { class: 'input', id: 'f-impact', rows: '3', disabled: locked, placeholder: 'Not recorded', oninput: (e) => saveSoon(`findings/${id}`, { impact: e.target.value }) }, f.impact || ''),
+    /\]\(/.test(f.impact || '') ? h('div', { class: 'plain' }, mdLite(f.impact)) : null);
   const evidence = f.source === 'github' ? null : h('section', { class: 'card pad stack', id: 'f-reproduction' },
     h('div', { class: 'row', style: 'justify-content: space-between' },
       h('h2', { style: 'font-size: 15px' }, 'Reproduction'),
@@ -1448,6 +1450,7 @@ function findingView(id) {
       h('span', { class: 'muted', style: 'font-size: 12px; font-weight: 400' }, 'It says what the code does when it runs.')),
     !(f.behavior_claim === true || String(f.reproduction_steps || '').trim()) ? null : h('label', { class: 'field', for: 'f-steps' }, 'Reproduction steps',
       h('textarea', { class: 'input', id: 'f-steps', rows: '5', disabled: locked, placeholder: 'Not recorded', oninput: (e) => saveSoon(`findings/${id}`, { reproduction_steps: e.target.value }) }, f.reproduction_steps || ''),
+      /\]\(/.test(f.reproduction_steps || '') ? h('div', { class: 'plain' }, mdLite(f.reproduction_steps)) : null,
       h('span', { class: 'muted', style: 'font-size: 12px; font-weight: 400' }, 'A spec repro below counts too.'),
       st.key !== 'posted' && incomplete(f) ? h('span', { style: 'font-size: 12px; font-weight: 400; color: var(--edit)' }, `${INCOMPLETE_TIP}. Posting stops until it has one.`) : null),
     walkView(f));
@@ -1655,6 +1658,7 @@ function rootCauseCard(f, locked) {
       h('span', { class: 'muted', style: 'font-size: 12px' }, "Claude's reading; may be wrong")),
     h('label', { class: 'sr', for: 'f-root-cause' }, 'Root cause'),
     h('textarea', { class: 'input', id: 'f-root-cause', rows: '3', disabled: locked, oninput: (e) => saveSoon(`findings/${f.id}`, { root_cause: e.target.value }) }, f.root_cause),
+    /\]\(/.test(f.root_cause) ? h('div', { class: 'plain' }, mdLite(f.root_cause)) : null,
     basis ? select('Basis', 'f-basis', ['proven', 'traced', 'hypothesis'].filter((b) => b !== 'proven' || provenOk(f) || basis === 'proven'), basis, locked,
       (v) => write(`findings/${f.id}`, { root_cause_basis: v })) : null);
 }

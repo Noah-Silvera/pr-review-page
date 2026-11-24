@@ -3,6 +3,12 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.12.1
+
+- The finding page now renders markdown links in Explanation, and shows a rendered copy under the Impact, Reproduction
+  steps and Root cause boxes when their text has a link. The boxes themselves stay editable plain text. Pages already
+  published pick it up with `publish --replace --page-only`.
+
 ## 0.12.0
 
 - A checked finding's page opens on the verdict and what decided it, then the proof ladder as numbered rungs (the
