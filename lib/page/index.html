@@ -943,7 +943,7 @@ function patchRows(patch, findingsByLine) {
 function noteFor(f) {
   if (f.messages) return threadView(f);
   const st = status(f);
-  const link = h('a', { href: `#finding-${f.id}`, style: `color: var(--${st.cls === 'ok' ? 'ok' : 'accent'})` }, `↳ ${f.label}: ${f.subject} · ${st.text}`);
+  const link = h('a', { href: `#finding-${f.id}`, style: `color: var(--${st.cls === 'ok' ? 'ok' : 'accent'})` }, `↳ ${f.label}: ${subjectLine(f)} · ${st.text}`);
   return f.movedTo == null ? link : h('span', {}, link, h('span', { class: 'muted', style: 'margin-left: 8px' }, `moved here: line ${f.movedFrom} → ${f.movedTo}`));
 }
 const itemSubject = (item, collection) => collection === 'threads' ? String(item.messages?.[0]?.text || '').split('\n')[0].slice(0, 120) : item.subject;
@@ -1137,8 +1137,11 @@ function banners() {
 
 const isDropped = (f) => f.decision === 'dropped' && ghState(f) === 'none';
 function plainLine(...texts) {
-  return texts.map((s) => String(s || '').replace(/<!--[\s\S]*?(-->|$)/g, '').replace(/<[^>]+>/g, '').replace(/[*_`#>]+/g, '')
+  return texts.map((s) => String(s || '').replace(/<!--[\s\S]*?(-->|$)/g, '').replace(/<[^>]+>/g, '').replace(/[*`#>]+/g, '').replace(/(^|\W)_+|_+(?=\W|$)/gm, '$1')
     .split('\n').map((x) => x.trim()).find(Boolean)).find(Boolean) || '(no text)';
+}
+function subjectLine(f) {
+  return f.source === 'github' ? plainLine(f.subject, f.body) : f.subject;
 }
 const ICON = {
   review: '<path d="M2.5 9.5 4.2 3.5h7.6l1.7 6v3h-11z"/><path d="M2.5 9.5h3l1 1.5h3l1-1.5h3"/>',
@@ -1281,7 +1284,7 @@ function sideComments() {
   const add = (w, item) => { if (w.outdated && !w.commit) return; const i = commitIndex(w.commit); const slot = i >= 0 ? i : -1; if (!by.has(slot)) by.set(slot, []); by.get(slot).push({ ...item, outdated: w.outdated }); };
   for (const f of list()) {
     const m = mark(f);
-    add(whereNow(f, 'findings'), { href: `#finding-${f.id}`, id: f.id, kind: f.label, blocking: f.tag === 'blocking', parked: !!f.parked && ghState(f) !== 'posted', ...m, who: f.source === 'github' ? f.author : null, bot: isBot(f.author, S.gh[f.id]?.author_bot), text: f.source === 'github' ? plainLine(f.subject, f.body) : f.subject, title: `${f.label || 'comment'} · ${m.tip}` });
+    add(whereNow(f, 'findings'), { href: `#finding-${f.id}`, id: f.id, kind: f.label, blocking: f.tag === 'blocking', parked: !!f.parked && ghState(f) !== 'posted', ...m, who: f.source === 'github' ? f.author : null, bot: isBot(f.author, S.gh[f.id]?.author_bot), text: subjectLine(f), title: `${f.label || 'comment'} · ${m.tip}` });
   }
   for (const t of threadList()) if (t.status !== 'resolved' && (t.anchor?.kind === 'line' || t.anchor?.kind === 'finding')) {
     const w = whereNow(t, 'threads');
@@ -1434,7 +1437,7 @@ function roundView(n) {
     return h('article', { class: 'card pad stack', style: 'gap: 8px' },
       h('div', { class: 'row', style: 'gap: 6px' },
         h('span', { class: `pill ${VERDICT_CLS[a.verdict] || ''}` }, a.verdict),
-        f ? h('a', { href: `#finding-${f.id}` }, f.subject) : h('span', { class: 'mono muted', style: 'font-size: 12px; overflow-wrap: anywhere' }, String(a.thread)),
+        f ? h('a', { href: `#finding-${f.id}` }, subjectLine(f)) : h('span', { class: 'mono muted', style: 'font-size: 12px; overflow-wrap: anywhere' }, String(a.thread)),
         specs ? h('span', { class: `pill ${a.specs === 'red→green' ? 'chip-fixed' : a.specs === 'still red' ? 'chip-notfixed' : ''}` }, specs) : null),
       a.evidence ? mdLite(a.evidence) : null,
       latestGhReply(fid || a.thread),
@@ -1450,7 +1453,7 @@ function roundView(n) {
     fresh.length ? h('section', { class: 'card pad stack', style: 'gap: 8px' }, h('h2', {}, 'New findings'),
       fresh.map((f) => h('div', { class: 'row', style: 'gap: 8px' }, labelPill(f), f.tag === 'blocking' ? h('span', { class: 'pill del' }, 'blocking') : null,
         f.tag === 'deferred' ? h('span', { class: 'pill muted' }, f.deferred_to ? `deferred to ${f.deferred_to}` : 'deferred') : null,
-        h('a', { href: `#finding-${f.id}` }, f.subject)))) : null];
+        h('a', { href: `#finding-${f.id}` }, subjectLine(f))))) : null];
 }
 const REPRO_QUAL = { introduced: 'introduced', pre_existing: 'already failing before', unknown: 'parent unknown' };
 const PARENT_QUAL = { passed: 'introduced', failed: 'already failing before' };
@@ -1695,7 +1698,7 @@ function findingView(id) {
   const onGithub = st.key === 'posted' || st.key === 'external';
   const head = onGithub ? h('section', { class: 'card pad row', style: 'gap: 8px' }, labelPill(f), reproBadge(f),
     h('span', { class: 'mono muted', style: 'font-size: 13px' }, [f.tag, f.confidence].filter(Boolean).join(' · ')),
-    h('span', { style: 'font-weight: 500' }, f.subject), provenance(f)) : fields;
+    h('span', { style: 'font-weight: 500' }, subjectLine(f)), provenance(f)) : fields;
   const trail = qpos >= 0 ? [h('a', { href: '#to-check' }, '← To check'), `Finding ${qpos + 1} of ${queue.length} to check`]
     : [commitHref(placedCommit(f)) ? h('a', { class: 'mono', href: commitHref(placedCommit(f)) }, short(placedCommit(f))) : null, pos >= 0 ? `Finding ${pos + 1} of ${all.length}` : 'Finding'];
   const thread = onGithub ? postedThread(f) : ghReplies(id);
@@ -2093,7 +2096,7 @@ function commitView(i, sha, range) {
     const spot = `${f.file}:${w.line ?? f.line}`;
     const end = f.resolved ? 'Resolved here' : S.gh[f.id]?.resolved ? 'Resolved on GitHub' : f.done_at ? 'handled' : null;
     return h('a', { class: 'ov-row', href: `#finding-${f.id}` }, findDot(f),
-      h('span', { class: 'ov-main' }, h('span', { class: 'ov-t' }, ext ? plainLine(f.subject, f.body) : f.subject),
+      h('span', { class: 'ov-main' }, h('span', { class: 'ov-t' }, subjectLine(f)),
         h('span', { class: 'ov-p' }, ext ? h('span', { style: 'flex: none' }, `@${f.author}`) : null, h('span', { class: 'pathcut mono', title: spot }, h('bdi', {}, spot)))),
       ext && end ? h('span', { class: 'ov-end' }, end) : h('span', { class: 'ov-chev', 'aria-hidden': 'true' }, svgIcon('chevron', 16)));
   };
@@ -2180,7 +2183,7 @@ function commitView(i, sha, range) {
     dropped.length ? h('details', { class: 'card pad' },
       h('summary', {}, `${dropped.length} dropped on this commit `, h('span', { class: 'muted', style: 'font-weight: 400' }, 'kept with the reason, so you can bring one back')),
       h('ul', { style: 'margin: 12px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px' },
-        dropped.map((f) => h('li', {}, S.repro[f.id] ? [reproBadge(f), ' '] : null, h('a', { href: `#finding-${f.id}` }, h('strong', {}, f.subject)), ' ', f.reason || '', ' ', f.deleted_on_github_at ? h('span', { class: 'muted' }, `Deleted on GitHub ${fmtTime(f.deleted_on_github_at)} `) : null,
+        dropped.map((f) => h('li', {}, S.repro[f.id] ? [reproBadge(f), ' '] : null, h('a', { href: `#finding-${f.id}` }, h('strong', {}, subjectLine(f))), ' ', f.reason || '', ' ', f.deleted_on_github_at ? h('span', { class: 'muted' }, `Deleted on GitHub ${fmtTime(f.deleted_on_github_at)} `) : null,
           S.canEdit ? h('button', { class: 'btn quiet small', onclick: () => restore(f) }, 'Restore') : null)))) : null]),
     h('nav', { class: 'row', style: 'justify-content: space-between', 'aria-label': 'Commits' },
       prevC ? h('a', { class: 'btn', href: `#commit-${i - 1}` }, `← ${prevC.title}`) : h('span'),
@@ -2312,7 +2315,7 @@ function reviewView() {
   const checkCount = toCheckCount();
   const linkRow = (href, text) => h('a', { class: 'card ov-row pr-row pr-link', href }, h('span', { class: 'ov-main' }, h('span', { class: 'ov-t' }, text)), chev());
   const findRow = (f, badge) => h('a', { class: 'ov-row pr-row', href: `#finding-${f.id}` }, kindDot({ kind: f.label }),
-    h('span', { class: 'ov-main' }, h('span', { class: 'ov-t' }, f.subject), badge && incomplete(f) ? h('span', {}, noRepro()) : null), chev());
+    h('span', { class: 'ov-main' }, h('span', { class: 'ov-t' }, subjectLine(f)), badge && incomplete(f) ? h('span', {}, noRepro()) : null), chev());
   const block = (name, list, body, head) => list.length ? h('section', { class: 'ov' }, head || h('h3', { class: 'eyebrow' }, `${name} · ${list.length}`), body) : null;
   const rowsOf = (list, badge) => h('div', { class: 'card ov-list' }, list.map((f) => findRow(f, badge)));
   const lists = [
@@ -2332,7 +2335,7 @@ function reviewView() {
     block('Parked', parked, [h('p', { class: 'muted', style: 'margin: 0' }, 'Kept with your edits. They stay out of the review you submit now until you include them.',
       parked.some((f) => !written(f.body)) ? ` ${parked.filter((f) => !written(f.body)).length} of them have no comment yet: ${WRITE_FIRST}.` : null),
     h('div', { class: 'card pad' }, h('ul', { style: 'margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px' }, parked.map((f) => h('li', {},
-      h('a', { href: `#finding-${f.id}` }, f.subject), ' ',
+      h('a', { href: `#finding-${f.id}` }, subjectLine(f)), ' ',
       S.canEdit ? h('button', { class: 'btn quiet small', disabled: !written(f.body), title: written(f.body) ? null : WRITE_FIRST, onclick: () => unpark(f, finalizing()) }, 'Include in this review') : null,
       written(f.body) ? null : h('span', { class: 'muted', style: 'font-size: 12px' }, ` ${WRITE_FIRST}`)))))],
     h('div', { class: 'row', style: 'justify-content: space-between' }, h('h3', { class: 'eyebrow' }, `Parked · ${parked.length}`),
@@ -2394,7 +2397,7 @@ function toCheckRow(f, other) {
     : h('button', { class: 'btn small', onclick: () => markDone(f) }, 'Mark done');
   return h('div', { class: 'tc-grid', id: `tc-${f.id}` },
     h('div', { class: 'stack', style: 'gap: 4px; min-width: 0' },
-      h('a', { class: 'tc-title', href: `#finding-${f.id}` }, f.subject || '(no subject)'),
+      h('a', { class: 'tc-title', href: `#finding-${f.id}` }, subjectLine(f) || '(no subject)'),
       h('span', { class: 'tc-sub' }, dotted(f.id, f.label, other ? `@${f.author}` : null, toCheckWhere(f), back ? `@${replier(f) || pr().author} replied` : null))),
     h('span', { class: 'tc-cell', 'data-label': 'Claude thinks' },
       v ? h('span', { class: `pill ${v.cls}`, style: 'white-space: normal' }, v.label)
@@ -2409,7 +2412,7 @@ function toCheckTable(rows, other) {
 }
 function toCheckCard(f, line, ...actions) {
   return h('div', { class: 'card tc-card' },
-    h('div', { class: 'stack' }, h('a', { class: 'tc-title', href: `#finding-${f.id}` }, f.subject || '(no subject)'), h('span', { class: 'tc-sub' }, line)),
+    h('div', { class: 'stack' }, h('a', { class: 'tc-title', href: `#finding-${f.id}` }, subjectLine(f) || '(no subject)'), h('span', { class: 'tc-sub' }, line)),
     actions);
 }
 function outdatedItems() {
@@ -2419,7 +2422,7 @@ function outdatedItems() {
     ...threadList().filter((t) => t.status !== 'resolved' && ['line', 'finding'].includes(t.anchor?.kind)).flatMap((t) => lost(t, 'threads'))];
 }
 function outdatedRow({ item, collection, w }) {
-  const title = collection === 'findings' ? h('a', { class: 'tc-title', href: `#finding-${item.id}` }, item.subject || '(no subject)') : h('span', { class: 'tc-title' }, itemSubject(item, collection) || '(no text)');
+  const title = collection === 'findings' ? h('a', { class: 'tc-title', href: `#finding-${item.id}` }, subjectLine(item) || '(no subject)') : h('span', { class: 'tc-title' }, itemSubject(item, collection) || '(no text)');
   return h('div', { class: 'card tc-card' },
     h('div', { class: 'stack' }, title,
       h('span', { class: 'tc-sub' }, dotted(collection === 'findings' ? item.id : 'question', collection === 'findings' ? item.label : null, h('a', { href: `#rewritten-${w.from}` }, `was on ${short(w.from)}`)))));
