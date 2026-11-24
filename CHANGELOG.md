@@ -3,6 +3,16 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.10.0
+
+- After a force-push, every finding, GitHub comment and question on a removed commit is shown on the commit that
+  now holds its code, paired the way `git range-diff` pairs commits and followed by its line. The sidebar's "On
+  rewritten commits" list is gone.
+- When the code is gone, the item is marked outdated on the paired commit, with the code it was on; when nothing
+  pairs it is listed under Outdated in the To check view.
+- New `findings place --key <key> [--dry-run]`; `publish --replace` runs it unless `--no-place`. It only changes
+  what the page shows: the item's own commit and line, and anything sync posts, stay as they were.
+
 ## 0.9.0
 
 - Each finding and comment on the page is now draft, waiting, to check or done. The sidebar folds only the done
