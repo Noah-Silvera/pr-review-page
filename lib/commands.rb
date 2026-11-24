@@ -198,12 +198,12 @@ module GenerateReviewArtifact
       end
     end
 
-    def site_sync(site, key, github:, apply: nil, confirm: nil, out: nil)
+    def site_sync(site, key, github:, apply: nil, confirm: nil, allow_unproven: [], out: nil)
       MAX_TRIES.times do
         Dir.mktmpdir('review-sync') do |dir|
           versions = dump(site, key, dir)
           store = Store.load(dir)
-          result = Sync.new(store, github.call(store.meta.dig('pr', 'repo').to_s)).run(apply:, confirm:)
+          result = Sync.new(store, github.call(store.meta.dig('pr', 'repo').to_s)).run(apply:, confirm:, allow_unproven:)
           if out
             FileUtils.mkdir_p(out)
             File.write(File.join(out, 'plan.json'), JSON.pretty_generate(result['plan']))

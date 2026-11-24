@@ -47,7 +47,7 @@ module GenerateReviewArtifact
       @repro_bodies = {}
     end
 
-    def run(apply: nil, confirm: nil)
+    def run(apply: nil, confirm: nil, allow_unproven: [])
       state = observe
       @push_docs = record_pushes(state)
       actions = plan(state)
@@ -60,7 +60,7 @@ module GenerateReviewArtifact
         state = observe
         actions = plan(state)
       elsif apply == 'public'
-        refuse_public!(actions, confirm)
+        refuse_public!(actions, confirm, allow_unproven)
         actions.reject { PRIVATE.include?(it['kind']) }.each { execute(it, state) }
         state = observe
         actions = plan(state)
@@ -150,6 +150,7 @@ module GenerateReviewArtifact
           @problems << "#{fid}: matches your comment on GitHub, so it is no longer parked" if @findings[fid].delete('parked')
           @findings[fid].delete('parked_at')
           @findings[fid]['decision'] = 'approved' if %w[open dropped].include?(@findings[fid]['decision'])
+          @findings[fid].merge!('finalized' => true, 'finalized_at' => @clock.call) unless @findings[fid]['finalized']
           @findings[fid]['body'] = comment['body']
           @gh[fid] = { 'body_synced' => comment['body'] }
           refresh_link(fid, comment)
@@ -172,6 +173,7 @@ module GenerateReviewArtifact
       finding = @findings[fid]
       if finding && %w[approved post_now].include?(finding['decision'])
         finding.merge!('decision' => 'dropped', 'deleted_on_github_at' => @clock.call)
+        unlock(finding)
         @problems << "#{fid}: you deleted its pending comment on GitHub; dropped"
       end
       @gh[fid] = { 'state' => 'none' }
@@ -180,7 +182,14 @@ module GenerateReviewArtifact
     def discarded(fid)
       @problems << "#{fid}: its GitHub comment is gone (deleted or the pending review was discarded); set back to open"
       @gh[fid] = { 'state' => 'none' }
-      @findings[fid]['decision'] = 'open' if @findings[fid]
+      return unless @findings[fid]
+
+      @findings[fid]['decision'] = 'open'
+      unlock(@findings[fid])
+    end
+
+    def unlock(finding)
+      finding.merge!('finalized' => false, 'finalized_at' => nil) if finding['finalized']
     end
 
     def kept_review?(link, state) = link['state'] == 'pending' && link['review_id'] && state['review_ids'].include?(link['review_id'])
@@ -503,11 +512,17 @@ module GenerateReviewArtifact
       LocalTerms.problems(entries, @terms, -> { state['files'].keys.map { text(it, state['head_sha']) }.join("\n") })
     end
 
-    def refuse_public!(actions, confirm)
+    def refuse_public!(actions, confirm, allowed)
       raise Refused, 'apply the private actions first (--apply private), then confirm the public ones' if actions.any? { PRIVATE.include?(it['kind']) }
       raise Refused, 'nothing public to apply' if public_hash(actions).nil?
-      lines = unproven(publishing(actions))
-      raise Refused, "not posting:\n#{lines.join("\n")}\nadd reproduction steps on the page or with review-page findings edit, or untick Claims behaviour, then sync again" if lines.any?
+      ids = unproven_ids(publishing(actions))
+      if allowed.empty? && ids.any?
+        raise Refused, "not posting:\n#{ids.map { "#{it}: #{Evidence.reason(@repro[it])}" }.join("\n")}\nadd reproduction steps on the page or with review-page findings edit, or untick Claims behaviour, then sync again; or add --allow-unproven #{ids.join(',')} when the reviewer's go names them"
+      end
+      unless allowed.sort == ids.sort
+        difference = { 'missing' => ids - allowed, 'extra' => allowed - ids }.reject { _2.empty? }.map { "#{_1} #{_2.join(', ')}" }
+        raise Refused, "--allow-unproven #{allowed.join(',')} is not the set of findings without a reproduction (#{ids.empty? ? 'none' : ids.join(', ')}): #{difference.join('; ')}"
+      end
       raise Refused, "confirmation #{confirm} does not match the current public actions (#{public_hash(actions)}); show them again" unless confirm == public_hash(actions)
     end
 
@@ -518,10 +533,9 @@ module GenerateReviewArtifact
       actions.any? { it['kind'] == 'submit_review' } ? (posted + unsent).uniq : posted
     end
 
-    def unproven(fids)
-      fids.select { Evidence.missing?(@findings[it], @repro[it]) }
-          .map { "#{it}: #{Evidence.reason(@repro[it])}; sync --apply public refuses until it has one" }
-    end
+    def unproven_ids(fids) = fids.select { Evidence.missing?(@findings[it], @repro[it]) }
+
+    def unproven(fids) = unproven_ids(fids).map { "#{it}: #{Evidence.reason(@repro[it])}; sync --apply public refuses it unless --allow-unproven names it" }
 
     def public_hash(actions)
       public = actions.reject { PRIVATE.include?(it['kind']) }

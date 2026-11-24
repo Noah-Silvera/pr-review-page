@@ -67,11 +67,11 @@ class SyncTest < Minitest::Test
       'state' => 'PENDING', 'author' => 'viewer', 'commit' => 'h1' }.merge(overrides)
   end
 
-  def sync(findings:, gh: {}, assess: {}, gh_reply: {}, comments: [], submit: nil, snapshot: nil, texts: { 'app.rb' => FILE }, apply: nil, confirm: nil, terms: [], repro: {}, empty_reviews: [], hidden: [], resolved: [], review_app: { 'url' => "#{APP}/" }, publisher: (@publisher ||= FakePublisher.new))
+  def sync(findings:, gh: {}, assess: {}, gh_reply: {}, comments: [], submit: nil, snapshot: nil, texts: { 'app.rb' => FILE }, apply: nil, confirm: nil, terms: [], repro: {}, empty_reviews: [], hidden: [], resolved: [], review_app: { 'url' => "#{APP}/" }, publisher: (@publisher ||= FakePublisher.new), allow_unproven: [])
     @github = FakeGitHub.new(comments:, texts:, patches: { 'app.rb' => PATCH }, empty_reviews:, hidden:, resolved:)
     store = GenerateReviewArtifact::Store.new(meta: { 'pr' => { 'number' => 7, 'repo' => 'acme/shop', 'head_sha' => 'h1', 'review_app' => review_app } },
                                        findings: findings.to_h { [it['id'], it] }, gh:, assess:, gh_reply:, submit:, snapshot:, repro:)
-    GenerateReviewArtifact::Sync.new(store, @github, clock: -> { 'now' }, terms:, publisher:).run(apply:, confirm:)
+    GenerateReviewArtifact::Sync.new(store, @github, clock: -> { 'now' }, terms:, publisher:).run(apply:, confirm:, allow_unproven:)
   end
 
   def kinds(result) = result['plan']['actions'].map { it['kind'] }
@@ -83,6 +83,12 @@ class SyncTest < Minitest::Test
     assert_equal 'approved', result['docs']['findings/f1']['decision']
     assert_equal 'my text', result['docs']['findings/f1']['body']
     assert_equal 'pending', result['docs']['gh/f1']['state']
+  end
+
+  def test_a_matched_pending_comment_finalizes_its_finding
+    result = sync(findings: [finding], comments: [pending_comment])
+
+    assert_equal [true, 'now'], result['docs']['findings/f1'].values_at('finalized', 'finalized_at')
   end
 
   def test_approved_finding_joins_a_new_pending_review_on_apply_private
@@ -269,6 +275,18 @@ class SyncTest < Minitest::Test
     assert_equal 'open', result['docs']['findings/f1']['decision']
     assert_nil result['docs']['findings/f1']['deleted_on_github_at']
     assert_match(/f1: its GitHub comment is gone/, result['plan']['problems'].first)
+  end
+
+  def test_a_discarded_review_unlocks_its_finding
+    result = sync(findings: [finding('decision' => 'approved', 'finalized' => true, 'finalized_at' => 't0')], gh: on_github_in('R1'))
+
+    assert_equal [false, nil], result['docs']['findings/f1'].values_at('finalized', 'finalized_at')
+  end
+
+  def test_a_pending_comment_deleted_on_github_unlocks_its_finding
+    result = sync(findings: [finding('decision' => 'approved', 'finalized' => true, 'finalized_at' => 't0')], gh: on_github_in('R1'), empty_reviews: my_review)
+
+    assert_equal ['dropped', false, nil], result['docs']['findings/f1'].values_at('decision', 'finalized', 'finalized_at')
   end
 
   def test_a_parked_finding_whose_comment_was_deleted_is_not_dropped
@@ -935,7 +953,8 @@ class SyncTest < Minitest::Test
   def claim_submit = { 'want' => 'submitted', 'event' => 'COMMENT', 'body' => '', 'requested_at' => 't1' }
   def claim_gh = { 'f1' => { 'state' => 'pending', 'comment_id' => 1, 'node_id' => 'N1', 'body_synced' => 'claude text' } }
   def claim_comments = [pending_comment('body' => 'claude text')]
-  def incomplete_line = 'f1: claims behaviour: add reproduction steps or a spec repro that runs; sync --apply public refuses until it has one'
+  def incomplete_line = 'f1: claims behaviour: add reproduction steps or a spec repro that runs; sync --apply public refuses it unless --allow-unproven names it'
+  def refused_line = 'f1: claims behaviour: add reproduction steps or a spec repro that runs'
 
   def test_an_approved_claim_without_proof_is_previewed_as_a_problem_and_still_joins_the_review
     result = sync(findings: [claim], publisher: nil)
@@ -954,8 +973,27 @@ class SyncTest < Minitest::Test
       sync(findings: [claim], gh: claim_gh, comments: claim_comments, submit: claim_submit, apply: 'public', confirm: hash, publisher: nil)
     end
 
-    assert_includes error.message, "not posting:\n#{incomplete_line}\n"
+    assert_includes error.message, "not posting:\n#{refused_line}\n"
     refute_includes @github.mutations, 'submitPullRequestReview'
+  end
+
+  def test_public_apply_submits_an_unproven_claim_the_reviewer_allowed
+    hash = sync(findings: [claim], gh: claim_gh, comments: claim_comments, submit: claim_submit, publisher: nil)['plan']['public_hash']
+    sync(findings: [claim], gh: claim_gh, comments: claim_comments, submit: claim_submit, apply: 'public', confirm: hash, allow_unproven: ['f1'], publisher: nil)
+
+    assert_includes @github.mutations, 'submitPullRequestReview'
+  end
+
+  def test_public_apply_refuses_an_allow_list_that_is_not_the_unproven_set
+    hash = sync(findings: [claim], gh: claim_gh, comments: claim_comments, submit: claim_submit, publisher: nil)['plan']['public_hash']
+    { %w[f1 f9] => 'extra f9', %w[f9] => 'missing f1; extra f9' }.each do |allowed, difference|
+      error = assert_raises(GenerateReviewArtifact::Sync::Refused) do
+        sync(findings: [claim], gh: claim_gh, comments: claim_comments, submit: claim_submit, apply: 'public', confirm: hash, allow_unproven: allowed, publisher: nil)
+      end
+
+      assert_includes error.message, difference
+      refute_includes @github.mutations, 'submitPullRequestReview'
+    end
   end
 
   def test_public_apply_submits_once_the_claim_has_reproduction_steps
@@ -991,7 +1029,7 @@ class SyncTest < Minitest::Test
     hash = sync(findings:, publisher: nil)['plan']['public_hash']
 
     error = assert_raises(GenerateReviewArtifact::Sync::Refused) { sync(findings:, apply: 'public', confirm: hash, publisher: nil) }
-    assert_includes error.message, incomplete_line
+    assert_includes error.message, refused_line
     assert_empty @github.calls.select { it.first == 'rest' }
 
     proven = [claim('decision' => 'post_now', 'reproduction_steps' => 'open the cart')]

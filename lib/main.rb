@@ -31,7 +31,7 @@ USAGE = <<~TEXT.freeze
   usage: review-page build --findings <findings.json> [--out <dir>] [--previous <old review-data.json>]
          review-page publish --dir <dir> | --key <owner/repo/n> [--replace [--no-sync] [--no-place]]
          review-page publish --key <owner/repo/n> --replace --page-only
-         review-page sync --key <owner/repo/n> [--out <dir>] [--apply private] [--apply public --confirm <hash>]
+         review-page sync --key <owner/repo/n> [--out <dir>] [--apply private] [--apply public --confirm <hash> [--allow-unproven <ids>]]
          review-page findings from-code-review --input <report.json> --repo <owner/name> --pr <n> --out <findings.json> [--tag blocking|non-blocking|if-minor|deferred]
          review-page findings merge --out <findings.json> [--candidates <candidates.json>] [--source <skill>=<findings.json>]... [<findings.json>...]
          review-page findings combine --findings <merged.json> --decisions <decisions.json> --out <findings.json>
@@ -65,7 +65,7 @@ USAGE = <<~TEXT.freeze
          review-page status <owner/repo/n | PR URL | n> [--json]
          review-page list [--json]
          review-page settings [get [<key>]|set <key> yes|no|<n>]
-         review-page sync --dump <dir> --out <dir> [--apply private] [--apply public --confirm <hash>]
+         review-page sync --dump <dir> --out <dir> [--apply private] [--apply public --confirm <hash> [--allow-unproven <ids>]]
   build writes <out>/review-data.json (publish beside the page) and <out>/writes.json (seed the db). --previous carries
   commits the PR no longer has (and their findings) into rewritten_commits; the page lists the ones something still
   points at under "On rewritten commits", below the PR's own commits.
@@ -81,6 +81,8 @@ USAGE = <<~TEXT.freeze
   and writes no doc, so a page built before a findings.json field became required gets the current page without a rebuild.
   sync --key reads the site, compares it with GitHub, applies what --apply allows and writes the db updates back to the
   site (and <out>/plan.json). sync --dump is the legacy form for claude.ai pages: it reads a db dump and writes <out>/writes.json.
+  --allow-unproven f3,f5 lets --apply public post findings without a reproduction; it must name exactly the ones sync would
+  otherwise refuse, and only the ones the reviewer's go named.
   serve ensure prints the server's URL, starting it if needed; serve install makes the user's service manager (systemd user units, launchd) own the port, start the server at login and again on the first request after an idle exit, so links survive restarts and the watch runs after a reboot (serve exec is what that service runs); serve uninstall goes back to starting on demand. serve restart restarts the running server (the installed service, or one started on demand) so it reads the config again.
   serve runs a local review-site on 127.0.0.1 for you (a port it keeps across restarts, 15 minutes idle exit with watch_on off, state in ~/.local/state/framework-review-page): start prints its URL, status exits 0 running or 1 stopped.
   serve exec starts the server for the service manager. It reads the config file's server.bind (ip:port, default 127.0.0.1 and a port it keeps), server.allow_hosts, server.db, server.backup.{dir,keep,on}, watch.interval, watch.repos and dispatch.review_command / dispatch.round_command / dispatch.round_settle / dispatch.review_settle (set them with config set). The installed socket, the printed URL and the health checks all use the bind; they are read when the server starts, so run serve restart after changing them, and serve install again after changing server.bind.
@@ -148,6 +150,7 @@ parser = OptionParser.new do |o|
   o.on('--dump DIR') { options[:dump] = it }
   o.on('--apply SCOPE', %w[private public]) { options[:apply] = it }
   o.on('--confirm HASH') { options[:confirm] = it }
+  o.on('--allow-unproven IDS', Array) { options[:allow_unproven] = it }
   o.on('--dir DIR') { options[:dir] = it }
   o.on('--previous FILE') { options[:previous] = it }
   o.on('--replace') { options[:replace] = true }
@@ -283,12 +286,13 @@ begin
     puts GenerateReviewArtifact::Commands.settings(site, verb, arguments[1], arguments[2])
   when 'sync'
     usage! if options[:apply] == 'public' && options[:confirm].nil?
+    usage! if options[:allow_unproven] && options[:apply] != 'public'
     if options[:key]
-      GenerateReviewArtifact::Commands.site_sync(site, options[:key], github: github_for, apply: options[:apply], confirm: options[:confirm], out: options[:out])
+      GenerateReviewArtifact::Commands.site_sync(site, options[:key], github: github_for, apply: options[:apply], confirm: options[:confirm], allow_unproven: options.fetch(:allow_unproven, []), out: options[:out])
     else
       store = GenerateReviewArtifact::Store.load(options[:dump])
       github = GenerateReviewArtifact::GitHub.new(store.meta.dig('pr', 'repo').to_s)
-      result = GenerateReviewArtifact::Sync.new(store, github).run(apply: options[:apply], confirm: options[:confirm])
+      result = GenerateReviewArtifact::Sync.new(store, github).run(apply: options[:apply], confirm: options[:confirm], allow_unproven: options.fetch(:allow_unproven, []))
       File.write(File.join(options[:out], 'plan.json'), JSON.pretty_generate(result['plan']))
       count = GenerateReviewArtifact::Commands.write_docs(options[:out], result['docs'], store.versions)
       puts result['report']
