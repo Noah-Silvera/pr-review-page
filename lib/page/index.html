@@ -15,7 +15,7 @@
   --chip-gone-bg: #EEF0F3; --chip-gone-fg: #3A404C;
   --dismiss-bg: #EEF0F3; --dismiss-ink: #475061; --park-bg: #FFF4E5; --park-ink: #B45309; --ask-bg: #F1EAFE; --ask-ink: #6D28D9;
   --write-bg: #EAF0FF; --write-ink: #2357D9; --final-bg: #E8F6EC; --final-ink: #15803D; --block-bg: #FDECEC; --block-ink: #B42318;
-  --who-l: 36%; --font-ui: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --who-l: 28%; --font-ui: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-code: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
@@ -314,6 +314,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .code-card { overflow: hidden; }
 .code-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
 .code-scroll { overflow-x: auto; padding: 4px 0; }
+.code-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .code-scroll table { border-collapse: collapse; min-width: 100%; font: 400 13px/24px var(--font-code); }
 .code-scroll td { padding: 0; white-space: pre; vertical-align: top; }
 .ln { width: 1%; text-align: right; color: var(--muted); user-select: none; }
@@ -1003,8 +1004,9 @@ function outdatedCard({ item, collection, w }) {
   return h('div', { class: 'outdated-card' },
     h('div', { class: 'row', style: 'gap: 8px' }, h('span', { class: 'pill chip-gone' }, 'Outdated'), subject, line != null ? h('span', { class: 'muted', style: 'font-size: 12px' }, `was line ${line}`) : null),
     h('details', { open: true },
-      h('summary', {}, old ? h('a', { href: `#rewritten-${w.from}` }, head) : head),
-      rows ? h('div', { class: 'code-scroll' }, h('table', {}, h('tbody', {}, rows.map((r) => h('tr', { class: [r.type === '+' ? 'add' : r.type === '-' ? 'rem' : '', r.focus ? 'focus' : ''].join(' ') },
+      h('summary', {}, head),
+      old ? h('a', { href: `#rewritten-${w.from}`, style: 'display: inline-block; font-size: 12px; line-height: 24px' }, `Open ${short(w.from)}`) : null,
+      rows ? h('div', { class: 'code-scroll', tabindex: '0', role: 'region', 'aria-label': head }, h('table', {}, h('tbody', {}, rows.map((r) => h('tr', { class: [r.type === '+' ? 'add' : r.type === '-' ? 'rem' : '', r.focus ? 'focus' : ''].join(' ') },
         h('td', { class: 'ln' }, r.type === '-' ? h('span', { style: 'padding: 0 10px 0 12px' }, r.old) : ''),
         h('td', { class: 'ln' }, r.n ? h('span', { style: 'padding: 0 10px 0 12px' }, r.n) : ''),
         h('td', { class: 'mk' }, r.type === '+' ? '+' : r.type === '-' ? '−' : ''),
@@ -2595,7 +2597,7 @@ function interdiffView(oldFiles, newCommit, scope) {
   const d = interdiff({ files: oldFiles }, newCommit);
   const cards = d.files.map((file) => h('section', { class: 'card code-card' },
     h('div', { class: 'code-head' }, h('span', { class: 'mono', style: 'font-size: 13px; font-weight: 500; overflow-wrap: anywhere; min-width: 0' }, file.path), h('span', { class: 'pill sm chip-gone' }, `changed in ${scope}`)),
-    h('div', { class: 'code-scroll' }, h('table', {}, h('tbody', {}, file.rows.map((r) => h('tr', { class: r.type === '+' ? 'add' : 'rem' },
+    h('div', { class: 'code-scroll', tabindex: '0', role: 'region', 'aria-label': file.path }, h('table', {}, h('tbody', {}, file.rows.map((r) => h('tr', { class: r.type === '+' ? 'add' : 'rem' },
       h('td', { class: 'mk' }, r.type === '+' ? '+' : '−'), h('td', { class: 'src' }, r.text))))))));
   const left = d.unchanged.length ? h('section', { class: 'card pad row', style: 'gap: 8px' },
     h('span', { class: 'pill chip-gone' }, `${d.unchanged.length} ${d.unchanged.length === 1 ? 'file' : 'files'}`),
