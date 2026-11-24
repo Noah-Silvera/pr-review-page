@@ -1097,12 +1097,12 @@ const changeChip = (row) => h('span', { class: `pill ${{ new: 'chip-fixed', rewr
 
 /* ---------- views ---------- */
 function crumbs(parts, prev, next) {
-  const p = pr();
+  const p = pr(), onCheck = location.hash === '#to-check', checks = toCheckCount();
   return h('nav', { class: 'crumbbar', 'aria-label': 'Breadcrumb' },
     parts.filter(Boolean).map((x, k) => [k ? h('span', { class: 'muted', 'aria-hidden': 'true' }, '/') : null, x instanceof Node ? x : h('span', {}, x)]),
     h('span', { class: 'row', style: 'margin-left: auto; gap: 6px 14px' },
       roundList().map((r) => h('a', { href: `#round-${r.round}`, title: r.static ? 'Static round' : (r.specs === 'ran' || r.stack === 'up') ? 'Specs ran' : null }, `Round ${r.round}`)),
-      h('a', { href: '#to-check', style: location.hash === '#to-check' ? 'font-weight: 700' : null }, `To check · ${toCheckCount()}`),
+      checks > 0 || onCheck ? h('a', { href: '#to-check', style: onCheck ? 'font-weight: 700' : null }, `To check · ${checks}`) : null,
       pushesLink(),
       h('a', { class: 'crumb-gh', href: p.url, target: '_blank', rel: 'noopener' }, 'GitHub ↗'),
       prev ? h('a', { href: prev }, '← Previous') : null,
@@ -2162,7 +2162,6 @@ function commitView(i, sha, range) {
   return [crumbs([label], !sha && i > 1 && `#commit-${i - 1}`, !sha && i < n && `#commit-${i + 1}`), ...banners(),
     sha ? h('div', { class: 'banner info' }, 'A force-push removed this commit from the pull request. It stays here while something on the page still refers to it.') : null,
     h('header', { class: 'stack', style: 'gap: 10px' },
-      h('p', { class: 'eyebrow' }, label),
       h('h1', {}, c.title),
       h('p', { class: 'muted', style: 'margin: 0; font-size: 13px' },
         h('a', { class: 'mono', href: ghUrl(`pull/${pr().number}/commits/${c.sha}`), target: '_blank', rel: 'noopener' }, `${short(c.sha)} ↗`),
