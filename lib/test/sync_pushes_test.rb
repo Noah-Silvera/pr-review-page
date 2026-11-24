@@ -42,7 +42,7 @@ class SyncPushesTest < Minitest::Test
 
     assert_equal ['pcommit/a', 'pushes/log'], written(result).sort
     assert_equal({ 'sha' => 'a', 'title' => 'Add a', 'author' => 'bob', 'files' => [{ 'path' => 'a.rb', 'patch' => ONE }] }, result['docs']['pcommit/a'])
-    assert_equal [[1, 'h1', nil, 'now', 'opened', 'seen', [{ 'sha' => 'a', 'title' => 'Add a' }], []]],
+    assert_equal [[1, 'h1', nil, 'opened-at', 'opened', 'seen', [{ 'sha' => 'a', 'title' => 'Add a' }], []]],
                  result['docs']['pushes/log']['pushes'].map { it.values_at('n', 'head', 'before', 'at', 'kind', 'source', 'commits', 'changes') }
   end
 

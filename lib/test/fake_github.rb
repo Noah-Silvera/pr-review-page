@@ -92,7 +92,7 @@ class FakeGitHub
     nodes = @force_pushes.map do |push|
       { 'createdAt' => push['at'], 'beforeCommit' => push['before'] && { 'oid' => push['before'] }, 'afterCommit' => { 'oid' => push['after'] } }
     end
-    { 'repository' => { 'pullRequest' => { 'timelineItems' => { 'nodes' => nodes } } } }
+    { 'repository' => { 'pullRequest' => { 'createdAt' => 'opened-at', 'timelineItems' => { 'nodes' => nodes } } } }
   end
 
   def rest_commit(commit)

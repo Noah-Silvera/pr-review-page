@@ -51,6 +51,12 @@ class PushesTest < Minitest::Test
     assert_equal [{ 'n' => 1, 'head' => 'h1', 'before' => nil, 'at' => 't', 'kind' => 'opened', 'source' => 'seen', 'commits' => [{ 'sha' => 'a', 'title' => 'Add' }], 'changes' => [] }], log['pushes']
   end
 
+  def test_the_opened_push_takes_the_time_the_pull_request_was_opened
+    log = Pushes.merge(nil, events: [{ 'before' => 'h1', 'after' => 'h2', 'at' => 't2' }], head: 'h2', at: 't', commits: {}, opened_at: 't0')
+
+    assert_equal ['t0', 't2'], log['pushes'].map { it['at'] }
+  end
+
   def test_an_unknown_head_records_no_commits
     assert_equal [], Pushes.merge(nil, events: [], head: 'h1', at: 't', commits: {})['pushes'].first['commits']
   end

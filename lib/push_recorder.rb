@@ -4,7 +4,7 @@ require_relative 'pushes'
 module GenerateReviewArtifact
   class PushRecorder
     TIMELINE = <<~GRAPHQL.freeze
-      query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){timelineItems(itemTypes:[HEAD_REF_FORCE_PUSHED_EVENT],first:100){nodes{... on HeadRefForcePushedEvent{createdAt beforeCommit{oid} afterCommit{oid}}}}}}}
+      query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){createdAt timelineItems(itemTypes:[HEAD_REF_FORCE_PUSHED_EVENT],first:100){nodes{... on HeadRefForcePushedEvent{createdAt beforeCommit{oid} afterCommit{oid}}}}}}}
     GRAPHQL
 
     def initialize(store, github, at:)
@@ -17,11 +17,11 @@ module GenerateReviewArtifact
 
     def run(head)
       log = @store.pushes
-      events = timeline
-      adds = Pushes.appends(log, events:, head:)
+      events, opened_at = timeline
+      adds = Pushes.appends(log, events:, head:, opened_at:)
       unless adds.empty?
         commits = adds.map { it['head'] }.uniq.to_h { [it, commits_at(it, head)] }
-        @docs['pushes/log'] = Pushes.merge(log, events:, head:, at: @at, commits: commits.merge(previous(log)))
+        @docs['pushes/log'] = Pushes.merge(log, events:, head:, at: @at, commits: commits.merge(previous(log)), opened_at:)
       end
       [@docs, @problems]
     rescue GitHubError => e
@@ -33,10 +33,11 @@ module GenerateReviewArtifact
     def pr = @store.meta['pr']
 
     def timeline
-      data = @github.graphql(TIMELINE, owner: @github.owner, name: @github.name, number: pr['number'])
-      Array(data.dig('repository', 'pullRequest', 'timelineItems', 'nodes')).filter_map do |node|
+      data = @github.graphql(TIMELINE, owner: @github.owner, name: @github.name, number: pr['number']).dig('repository', 'pullRequest')
+      events = Array(data&.dig('timelineItems', 'nodes')).filter_map do |node|
         { 'before' => node.dig('beforeCommit', 'oid'), 'after' => node.dig('afterCommit', 'oid'), 'at' => node['createdAt'] } if node.dig('afterCommit', 'oid')
       end
+      [events, data&.dig('createdAt')]
     end
 
     def previous(log)

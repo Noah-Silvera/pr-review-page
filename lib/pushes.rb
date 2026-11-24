@@ -16,12 +16,12 @@ module GenerateReviewArtifact
       end
     end
 
-    def appends(log, events:, head:)
+    def appends(log, events:, head:, opened_at: nil)
       recorded = heads(log)
       adds = []
       if recorded.empty?
         opened = events.first&.fetch('before') || head
-        adds << { 'head' => opened, 'before' => nil, 'at' => nil, 'kind' => 'opened', 'source' => 'seen' }
+        adds << { 'head' => opened, 'before' => nil, 'at' => opened_at, 'kind' => 'opened', 'source' => 'seen' }
         recorded << opened
       end
       events.each do |event|
@@ -34,8 +34,8 @@ module GenerateReviewArtifact
       adds
     end
 
-    def merge(log, events:, head:, at:, commits:)
-      adds = appends(log, events:, head:)
+    def merge(log, events:, head:, at:, commits:, opened_at: nil)
+      adds = appends(log, events:, head:, opened_at:)
       return log if adds.empty?
 
       pushes = adds.each_with_object(Array(log && log['pushes']).dup) do |add, list|
