@@ -1,0 +1,43 @@
+# page/index.html
+
+The review page: one file of vanilla JS. `h()` builds elements, the global `S` holds view state, hash routes pick the view (`#finding-<id>`, `#commit-<n>`, `#review`, `#to-check`, `#changes-…`, `#round-<n>`), and `render()` rebuilds the whole app on every change, restoring typed text and focus by element id.
+
+## The shell
+
+`render()` builds `.shell` → `topBar()` + `.body`, and `.body` holds the slim left bar, `sidebar()`, the drawer scrim, `.main` (the centre) and `aside.rslot` (the right panel slot, collapsed when empty).
+
+| Width | Left column | Right panel (finding view) |
+|---|---|---|
+| under 600 (phone) | drawer over the page | none: excerpt and questions stay inline |
+| 600–1023 | drawer | inline under the finding, no fold |
+| 1024–1309 | drawer | docked right, 440 px (`--rw`), folds |
+| 1310–1599 | docked 300 px (`--lw`), folds | docked 520 px |
+| from 1600 | docked 320 px | docked 640 px |
+
+`panelMode()` returns `phone`, `inline` or `dock`; `render()` re-runs when the 600 or 1024 breakpoint is crossed, so the panel moves without a reload. Views other than the finding render in the centre with their old insides.
+
+## Fold state is per viewer
+
+`S.leftFolded` and `S.rightFolded` live in `localStorage` (`review-page:left-folded`, `review-page:right-folded`) through `saveLocal`, read in `boot()`. They never go to the site's docs. `S.rtab` (`diff` | `ask`) is per render and resets to `diff` on every route change; `S.tab` belongs to the commit view.
+
+## Why the panel renders each part once
+
+`excerpt(f)` and `findingQuestions(f)` carry ids `render()` uses to restore the caret (`fq-<id>`, the excerpt's selection). `sidePanel()` keeps both tab bodies in the DOM and hides the inactive one, and `findingView()` places each part exactly once per mode. A duplicate id loses typing on the phone.
+
+## The tile bar
+
+`actionRow(f, st)` hands the reviewer's own unposted findings to `actionBar()`: Dismiss/Restore (grey), Park/Un-park (amber), Ask (violet, `showAsk`), Finalize/Unfinalize (green, `finalizeButton`) and Write/Edit (blue primary, `focusComment`, hidden once finalized). The bar is `position: sticky` as the last item of `.main`, so it never covers the last card. Posted, GitHub-sourced and read-only findings keep the text-button row.
+
+Finalize = lock + add to review: it writes `{finalized: true, finalized_at, decision: 'approved'}`, and Unfinalize writes `{finalized: false, finalized_at: null, decision: 'open'}`. "Post on its own" (`decision: 'post_now'`) sits on the comment card of a finalized finding. `sync.rb` reads the same fields as before.
+
+## Colours
+
+Action colours are token pairs on `:root`, redefined in both dark blocks: `--dismiss-*` grey undoes, `--park-*` amber later, `--ask-*` violet Claude, `--write-*` blue writes, `--final-*` green settles, `--block-*` red stops.
+
+## Long file paths
+
+`.pathcut` wraps a `<bdi>` in an rtl span with an ellipsis, so a path is cut from the start and the file name and line stay visible; the full path is in `title`.
+
+## Tests
+
+Page tests pull functions out by `^function name(`; keep top-level function names at the start of a line.

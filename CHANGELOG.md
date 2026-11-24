@@ -3,6 +3,20 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.13.0
+
+- New layout at every width, from phone to desktop. A top bar holds the pull request, its progress and Your review.
+  The commits and findings column folds into a slim bar, and below 1310 px it opens as a drawer over the page.
+- On a finding, a side panel holds the Diff and Ask Claude tabs. From 1024 px it sits on the right and folds away;
+  from 600 px it sits under the finding; on a phone the code and questions stay inline.
+- Your own findings get a bar of tiles at the bottom: Dismiss, Park, Ask, Finalize and Write or Edit. Posted and
+  GitHub findings keep their old buttons.
+- Finalize now also puts the finding in your review, and Unfinalize takes it out again. "Add to review" is gone.
+  "Post on its own" moves onto the comment of a finalized finding. Findings finalized on an older page are not in
+  your review until you finalize them again; Your review lists them either way.
+- Long file paths stay on one line, cut from the start, so the file name and line stay visible; hover for the whole
+  path. Pages already published pick all this up with `publish --replace --page-only`.
+
 ## 0.12.1
 
 - The finding page now renders markdown links in Explanation, and shows a rendered copy under the Impact, Reproduction

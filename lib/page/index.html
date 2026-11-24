@@ -13,6 +13,8 @@
   --chip-fixed-bg: #E4F4EA; --chip-fixed-fg: #17703D; --chip-partly-bg: #FFF3E0; --chip-partly-fg: #8A4300;
   --chip-notfixed-bg: #FBE9E9; --chip-notfixed-fg: #A1271F; --chip-conflict-bg: #EFE9FB; --chip-conflict-fg: #5B3BA8;
   --chip-gone-bg: #EEF0F3; --chip-gone-fg: #3A404C;
+  --dismiss-bg: #EEF0F3; --dismiss-ink: #475061; --park-bg: #FFF4E5; --park-ink: #B45309; --ask-bg: #F1EAFE; --ask-ink: #6D28D9;
+  --write-bg: #EAF0FF; --write-ink: #2357D9; --final-bg: #E8F6EC; --final-ink: #15803D; --block-bg: #FDECEC; --block-ink: #B42318;
   --who-l: 36%; --font-ui: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-code: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
 }
@@ -25,6 +27,8 @@
   --chip-fixed-bg: #15301F; --chip-fixed-fg: #5CC98A; --chip-partly-bg: #33240F; --chip-partly-fg: #F0A65C;
   --chip-notfixed-bg: #3A1A1A; --chip-notfixed-fg: #F08A80; --chip-conflict-bg: #2A2142; --chip-conflict-fg: #B79CFF;
   --chip-gone-bg: #232831; --chip-gone-fg: #C3C8D2;
+  --dismiss-bg: #232831; --dismiss-ink: #B6BDCB; --park-bg: #33240F; --park-ink: #F0A65C; --ask-bg: #2A2142; --ask-ink: #B79CFF;
+  --write-bg: #1A2742; --write-ink: #6E9BFF; --final-bg: #15301F; --final-ink: #5CC98A; --block-bg: #3A1A1A; --block-ink: #F08A80;
   color-scheme: dark;
 } }
 :root[data-theme="dark"] {
@@ -36,14 +40,16 @@
   --chip-fixed-bg: #15301F; --chip-fixed-fg: #5CC98A; --chip-partly-bg: #33240F; --chip-partly-fg: #F0A65C;
   --chip-notfixed-bg: #3A1A1A; --chip-notfixed-fg: #F08A80; --chip-conflict-bg: #2A2142; --chip-conflict-fg: #B79CFF;
   --chip-gone-bg: #232831; --chip-gone-fg: #C3C8D2;
+  --dismiss-bg: #232831; --dismiss-ink: #B6BDCB; --park-bg: #33240F; --park-ink: #F0A65C; --ask-bg: #2A2142; --ask-ink: #B79CFF;
+  --write-bg: #1A2742; --write-ink: #6E9BFF; --final-bg: #15301F; --final-ink: #5CC98A; --block-bg: #3A1A1A; --block-ink: #F08A80;
   color-scheme: dark;
 }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 400 14px/1.5 var(--font-ui); }
 a { color: var(--accent); } a:hover { color: var(--accent-ink); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .wrap { max-width: 1480px; margin: 0 auto; padding-block: 0 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
-.wrap.full { max-width: none; padding: 0 0 64px; }
-:root { --topbar-h: 60px; --top: calc(env(safe-area-inset-top, 0px) + var(--topbar-h)); --lw: 300px; }
+.wrap.full { max-width: none; padding: 0; }
+:root { --topbar-h: 60px; --top: calc(env(safe-area-inset-top, 0px) + var(--topbar-h)); --lw: 300px; --rw: 440px; }
 .topbar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 8; height: var(--topbar-h); box-sizing: border-box; display: flex; align-items: center; background: var(--surface); border-bottom: 1px solid var(--line); padding-inline: max(8px, env(safe-area-inset-left, 0px)) max(8px, env(safe-area-inset-right, 0px)); }
 .tb-ph { display: none; align-items: center; gap: 4px; width: 100%; min-width: 0; }
 .tb-dk { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; }
@@ -63,9 +69,35 @@ a { color: var(--accent); } a:hover { color: var(--accent-ink); }
 .tb-badge { position: absolute; top: -7px; right: -7px; min-width: 20px; height: 20px; padding: 0 4px; box-sizing: border-box; border-radius: 10px; border: 2px solid var(--surface); background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 700; line-height: 16px; text-align: center; }
 .tb-ph .icbtn .tb-badge { top: 0; right: 0; }
 .body { display: flex; align-items: flex-start; }
-.body > .main { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 20px; padding: 10px max(24px, env(safe-area-inset-right, 0px)) 0 24px; }
-.rslot { flex: none; }
-.rslot:empty, .scrim, .side-fold { display: none; }
+.body > .main { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 20px; padding: 10px max(24px, env(safe-area-inset-right, 0px)) 64px 24px; }
+.rslot { flex: none; align-self: stretch; }
+.rslot:empty, .scrim, .side-fold, .rslim, .shell.rfold .rpanel:not(.inl) { display: none; }
+.rpanel { position: sticky; top: var(--top); display: flex; flex-direction: column; box-sizing: border-box; width: var(--rw); height: calc(100vh - var(--top)); height: calc(100dvh - var(--top)); background: var(--surface); border-left: 1px solid var(--line); }
+.ptabs { flex: none; display: flex; align-items: center; gap: 2px; padding: 0 6px 0 12px; border-bottom: 1px solid var(--line); }
+.ptab { display: inline-flex; align-items: center; gap: 7px; height: 46px; padding: 0 12px; border: 0; background: transparent; box-shadow: inset 0 -2px 0 transparent; font: 600 13.5px var(--font-ui); color: var(--muted); cursor: pointer; white-space: nowrap; }
+.ptab:hover { color: var(--fg); }
+.ptab[aria-selected="true"] { color: var(--fg); box-shadow: inset 0 -2px 0 var(--fg); }
+.pfold { margin-left: auto; }
+.rpbody { flex: 1; min-height: 0; overflow: auto; }
+.rpanel .card { border: 0; border-radius: 0; }
+.rpanel .code-card { border-bottom: 1px solid var(--line); }
+.rpanel .code-scroll .thread, .rpanel .code-scroll .selbar { max-width: calc(var(--rw) - 64px); }
+.rpanel.inl { position: static; width: auto; height: auto; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.rpanel.inl .rpbody { overflow: visible; }
+.rpanel.inl .code-scroll .thread, .rpanel.inl .code-scroll .selbar { max-width: min(900px, calc(100vw - 96px)); }
+.pathcut { flex: 1 1 14ch; min-width: 0; direction: rtl; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; font-weight: 500; }
+.abar { position: sticky; bottom: 0; z-index: 4; display: flex; align-items: center; gap: 4px; margin: auto -16px 0; padding: 8px 16px max(14px, env(safe-area-inset-bottom, 0px)); background: var(--surface); border-top: 1px solid var(--line); }
+.abar .bb { flex: 0 1 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 48px; height: 56px; padding: 0; border: 0; border-radius: 12px; background: none; font: 500 11px var(--font-ui); cursor: pointer; }
+.abar .bb:disabled { opacity: .5; cursor: not-allowed; }
+.abar .bb .tile { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; max-width: 34px; height: 30px; border-radius: 9px; }
+.abar .dismiss, .abar .dismiss .tile { color: var(--dismiss-ink); } .abar .dismiss .tile { background: var(--dismiss-bg); }
+.abar .park, .abar .park .tile { color: var(--park-ink); } .abar .park .tile { background: var(--park-bg); }
+.abar .ask, .abar .ask .tile { color: var(--ask-ink); } .abar .ask .tile { background: var(--ask-bg); }
+.abar .final, .abar .final .tile { color: var(--final-ink); } .abar .final .tile { background: var(--final-bg); }
+.abar .primary { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 100px; height: 52px; border: 0; border-radius: 12px; background: var(--write-ink); color: var(--on-accent); font: 600 15px var(--font-ui); cursor: pointer; }
+.abar .primary:hover { opacity: .92; }
+.abar-note { margin: 0 0 -8px; font-size: 12px; }
+.body > .main:has(> .abar) { padding-bottom: 0; min-height: calc(100vh - var(--top)); min-height: calc(100dvh - var(--top)); }
 .lslim { position: sticky; top: var(--top); flex: none; width: 36px; height: calc(100vh - var(--top)); height: calc(100dvh - var(--top)); box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 14px 0 0; border: 0; border-right: 1px solid var(--line); background: var(--surface); color: var(--fg-2); font: 600 12.5px var(--font-ui); cursor: pointer; }
 .lslim:hover { background: var(--chip); color: var(--fg); }
 .lslim span { writing-mode: vertical-rl; transform: rotate(180deg); letter-spacing: .02em; }
@@ -80,7 +112,13 @@ a { color: var(--accent); } a:hover { color: var(--accent-ink); }
   :root { --topbar-h: 56px; }
   .tb-dk, .lslim { display: none; }
   .tb-ph { display: flex; }
-  .body > .main { padding: 10px max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)); }
+  .body > .main { padding: 10px max(16px, env(safe-area-inset-right, 0px)) 64px max(16px, env(safe-area-inset-left, 0px)); }
+}
+@media (min-width: 600px) {
+  .abar { gap: 10px; margin-inline: -24px; padding-inline: 24px; }
+  .abar .bb { flex-basis: 76px; min-width: 56px; font-size: 12px; }
+  .abar .bb .tile { max-width: 68px; }
+  .abar .primary { max-width: 400px; min-width: 140px; margin-left: auto; }
 }
 @media (max-width: 819px) { .tb-prog, .tb-gh { display: none; } }
 @media (min-width: 1310px) {
@@ -90,8 +128,15 @@ a { color: var(--accent); } a:hover { color: var(--accent-ink); }
   .side-fold { display: inline-flex; }
   .shell.lfold .side, .shell.lfold .side.open { display: none; }
   .shell.lfold .lslim { display: flex; }
+  :root { --rw: 520px; }
 }
-@media (min-width: 1600px) { :root { --lw: 320px; } }
+@media (min-width: 1600px) { :root { --lw: 320px; --rw: 640px; } }
+@media (min-width: 1024px) {
+  .rslim { position: sticky; top: var(--top); flex: none; width: 36px; height: calc(100vh - var(--top)); height: calc(100dvh - var(--top)); box-sizing: border-box; flex-direction: column; align-items: center; gap: 12px; padding: 14px 0 0; border: 0; border-left: 1px solid var(--line); background: var(--surface); color: var(--fg-2); font: 600 12.5px var(--font-ui); cursor: pointer; }
+  .rslim:hover { background: var(--chip); color: var(--fg); }
+  .rslim span { writing-mode: vertical-rl; letter-spacing: .02em; }
+  .shell.rfold .rslim { display: flex; }
+}
 .side .eyebrow { padding: 0 8px 6px; }
 .side-c { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 8px; border-radius: 8px; color: var(--fg); text-decoration: none; }
 .side-c .n { font: 600 12px/20px var(--font-ui); color: var(--fg); text-align: center; border: 1px solid var(--line-strong); border-radius: 6px; height: 22px; box-sizing: border-box; }
@@ -320,7 +365,7 @@ a.pu-grid:hover, summary.pu-grid:hover { background: var(--surface-2); }
 const S = {
   data: null, meta: null, findings: {}, gh: {}, snapshot: null, submit: null,
   db: null, user: null, canEdit: false, threads: {}, rounds: {}, assess: {}, ghReply: {},
-  sel: null, navOpen: false, leftFolded: false, msgOpen: false, fieldsOpen: false,
+  sel: null, navOpen: false, leftFolded: false, rightFolded: false, rtab: 'diff', msgOpen: false, fieldsOpen: false,
   expand: {}, bodyTab: 'edit', wholeFile: {}, flash: '', errors: [],
   repro: {}, place: {}, reproOpen: false, handledOpen: null, walk: {}, walkOpen: {}, check: {}, writtenOpen: false, prefill: {},
   pushes: {}, pcommit: {}, hideMain: true, tab: null,
@@ -1040,6 +1085,12 @@ const ICON = {
   next: '<path d="M6 3.5 10.5 8 6 12.5"/>',
   close: '<path d="M4 4l8 8M12 4l-8 8"/>',
   list: '<path d="M3 4.5h10M3 8h10M3 11.5h10"/>',
+  code: '<path d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5"/>',
+  ask: '<path d="M14 10a1.3 1.3 0 0 1-1.3 1.3H4.7L2 14V3.3A1.3 1.3 0 0 1 3.3 2h9.4A1.3 1.3 0 0 1 14 3.3z"/>',
+  pen: '<path d="M8 13.5h5.5M10.8 2.7a1.4 1.4 0 0 1 2 2L4.8 12.8l-2.6.7.7-2.6z"/>',
+  unlock: '<rect x="3.5" y="7.2" width="9" height="6.3" rx="1.5"/><path d="M5.6 7.2V5.3a2.4 2.4 0 0 1 4.6-.9"/>',
+  bookmark: '<path d="M12.5 14 8 10.7 3.5 14V3.7a1.2 1.2 0 0 1 1.2-1.2h6.6a1.2 1.2 0 0 1 1.2 1.2z"/>',
+  restore: '<path d="M3 8a5 5 0 1 0 1.6-3.7L3 6M3 2.7V6h3.3"/>',
 };
 const ICON_LABEL = { finalized: 'finalized', review: 'in your review', single: 'on its own', parked: 'parked', dropped: 'dropped', resolved: 'resolved', reply: 'new reply' };
 const INCOMPLETE_TIP = 'Claims behaviour: add reproduction steps or a spec repro that runs';
@@ -1451,6 +1502,25 @@ function reproCard(f, locked) {
         : 'Sync shows the commit, branch and comment links before anything is pushed; the comment waits for the publish.') : null));
   return r.verdict === 'reproduced' && !(isRemoval(r) && r.sensitivity !== 'shown') ? card : h('div', { class: 'stack', style: 'gap: 8px' }, h('div', { class: 'banner', role: 'note' }, reproNote(r)), card);
 }
+let rightPanel = null;
+const panelMode = () => window.matchMedia('(min-width: 1024px)').matches ? 'dock' : window.matchMedia('(min-width: 600px)').matches ? 'inline' : 'phone';
+function sidePanel(code, ask, mode) {
+  const tab = S.rtab === 'ask' ? 'ask' : 'diff';
+  const tabBtn = (key, icon, label) => h('button', { class: 'ptab', type: 'button', role: 'tab', 'aria-selected': String(tab === key), onclick: () => { S.rtab = key; render(); } }, svgIcon(icon, 14), label);
+  return h(mode === 'dock' ? 'div' : 'section', { class: `rpanel${mode === 'dock' ? '' : ' inl'}`, id: 'f-panel' },
+    h('div', { class: 'ptabs', role: 'tablist', 'aria-label': 'Side panel' }, tabBtn('diff', 'code', 'Diff'), tabBtn('ask', 'ask', 'Ask Claude'),
+      mode === 'dock' ? h('button', { class: 'icbtn pfold', type: 'button', title: 'Fold the panel', 'aria-label': 'Fold the side panel', onclick: () => foldRight(true) }, svgIcon('next', 16)) : null),
+    h('div', { class: 'rpbody' },
+      h('div', { hidden: tab !== 'diff' }, code || h('p', { class: 'muted pad', style: 'margin: 0' }, 'This finding is not on a line of code.')),
+      h('div', { hidden: tab !== 'ask' }, ask || h('p', { class: 'muted pad', style: 'margin: 0' }, 'No questions on this finding.'))));
+}
+function showAsk(f) {
+  S.rtab = 'ask';
+  if (S.rightFolded) foldRight(false); else render();
+  const mode = panelMode();
+  if (mode === 'dock') document.getElementById(`fq-${f.id}`)?.focus();
+  else document.getElementById(mode === 'inline' ? 'f-panel' : 'f-ask')?.scrollIntoView({ block: 'start' });
+}
 function findingView(id) {
   const f = S.findings[id] ? list().find((x) => x.id === id) : null;
   if (!f) return [crumbs([]), h('div', { class: 'card pad empty' }, 'That finding is not in this review. ', h('a', { href: '#' }, 'Back to the first commit'))];
@@ -1498,9 +1568,10 @@ function findingView(id) {
       h('span', { class: 'muted', style: 'font-size: 12px; font-weight: 400' }, 'A spec repro below counts too.'),
       st.key !== 'posted' && incomplete(f) ? h('span', { style: 'font-size: 12px; font-weight: 400; color: var(--edit)' }, `${INCOMPLETE_TIP}. Posting stops until it has one.`) : null),
     walkView(f));
+  const spot = `${f.file} : ${f.start_line ? `${f.start_line}–` : ''}${f.line}`;
   const code = f.file ? h('section', { class: 'card code-card' },
     h('div', { class: 'code-head' },
-      h('span', { class: 'mono', style: 'font-size: 13px; font-weight: 500; overflow-wrap: anywhere; min-width: 0' }, `${f.file} : ${f.start_line ? `${f.start_line}–` : ''}${f.line}`),
+      h('span', { class: 'pathcut mono', title: spot }, h('bdi', {}, spot)),
       h('div', { class: 'row', style: 'gap: 4px 14px; font-size: 13px' },
         prDiffLink(f.file, gh?.line || f.line, 'In PR diff ↗'),
         commitHref(placedCommit(f)) ? h('a', { href: commitHref(placedCommit(f)) }, 'Whole commit') : null)),
@@ -1516,7 +1587,10 @@ function findingView(id) {
     h('div', { class: 'row', style: 'justify-content: space-between' },
       h('h2', { class: 'row', style: 'font-size: 15px; gap: 8px' }, st.key === 'posted' ? 'Posted comment' : 'Comment to post',
         f.claude_body && f.body !== f.claude_body ? h('span', { class: 'pill edit' }, 'edited by you') : null), tabs),
-    bodyView);
+    bodyView,
+    S.canEdit && f.finalized ? h('div', { class: 'row', style: 'justify-content: flex-end' },
+      f.decision === 'post_now' ? h('button', { class: 'btn small', onclick: () => write(`findings/${id}`, { decision: 'approved' }) }, 'Cancel posting now')
+        : st.key !== 'pending' ? h('button', { class: 'btn small', disabled: incomplete(f), title: incomplete(f) ? INCOMPLETE_TIP : null, onclick: () => write(`findings/${id}`, { decision: 'post_now' }) }, 'Post on its own') : null) : null);
   const check = S.check[id] || null;
   const queue = check && stateOf(f) === 'to_check' ? (() => { const g = toCheckSplit(); return [...g.mine, ...g.others]; })() : [];
   const qpos = queue.findIndex((x) => x.id === id);
@@ -1529,20 +1603,27 @@ function findingView(id) {
     : [commitHref(placedCommit(f)) ? h('a', { class: 'mono', href: commitHref(placedCommit(f)) }, short(placedCommit(f))) : null, pos >= 0 ? `Finding ${pos + 1} of ${all.length}` : 'Finding'];
   const thread = onGithub ? postedThread(f) : ghReplies(id);
   const asks = onGithub ? [] : [reproAsks(f)];
-  const tail = () => [fixCard(f, locked), ...(onGithub ? [] : [bodyCard]), findingQuestions(f), actionRow(f, st)];
+  const mode = panelMode();
+  const ask = findingQuestions(f);
+  ask?.setAttribute('id', 'f-ask');
+  const docked = mode !== 'phone' && (code || ask) ? sidePanel(code, ask, mode) : null;
+  if (mode === 'dock') rightPanel = docked;
+  const inline = mode === 'inline' ? docked : null;
+  const flowCode = mode === 'phone' ? code : null;
+  const tail = () => [fixCard(f, locked), ...(onGithub ? [] : [bodyCard]), mode === 'phone' ? ask : null, actionRow(f, st)];
   if (!check) {
     return [crumbs(trail, prev && `#finding-${prev.id}`, next && `#finding-${next.id}`),
-      ...banners(), head, code, thread, explainCard, impactCard, evidence, reproCard(f, locked), ...asks,
-      rootCauseCard(f, locked), ...tail()];
+      ...banners(), head, flowCode, thread, explainCard, impactCard, evidence, reproCard(f, locked), ...asks,
+      rootCauseCard(f, locked), inline, ...tail()];
   }
   const m = proofModel(f, check, pushList(), S.canEdit, !!S.repro[id]);
   const written = [explainCard, impactCard, rootCauseCard(f, locked)].filter(Boolean);
   return [crumbs(trail, prev && `#finding-${prev.id}`, next && `#finding-${next.id}`),
-    ...banners(), head, proofMeta(m.meta), code, thread, ...proofSection(f, check, m), callCard(f, m),
+    ...banners(), head, proofMeta(m.meta), flowCode, thread, ...proofSection(f, check, m), callCard(f, m),
     written.length ? h('details', { open: S.writtenOpen, ontoggle: (e) => { S.writtenOpen = e.target.open; }, style: 'font-size: 13px; color: var(--muted)' },
       h('summary', {}, 'The finding as written: explanation, impact, root cause'),
       h('div', { class: 'stack', style: 'margin-top: 12px; color: var(--fg)' }, written)) : null,
-    evidence, reproCard(f, locked), ...asks, ...tail()];
+    evidence, reproCard(f, locked), ...asks, inline, ...tail()];
 }
 function walkShot(key, k, caption) {
   const url = S.walk[String(key).replace(/^walk\//, '')]?.data_url;
@@ -1675,7 +1756,7 @@ function callCard(f, m) {
     c && S.canEdit ? h('div', { class: 'row', style: 'gap: 8px' },
       h('button', { class: 'btn primary', onclick: () => agree(f, c) }, m.agreeLabel),
       h('button', { class: 'btn', onclick: () => disagree(f, c) }, 'Disagree'),
-      h('button', { class: 'btn ask', onclick: () => { const q = document.getElementById(`fq-${f.id}`); q?.scrollIntoView({ block: 'center' }); q?.focus(); } }, 'Ask Claude about this')) : null,
+      h('button', { class: 'btn ask', onclick: () => showAsk(f) }, 'Ask Claude about this')) : null,
     note ? h('p', { class: 'muted', style: 'margin: 0; font-size: 13px' }, note) : null);
 }
 const markDone = (f) => write(`findings/${f.id}`, { done_at: now() });
@@ -1687,7 +1768,7 @@ function agree(f, check) {
 async function disagree(f, check) {
   await write(`findings/${f.id}`, { call: { verdict: 'disagree', at: now(), head: check.head } });
   S.prefill = { ...S.prefill, [f.id]: 'I disagree: ' };
-  render();
+  showAsk(f);
 }
 const BASIS_CLS = { proven: 'ok', traced: 'accent', hypothesis: 'outline' };
 function rootCauseCard(f, locked) {
@@ -1790,9 +1871,32 @@ const COMES_BACK = { approved: 'in your review', post_now: 'to post on its own',
 const park = (f) => write(`findings/${f.id}`, { parked: true, parked_at: new Date().toISOString() });
 const restore = (f) => write(`findings/${f.id}`, { decision: 'open', deleted_on_github_at: null });
 const unpark = (f, extra = {}) => write(`findings/${f.id}`, { parked: false, parked_at: null, ...extra });
+const actionTile = (kind, icon, label, onclick, hold) => h('button', { class: `bb ${kind}`, type: 'button', disabled: !!hold, title: hold || null, onclick },
+  h('span', { class: 'tile' }, svgIcon(icon, 18)), label);
 const finalizeButton = (f) => f.finalized
-  ? h('button', { class: 'btn quiet', onclick: () => write(`findings/${f.id}`, { finalized: false, finalized_at: null }) }, 'Unfinalize')
-  : h('button', { class: 'btn quiet', onclick: () => write(`findings/${f.id}`, { finalized: true, finalized_at: new Date().toISOString() }) }, 'Finalize');
+  ? actionTile('dismiss', 'unlock', 'Unfinalize', () => write(`findings/${f.id}`, { finalized: false, finalized_at: null, decision: 'open' }))
+  : actionTile('final', 'finalized', 'Finalize', () => write(`findings/${f.id}`, { finalized: true, finalized_at: new Date().toISOString(), decision: 'approved' }), written(f.body) ? null : WRITE_FIRST);
+function focusComment() {
+  if (S.bodyTab !== 'edit') { saveDrafts(); S.bodyTab = 'edit'; render(); }
+  const el = document.getElementById('f-body');
+  el?.scrollIntoView({ block: 'center' });
+  el?.focus({ preventScroll: true });
+}
+function actionBar(f, st) {
+  const unwritten = needsComment(f);
+  const dropped = f.decision === 'dropped';
+  const note = f.parked ? `Parked: kept here with your edits, not in the review you submit now. Un-parking puts it back ${COMES_BACK[f.decision] || 'open'}.${unwritten ? ` ${WRITE_FIRST}.` : ''}`
+    : [ACTION_NOTE[st.key], incomplete(f) ? `${INCOMPLETE_TIP}; posting on its own waits until it has one.` : null, written(f.body) ? null : `${WRITE_FIRST}: finalizing and posting on its own wait until the comment has text.`].filter(Boolean).join(' ');
+  return [h('p', { class: 'muted abar-note' }, note),
+    h('nav', { class: 'abar', 'aria-label': 'Decide' },
+      dropped ? actionTile('dismiss', 'restore', 'Restore', () => restore(f))
+        : actionTile('dismiss', 'dropped', 'Dismiss', () => (f.parked ? unpark(f, { decision: 'dropped' }) : write(`findings/${f.id}`, { decision: 'dropped' }))),
+      f.parked ? actionTile('park', 'bookmark', 'Un-park', () => unpark(f), unwritten ? WRITE_FIRST : null)
+        : actionTile('park', 'bookmark', 'Park', () => park(f), dropped ? 'Restore it first' : null),
+      actionTile('ask', 'ask', 'Ask', () => showAsk(f)),
+      finalizeButton(f),
+      f.finalized ? null : h('button', { class: 'primary', type: 'button', onclick: focusComment }, svgIcon('pen', 18), written(f.body) ? 'Edit' : 'Write'))];
+}
 function doneReason(f, g) {
   return f.decision === 'dropped' ? 'dropped on this page, never on GitHub' : f.resolved ? 'resolved on this page, never on GitHub'
     : g.resolved ? 'resolved on GitHub' : f.call?.verdict === 'agree' ? 'you agreed with the check' : 'marked done';
@@ -1807,7 +1911,7 @@ function stateNote(f, g, state) {
   return `To check: ${why}.`;
 }
 function actionRow(f, st) {
-  const set = (decision) => write(`findings/${f.id}`, { decision });
+  if (S.canEdit && st.key !== 'posted' && f.source !== 'github') return actionBar(f, st);
   const url = S.gh[f.id]?.url;
   let buttons, note = null;
   if (st.key === 'posted' || f.source === 'github') {
@@ -1824,22 +1928,8 @@ function actionRow(f, st) {
       mayDrop && !filed && !g.resolved ? h('button', { class: 'btn', onclick: () => write(`findings/${f.id}`, { resolved: true, resolved_at: now() }) }, 'Resolve') : null,
       mayDrop && !filed ? h('button', { class: 'btn', onclick: () => write(`findings/${f.id}`, { decision: 'dropped', dropped_at: now() }) }, 'Drop') : null];
     note = stateNote(f, g, state);
-  } else if (!S.canEdit) {
-    buttons = [h('span', {}, st.text)];
-  } else if (f.parked) {
-    const unwritten = needsComment(f);
-    buttons = [h('button', { class: 'btn primary', disabled: unwritten, title: unwritten ? WRITE_FIRST : null, onclick: () => unpark(f) }, 'Un-park'),
-      h('button', { class: 'btn', onclick: () => unpark(f, { decision: 'dropped' }) }, 'Drop'), finalizeButton(f)];
-    note = `Parked: kept here with your edits, not in the review you submit now. Un-parking puts it back ${COMES_BACK[f.decision] || 'open'}.${unwritten ? ` ${WRITE_FIRST}.` : ''}`;
   } else {
-    buttons = [
-      f.decision === 'approved' ? h('button', { class: 'btn good', onclick: () => set('open') }, '✓ In review') : h('button', { class: 'btn primary', disabled: !written(f.body), title: written(f.body) ? null : WRITE_FIRST, onclick: () => set('approved') }, 'Add to review'),
-      f.decision === 'dropped' ? h('button', { class: 'btn', onclick: () => restore(f) }, 'Restore') : h('button', { class: 'btn', onclick: () => set('dropped') }, 'Drop'),
-      f.decision === 'post_now' ? h('button', { class: 'btn quiet', onclick: () => set('open') }, 'Cancel posting now')
-        : st.key !== 'pending' ? h('button', { class: 'btn quiet', disabled: incomplete(f) || !written(f.body), title: incomplete(f) ? INCOMPLETE_TIP : written(f.body) ? null : WRITE_FIRST, onclick: () => set('post_now') }, 'Post on its own') : null,
-      f.decision !== 'dropped' ? h('button', { class: 'btn quiet', onclick: () => park(f) }, 'Park for later') : null,
-      finalizeButton(f)];
-    note = [ACTION_NOTE[st.key], incomplete(f) ? `${INCOMPLETE_TIP}; posting on its own waits until it has one.` : null, written(f.body) ? null : `${WRITE_FIRST}: adding to the review and posting on its own wait until the comment has text.`].filter(Boolean).join(' ');
+    buttons = [h('span', {}, st.text)];
   }
   return h('section', { class: 'card actions' },
     h('div', { class: 'row' }, buttons),
@@ -2281,6 +2371,12 @@ function openLeft() {
   if (window.matchMedia('(min-width: 1310px)').matches) foldLeft(false);
   else { S.navOpen = true; render(); }
 }
+const RIGHT_FOLDED_KEY = 'review-page:right-folded';
+function foldRight(on) {
+  S.rightFolded = on;
+  saveLocal(RIGHT_FOLDED_KEY, on ? '1' : '0');
+  render();
+}
 function topBar() {
   const p = pr();
   const ticket = /^\[([A-Z][A-Z0-9]*-\d+)\]\s*/.exec(p.title || '');
@@ -2322,6 +2418,7 @@ function render() {
   const typed = active && /^(TEXTAREA|INPUT)$/.test(active.tagName) && !['radio', 'checkbox'].includes(active.type)
     ? { value: active.value, start: active.selectionStart, end: active.selectionEnd } : null;
   let view;
+  rightPanel = null;
   const nav = { commit: null, finding: null, rewritten: null };
   if (hash.startsWith('finding-')) {
     view = findingView(hash.slice(8));
@@ -2344,13 +2441,14 @@ function render() {
   const sideScroll = document.getElementById('side')?.scrollTop || 0;
   const closeNav = () => { S.navOpen = false; render(); };
   app.classList.add('full');
-  app.replaceChildren(h('div', { class: `shell${S.leftFolded ? ' lfold' : ''}` }, topBar(),
+  app.replaceChildren(h('div', { class: `shell${S.leftFolded ? ' lfold' : ''}${S.rightFolded ? ' rfold' : ''}` }, topBar(),
     h('div', { class: 'body' },
       h('button', { class: 'lslim', type: 'button', title: 'Show commits and findings', 'aria-label': 'Show commits and findings', 'aria-expanded': String(S.navOpen), 'aria-controls': 'side', onclick: openLeft }, svgIcon('next', 16), h('span', {}, 'Commits and findings')),
       sidebar(nav),
       S.navOpen ? h('button', { class: 'scrim open', type: 'button', tabindex: '-1', 'aria-label': 'Close commits and findings', onclick: closeNav }) : null,
       h('div', { class: 'main' }, ...view.flat().filter(Boolean)),
-      h('aside', { class: 'rslot' }))));
+      h('aside', { class: 'rslot' }, rightPanel,
+        rightPanel ? h('button', { class: 'rslim', type: 'button', title: 'Show the side panel', 'aria-label': 'Show the side panel', onclick: () => foldRight(false) }, svgIcon('back', 16), h('span', {}, 'Diff and Ask Claude')) : null))));
   const side = document.getElementById('side');
   if (side) side.scrollTop = sideScroll;
   const el = focusId && document.getElementById(focusId);
@@ -2360,9 +2458,10 @@ function render() {
   }
   window.scrollTo(0, scroll);
 }
+for (const query of ['(min-width: 600px)', '(min-width: 1024px)']) window.matchMedia(query).addEventListener('change', render);
 let lastHash = location.hash;
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.navOpen) { S.navOpen = false; render(); } });
-window.addEventListener('hashchange', () => { S.sel = null; S.navOpen = false; S.bodyTab = 'edit'; S.tab = null; render(); if (location.hash !== lastHash) window.scrollTo(0, 0); lastHash = location.hash; });
+window.addEventListener('hashchange', () => { S.sel = null; S.navOpen = false; S.bodyTab = 'edit'; S.tab = null; S.rtab = 'diff'; render(); if (location.hash !== lastHash) window.scrollTo(0, 0); lastHash = location.hash; });
 
 let pendingRender = 0;
 function soon() {
@@ -2382,6 +2481,7 @@ async function boot() {
   }
   document.title = `#${S.data.pr.number} review`;
   try { S.leftFolded = localStorage.getItem(LEFT_FOLDED_KEY) === '1'; } catch { S.leftFolded = false; }
+  try { S.rightFolded = localStorage.getItem(RIGHT_FOLDED_KEY) === '1'; } catch { S.rightFolded = false; }
   render();
   const claude = window.claude;
   if (!claude?.use) return;
