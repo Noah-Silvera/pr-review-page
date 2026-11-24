@@ -11,15 +11,24 @@ module GenerateReviewArtifact
 
     def call(state, id, record, repo)
       review = review_data(state)
-      return record unless moved?(record, review)
+      return [record, true] unless moved?(record, review)
 
       on = equivalent_on(record, review)
       options = { on:, without: record['mode_kind'] == 'removal', expect: record['expect'].to_h.map { |label, value| "#{label}=#{value}" } }
-      rerun, = ReproRun.new(state:, id:, repo:, options:).call
+      rerun, = ReproRun.new(state:, id:, repo:, options:, write: false).call
+      return fix_only(state, id, record, rerun) if record['verdict'] == 'reproduced' && rerun['verdict'] != 'reproduced'
+
+      rerun = ReproStore.adopt_runs(state, id, rerun)
       rerun = rerun.merge('published' => record['published']) if record['published']
       ReproStore.write_record(state, id, rerun)
       puts "repro/#{id}: #{record['subject'][0, 10]} is gone from the PR; re-ran on #{rerun['subject'][0, 10]}: #{rerun['verdict']}"
-      rerun
+      [rerun, true]
+    end
+
+    def fix_only(state, id, record, rerun)
+      ReproStore.add_fix_check(state, id, record, rerun['subject'], rerun['runs']['subject'])
+      puts "repro/#{id}: no longer reproduces at #{rerun['subject'][0, 10]}; see the fix check"
+      [record, false]
     end
 
     def review_data(state)

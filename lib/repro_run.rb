@@ -38,16 +38,20 @@ module GenerateReviewArtifact
       expect
     end
 
-    def initialize(state:, id:, repo:, options:, start: Dir.pwd)
+    def initialize(state:, id:, repo:, options:, start: Dir.pwd, site: nil, write: true)
       @state = state
       @id = id
       @repo = repo
       @options = options
       @start = start
+      @site = site
+      @write = write
     end
 
     def call
       on = @options[:on] || raise(ReproUsage, 'repro run needs --on')
+      return fix_check if on == 'fix'
+
       @without = @options[:without] || false
       @mode = self.class.mode_of(on, @without)
       @expect = self.class.expectations(@without ? 'removal' : @mode, on, Array(@options[:expect]))
@@ -60,11 +64,48 @@ module GenerateReviewArtifact
       @review = review_data
       resolve(on)
       record = execute(on)
-      path = ReproStore.write_record(@state, @id, record)
-      [record, path]
+      [record, @write ? ReproStore.write_record(@state, @id, record) : nil]
     end
 
     private
+
+    def fix_check
+      raise ReproUsage, '--without and --expect make no run on --on fix' if @options[:without] || Array(@options[:expect]).any?
+
+      ReproStore.check_id!(@id)
+      @meta = ReproStore.meta(@state, @id) || raise(Refused, "no reproduction #{@id} on #{@state.key}; create it with repro new")
+      old = reproducing_record
+      @vcs = ReproVcs.locate(@repo, start: @start, state_checkout: @state.checkout_dir)
+      @settings = ReproConfig.new(@repo, checkout: @vcs.root).ready!
+      @review = review_data
+      head = @options[:head] || need_review('the head').dig('pr', 'head_sha') || raise(Refused, 'review-data has no pr.head_sha')
+      head_id = @vcs.resolve(head)
+      head_rev = @options[:head] || 'head'
+      now = stage(File.join(ReproStore.item(@state, @id), 'fix-runs', head_id)) { { 'now' => one('now', head_rev, head_id) } }['now']
+      check, path = ReproStore.add_fix_check(@state, @id, old, head_id, now)
+      [{ 'head' => head_id, 'was' => old['subject'], 'result' => check['result'] }, path]
+    end
+
+    def reproducing_record
+      local = ReproStore.load_record(@state, @id)
+      return checkable(local) if local && local['verdict'] == 'reproduced'
+
+      page = @site&.doc(@state.key, 'repro', @id)&.dig('data')
+      raise Refused, "no reproduced record for #{@id} on #{@state.key}; run repro run --on <commit> first" unless page && page['verdict'] == 'reproduced'
+
+      record = checkable(page.except('run_files'))
+      ReproStore.write_record(@state, @id, record)
+      puts "#{@id}: restored the reproduced record from the page"
+      record
+    end
+
+    def checkable(record)
+      raise Refused, "#{@id} is a removal repro; a fix check runs plain repros only" if record['mode_kind'] == 'removal'
+      raise Refused, "#{@id} did not expect its subject to fail, so there is no failure to check a fix against" unless record.dig('expect', 'subject') == 'fail'
+      return record if File.read(ReproStore.spec_file(@state, @id)) == record['spec_text']
+
+      raise Refused, "the spec for #{@id} changed since it reproduced at #{record['subject'].to_s[0, 10]}; run repro run --on #{record['subject']} again first"
+    end
 
     def check_removal_inputs!
       return unless @without
@@ -120,6 +161,11 @@ module GenerateReviewArtifact
     end
 
     def execute(on)
+      final = @write ? File.join(ReproStore.item(@state, @id), 'runs') : File.join(ReproStore.item(@state, @id), 'fix-runs', @subject_id)
+      record(on, stage(final) { @without ? removal_runs : plain_runs })
+    end
+
+    def stage(final)
       spec_file = ReproStore.spec_file(@state, @id)
       repro_dir = ReproStore.root(@state)
       FileUtils.mkdir_p(repro_dir)
@@ -127,14 +173,13 @@ module GenerateReviewArtifact
       runs_tmp = Dir.mktmpdir(".#{@id}.runs.", repro_dir)
       runner = ReproRunner.new(vcs: @vcs, settings: @settings, work_parent: work)
       @run_args = { spec_path: @meta['spec_path'], spec_file:, out_dir: runs_tmp, runner: }
-      runs = @without ? removal_runs : plain_runs
-      final = File.join(ReproStore.item(@state, @id), 'runs')
+      runs = yield
       relocate(runs, runs_tmp, final)
       FileUtils.mkdir_p(File.dirname(final))
       FileUtils.rm_rf(final)
       File.rename(runs_tmp, final)
       runs_tmp = nil
-      record(on, runs)
+      runs
     ensure
       FileUtils.rm_rf(work) if work
       FileUtils.rm_rf(runs_tmp) if runs_tmp

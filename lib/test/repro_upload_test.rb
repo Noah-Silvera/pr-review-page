@@ -267,17 +267,41 @@ class ReproUploadTest < Minitest::Test
     assert_equal [{ 'sha' => 'b' * 40, 'subject' => 'c' * 40 }], record['published']
   end
 
-  def test_upload_records_a_force_pushed_record_that_no_longer_reproduces_without_publishing_it
+  def test_upload_keeps_a_force_pushed_record_that_no_longer_reproduces_and_stores_a_fix_check
     enable_auto
     auto_publisher
     titled_run
-    force_push(c2_lib: "v1\n")
+    before = File.binread(File.join(@state.dir, 'repro', 'alpha.json'))
+    new_c2 = force_push(c2_lib: "v1\n")
 
     out = rcommand('upload', KEY)
+    fix = GenerateReviewArtifact::ReproStore.load_fix(@state, 'alpha')
 
-    assert_includes out, 're-ran on'
-    refute_equal 'reproduced', stored('alpha')['data']['verdict']
+    assert_includes out, "repro/alpha: no longer reproduces at #{new_c2[0, 10]}; see the fix check\n"
+    refute_includes out, 're-ran on'
+    assert_equal before, File.binread(File.join(@state.dir, 'repro', 'alpha.json'))
+    assert_equal 'reproduced', stored('alpha')['data']['verdict']
+    assert_equal @shas[1], stored('alpha')['data']['subject']
+    assert_equal [new_c2], fix['checks'].keys
+    assert_equal ['fixed', @shas[1]], [fix['checks'][new_c2]['result'], fix['was']['sha']]
     assert_empty @publisher.calls
+  end
+
+  def test_upload_a_force_pushed_record_that_still_reproduces_is_replaced_and_published_as_before
+    enable_auto
+    auto_publisher
+    titled_run
+    new_c2 = force_push
+
+    rcommand('upload', KEY)
+
+    assert_equal new_c2, stored('alpha')['data']['subject']
+    assert_nil GenerateReviewArtifact::ReproStore.load_fix(@state, 'alpha')
+    assert_equal 2, @publisher.calls.size
+    runs = JSON.parse(File.read(File.join(@state.dir, 'repro', 'alpha.json')))['runs'].values.compact.map { it['json'] }.compact
+    refute_empty runs
+    assert(runs.all? { it.start_with?(File.join(@state.dir, 'repro', 'alpha', 'runs', '')) && File.file?(it) })
+    refute File.exist?(File.join(@state.dir, 'repro', 'alpha', 'fix-runs', new_c2))
   end
 
   def test_upload_refuses_a_force_pushed_record_with_no_commit_of_the_same_title

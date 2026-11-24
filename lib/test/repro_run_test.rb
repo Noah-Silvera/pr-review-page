@@ -1,3 +1,4 @@
+require 'digest'
 require_relative 'repro_fixture'
 
 class ReproRunTest < Minitest::Test
@@ -386,5 +387,136 @@ class ReproRunTest < Minitest::Test
     assert_match(/patch does not apply/, record['runs']['subject']['reason'])
     assert_equal 'passed', record['runs']['unchanged']['status']
     assert_equal 3, @exit
+  end
+
+  def record_file = File.join(@state.dir, 'repro', 'alpha.json')
+
+  def fix_file = File.join(@state.dir, 'repro', 'alpha', 'fix.json')
+
+  def fix_json = JSON.parse(File.read(fix_file))
+
+  def commit_on_main(files)
+    put(@root, files)
+    sh('git', '-C', @root, 'add', '-A')
+    sh('git', '-C', @root, 'commit', '-q', '-m', 'fix')
+    sh('git', '-C', @root, 'rev-parse', 'HEAD').strip
+  end
+
+  def reproduce
+    new_repro
+    run_on('--on', @shas[1])
+  end
+
+  def test_fix_check_stores_the_answer_without_touching_the_record
+    reproduce
+    before = File.binread(record_file)
+    fixed = commit_on_main('lib.txt' => "v1\n")
+    out = run_on('--on', 'fix', '--head', fixed)
+    fix = fix_json
+    check = fix['checks'][fixed]
+
+    assert_equal 0, @exit
+    assert_equal "alpha: fix check at #{fixed[0, 10]}: fixed (was #{@shas[1][0, 10]}) record #{fix_file}\n", out
+    assert_equal before, File.binread(record_file)
+    assert_equal({ 'sha' => @shas[1], 'spec_digest' => Digest::SHA256.hexdigest("want lib.txt=v1\n"), 'run' => record['runs']['subject'] }, fix['was'])
+    assert_equal [fixed], fix['checks'].keys
+    assert_equal ['fixed', [{ 'name' => 'want lib.txt=v1', 'was' => 'fail', 'now' => 'pass' }], 'passed'], [check['result'], check['examples'], check['run']['status']]
+    assert_equal fixed, check['run']['commit']
+    assert_match(/\A\d{4}-\d\d-\d\dT/, check['at'])
+    assert_equal %w[now.json now.log], Dir.children(File.join(@state.dir, 'repro', 'alpha', 'fix-runs', fixed)).sort
+    assert_equal File.join(@state.dir, 'repro', 'alpha', 'fix-runs', fixed, 'now.json'), check['run']['json']
+    assert_equal [record_file], Dir.glob(File.join(@state.dir, 'repro', '*.json'))
+    assert_empty Dir.children(File.join(@state.dir, 'repro')).grep(/\A\.alpha/)
+  end
+
+  def test_fix_check_at_the_review_head_reports_not_fixed
+    reproduce
+    out = run_on('--on', 'fix')
+
+    assert_match(/\Aalpha: fix check at #{@shas[2][0, 10]}: not_fixed \(was /, out)
+    assert_equal [@shas[2]], fix_json['checks'].keys
+  end
+
+  def test_a_second_head_keeps_the_first_check
+    reproduce
+    run_on('--on', 'fix')
+    fixed = commit_on_main('lib.txt' => "v1\n")
+    run_on('--on', 'fix', '--head', fixed)
+
+    assert_equal [@shas[2], fixed].sort, fix_json['checks'].keys.sort
+    assert_equal %w[fixed not_fixed], fix_json['checks'].values.map { it['result'] }.sort
+  end
+
+  def test_the_same_head_replaces_its_check
+    reproduce
+    run_on('--on', 'fix')
+    fix = fix_json
+    fix['checks'][@shas[2]]['result'] = 'stale'
+    File.write(fix_file, JSON.generate(fix))
+    run_on('--on', 'fix')
+
+    assert_equal [@shas[2]], fix_json['checks'].keys
+    assert_equal 'not_fixed', fix_json['checks'][@shas[2]]['result']
+  end
+
+  def test_fix_check_refuses_a_spec_edited_since_it_reproduced
+    reproduce
+    rcommand('edit', KEY, 'alpha', '--spec-file', spec_file("want lib.txt=v3\n"))
+
+    error = assert_raises(Refused) { run_on('--on', 'fix') }
+
+    assert_equal "the spec for alpha changed since it reproduced at #{@shas[1][0, 10]}; run repro run --on #{@shas[1]} again first", error.message
+    refute File.exist?(fix_file)
+  end
+
+  def test_fix_check_refuses_a_removal_repro
+    removal_setup
+    run_on('--on', @shas[1], '--without')
+
+    assert_match(/removal repro/, assert_raises(Refused) { run_on('--on', 'fix') }.message)
+  end
+
+  def test_fix_check_refuses_a_record_that_did_not_expect_the_subject_to_fail
+    new_repro
+    run_on('--on', @shas[1], '--expect', 'subject=pass')
+    path = record_file
+    File.write(path, JSON.generate(JSON.parse(File.read(path)).merge('verdict' => 'reproduced')))
+
+    assert_match(/did not expect its subject to fail/, assert_raises(Refused) { run_on('--on', 'fix') }.message)
+  end
+
+  def test_fix_check_refuses_when_nothing_reproduced
+    new_repro
+    assert_match(/no reproduced record for alpha/, assert_raises(Refused) { run_on('--on', 'fix') }.message)
+
+    run_on('--on', @shas[0])
+    assert_equal 'not_reproduced', record['verdict']
+    assert_match(/no reproduced record for alpha/, assert_raises(Refused) { run_on('--on', 'fix') }.message)
+  end
+
+  def test_fix_check_restores_the_reproduced_record_from_the_page
+    reproduce
+    reproduced = record
+    @site = FakeSite.new
+    @site.touch(KEY, 'repro/alpha', reproduced.merge('run_files' => { 'subject' => 'text' }))
+    run_on('--on', @shas[0])
+    assert_equal 'not_reproduced', record['verdict']
+
+    out = run_on('--on', 'fix')
+
+    assert_equal 'alpha: restored the reproduced record from the page', out.lines.first.chomp
+    assert_equal reproduced, record
+    assert_match(/not_fixed/, out.lines.last)
+    assert_equal reproduced['subject'], fix_json['was']['sha']
+  end
+
+  def test_fix_check_without_a_head_needs_a_build_or_an_explicit_head
+    reproduce
+    File.delete(File.join(@state.dir, 'build', 'review-data.json'))
+
+    assert_raises(Refused) { run_on('--on', 'fix') }
+    run_on('--on', 'fix', '--head', @shas[2])
+
+    assert_equal [@shas[2]], fix_json['checks'].keys
   end
 end

@@ -188,4 +188,24 @@ class ReproJudgeTest < Minitest::Test
 
     assert_equal %w[could_not_check unknown], result.values_at('verdict', 'head_state')
   end
+
+  def failing(*names, klass: NOT_MET) = { 'status' => 'failed', 'failures' => names.map { { 'description' => it, 'class' => klass, 'message' => 'm' } } }
+
+  def pairs(names, now) = names.map { { 'name' => it, 'was' => 'fail', 'now' => now[it] || 'pass' } }
+
+  def test_fix_cases
+    cases = {
+      'fixed' => [failing('a', 'b'), run_of('passed'), { 'result' => 'fixed', 'examples' => pairs(%w[a b], {}) }],
+      'partly' => [failing('a', 'b'), failing('b'), { 'result' => 'partly', 'examples' => pairs(%w[a b], 'b' => 'fail') }],
+      'not_fixed' => [failing('a', 'b'), failing('b', 'a'), { 'result' => 'not_fixed', 'examples' => pairs(%w[a b], 'a' => 'fail', 'b' => 'fail') }],
+      'new description' => [failing('a'), failing('a', 'c'), { 'result' => 'cant_tell', 'examples' => [], 'reason' => 'fails differently now: c' }],
+      'other class' => [failing('a'), failing('a', klass: 'Capybara::ElementNotFound'), { 'result' => 'cant_tell', 'examples' => [], 'reason' => 'fails differently now: a' }],
+      'now error' => [failing('a'), { 'status' => 'error', 'reason' => 'timed out after 1s' }, { 'result' => 'cant_tell', 'examples' => [], 'reason' => 'timed out after 1s' }],
+      'now missing' => [failing('a'), nil, { 'result' => 'cant_tell', 'examples' => [], 'reason' => 'the run at the new head did not run' }],
+      'was passed' => [run_of('passed'), run_of('passed'), { 'result' => 'cant_tell', 'examples' => [], 'reason' => 'never failed where the bug was' }],
+      'was error' => [run_of('error'), failing('a'), { 'result' => 'cant_tell', 'examples' => [], 'reason' => 'never failed where the bug was' }]
+    }
+
+    cases.each { |name, (was, now, want)| assert_equal want, J.fix(was:, now:), name }
+  end
 end

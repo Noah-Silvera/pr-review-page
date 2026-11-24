@@ -81,6 +81,25 @@ module GenerateReviewArtifact
         'qualifier' => 'unknown' }
     end
 
+    def fix(was:, now:)
+      return fix_answer('cant_tell', [], 'never failed where the bug was') unless was && was['status'] == 'failed'
+      return fix_answer('cant_tell', [], now && now['reason'] || 'the run at the new head did not run') unless now && %w[passed failed].include?(now['status'])
+
+      old = Array(was['failures'])
+      return fix_answer('fixed', fix_examples(old, []), nil) if now['status'] == 'passed'
+
+      current = Array(now['failures'])
+      different = current.find { |failure| old.none? { it['description'] == failure['description'] && it['class'] == failure['class'] } }
+      return fix_answer('cant_tell', [], "fails differently now: #{different['description']}") if different
+
+      still = current.map { it['description'] }
+      fix_answer(still.uniq.size < old.map { it['description'] }.uniq.size ? 'partly' : 'not_fixed', fix_examples(old, still), nil)
+    end
+
+    def fix_examples(old, still) = old.map { { 'name' => it['description'], 'was' => 'fail', 'now' => still.include?(it['description']) ? 'fail' : 'pass' } }
+
+    def fix_answer(result, examples, reason) = { 'result' => result, 'examples' => examples, 'reason' => reason }.compact
+
     def verdict(subject, wanted)
       if subject == wanted then 'reproduced'
       elsif subject == 'error' then 'could_not_check'

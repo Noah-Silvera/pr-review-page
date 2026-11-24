@@ -74,6 +74,15 @@ class ReproCliTest < Minitest::Test
     assert_match(/\Aalpha: reproduced \(introduced, unit\) record /, out)
   end
 
+  def test_repro_run_on_fix_with_without_or_expect_is_exit_two
+    ['--without', '--expect=subject=fail'].each do |flag|
+      _out, err, code = cli('repro', 'run', KEY, 'alpha', '--on', 'fix', *flag.split('=', 2))
+
+      assert_equal 2, code, flag
+      assert_match(/make no run on --on fix/, err)
+    end
+  end
+
   def test_an_extension_cannot_register_the_repro_verb
     ext = File.join(@tmp, 'ext.rb')
     File.write(ext, "GenerateReviewArtifact::Registry.register_verb('repro', usage: 'repro') { }\n")

@@ -48,8 +48,9 @@ module GenerateReviewArtifact
         id, record = entry
         next unless auto_publishable?(record)
 
-        record = entry[1] = ReproMoved.call(state, id, record, repo)
-        next unless auto_publishable?(record)
+        record, publish = ReproMoved.call(state, id, record, repo)
+        entry[1] = record
+        next unless publish && auto_publishable?(record)
 
         title_for(site, key, state, id)
         preview = publisher.preview(number, id)

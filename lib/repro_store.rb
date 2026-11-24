@@ -1,8 +1,10 @@
 require 'json'
 require 'fileutils'
 require 'time'
+require 'digest'
 require_relative 'commands'
 require_relative 'repro_config'
+require_relative 'repro_judge'
 
 module GenerateReviewArtifact
   module ReproStore
@@ -18,6 +20,8 @@ module GenerateReviewArtifact
     def item(state, id) = File.join(root(state), id)
 
     def record_path(state, id) = File.join(root(state), "#{id}.json")
+
+    def fix_path(state, id) = File.join(item(state, id), 'fix.json')
 
     def check_id!(id)
       raise Refused, "finding id #{id.inspect} must match [a-z0-9-]+" unless id.to_s.match?(ID)
@@ -142,6 +146,34 @@ module GenerateReviewArtifact
       File.write(tmp, "#{JSON.pretty_generate(record)}\n")
       File.rename(tmp, record_path(state, id))
       record_path(state, id)
+    end
+
+    def load_fix(state, id)
+      file = fix_path(state, id)
+      File.file?(file) ? JSON.parse(File.read(file)) : nil
+    end
+
+    def write_fix(state, id, fix)
+      FileUtils.mkdir_p(item(state, id))
+      tmp = File.join(item(state, id), ".fix.json.#{Process.pid}.#{rand(1_000_000)}")
+      File.write(tmp, "#{JSON.pretty_generate(fix)}\n")
+      File.rename(tmp, fix_path(state, id))
+      fix_path(state, id)
+    end
+
+    def adopt_runs(state, id, record)
+      from = File.join(item(state, id), 'fix-runs', record['subject'])
+      to = File.join(item(state, id), 'runs')
+      FileUtils.rm_rf(to)
+      File.rename(from, to)
+      record.merge('runs' => record['runs'].transform_values { |run| run && run['json'] ? run.merge('json' => run['json'].sub(from, to)) : run })
+    end
+
+    def add_fix_check(state, id, record, head, run)
+      was = { 'sha' => record['subject'], 'spec_digest' => Digest::SHA256.hexdigest(record['spec_text'].to_s), 'run' => record.dig('runs', 'subject') }
+      check = { 'run' => run }.merge(ReproJudge.fix(was: was['run'], now: run)).merge('at' => Time.now.utc.iso8601)
+      checks = (load_fix(state, id) || {}).fetch('checks', {}).merge(head => check)
+      [check, write_fix(state, id, { 'was' => was, 'checks' => checks })]
     end
 
     def skip(state, id, reason)

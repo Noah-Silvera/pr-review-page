@@ -29,3 +29,15 @@ The findings file schema, the `discussion` alias, and the written-comment rule.
 ## The written-comment rule
 
 `Schema.written?(text)`: text remains after removing every `<!-- repro:start ID -->…<!-- repro:end ID -->` and `<!-- fix:start ID -->…<!-- fix:end ID -->` block (IDs must match). Sync holds an approved or post-now finding, and an approved reply, that is not written, before it adds a repro block or publishes a repro. The page's `written()` must match it: `test/page_written_rule_test.rb` runs both over the same cases when `node` is available.
+
+## `repro/<id>/fix.json`
+
+Written by `repro run --on fix` and by `ReproMoved` when a force-pushed repro no longer reproduces; never read by `ReproStore.list`, `published` or `ReproUpload` (they glob `repro/*.json`, this lives inside the item dir). `repro/<id>.json` is not touched by a fix check.
+
+```
+{ "was":    { "sha": <record subject>, "spec_digest": <sha256 of the record's spec_text>, "run": <record runs.subject> },
+  "checks": { "<head sha>": { "run": <run at that head>, "result": "fixed|partly|not_fixed|cant_tell",
+                              "examples": [{ "name", "was": "fail", "now": "pass|fail" }], "reason": <cant_tell only>, "at": <iso8601> } } }
+```
+
+`ReproJudge.fix(was:, now:)` decides `result` by failure description and class: all was failures pass now is `fixed`; a strict subset still fails is `partly`; the same set is `not_fixed`; a new or differently classed failure, an errored run at the head, or a was run that never failed is `cant_tell`. `was` is refreshed from the record on each check, a second check at the same head replaces that entry, other heads stay. Run output is under `repro/<id>/fix-runs/<head sha>/`.

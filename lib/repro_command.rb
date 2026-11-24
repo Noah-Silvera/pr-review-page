@@ -80,15 +80,22 @@ module GenerateReviewArtifact
       0
     end
 
-    def do_run(rest, _site)
+    def do_run(rest, site)
       options, (key, id) = parse(rest, RUN, arity: 2, repeated: '--expect', flags: %w[--without])
       state = state(key)
       repo = state.key.split('/').first(2).join('/')
-      record, path = ReproRun.new(state:, id:, repo:, options:).call
+      record, path = ReproRun.new(state:, id:, repo:, options:, site:).call
+      return fix_summary(id, record, path) if options[:on] == 'fix'
+
       detail = record['mode_kind'] ? "sanity #{record['sanity']} · sensitivity #{record['sensitivity']}" : record['qualifier']
       puts "#{id}: #{record['verdict']} (#{detail}, #{record['level']}) record #{path}"
       puts "#{id}: write manual steps on the review app: review-page findings edit #{state.key} #{id} --steps-file <file>" if record['verdict'] == 'reproduced'
       record['verdict'] == 'could_not_check' ? 3 : 0
+    end
+
+    def fix_summary(id, check, path)
+      puts "#{id}: fix check at #{check['head'][0, 10]}: #{check['result']} (was #{check['was'][0, 10]}) record #{path}"
+      0
     end
 
     def state(ref) = State.new(State.parse_ref(ref))
