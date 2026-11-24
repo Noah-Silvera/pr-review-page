@@ -3,7 +3,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
-/* Layout: a sticky commits-and-comments sidebar beside one view at a time (a commit, a finding, a round, the review). */
+/* Layout: a top bar over a left column of commits and findings (docked, or a drawer on narrow screens) beside one view at a time. */
 :root {
   --bg: #F4F5F7; --surface: #FFFFFF; --surface-2: #FAFBFC; --line: #D9DDE3; --line-strong: #C3C9D2;
   --fg: #16181D; --fg-2: #3A404C; --muted: #586070; --chip: #EEF0F3;
@@ -38,13 +38,60 @@
   --chip-gone-bg: #232831; --chip-gone-fg: #C3C8D2;
   color-scheme: dark;
 }
-body { background: var(--bg); color: var(--fg); font: 400 14px/1.5 var(--font-ui); }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 400 14px/1.5 var(--font-ui); }
 a { color: var(--accent); } a:hover { color: var(--accent-ink); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .wrap { max-width: 1480px; margin: 0 auto; padding-block: 0 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
-.shell { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 28px; align-items: start; }
-.shell > .main { min-width: 0; display: flex; flex-direction: column; gap: 20px; padding-top: 10px; }
-.side { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 10px); max-height: calc(100vh - env(safe-area-inset-top, 0px) - 20px); overflow-y: auto; margin-top: 10px; padding: 18px 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; display: flex; flex-direction: column; gap: 4px; }
+.wrap.full { max-width: none; padding: 0 0 64px; }
+:root { --topbar-h: 60px; --top: calc(env(safe-area-inset-top, 0px) + var(--topbar-h)); --lw: 300px; }
+.topbar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 8; height: var(--topbar-h); box-sizing: border-box; display: flex; align-items: center; background: var(--surface); border-bottom: 1px solid var(--line); padding-inline: max(8px, env(safe-area-inset-left, 0px)) max(8px, env(safe-area-inset-right, 0px)); }
+.tb-ph { display: none; align-items: center; gap: 4px; width: 100%; min-width: 0; }
+.tb-dk { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; }
+.icbtn { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--fg-2); cursor: pointer; text-decoration: none; }
+.icbtn:hover { background: var(--chip); color: var(--fg); }
+.tb-t { flex: 1 1 0; min-width: 0; }
+.tb-t1 { display: block; font-size: 15px; font-weight: 600; line-height: 1.3; color: var(--fg); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-t1 .n { color: var(--muted); margin-right: 8px; }
+.tb-t2 { font-size: 12px; line-height: 1.3; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-prog { display: flex; align-items: center; gap: 10px; width: 200px; flex: none; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tb-prog .bar { flex: 1; height: 6px; border-radius: 3px; background: var(--chip); overflow: hidden; }
+.tb-prog .bar > span { display: block; height: 100%; background: var(--ok); }
+.tb-gh { flex: none; display: inline-flex; align-items: center; height: 36px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 18px; font-size: 13px; font-weight: 600; color: var(--fg-2); text-decoration: none; }
+.tb-gh:hover { background: var(--chip); color: var(--fg); }
+.tb-rv { position: relative; flex: none; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border: 1px solid var(--fg); border-radius: 12px; background: var(--fg); color: var(--bg); font-size: 14px; font-weight: 600; text-decoration: none; }
+.tb-rv:hover { color: var(--bg); opacity: .9; }
+.tb-badge { position: absolute; top: -7px; right: -7px; min-width: 20px; height: 20px; padding: 0 4px; box-sizing: border-box; border-radius: 10px; border: 2px solid var(--surface); background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 700; line-height: 16px; text-align: center; }
+.tb-ph .icbtn .tb-badge { top: 0; right: 0; }
+.body { display: flex; align-items: flex-start; }
+.body > .main { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 20px; padding: 10px max(24px, env(safe-area-inset-right, 0px)) 0 24px; }
+.rslot { flex: none; }
+.rslot:empty, .scrim, .side-fold { display: none; }
+.lslim { position: sticky; top: var(--top); flex: none; width: 36px; height: calc(100vh - var(--top)); height: calc(100dvh - var(--top)); box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 14px 0 0; border: 0; border-right: 1px solid var(--line); background: var(--surface); color: var(--fg-2); font: 600 12.5px var(--font-ui); cursor: pointer; }
+.lslim:hover { background: var(--chip); color: var(--fg); }
+.lslim span { writing-mode: vertical-rl; transform: rotate(180deg); letter-spacing: .02em; }
+.side { display: none; flex-direction: column; gap: 4px; width: min(320px, 88vw); box-sizing: border-box; padding: 0 8px 18px; overflow-y: auto; overscroll-behavior: contain; background: var(--surface); border-right: 1px solid var(--line); position: fixed; top: var(--top); bottom: 0; left: 0; z-index: 7; box-shadow: 8px 0 24px color-mix(in srgb, var(--fg) 18%, transparent); }
+.side.open { display: flex; }
+.scrim.open { display: block; position: fixed; inset: var(--top) 0 0 0; z-index: 6; border: 0; padding: 0; background: color-mix(in srgb, var(--fg) 28%, transparent); cursor: pointer; }
+.side-hd { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0 -8px 4px; padding: 0 6px 0 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.side-hd > a { flex: 1; font-size: 12.5px; font-weight: 600; color: var(--muted); text-decoration: none; }
+.side-hd > a:hover { color: var(--fg); }
+.side-hd .icbtn { width: 36px; height: 36px; }
+@media (max-width: 599px) {
+  :root { --topbar-h: 56px; }
+  .tb-dk, .lslim { display: none; }
+  .tb-ph { display: flex; }
+  .body > .main { padding: 10px max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)); }
+}
+@media (max-width: 819px) { .tb-prog, .tb-gh { display: none; } }
+@media (min-width: 1310px) {
+  .lslim { display: none; }
+  .side, .side.open { display: flex; position: sticky; top: var(--top); bottom: auto; height: calc(100vh - var(--top)); height: calc(100dvh - var(--top)); flex: none; width: var(--lw); box-shadow: none; z-index: auto; }
+  .scrim.open, .side-close { display: none; }
+  .side-fold { display: inline-flex; }
+  .shell.lfold .side, .shell.lfold .side.open { display: none; }
+  .shell.lfold .lslim { display: flex; }
+}
+@media (min-width: 1600px) { :root { --lw: 320px; } }
 .side .eyebrow { padding: 0 8px 6px; }
 .side-c { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 8px; border-radius: 8px; color: var(--fg); text-decoration: none; }
 .side-c .n { font: 600 12px/20px var(--font-ui); color: var(--fg); text-align: center; border: 1px solid var(--line-strong); border-radius: 6px; height: 22px; box-sizing: border-box; }
@@ -86,13 +133,6 @@ a { color: var(--accent); } a:hover { color: var(--accent-ink); }
 .dot.ask { background: transparent; border: 2px solid var(--purple); width: 8px; height: 8px; box-sizing: border-box; }
 .legend { margin-top: 12px; padding: 12px 8px 0; border-top: 1px dashed var(--line); display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11.5px; color: var(--muted); }
 .legend span { display: inline-flex; align-items: center; gap: 5px; }
-.btn.navtoggle { display: none; }
-@media (max-width: 860px) {
-  .shell { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .side { display: none; position: static; max-height: none; margin-top: 0; padding: 12px 8px; }
-  .side.open { display: flex; }
-  .btn.navtoggle { display: flex; justify-content: space-between; width: 100%; margin-top: 12px; }
-}
 .crumb-pr { min-width: 0; max-width: 46ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--fg); text-decoration: none; }
 .filechips { display: flex; flex-wrap: wrap; gap: 6px; }
 .filechips button { max-width: 100%; overflow-wrap: anywhere; text-align: left; font: 12px var(--font-code); padding: 3px 8px; border-radius: 6px; border: 0; background: var(--chip); color: var(--fg-2); cursor: pointer; min-height: 26px; }
@@ -135,7 +175,7 @@ textarea.code { font: 400 13px/1.6 var(--font-code); }
 .banner { padding: 10px 14px; border-radius: 8px; font-size: 13px; background: var(--edit-soft); color: var(--edit); }
 .banner.info { background: var(--accent-soft); color: var(--accent-ink); }
 body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
-.crumbbar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding-block: 10px; margin-top: -10px; background: var(--bg); border-bottom: 1px solid var(--line); font-size: 14px; }
+.crumbbar { position: sticky; top: var(--top); z-index: 5; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding-block: 10px; margin-top: -10px; background: var(--bg); border-bottom: 1px solid var(--line); font-size: 14px; }
 .btn.ask { background: var(--purple); border-color: var(--purple); color: var(--on-accent); }
 .thread { margin: 6px 16px 10px; padding: 10px 12px; border: 1px solid var(--line); border-left: 3px solid var(--purple); border-radius: 8px; background: var(--surface); display: flex; flex-direction: column; gap: 8px; font: 400 13px/1.5 var(--font-ui); white-space: normal; color: var(--fg); }
 .thread .who { font-size: 12px; font-weight: 600; color: var(--muted); }
@@ -280,7 +320,7 @@ a.pu-grid:hover, summary.pu-grid:hover { background: var(--surface-2); }
 const S = {
   data: null, meta: null, findings: {}, gh: {}, snapshot: null, submit: null,
   db: null, user: null, canEdit: false, threads: {}, rounds: {}, assess: {}, ghReply: {},
-  sel: null, navOpen: false, msgOpen: false, fieldsOpen: false,
+  sel: null, navOpen: false, leftFolded: false, msgOpen: false, fieldsOpen: false,
   expand: {}, bodyTab: 'edit', wholeFile: {}, flash: '', errors: [],
   repro: {}, place: {}, reproOpen: false, handledOpen: null, walk: {}, walkOpen: {}, check: {}, writtenOpen: false, prefill: {},
   pushes: {}, pcommit: {}, hideMain: true, tab: null,
@@ -945,7 +985,6 @@ const changeChip = (row) => h('span', { class: `pill ${{ new: 'chip-fixed', rewr
 
 /* ---------- views ---------- */
 function crumbs(parts, prev, next) {
-  const n = reviewCount();
   const p = pr();
   return h('nav', { class: 'crumbbar', 'aria-label': 'Breadcrumb' },
     h('a', { class: 'crumb-pr', href: '#', title: `#${p.number} ${p.title}` }, `#${p.number} ${p.title}`),
@@ -957,8 +996,7 @@ function crumbs(parts, prev, next) {
       h('a', { href: p.url, target: '_blank', rel: 'noopener' }, 'GitHub ↗'),
       prev ? h('a', { href: prev }, '← Previous') : null,
       next ? h('a', { href: next }, 'Next →') : null,
-      sendButton(false),
-      location.hash !== '#review' ? h('a', { class: 'btn primary small', href: '#review' }, n ? `Your review · ${n}` : 'Your review') : null));
+      sendButton(false)));
 }
 function fmtTime(iso) {
   if (!iso) return 'never';
@@ -998,6 +1036,10 @@ const ICON = {
   reply: '<path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/>',
   open: '<path d="M4.5 8h7"/>',
   chevron: '<path d="M6 4l4 4-4 4"/>',
+  back: '<path d="M10 3.5 5.5 8l4.5 4.5"/>',
+  next: '<path d="M6 3.5 10.5 8 6 12.5"/>',
+  close: '<path d="M4 4l8 8M12 4l-8 8"/>',
+  list: '<path d="M3 4.5h10M3 8h10M3 11.5h10"/>',
 };
 const ICON_LABEL = { finalized: 'finalized', review: 'in your review', single: 'on its own', parked: 'parked', dropped: 'dropped', resolved: 'resolved', reply: 'new reply' };
 const INCOMPLETE_TIP = 'Claims behaviour: add reproduction steps or a spec repro that runs';
@@ -1195,8 +1237,10 @@ function sidebar(active) {
     return r?.kind === 'rewritten' ? h('span', { class: 'pill sm chip-gone side-chip' }, r.plus == null ? 'changed' : `changed · +${r.plus} −${r.minus}`) : null;
   };
   const icons = new Set(all.flatMap((x) => [x.icon, x.lock ? 'finalized' : null]).filter(Boolean));
-  return h('nav', { class: `side${S.navOpen ? ' open' : ''}`, id: 'side', 'aria-label': 'Commits and comments' },
-    h('p', { class: 'eyebrow' }, 'Commits and comments'),
+  return h('nav', { class: `side${S.navOpen ? ' open' : ''}`, id: 'side', 'aria-label': 'Commits and findings' },
+    h('div', { class: 'side-hd' }, h('a', { href: '#review' }, `#${pr().number} · ${S.data.commits.length} ${S.data.commits.length === 1 ? 'commit' : 'commits'}`),
+      h('button', { class: 'icbtn side-fold', type: 'button', title: 'Fold the column', 'aria-label': 'Fold commits and findings', onclick: () => foldLeft(true) }, svgIcon('back', 16)),
+      h('button', { class: 'icbtn side-close', type: 'button', title: 'Close', 'aria-label': 'Close commits and findings', onclick: () => { S.navOpen = false; render(); } }, svgIcon('close', 16))),
     askCounts.length ? h('p', { class: 'side-asks', title: 'Your open questions to Claude, by state' }, h('span', { class: 'dot ask', 'aria-hidden': 'true' }), `${asks.length} open ${asks.length === 1 ? 'question' : 'questions'}: `, askCounts.map(([n, label]) => `${n} ${label}`).join(' · ')) : null,
     S.data.commits.map((c, i) => [
       h('a', { class: 'side-c', href: `#commit-${i + 1}`, 'aria-current': active.commit === i + 1 ? 'page' : null },
@@ -2227,9 +2271,45 @@ function changesView(text) {
   return [crumbs(['Pushes']), ...banners(), h('div', { class: 'pu-split' }, side, h('div', { class: 'pu-main' }, head, list))];
 }
 
+const LEFT_FOLDED_KEY = 'review-page:left-folded';
+function foldLeft(on) {
+  S.leftFolded = on;
+  saveLocal(LEFT_FOLDED_KEY, on ? '1' : '0');
+  render();
+}
+function openLeft() {
+  if (window.matchMedia('(min-width: 1310px)').matches) foldLeft(false);
+  else { S.navOpen = true; render(); }
+}
+function topBar() {
+  const p = pr();
+  const ticket = /^\[([A-Z][A-Z0-9]*-\d+)\]\s*/.exec(p.title || '');
+  const title = ticket ? p.title.slice(ticket[0].length) : p.title;
+  const mine = list().filter((f) => f.source !== 'github');
+  const done = mine.filter((f) => status(f).key !== 'open').length;
+  const n = reviewCount();
+  const sub = [p.author ? `@${p.author}` : null, ticket?.[1]].filter(Boolean).join(' · ');
+  const badge = n ? h('span', { class: 'tb-badge', 'aria-hidden': 'true' }, String(n)) : null;
+  const review = { href: '#review', 'aria-current': location.hash === '#review' ? 'page' : null, title: n ? `Your review · ${n}` : 'Your review' };
+  const back = h('a', { class: 'icbtn', href: '/', title: 'Back to your reviews', 'aria-label': 'Back to your reviews' }, svgIcon('back', 18));
+  return h('header', { class: 'topbar' },
+    h('div', { class: 'tb-dk' }, back,
+      h('div', { class: 'tb-t' }, h('a', { class: 'tb-t1', href: '#', title: `#${p.number} ${title}` }, h('span', { class: 'n' }, `#${p.number}`), title),
+        sub ? h('div', { class: 'tb-t2' }, sub) : null),
+      mine.length ? h('div', { class: 'tb-prog', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(mine.length), 'aria-valuenow': String(done), 'aria-label': `${done} of ${mine.length} decided` },
+        h('div', { class: 'bar' }, h('span', { style: `width: ${Math.round(100 * done / mine.length)}%` })), `${done}/${mine.length}`) : null,
+      h('a', { class: 'tb-gh', href: p.url, target: '_blank', rel: 'noopener' }, 'GitHub ↗'),
+      h('a', { class: 'tb-rv', ...review }, svgIcon('single', 14), 'Your review', badge)),
+    h('div', { class: 'tb-ph' }, back,
+      h('div', { class: 'tb-t' }, h('div', { class: 'tb-t2' }, `#${p.number}`), h('a', { class: 'tb-t1', href: '#', title }, title)),
+      h('button', { class: 'icbtn', type: 'button', title: 'Commits and findings', 'aria-label': 'Commits and findings', 'aria-expanded': String(S.navOpen), 'aria-controls': 'side', onclick: () => { S.navOpen = !S.navOpen; render(); } }, svgIcon('list', 18)),
+      h('a', { class: 'icbtn', ...review, 'aria-label': review.title }, svgIcon('single', 18), badge)));
+}
+
 function render() {
   if (!S.data) return;
   if (stale()) {
+    app.classList.remove('full');
     app.replaceChildren(h('div', { class: 'banner', role: 'alert' }, 'New code for this review, reload the page ',
       h('button', { class: 'btn small', onclick: () => location.reload() }, 'Reload')));
     return;
@@ -2262,10 +2342,15 @@ function render() {
     view = commitView(nav.commit, null, parseRange(rangeText));
   }
   const sideScroll = document.getElementById('side')?.scrollTop || 0;
-  const here = nav.commit ? `Commit ${nav.commit} of ${S.data.commits.length}` : nav.rewritten ? 'Rewritten commit' : 'Commits and comments';
-  const toggle = h('button', { class: 'btn navtoggle', 'aria-expanded': String(S.navOpen), 'aria-controls': 'side', onclick: () => { S.navOpen = !S.navOpen; render(); } },
-    h('span', {}, here), h('span', { 'aria-hidden': 'true' }, S.navOpen ? '▴' : '▾'));
-  app.replaceChildren(h('div', { class: 'shell' }, toggle, sidebar(nav), h('div', { class: 'main' }, ...view.flat().filter(Boolean))));
+  const closeNav = () => { S.navOpen = false; render(); };
+  app.classList.add('full');
+  app.replaceChildren(h('div', { class: `shell${S.leftFolded ? ' lfold' : ''}` }, topBar(),
+    h('div', { class: 'body' },
+      h('button', { class: 'lslim', type: 'button', title: 'Show commits and findings', 'aria-label': 'Show commits and findings', 'aria-expanded': String(S.navOpen), 'aria-controls': 'side', onclick: openLeft }, svgIcon('next', 16), h('span', {}, 'Commits and findings')),
+      sidebar(nav),
+      S.navOpen ? h('button', { class: 'scrim open', type: 'button', tabindex: '-1', 'aria-label': 'Close commits and findings', onclick: closeNav }) : null,
+      h('div', { class: 'main' }, ...view.flat().filter(Boolean)),
+      h('aside', { class: 'rslot' }))));
   const side = document.getElementById('side');
   if (side) side.scrollTop = sideScroll;
   const el = focusId && document.getElementById(focusId);
@@ -2276,6 +2361,7 @@ function render() {
   window.scrollTo(0, scroll);
 }
 let lastHash = location.hash;
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.navOpen) { S.navOpen = false; render(); } });
 window.addEventListener('hashchange', () => { S.sel = null; S.navOpen = false; S.bodyTab = 'edit'; S.tab = null; render(); if (location.hash !== lastHash) window.scrollTo(0, 0); lastHash = location.hash; });
 
 let pendingRender = 0;
@@ -2295,6 +2381,7 @@ async function boot() {
     return;
   }
   document.title = `#${S.data.pr.number} review`;
+  try { S.leftFolded = localStorage.getItem(LEFT_FOLDED_KEY) === '1'; } catch { S.leftFolded = false; }
   render();
   const claude = window.claude;
   if (!claude?.use) return;
