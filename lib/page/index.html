@@ -201,7 +201,7 @@ const S = {
   db: null, user: null, canEdit: false, threads: {}, rounds: {}, assess: {}, ghReply: {},
   sel: null, navOpen: false, msgOpen: false, fieldsOpen: false,
   expand: {}, bodyTab: 'edit', wholeFile: {}, flash: '', errors: [],
-  repro: {}, reproOpen: false, handledOpen: null, walk: {}, walkOpen: {},
+  repro: {}, reproOpen: false, handledOpen: null, walk: {}, walkOpen: {}, check: {}, proofOpen: true,
 };
 const app = document.getElementById('app');
 
@@ -1178,27 +1178,76 @@ function findingView(id) {
     h('span', { style: 'font-weight: 500' }, f.subject), provenance(f)) : fields;
   return [crumbs([commitHref(f.commit) ? h('a', { class: 'mono', href: commitHref(f.commit) }, short(f.commit)) : null, pos >= 0 ? `Finding ${pos + 1} of ${all.length}` : 'Finding'],
     prev && `#finding-${prev.id}`, next && `#finding-${next.id}`),
-    ...banners(), head, code, ...(onGithub ? [postedThread(f)] : [ghReplies(id)]), explainCard, impactCard, evidence, reproCard(f, locked), ...(onGithub ? [] : [reproAsks(f)]),
+    ...banners(), head, code, ...(onGithub ? [postedThread(f)] : [ghReplies(id)]), proofCard(f), explainCard, impactCard, evidence, reproCard(f, locked), ...(onGithub ? [] : [reproAsks(f)]),
     rootCauseCard(f, locked), fixCard(f, locked), ...(onGithub ? [] : [bodyCard]), findingQuestions(f), actionRow(f, st)];
+}
+function walkShot(key, k) {
+  const url = S.walk[String(key).replace(/^walk\//, '')]?.data_url;
+  if (!/^data:image\//.test(url || '')) return h('span', { class: 'muted', style: 'font-size: 12px' }, `Screenshot ${k + 1} not loaded`);
+  const img = (style) => h('img', { src: url, alt: `Screenshot ${k + 1}`, style: `${style}; border: 1px solid var(--line); border-radius: 6px` });
+  return h('details', { class: 'walk-shot', open: S.walkOpen[key], style: S.walkOpen[key] ? 'flex-basis: 100%' : null,
+    ontoggle: (e) => { S.walkOpen[key] = e.target.open; e.target.style.flexBasis = e.target.open ? '100%' : ''; } },
+    h('summary', { title: 'Open full size' }, img('max-width: 160px; max-height: 110px; vertical-align: middle')),
+    img('max-width: 100%; margin-top: 8px'));
 }
 function walkView(f) {
   const w = f.steps_walk;
   if (!w) return null;
   const seen = w.result === 'seen';
-  const shots = (w.screenshots || []).map((key, k) => {
-    const url = S.walk[String(key).replace(/^walk\//, '')]?.data_url;
-    if (!/^data:image\//.test(url || '')) return h('span', { class: 'muted', style: 'font-size: 12px' }, `Screenshot ${k + 1} not loaded`);
-    const img = (style) => h('img', { src: url, alt: `Screenshot ${k + 1}`, style: `${style}; border: 1px solid var(--line); border-radius: 6px` });
-    return h('details', { class: 'walk-shot', open: S.walkOpen[key], style: S.walkOpen[key] ? 'flex-basis: 100%' : null,
-      ontoggle: (e) => { S.walkOpen[key] = e.target.open; e.target.style.flexBasis = e.target.open ? '100%' : ''; } },
-      h('summary', { title: 'Open full size' }, img('max-width: 160px; max-height: 110px; vertical-align: middle')),
-      img('max-width: 100%; margin-top: 8px'));
-  });
+  const shots = (w.screenshots || []).map(walkShot);
   return h('div', { class: 'stack', id: 'f-walk', style: 'gap: 8px' },
     h('div', { class: 'row', style: 'gap: 8px; font-size: 13px' },
       h('span', { class: `pill ${seen ? 'ok' : 'del'}`, style: 'white-space: normal' }, `Walked on the review app: ${seen ? 'seen' : 'not seen'}`),
       h('span', { class: 'mono muted' }, short(w.head)), h('span', { class: 'muted' }, fmtTime(w.at))),
     shots.length ? h('div', { class: 'row', style: 'align-items: flex-start' }, shots) : null);
+}
+function proofView(check) {
+  const VERDICTS = {
+    fixed: ['Fixed', 'ok'], partly: ['Partly fixed', 'accent'], not_fixed: ['Not fixed', 'del'],
+    looks_fixed: ['Looks fixed · not proven', 'outline'], looks_not_fixed: ['Looks not fixed · not proven', 'outline'],
+    checked_in_diff: ['Checked in the diff', 'outline'], conflict: ['Conflict · needs you', 'edit'], cant_tell: ["Can't tell", 'outline'],
+    none: ['Not available', 'muted'], not_needed: ['Not needed', 'muted'],
+  };
+  const NAMES = { spec: ['the spec', 'Spec'], walk: ['the walk', 'Walk'], reading: ["Claude's reading", 'Reading'] };
+  const pick = (v) => VERDICTS[v] || [String(v), 'outline'];
+  const by = (check.decided_by || []).filter((k) => NAMES[k]);
+  const decidedBy = !by.length ? 'Nothing could decide'
+    : check.verdict === 'conflict' ? `${by.map((k) => NAMES[k][1]).join(' and ')} disagree`
+    : `Decided by ${by.map((k) => NAMES[k][0]).join(' and ')}`;
+  const [label, cls] = pick(check.verdict);
+  const rungs = Object.entries(NAMES).map(([k, [, name]]) => {
+    const [text, rcls] = pick(check.rungs?.[k]?.status || 'none');
+    return { key: k, name, label: text, cls: rcls };
+  });
+  return { label, cls, decidedBy, rungs };
+}
+function proofCard(f) {
+  const c = S.check[f.id];
+  if (!c) return null;
+  const v = proofView(c);
+  const head = S.data?.head.sha;
+  const now = short(c.head);
+  const was = (r) => r?.was ? h('span', { class: 'mono muted' }, `was ${short(r.was)} → now ${now}`) : null;
+  const rung = (r, body) => h('div', { class: 'stack', style: 'gap: 6px; padding-top: 10px; border-top: 1px solid var(--line)' },
+    h('div', { class: 'row', style: 'gap: 8px; font-size: 13px' }, h('strong', {}, r.name), h('span', { class: `pill ${r.cls}` }, r.label)), body);
+  const spec = c.rungs?.spec, walk = c.rungs?.walk, reading = c.rungs?.reading;
+  const examples = spec?.examples?.length ? h('div', { style: 'overflow-x: auto' }, h('table', { style: 'border-collapse: collapse; font-size: 12px; width: 100%' },
+    h('tr', {}, ['Example', 'Was', 'Now'].map((t) => h('th', { style: 'text-align: left; padding: 2px 8px 2px 0' }, t))),
+    spec.examples.map((e) => h('tr', {}, h('td', { style: 'padding: 2px 8px 2px 0; overflow-wrap: anywhere' }, e.name), h('td', { style: 'padding: 2px 8px 2px 0' }, e.was), h('td', { style: 'padding: 2px 8px 2px 0' }, e.now))))) : null;
+  const shots = (walk?.screenshots || []).map(walkShot);
+  return h('section', { class: 'card pad stack', id: 'f-proof' },
+    h('details', { open: S.proofOpen, ontoggle: (e) => { S.proofOpen = e.target.open; } },
+      h('summary', {}, h('span', { class: 'row', style: 'display: inline-flex; flex-wrap: wrap; gap: 8px; max-width: calc(100% - 1.5em); vertical-align: top' },
+        h('h2', { style: 'font-size: 15px' }, 'Proof'), h('span', { class: `pill ${v.cls}`, style: 'white-space: normal' }, v.label),
+        h('span', { class: 'muted', style: 'font-size: 13px; font-weight: 400' }, v.decidedBy))),
+      h('div', { class: 'stack', style: 'margin-top: 12px' },
+        head && c.head !== head ? h('p', { class: 'muted', style: 'margin: 0; font-size: 13px' }, `Checked at ${short(c.head)}; the PR head is now ${short(head)}`) : null,
+        rung(v.rungs[0], h('div', { class: 'stack', style: 'gap: 6px' }, was(spec),
+          spec?.reason ? h('p', { style: 'margin: 0; color: var(--fg-2)' }, spec.reason) : null, examples)),
+        rung(v.rungs[1], h('div', { class: 'stack', style: 'gap: 6px' }, was(walk),
+          shots.length ? h('div', { class: 'row', style: 'align-items: flex-start' }, shots) : null)),
+        rung(v.rungs[2], reading?.text ? mdLite(reading.text, f) : null),
+        h('span', { class: 'muted', style: 'font-size: 12px' }, `Checked ${fmtTime(c.at)}`))));
 }
 const BASIS_CLS = { proven: 'ok', traced: 'accent', hypothesis: 'outline' };
 function rootCauseCard(f, locked) {
@@ -1561,6 +1610,7 @@ async function boot() {
   db.collection('assess').onSnapshot((snap) => { S.assess = Object.fromEntries(snap.docs.map((d) => [d.id, settle(`assess/${d.id}`, d.data())])); soon(); }, onErr);
   db.collection('gh_reply').onSnapshot((snap) => { S.ghReply = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
   db.collection('walk').onSnapshot((snap) => { S.walk = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
+  db.collection('check').onSnapshot((snap) => { S.check = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
   db.collection('repro').onSnapshot((snap) => { S.repro = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
   db.collection('viewed').onSnapshot((snap) => { S.viewed = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
   db.collection('gh').onSnapshot((snap) => { S.gh = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
