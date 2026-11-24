@@ -17,7 +17,7 @@ module GenerateReviewArtifact
     class Refused < StandardError; end
 
     PAGE_DIR = File.expand_path('page', __dir__)
-    DUMPED = %w[review findings gh github assess gh_reply repro].freeze
+    DUMPED = %w[review findings gh github assess gh_reply repro pushes pcommit].freeze
     MAX_TRIES = 3
 
     module_function
@@ -191,7 +191,11 @@ module GenerateReviewArtifact
         FileUtils.mkdir_p(File.dirname(path))
         File.write(path, JSON.generate(doc['data']))
         versions["#{doc['collection']}/#{doc['id']}"] = doc['version']
-      end.tap { File.write(File.join(dir, 'versions.json'), JSON.generate(it)) }
+      end.tap do |versions|
+        File.write(File.join(dir, 'versions.json'), JSON.generate(versions))
+        page_data = site.file(key, 'review-data.json')
+        File.write(File.join(dir, 'review-data.json'), page_data) if page_data
+      end
     end
 
     def site_sync(site, key, github:, apply: nil, confirm: nil, out: nil)

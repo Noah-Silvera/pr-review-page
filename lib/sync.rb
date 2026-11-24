@@ -6,6 +6,7 @@ require_relative 'schema'
 require_relative 'local_terms'
 require_relative 'registry'
 require_relative 'evidence'
+require_relative 'push_recorder'
 
 module GenerateReviewArtifact
   class Sync
@@ -48,6 +49,7 @@ module GenerateReviewArtifact
 
     def run(apply: nil, confirm: nil)
       state = observe
+      @push_docs = record_pushes(state)
       actions = plan(state)
       leaks = leaks(actions, state)
       raise Refused, "not applying anything:\n#{leaks.join("\n")}\nedit those on the page, then sync again" if apply && leaks.any?
@@ -109,6 +111,12 @@ module GenerateReviewArtifact
           { 'author' => it.dig('author', 'login'), 'state' => it['state'], 'submitted_at' => it['submittedAt'], 'url' => it['url'] }
         end
       }.tap { reconcile(it) }
+    end
+
+    def record_pushes(state)
+      docs, problems = PushRecorder.new(@store, @github, at: @clock.call).run(state['head_sha'])
+      @problems.concat(problems)
+      docs
     end
 
     def reconcile(state)
@@ -580,7 +588,7 @@ module GenerateReviewArtifact
         'pending_review' => state['pending_review'], 'reviews' => state['reviews'], 'problems' => @problems.uniq,
         'last_submit_handled' => @submit_handled || @store.snapshot&.dig('last_submit_handled')
       }
-      out = { 'github/snapshot' => snapshot }
+      out = { 'github/snapshot' => snapshot, **@push_docs }
       @gh.each { |fid, link| out["gh/#{fid}"] = link unless @store.gh[fid] == link }
       @findings.each { |fid, f| out["findings/#{fid}"] = f unless @store.findings[fid] == f }
       @gh_reply.each { |aid, link| out["gh_reply/#{aid}"] = link unless @store.gh_reply[aid] == link }

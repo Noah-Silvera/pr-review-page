@@ -434,7 +434,7 @@ class CommandsTest < Minitest::Test
 
     ops = site.writes.last
     assert_equal ['set'], ops.map { it['op'] }.uniq
-    assert_equal({ 'github/snapshot' => 0 }, ops.to_h { ["#{it['collection']}/#{it['id']}", it['if_version']] })
+    assert_equal({ 'github/snapshot' => 0, 'pushes/log' => 0 }, ops.to_h { ["#{it['collection']}/#{it['id']}", it['if_version']] })
   end
 
   def test_sync_retries_when_a_doc_changed_meanwhile

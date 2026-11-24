@@ -2,10 +2,10 @@ require 'set'
 require_relative '../github'
 
 class FakeGitHub
-  attr_reader :owner, :name, :calls
-  attr_accessor :comments, :texts, :patches, :empty_reviews, :hidden, :resolved
+  attr_reader :owner, :name, :calls, :requests
+  attr_accessor :comments, :texts, :patches, :empty_reviews, :hidden, :resolved, :force_pushes, :pr_commits, :commit_files, :compares, :forgotten
 
-  def initialize(viewer: 'viewer', head: 'h1', comments: [], texts: {}, patches: {}, empty_reviews: [], hidden: [], resolved: [])
+  def initialize(viewer: 'viewer', head: 'h1', comments: [], texts: {}, patches: {}, empty_reviews: [], hidden: [], resolved: [], force_pushes: [], pr_commits: [], commit_files: {}, compares: {}, forgotten: [])
     @owner = 'acme'
     @name = 'shop'
     @viewer = viewer
@@ -16,7 +16,13 @@ class FakeGitHub
     @empty_reviews = empty_reviews
     @hidden = hidden
     @resolved = resolved
+    @force_pushes = force_pushes
+    @pr_commits = pr_commits
+    @commit_files = commit_files
+    @compares = compares
+    @forgotten = forgotten
     @calls = []
+    @requests = []
     @next_id = 900
   end
 
@@ -24,6 +30,7 @@ class FakeGitHub
     @calls << [query[/\A\s*(query|mutation)[^{]*\{\s*(\w+)/, 2], variables]
     case @calls.last.first
     when 'viewer' then read_state
+    when 'repository' then timeline
     when 'node'
       raise GenerateReviewArtifact::GitHubError, "gh api graphql --input -: gh: Could not resolve to a node with the global id of '#{variables[:id]}'." if @comments.none? { it['id'] == variables[:id] }
 
@@ -57,9 +64,17 @@ class FakeGitHub
     end
   end
 
-  def rest_all(_path) = @patches.map { |path, patch| { 'filename' => path, 'patch' => patch } }
+  def rest_all(path)
+    @requests << ['GET', path]
+    return @pr_commits.map { rest_commit(it) } if path.end_with?('/commits')
 
-  def rest(_path, method: 'GET', body: nil)
+    @patches.map { |file, patch| { 'filename' => file, 'patch' => patch } }
+  end
+
+  def rest(path, method: 'GET', body: nil)
+    @requests << [method, path]
+    return rest_get(path) if method == 'GET' && path.match?(%r{\A(commits|compare)/})
+
     @calls << ['rest', method, body]
     id = (@next_id += 1)
     @comments << { 'id' => "N#{id}", 'databaseId' => id, 'path' => body[:path], 'line' => body[:line], 'body' => body[:body],
@@ -69,9 +84,30 @@ class FakeGitHub
 
   def text_at(path, ref) = @texts[[path, ref]] || @texts[path]
 
-  def mutations = @calls.map(&:first).reject { %w[viewer rest node].include?(it) }
+  def mutations = @calls.map(&:first).reject { %w[viewer rest node repository].include?(it) }
 
   private
+
+  def timeline
+    nodes = @force_pushes.map do |push|
+      { 'createdAt' => push['at'], 'beforeCommit' => push['before'] && { 'oid' => push['before'] }, 'afterCommit' => { 'oid' => push['after'] } }
+    end
+    { 'repository' => { 'pullRequest' => { 'timelineItems' => { 'nodes' => nodes } } } }
+  end
+
+  def rest_commit(commit)
+    { 'sha' => commit['sha'], 'commit' => { 'message' => "#{commit['title']}\n\nbody", 'author' => { 'name' => commit['author'] } }, 'author' => { 'login' => commit['author'] } }
+  end
+
+  def rest_get(path)
+    kind, rest = path.split('/', 2)
+    return { 'sha' => rest, 'files' => @commit_files.fetch(rest, {}).map { |file, patch| { 'filename' => file, 'patch' => patch } } } if kind == 'commits'
+
+    sha = rest.split('...').last
+    raise GenerateReviewArtifact::GitHubError, "gh api repos/acme/shop/compare/#{rest}: Not Found" if @forgotten.include?(sha)
+
+    { 'commits' => @compares.fetch(sha, []).map { rest_commit(it) } }
+  end
 
   def read_state
     reviews = @comments.reject { @hidden.include?(it['id']) }.group_by { it['review'] }.map do |review_id, comments|
