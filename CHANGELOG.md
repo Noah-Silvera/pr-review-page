@@ -3,6 +3,20 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.9.0
+
+- Each finding and comment on the page is now draft, waiting, to check or done. The sidebar folds only the done
+  ones ("N done" instead of "N handled"); a posted finding you are waiting on stays in view with a pill.
+- A fix check asks for your call: Agree marks the finding done, Disagree keeps it to check and starts your answer in
+  its question box. Mark done and Reopen replace "Back to handled". Done stays done when a later push brings a new
+  check; a reply from someone else, or Reopen, brings it back.
+- A new To check view (header link "To check · N") lists your findings to check with Claude's verdict and what it
+  checked, then what you are waiting on, your drafts, and the done ones.
+- A finding you filed with "Back to handled" is waiting again (or to check when a check waits for your call):
+  that button meant you had read the reply, not that the fix was good.
+- `fix plan` skips done findings, and `fix walk` and `fix record` refuse them until you reopen them. A thread
+  resolved on GitHub is done until someone else replies.
+
 ## 0.8.0
 
 - A round checks whether each of your findings is fixed at the new head with the strongest proof it allows: the
