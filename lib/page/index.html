@@ -57,6 +57,8 @@ a { color: var(--accent); } a:hover { color: var(--accent-ink); }
 .side-f.parked { opacity: .6; }
 .side-f.dropped .s { text-decoration: line-through; opacity: .55; }
 .side-f.dropped .dot { opacity: .45; }
+.side-f.outdated .s { text-decoration: line-through; opacity: .7; }
+.side-f.outdated { grid-template-columns: 24px 10px minmax(0, 1fr) auto auto; }
 .side-tog { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 8px; align-items: center; width: 100%; margin: 2px 0; padding: 4px 10px; border: 0; border-top: 1px dashed var(--line); background: transparent; font: 500 12px/1.4 var(--font-ui); color: var(--muted); text-align: left; cursor: pointer; }
 .side-tog:hover { color: var(--fg); }
 .side-tog .chev { justify-self: end; transition: transform .15s; }
@@ -214,7 +216,7 @@ const S = {
   db: null, user: null, canEdit: false, threads: {}, rounds: {}, assess: {}, ghReply: {},
   sel: null, navOpen: false, msgOpen: false, fieldsOpen: false,
   expand: {}, bodyTab: 'edit', wholeFile: {}, flash: '', errors: [],
-  repro: {}, reproOpen: false, handledOpen: null, walk: {}, walkOpen: {}, check: {}, proofOpen: true, prefill: {},
+  repro: {}, place: {}, reproOpen: false, handledOpen: null, walk: {}, walkOpen: {}, check: {}, proofOpen: true, prefill: {},
 };
 const app = document.getElementById('app');
 
@@ -255,6 +257,18 @@ const allCommits = () => [...(S.data?.commits || []), ...(S.data?.rewritten_comm
 function commitOf(sha) { return allCommits().find((c) => c.sha === sha); }
 function commitIndex(sha) { return (S.data?.commits || []).findIndex((c) => c.sha === sha); }
 const rewrittenOf = (sha) => commitIndex(sha) < 0 ? (S.data?.rewritten_commits || []).find((c) => c.sha === sha) : undefined;
+function where(item, collection, places, currentShas) {
+  const anchor = collection === 'threads' ? item.anchor || {} : null;
+  const own = anchor ? { commit: anchor.commit, line: anchor.end ?? anchor.start ?? null } : { commit: item.commit, line: item.line ?? null };
+  const current = new Set(currentShas);
+  if (!own.commit || current.has(own.commit)) return { commit: own.commit, line: own.line, outdated: false, how: 'own', from: own.commit };
+  const p = places?.[`${collection}_${item.id}`];
+  if (!p) return { commit: null, line: null, outdated: true, how: 'none', from: own.commit };
+  if (!p.commit || !current.has(p.commit)) return { commit: null, line: null, outdated: true, how: 'none', from: p.from || own.commit };
+  return { commit: p.commit, line: p.line ?? null, outdated: !!p.outdated, how: p.how, from: p.from || own.commit };
+}
+const whereNow = (item, collection) => where(item, collection, S.place, (S.data?.commits || []).map((c) => c.sha));
+const placedCommit = (f) => whereNow(f, 'findings').commit || f.commit;
 function commitHref(sha) { const i = commitIndex(sha); return i >= 0 ? `#commit-${i + 1}` : rewrittenOf(sha) ? `#rewritten-${sha}` : null; }
 function textAt(sha, path) {
   const commit = commitOf(sha);
@@ -272,9 +286,10 @@ function headText(path) { const f = S.data?.head.files.find((x) => x.path === pa
 function baseText(path) { const f = S.data?.head.files.find((x) => x.path === path); return f?.base_blob ? S.data.blobs[f.base_blob] : null; }
 
 function list() {
-  const at = (f) => { const i = commitIndex(f.commit); return i >= 0 ? i : rewrittenOf(f.commit) ? S.data.commits.length : Infinity; };
+  const at = (f) => { const i = commitIndex(whereNow(f, 'findings').commit); return i >= 0 ? i : Infinity; };
+  const line = (f) => whereNow(f, 'findings').line || f.line || 0;
   return Object.entries(S.findings).map(([id, f]) => ({ id, ...f }))
-    .sort((a, b) => at(a) - at(b) || String(a.file).localeCompare(String(b.file)) || (a.line || 0) - (b.line || 0));
+    .sort((a, b) => at(a) - at(b) || String(a.file).localeCompare(String(b.file)) || line(a) - line(b));
 }
 const reviewCount = () => list().filter((f) => ['pending', 'queued', 'leaving'].includes(status(f).key)).length;
 function ghState(f) { return S.gh[f.id]?.state || 'none'; }
@@ -709,7 +724,42 @@ function patchRows(patch, findingsByLine) {
 function noteFor(f) {
   if (f.messages) return threadView(f);
   const st = status(f);
-  return h('a', { href: `#finding-${f.id}`, style: `color: var(--${st.cls === 'ok' ? 'ok' : 'accent'})` }, `↳ ${f.label}: ${f.subject} · ${st.text}`);
+  const link = h('a', { href: `#finding-${f.id}`, style: `color: var(--${st.cls === 'ok' ? 'ok' : 'accent'})` }, `↳ ${f.label}: ${f.subject} · ${st.text}`);
+  return f.movedTo == null ? link : h('span', {}, link, h('span', { class: 'muted', style: 'margin-left: 8px' }, `moved here: line ${f.movedFrom} → ${f.movedTo}`));
+}
+const itemSubject = (item, collection) => collection === 'threads' ? String(item.messages?.[0]?.text || '').split('\n')[0].slice(0, 120) : item.subject;
+function oldRows(from, path, line) {
+  const file = (S.data?.rewritten_commits || []).find((c) => c.sha === from)?.files?.find((x) => x.path === path);
+  if (!file || line == null) return null;
+  const lo = line - 3, hi = line + 3;
+  const rows = patchRows(file.patch, new Map());
+  const inside = (r) => r.n != null && r.n >= lo && r.n <= hi;
+  const first = rows.findIndex(inside), last = rows.findLastIndex(inside);
+  if (first >= 0 && rows.some((r) => r.n === line)) return rows.slice(first, last + 1).filter((r) => !r.hunk).map((r) => ({ ...r, focus: r.n === line }));
+  const text = file.blob ? S.data.blobs[file.blob] : null;
+  if (text == null) return null;
+  const all = text.split('\n');
+  const out = [];
+  for (let n = Math.max(1, lo); n <= Math.min(all.length, hi); n++) out.push({ n, text: all[n - 1], type: '', focus: n === line });
+  return out.length ? out : null;
+}
+function outdatedCard({ item, collection, w }) {
+  const own = collection === 'threads' ? item.anchor : item;
+  const path = collection === 'threads' ? own.path : own.file;
+  const line = collection === 'threads' ? own.end : own.line;
+  const rows = oldRows(w.from, path, line);
+  const old = rewrittenOf(w.from);
+  const head = h('span', { class: 'mono', style: 'font-size: 12px' }, `The code it was on (${short(w.from)})`);
+  const subject = collection === 'findings' ? h('a', { href: `#finding-${item.id}` }, h('strong', {}, itemSubject(item, collection))) : h('strong', {}, itemSubject(item, collection));
+  return h('div', { class: 'card stack outdated-card', style: 'gap: 0' },
+    h('div', { class: 'pad row', style: 'gap: 8px' }, h('span', { class: 'pill muted' }, 'Outdated'), subject, line != null ? h('span', { class: 'muted', style: 'font-size: 13px' }, `was line ${line}`) : null),
+    h('div', { class: 'code-head', style: 'border-top: 1px solid var(--line)' }, old ? h('a', { href: `#rewritten-${w.from}` }, head) : head),
+    rows ? h('div', { class: 'code-scroll' }, h('table', {}, h('tbody', {}, rows.map((r) => h('tr', { class: [r.type === '+' ? 'add' : r.type === '-' ? 'rem' : '', r.focus ? 'focus' : ''].join(' ') },
+      h('td', { class: 'ln' }, r.type === '-' ? h('span', { style: 'padding: 0 10px 0 12px' }, r.old) : ''),
+      h('td', { class: 'ln' }, r.n ? h('span', { style: 'padding: 0 10px 0 12px' }, r.n) : ''),
+      h('td', { class: 'mk' }, r.type === '+' ? '+' : r.type === '-' ? '−' : ''),
+      h('td', { class: 'src' }, r.text))))))
+      : h('p', { class: 'muted pad', style: 'margin: 0' }, 'The old code is no longer stored.'));
 }
 
 /* ---------- views ---------- */
@@ -875,13 +925,15 @@ function mark(f) {
 }
 function sideComments() {
   const by = new Map();
-  const add = (sha, item) => { const i = commitIndex(sha); const slot = i >= 0 ? i : rewrittenOf(sha) ? sha : -1; if (!by.has(slot)) by.set(slot, []); by.get(slot).push(item); };
+  const add = (w, item) => { if (w.outdated && !w.commit) return; const i = commitIndex(w.commit); const slot = i >= 0 ? i : -1; if (!by.has(slot)) by.set(slot, []); by.get(slot).push({ ...item, outdated: w.outdated }); };
   for (const f of list()) {
     const m = mark(f);
-    add(f.commit, { href: `#finding-${f.id}`, id: f.id, kind: f.label, blocking: f.tag === 'blocking', parked: !!f.parked && ghState(f) !== 'posted', ...m, who: f.source === 'github' ? f.author : null, bot: isBot(f.author, S.gh[f.id]?.author_bot), text: f.source === 'github' ? plainLine(f.subject, f.body) : f.subject, title: `${f.label || 'comment'} · ${m.tip}` });
+    add(whereNow(f, 'findings'), { href: `#finding-${f.id}`, id: f.id, kind: f.label, blocking: f.tag === 'blocking', parked: !!f.parked && ghState(f) !== 'posted', ...m, who: f.source === 'github' ? f.author : null, bot: isBot(f.author, S.gh[f.id]?.author_bot), text: f.source === 'github' ? plainLine(f.subject, f.body) : f.subject, title: `${f.label || 'comment'} · ${m.tip}` });
   }
-  for (const t of threadList()) if (t.status !== 'resolved' && (t.anchor?.kind === 'line' || t.anchor?.kind === 'finding'))
-    add(t.anchor.commit, { href: t.anchor.kind === 'finding' ? `#finding-${t.anchor.finding_id}` : commitHref(t.anchor.commit) || '#', kind: 'ask', ask: t.status, text: String(t.messages?.[0]?.text || '').split('\n')[0].slice(0, 120), title: `Your question · ${ASK_STATE[t.status]?.title || t.status}` });
+  for (const t of threadList()) if (t.status !== 'resolved' && (t.anchor?.kind === 'line' || t.anchor?.kind === 'finding')) {
+    const w = whereNow(t, 'threads');
+    add(w, { href: t.anchor.kind === 'finding' ? `#finding-${t.anchor.finding_id}` : commitHref(w.commit) || '#', kind: 'ask', ask: t.status, text: String(t.messages?.[0]?.text || '').split('\n')[0].slice(0, 120), title: `Your question · ${ASK_STATE[t.status]?.title || t.status}` });
+  }
   return by;
 }
 const ASK_STATE = {
@@ -920,14 +972,14 @@ function toggleHandled(slot) {
 }
 function sidebar(active) {
   const by = sideComments();
-  const old = (S.data.rewritten_commits || []).filter((c) => by.has(c.sha));
-  const item = (x) => h('a', { class: `side-f${x.blocking ? ' blk' : ''}${x.parked ? ' parked' : ''}${x.dropped ? ' dropped' : ''}${x.ask || x.needs ? ' ask-s' : ''}`, href: x.href, title: `${x.title}: ${x.who ? `@${x.who}: ` : ''}${x.text}`, 'aria-current': x.id && x.id === active.finding ? 'true' : null },
+  const item = (x) => h('a', { class: `side-f${x.blocking ? ' blk' : ''}${x.parked ? ' parked' : ''}${x.dropped ? ' dropped' : ''}${x.outdated ? ' outdated' : ''}${x.ask || x.needs || x.outdated ? ' ask-s' : ''}`, href: x.href, title: `${x.title}: ${x.who ? `@${x.who}: ` : ''}${x.text}`, 'aria-current': x.id && x.id === active.finding ? 'true' : null },
     h('span', { class: `side-g${x.amber ? ' amber' : ''}`, 'aria-hidden': 'true' }, x.lock ? svgIcon('finalized', 11) : null, x.icon ? svgIcon(x.icon) : null),
     h('span', { class: `dot ${x.kind}${x.who && !x.bot && !['issue', 'suggestion', 'question', 'praise'].includes(x.kind) ? ' who' : ''}`, style: x.who && !x.bot ? `--hue: ${Math.round(humanHue(x.who))}` : '', 'aria-hidden': 'true' }),
     h('span', { class: 's' }, x.lacking ? h('span', { style: 'color: var(--edit); font-weight: 700', 'aria-hidden': 'true' }, '! ') : null, x.who ? [h('span', { class: x.bot ? 'who-bot' : 'who-human', style: x.bot ? '' : `--hue: ${Math.round(humanHue(x.who))}` }, `@${x.who}`), `: ${x.text}`] : x.text),
     x.ask && ASK_STATE[x.ask] ? h('span', { class: `pill ${ASK_STATE[x.ask].cls}`, style: 'padding: 0 6px; font-size: 11px' }, ASK_STATE[x.ask].pill) : null,
     x.pill ? h('span', { class: `pill ${x.pill.cls}`, style: 'padding: 0 6px; font-size: 11px' }, x.pill.text) : null,
-    x.needs ? h('span', { class: 'pill edit', style: 'padding: 0 6px; font-size: 11px' }, NEEDS_COMMENT) : null);
+    x.needs ? h('span', { class: 'pill edit', style: 'padding: 0 6px; font-size: 11px' }, NEEDS_COMMENT) : null,
+    x.outdated ? h('span', { class: 'pill muted', style: 'padding: 0 6px; font-size: 11px', title: 'The code this was on is not in the pull request any more' }, 'outdated') : null);
   const slotKey = (slot) => (typeof slot === 'number' && slot >= 0 ? S.data.commits[slot].sha : String(slot));
   const group = (slot) => {
     const items = by.get(slot) || [];
@@ -960,11 +1012,6 @@ function sidebar(active) {
       h('a', { class: 'side-c', href: `#commit-${i + 1}`, 'aria-current': active.commit === i + 1 ? 'page' : null },
         h('span', { class: 'n' }, String(i + 1)), h('span', { class: 'tt' }, c.title), count(i)),
       group(i), h('div', { class: 'side-gap' })]),
-    old.length ? [h('p', { class: 'eyebrow', style: 'padding-top: 8px' }, 'On rewritten commits'),
-      old.map((c) => [
-        h('a', { class: 'side-c', href: `#rewritten-${c.sha}`, title: `${short(c.sha)}: no longer in the pull request`, 'aria-current': active.rewritten === c.sha ? 'page' : null },
-          h('span', { class: 'n', 'aria-hidden': 'true' }, '–'), h('span', { class: 'tt' }, c.title), count(c.sha)),
-        group(c.sha), h('div', { class: 'side-gap' })])] : null,
     by.has(-1) ? [h('p', { class: 'eyebrow', style: 'padding-top: 8px' }, 'Not on a commit'), group(-1)] : null,
     h('div', { class: 'legend' },
       [['issue', 'issue'], ['suggestion', 'suggestion'], ['question', 'question'], ['commit', 'other'], ['ask', 'your question']]
@@ -1220,7 +1267,7 @@ function findingView(id) {
       h('span', { class: 'mono', style: 'font-size: 13px; font-weight: 500; overflow-wrap: anywhere; min-width: 0' }, `${f.file} : ${f.start_line ? `${f.start_line}–` : ''}${f.line}`),
       h('div', { class: 'row', style: 'gap: 4px 14px; font-size: 13px' },
         prDiffLink(f.file, gh?.line || f.line, 'In PR diff ↗'),
-        commitHref(f.commit) ? h('a', { href: commitHref(f.commit) }, 'Whole commit') : null)),
+        commitHref(placedCommit(f)) ? h('a', { href: commitHref(placedCommit(f)) }, 'Whole commit') : null)),
     excerpt(f)) : null;
   const tabs = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Comment view' },
     [['edit', 'Edit'], ['preview', 'GitHub preview'], ['changes', 'Changes vs Claude’s draft']].filter(([k]) => k !== 'changes' || f.claude_body)
@@ -1239,7 +1286,7 @@ function findingView(id) {
   const head = onGithub ? h('section', { class: 'card pad row', style: 'gap: 8px' }, labelPill(f), reproBadge(f),
     h('span', { class: 'mono muted', style: 'font-size: 13px' }, [f.tag, f.confidence].filter(Boolean).join(' · ')),
     h('span', { style: 'font-weight: 500' }, f.subject), provenance(f)) : fields;
-  return [crumbs([commitHref(f.commit) ? h('a', { class: 'mono', href: commitHref(f.commit) }, short(f.commit)) : null, pos >= 0 ? `Finding ${pos + 1} of ${all.length}` : 'Finding'],
+  return [crumbs([commitHref(placedCommit(f)) ? h('a', { class: 'mono', href: commitHref(placedCommit(f)) }, short(placedCommit(f))) : null, pos >= 0 ? `Finding ${pos + 1} of ${all.length}` : 'Finding'],
     prev && `#finding-${prev.id}`, next && `#finding-${next.id}`),
     ...banners(), head, code, ...(onGithub ? [postedThread(f)] : [ghReplies(id)]), proofCard(f), explainCard, impactCard, evidence, reproCard(f, locked), ...(onGithub ? [] : [reproAsks(f)]),
     rootCauseCard(f, locked), fixCard(f, locked), ...(onGithub ? [] : [bodyCard]), findingQuestions(f), actionRow(f, st)];
@@ -1490,14 +1537,26 @@ function commitView(i, sha) {
   if (!c) return [crumbs([]), h('div', { class: 'card pad empty' }, 'No such commit in this PR. ', h('a', { href: '#' }, 'Back to the first commit'))];
   const verdict = (S.meta?.commits || []).find((m) => m.sha === c.sha)?.verdict;
   const byFile = new Map();
-  for (const f of list()) if (f.commit === c.sha && f.file && f.decision !== 'dropped') {
-    if (!byFile.has(f.file)) byFile.set(f.file, new Map());
-    const m = byFile.get(f.file); if (!m.has(f.line)) m.set(f.line, []); m.get(f.line).push(f);
+  const outdated = new Map();
+  const placedHere = (item, collection) => {
+    if (!sha) { const w = whereNow(item, collection); return w.commit === c.sha ? w : null; }
+    const own = collection === 'threads' ? item.anchor : item;
+    return own.commit === c.sha ? { commit: c.sha, line: collection === 'threads' ? own.end : own.line, outdated: false, how: 'own', from: c.sha } : null;
+  };
+  const put = (path, w, item, collection) => {
+    if (w.outdated) { if (!outdated.has(path)) outdated.set(path, []); outdated.get(path).push({ item, collection, w }); return; }
+    if (!byFile.has(path)) byFile.set(path, new Map());
+    const m = byFile.get(path); if (!m.has(w.line)) m.set(w.line, []); m.get(w.line).push(item);
+  };
+  for (const f of list()) if (f.file && f.decision !== 'dropped') {
+    const w = placedHere(f, 'findings');
+    if (w) put(f.file, w, f.source === 'github' && w.how !== 'own' && w.line !== f.line ? { ...f, movedFrom: f.line, movedTo: w.line } : f, 'findings');
   }
-  for (const t of threadList()) if (t.anchor?.kind === 'line' && t.anchor.commit === c.sha) {
-    if (!byFile.has(t.anchor.path)) byFile.set(t.anchor.path, new Map());
-    const m = byFile.get(t.anchor.path); if (!m.has(t.anchor.end)) m.set(t.anchor.end, []); m.get(t.anchor.end).push(t);
+  for (const t of threadList()) if (t.anchor?.kind === 'line') {
+    const w = placedHere(t, 'threads');
+    if (w) put(t.anchor.path, w, t, 'threads');
   }
+  const looseOutdated = [...outdated.entries()].filter(([path]) => !c.files.some((x) => x.path === path)).flatMap(([, v]) => v);
   const files = c.files.map((file, k) => {
     const key = `c${c.sha}-${file.path}`;
     const whole = S.wholeFile[key];
@@ -1518,17 +1577,18 @@ function commitView(i, sha) {
           h('a', { href: fileUrl(c.sha, file.path), target: '_blank', rel: 'noopener' }, 'File at commit ↗'),
           S.canEdit ? h('label', { style: 'display: flex; gap: 6px; align-items: center; min-height: 32px' },
             h('input', { type: 'checkbox', checked: viewed, onchange: () => toggleViewed(file, c.sha) }), 'Viewed') : null)),
+      (outdated.get(file.path) || []).map(outdatedCard),
       viewed ? null : file.patch || whole ? codeTable(ctx, rows) : h('p', { class: 'muted pad', style: 'margin: 0' }, 'No text diff (binary or too large to show).'));
   });
   const n = S.data.commits.length;
   const label = sha ? `Rewritten commit ${short(c.sha)}` : `Commit ${i} of ${n}`;
   const chips = c.files.length > 3 ? h('div', { class: 'filechips', 'aria-label': 'Files in this commit' },
     c.files.map((file, k) => {
-      const notes = [...(byFile.get(file.path)?.values() || [])].flat().length;
+      const notes = [...(byFile.get(file.path)?.values() || [])].flat().length + (outdated.get(file.path)?.length || 0);
       return h('button', { title: file.path, onclick: () => document.getElementById(`file-${k}`)?.scrollIntoView({ block: 'start' }) },
         file.path.split('/').pop(), notes ? h('b', {}, String(notes)) : null);
     })) : null;
-  const dropped = list().filter((f) => f.commit === c.sha && isDropped(f));
+  const dropped = list().filter((f) => placedHere(f, 'findings') && isDropped(f));
   const snap = S.snapshot;
   const prevC = sha ? null : S.data.commits[i - 2], nextC = sha ? null : S.data.commits[i];
   return [crumbs([label], !sha && i > 1 && `#commit-${i - 1}`, !sha && i < n && `#commit-${i + 1}`), ...banners(),
@@ -1543,6 +1603,7 @@ function commitView(i, sha) {
         h('pre', { class: 'mono', style: 'margin: 8px 0 0; white-space: pre-wrap; font-size: 13px; color: var(--fg-2)' }, c.message.split('\n').slice(1).join('\n').trim() || '(no message body)'))),
     chips,
     S.canEdit ? h('p', { class: 'muted', style: 'margin: 0; font-size: 13px' }, 'Click a line number to comment on it or ask Claude; shift-click another to cover a range.') : null,
+    looseOutdated.map(outdatedCard),
     ...files,
     dropped.length ? h('details', { class: 'card pad' },
       h('summary', {}, `${dropped.length} dropped on this commit `, h('span', { class: 'muted', style: 'font-weight: 400' }, 'kept with the reason, so you can bring one back')),
@@ -1649,9 +1710,10 @@ function replier(f) {
   return [...(g.replies || []).map((r) => r.author), g.author || f.author].filter((a) => a && a !== me)[0] || null;
 }
 function toCheckWhere(f) {
-  const i = commitIndex(f.commit);
-  const at = i >= 0 ? `commit ${i + 1}` : rewrittenOf(f.commit) ? 'rewritten commit' : null;
-  const file = f.file ? h('span', { class: 'mono', title: f.file }, `${f.file.split('/').pop()}${f.line ? `:${f.line}` : ''}`) : null;
+  const w = whereNow(f, 'findings');
+  const i = commitIndex(w.commit);
+  const at = i >= 0 ? `commit ${i + 1}` : w.outdated ? 'outdated' : null;
+  const file = f.file ? h('span', { class: 'mono', title: f.file }, `${f.file.split('/').pop()}${w.line ? `:${w.line}` : ''}`) : null;
   return at || file ? h('span', {}, at, at && file ? ' ' : null, file) : null;
 }
 function toCheckRow(f, other) {
@@ -1683,8 +1745,21 @@ function toCheckCard(f, line, ...actions) {
     h('div', { class: 'stack' }, h('a', { class: 'tc-title', href: `#finding-${f.id}` }, f.subject || '(no subject)'), h('span', { class: 'tc-sub' }, line)),
     actions);
 }
+function outdatedItems() {
+  const lost = (item, collection) => { const w = whereNow(item, collection); return !w.commit && w.outdated ? [{ item, collection, w }] : []; };
+  return [
+    ...list().filter((f) => f.decision !== 'dropped' && stateOf(f) !== 'done').flatMap((f) => lost(f, 'findings')),
+    ...threadList().filter((t) => t.status !== 'resolved' && ['line', 'finding'].includes(t.anchor?.kind)).flatMap((t) => lost(t, 'threads'))];
+}
+function outdatedRow({ item, collection, w }) {
+  const title = collection === 'findings' ? h('a', { class: 'tc-title', href: `#finding-${item.id}` }, item.subject || '(no subject)') : h('span', { class: 'tc-title' }, itemSubject(item, collection) || '(no text)');
+  return h('div', { class: 'card tc-card' },
+    h('div', { class: 'stack' }, title,
+      h('span', { class: 'tc-sub' }, dotted(collection === 'findings' ? item.id : 'question', collection === 'findings' ? item.label : null, h('a', { href: `#rewritten-${w.from}` }, `was on ${short(w.from)}`)))));
+}
 function toCheckView() {
   const g = toCheckSplit();
+  const lost = outdatedItems();
   const button = (label, cls, fn) => (S.canEdit ? h('button', { class: `btn ${cls}`.trim(), onclick: fn }, label) : null);
   return [crumbs(['To check']), ...banners(),
     h('section', { class: 'stack', style: 'gap: 10px' },
@@ -1696,6 +1771,8 @@ function toCheckView() {
       g.waiting.map((f) => toCheckCard(f, dotted(f.id, `posted ${fmtTime(S.gh[f.id]?.created_at)}`), button('Mark done', '', () => markDone(f)))),
       h('h2', { style: 'margin-top: 10px' }, `Drafts · ${g.draft.length}`),
       g.draft.map((f) => toCheckCard(f, dotted(f.id, f.label))),
+      lost.length ? [h('h2', { style: 'margin-top: 10px' }, `Outdated · ${lost.length}`),
+        h('p', { class: 'muted', style: 'margin: 0; font-size: 13px' }, 'The code these were on is gone and nothing in the pull request matches it.'), lost.map(outdatedRow)] : null,
       h('details', { style: 'margin-top: 10px' }, h('summary', { style: 'font-size: 17px' }, `Done · ${g.done.length}`),
         h('div', { class: 'stack', style: 'gap: 8px; margin-top: 8px' }, g.done.map((f) => {
           const gh = S.gh[f.id] || {}, at = doneMoment(f, gh), agreed = f.call?.verdict === 'agree';
@@ -1724,9 +1801,10 @@ function render() {
   if (hash.startsWith('finding-')) {
     view = findingView(hash.slice(8));
     nav.finding = hash.slice(8);
-    const f = S.findings[nav.finding];
-    if (f && commitIndex(f.commit) >= 0) nav.commit = commitIndex(f.commit) + 1;
-    else if (f && rewrittenOf(f.commit)) nav.rewritten = f.commit;
+    const f = S.findings[nav.finding] && { id: nav.finding, ...S.findings[nav.finding] };
+    const at = f && placedCommit(f);
+    if (at && commitIndex(at) >= 0) nav.commit = commitIndex(at) + 1;
+    else if (at && rewrittenOf(at)) nav.rewritten = at;
   } else if (hash.startsWith('rewritten-')) {
     nav.rewritten = hash.slice(10);
     view = commitView(null, nav.rewritten);
@@ -1785,6 +1863,7 @@ async function boot() {
   db.collection('assess').onSnapshot((snap) => { S.assess = Object.fromEntries(snap.docs.map((d) => [d.id, settle(`assess/${d.id}`, d.data())])); soon(); }, onErr);
   db.collection('gh_reply').onSnapshot((snap) => { S.ghReply = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
   db.collection('walk').onSnapshot((snap) => { S.walk = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
+  db.collection('place').onSnapshot((snap) => { S.place = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
   db.collection('check').onSnapshot((snap) => { S.check = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
   db.collection('repro').onSnapshot((snap) => { S.repro = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
   db.collection('viewed').onSnapshot((snap) => { S.viewed = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
