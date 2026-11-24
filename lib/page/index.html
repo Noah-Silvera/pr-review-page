@@ -205,6 +205,26 @@ a { color: var(--accent); } a:hover { color: var(--accent-ink); }
 .ov-read { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; background: var(--ask-bg); color: var(--fg); border: 1px solid color-mix(in srgb, var(--ask-ink) 22%, transparent); }
 .ov-read > svg { flex: none; margin-top: 3px; color: var(--ask-ink); }
 .ov-read strong { color: var(--ask-ink); }
+.pr-bar-row { display: flex; align-items: center; gap: 12px; }
+.pr-bar { flex: 1 1 0; min-width: 0; display: flex; gap: 3px; height: 6px; }
+.pr-seg { min-width: 6px; border-radius: 3px; }
+.pr-seg.review, .pr-sq.review { background: var(--final-ink); }
+.pr-seg.posted, .pr-sq.posted { background: var(--accent); }
+.pr-seg.parked, .pr-sq.parked { background: var(--park-ink); }
+.pr-seg.dropped, .pr-sq.dropped { background: color-mix(in srgb, var(--dismiss-ink) 45%, var(--surface)); }
+.pr-seg.open, .pr-sq.open { background: var(--line); }
+.pr-bar-n { flex: none; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pr-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--fg-2); }
+.pr-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.pr-sq { flex: none; width: 10px; height: 10px; border-radius: 2px; }
+.pr-n { flex: none; width: 22px; height: 22px; box-sizing: border-box; border-radius: 50%; border: 1px solid var(--line-strong); display: inline-flex; align-items: center; justify-content: center; font: 600 12px/1 var(--font-ui); }
+.pr-n.start { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.pr-n.done { background: var(--final-ink); border-color: var(--final-ink); color: var(--final-bg); }
+.pr-done { color: var(--muted); }
+.pr-start { font-size: 12px; font-weight: 600; color: var(--accent); }
+.pr-badge { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; background: var(--park-bg); color: var(--park-ink); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.pr-link { overflow: hidden; }
+.pr-ch { justify-content: flex-start; gap: 8px 10px; }
 .mono { font-family: var(--font-code); }
 .muted { color: var(--muted); }
 h1 { margin: 0; font-size: 24px; line-height: 1.25; font-weight: 700; text-wrap: balance; }
@@ -460,11 +480,15 @@ function textAt(sha, path) {
 function headText(path) { const f = S.data?.head.files.find((x) => x.path === path); return f?.blob ? S.data.blobs[f.blob] : null; }
 function baseText(path) { const f = S.data?.head.files.find((x) => x.path === path); return f?.base_blob ? S.data.blobs[f.base_blob] : null; }
 
+let frame = null;
 function list() {
+  if (frame?.list) return frame.list;
   const at = (f) => { const i = commitIndex(whereNow(f, 'findings').commit); return i >= 0 ? i : Infinity; };
   const line = (f) => whereNow(f, 'findings').line || f.line || 0;
-  return Object.entries(S.findings).map(([id, f]) => ({ id, ...f }))
+  const out = Object.entries(S.findings).map(([id, f]) => ({ id, ...f }))
     .sort((a, b) => at(a) - at(b) || String(a.file).localeCompare(String(b.file)) || line(a) - line(b));
+  if (frame) frame.list = out;
+  return out;
 }
 const reviewCount = () => list().filter((f) => ['pending', 'queued', 'leaving'].includes(status(f).key)).length;
 function ghState(f) { return S.gh[f.id]?.state || 'none'; }
@@ -1085,7 +1109,8 @@ function banners() {
   const snap = S.snapshot;
   if (snap && snap.head_sha && snap.head_sha !== pr().head_sha)
     out.push(h('div', { class: 'banner' }, `New commits since this review was built (head is now ${short(snap.head_sha)}). Code here shows ${short(pr().head_sha)}; ask Claude to rebuild.`));
-  for (const p of snap?.problems || []) out.push(h('div', { class: 'banner' }, p));
+  const lacking = (p) => Object.keys(S.findings).some((id) => p.startsWith(`${id}: `) && incomplete({ id, ...S.findings[id] }));
+  for (const p of snap?.problems || []) if (!lacking(p)) out.push(h('div', { class: 'banner' }, p));
   if (!S.canEdit && S.db) out.push(h('div', { class: 'banner info' }, 'You can view this review. Only editors can change findings.'));
   if (!S.db) out.push(h('div', { class: 'banner' }, 'The findings store is not reachable, so findings cannot load.'));
   return out;
@@ -1114,6 +1139,8 @@ const ICON = {
   unlock: '<rect x="3.5" y="7.2" width="9" height="6.3" rx="1.5"/><path d="M5.6 7.2V5.3a2.4 2.4 0 0 1 4.6-.9"/>',
   bookmark: '<path d="M12.5 14 8 10.7 3.5 14V3.7a1.2 1.2 0 0 1 1.2-1.2h6.6a1.2 1.2 0 0 1 1.2 1.2z"/>',
   restore: '<path d="M3 8a5 5 0 1 0 1.6-3.7L3 6M3 2.7V6h3.3"/>',
+  warn: '<path d="M8 2.5 14.2 13H1.8z"/><path d="M8 6.8v2.9M8 11.5v.1"/>',
+  check: '<path d="M3.8 8.4 6.6 11.2 12.2 5"/>',
   file: '<path d="M9.5 2H4.5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V5.5z"/><path d="M9.5 2v3.5H13"/>',
 };
 const ICON_LABEL = { finalized: 'finalized', review: 'in your review', single: 'on its own', parked: 'parked', dropped: 'dropped', resolved: 'resolved', reply: 'new reply' };
@@ -1178,7 +1205,12 @@ function toCheckGroups(findings, gh, checks, viewer, myReplies) {
   }
   return out;
 }
-const toCheckSplit = () => toCheckGroups(list(), S.gh, S.check, S.snapshot?.viewer, myPostedReplies);
+const toCheckSplit = () => {
+  if (frame?.toCheck) return frame.toCheck;
+  const out = toCheckGroups(list(), S.gh, S.check, S.snapshot?.viewer, myPostedReplies);
+  if (frame) frame.toCheck = out;
+  return out;
+};
 const toCheckCount = () => { const g = toCheckSplit(); return g.mine.length + g.others.length; };
 const awaitingCall = (f) => { const c = S.check[f.id]; return c && c.head !== f.call?.head ? c : null; };
 const SHORT_VERDICT = { fixed: 'fixed', partly: 'partly', not_fixed: 'not fixed', looks_fixed: 'looks fixed', looks_not_fixed: 'looks not fixed', conflict: 'conflict', cant_tell: "can't tell", checked_in_diff: 'checked in diff' };
@@ -1223,6 +1255,7 @@ function mark(f) {
   return { icon, amber, lock, dropped: st === 'dropped', state, pill: statePill(f, state), lacking, needs, tip: `${status(f).text}${lock ? ' · finalized' : ''}${lacking ? ' · incomplete: no reproduction' : ''}${needs ? ` · ${NEEDS_COMMENT.toLowerCase()}` : ''}` };
 }
 function sideComments() {
+  if (frame?.side) return frame.side;
   const by = new Map();
   const add = (w, item) => { if (w.outdated && !w.commit) return; const i = commitIndex(w.commit); const slot = i >= 0 ? i : -1; if (!by.has(slot)) by.set(slot, []); by.get(slot).push({ ...item, outdated: w.outdated }); };
   for (const f of list()) {
@@ -1233,6 +1266,7 @@ function sideComments() {
     const w = whereNow(t, 'threads');
     add(w, { href: t.anchor.kind === 'finding' ? `#finding-${t.anchor.finding_id}` : commitHref(w.commit) || '#', kind: 'ask', ask: t.status, text: String(t.messages?.[0]?.text || '').split('\n')[0].slice(0, 120), title: `Your question · ${ASK_STATE[t.status]?.title || t.status}` });
   }
+  if (frame) frame.side = by;
   return by;
 }
 const ASK_STATE = {
@@ -1269,12 +1303,17 @@ function toggleHandled(slot) {
   saveLocal(handledKey(), JSON.stringify([...open]));
   render();
 }
+const kindDot = (x) => h('span', { class: `dot ${x.kind}${x.who && !x.bot && !['issue', 'suggestion', 'question', 'praise'].includes(x.kind) ? ' who' : ''}`, style: x.who && !x.bot ? `--hue: ${Math.round(humanHue(x.who))}` : '', 'aria-hidden': 'true' });
+function firstDots(slot) {
+  const seen = new Map();
+  for (const x of (sideComments().get(slot) || []).filter((y) => y.state !== 'done')) { const k = x.who && !x.bot ? `who:${x.who}` : x.kind; if (!seen.has(k)) seen.set(k, x); }
+  return [...seen.values()].slice(0, 3);
+}
 function sidebar(active) {
   const by = sideComments();
-  const dot = (x) => h('span', { class: `dot ${x.kind}${x.who && !x.bot && !['issue', 'suggestion', 'question', 'praise'].includes(x.kind) ? ' who' : ''}`, style: x.who && !x.bot ? `--hue: ${Math.round(humanHue(x.who))}` : '', 'aria-hidden': 'true' });
   const item = (x) => h('a', { class: `side-f${x.blocking ? ' blk' : ''}${x.parked ? ' parked' : ''}${x.dropped ? ' dropped' : ''}${x.outdated ? ' outdated' : ''}`, href: x.href, title: `${x.title}: ${x.who ? `@${x.who}: ` : ''}${x.text}`, 'aria-current': x.id && x.id === active.finding ? 'true' : null },
     h('span', { class: `side-g${x.amber ? ' amber' : ''}`, 'aria-hidden': 'true' }, x.lock ? svgIcon('finalized', 11) : null, x.icon ? svgIcon(x.icon) : null),
-    dot(x),
+    kindDot(x),
     h('span', { class: 's' }, x.lacking ? h('span', { style: 'color: var(--edit); font-weight: 700', 'aria-hidden': 'true' }, '! ') : null, x.who ? [h('span', { class: x.bot ? 'who-bot' : 'who-human', style: x.bot ? '' : `--hue: ${Math.round(humanHue(x.who))}` }, `@${x.who}`), `: ${x.text}`] : x.text),
     x.ask && ASK_STATE[x.ask] ? h('span', { class: `pill sm ${ASK_STATE[x.ask].cls}` }, ASK_STATE[x.ask].pill) : null,
     x.pill ? h('span', { class: `pill sm ${x.pill.cls}` }, x.pill.text) : null,
@@ -1293,11 +1332,6 @@ function sidebar(active) {
           counts.map(([k, n]) => h('span', { class: 'ic', title: `${n} ${ICON_LABEL[k]}` }, svgIcon(k, 11), String(n))),
           done.some((x) => x.amber) ? h('span', { class: 'sync-dot', title: 'Changes on the next sync' }) : null)),
       open ? done.map(item) : null];
-  };
-  const dots = (slot) => {
-    const seen = new Map();
-    for (const x of (by.get(slot) || []).filter((y) => y.state !== 'done')) { const k = x.who && !x.bot ? `who:${x.who}` : x.kind; if (!seen.has(k)) seen.set(k, x); }
-    return [...seen.values()].slice(0, 3);
   };
   const count = (slot) => {
     const items = by.get(slot) || [];
@@ -1326,10 +1360,10 @@ function sidebar(active) {
       const isOpen = active.commit === i + 1;
       const items = by.get(i) || [];
       const own = items.filter((x) => !x.who), ext = items.filter((x) => x.who), files = c.files || [];
-      const ds = isOpen ? [] : dots(i);
+      const ds = isOpen ? [] : firstDots(i);
       return [
         h('a', { class: `side-c${ds.length ? ' has-dots' : ''}`, href: `#commit-${i + 1}`, 'aria-current': isOpen ? 'page' : null },
-          h('span', { class: 'n' }, String(i + 1)), h('span', { class: 'tt' }, c.title, pushChip(c)), ds.length ? h('span', { class: 'side-dots', 'aria-hidden': 'true' }, ds.map(dot)) : null, count(i)),
+          h('span', { class: 'n' }, String(i + 1)), h('span', { class: 'tt' }, c.title, pushChip(c)), ds.length ? h('span', { class: 'side-dots', 'aria-hidden': 'true' }, ds.map(kindDot)) : null, count(i)),
         isOpen && own.length ? [h('p', { class: 'side-sec' }, 'Findings'), group(own, slotKey(i))] : null,
         isOpen && ext.length ? [h('p', { class: 'side-sec' }, 'External findings'), group(ext, `${slotKey(i)}:ext`)] : null,
         isOpen && files.length ? [h('p', { class: 'side-sec' }, 'Files'), files.map((file, k) => h('button', { class: 'side-file', type: 'button', title: file.path,
@@ -1354,7 +1388,7 @@ const VERDICT_CLS = { addressed: 'chip-fixed', partly: 'chip-partly', 'pushed ba
 const checksAtHead = (head) => head ? Object.values(S.check).filter((c) => c && c.head === head) : [];
 function roundView(n) {
   const r = Object.values(S.rounds).find((x) => x && Number(x.round) === n);
-  if (!r) return [crumbs([]), h('div', { class: 'card pad empty' }, 'No such round in this review. ', h('a', { href: '#' }, 'Back to the first commit'))];
+  if (!r) return [crumbs([]), h('div', { class: 'card pad empty' }, 'No such round in this review. ', h('a', { href: '#commit-1' }, 'Back to the first commit'))];
   const c = r.counts || {};
   const parts = [['addressed', 'addressed'], ['partly', 'partly'], ['pushed_back', 'pushed back'], ['question', 'asking you'], ['untouched', 'untouched'], ['outdated', 'outdated'], ['new_findings', 'new findings']]
     .filter(([k]) => c[k]).map(([k, label]) => `${c[k]} ${label}`);
@@ -1565,7 +1599,7 @@ function showAsk(f) {
 }
 function findingView(id) {
   const f = S.findings[id] ? list().find((x) => x.id === id) : null;
-  if (!f) return [crumbs([]), h('div', { class: 'card pad empty' }, 'That finding is not in this review. ', h('a', { href: '#' }, 'Back to the first commit'))];
+  if (!f) return [crumbs([]), h('div', { class: 'card pad empty' }, 'That finding is not in this review. ', h('a', { href: '#commit-1' }, 'Back to the first commit'))];
   const st = status(f);
   const gh = S.gh[id];
   const locked = st.key === 'posted' || f.source === 'github' || !S.canEdit || !!f.finalized;
@@ -2014,7 +2048,7 @@ function actionRow(f, st) {
 
 function commitView(i, sha, range) {
   const c = sha ? rewrittenOf(sha) : S.data.commits[i - 1];
-  if (!c) return [crumbs([]), h('div', { class: 'card pad empty' }, 'No such commit in this PR. ', h('a', { href: '#' }, 'Back to the first commit'))];
+  if (!c) return [crumbs([]), h('div', { class: 'card pad empty' }, 'No such commit in this PR. ', h('a', { href: '#commit-1' }, 'Back to the first commit'))];
   const verdict = (S.meta?.commits || []).find((m) => m.sha === c.sha)?.verdict;
   const byFile = new Map();
   const outdated = new Map();
@@ -2140,7 +2174,6 @@ function reviewView() {
   const postNow = all.filter((f) => status(f).key === 'post_now');
   const parked = all.filter((f) => status(f).key === 'parked');
   const parkedCount = all.filter((f) => f.parked && ghState(f) !== 'posted').length;
-  const finalizable = all.filter((f) => f.decision !== 'dropped' && ghState(f) !== 'posted' && f.source !== 'github');
   const unproven = [...inReview, ...postNow].filter(incomplete);
   const includeAll = () => {
     const ready = parked.filter((f) => written(f.body));
@@ -2158,33 +2191,84 @@ function reviewView() {
     h('input', { type: 'radio', name: 'r-event', id: `r-${value}`, value, checked: ev === value, disabled: !S.canEdit || waiting,
       onchange: () => writeSubmit('review/submit', { event: value }) }), h('strong', {}, title));
   const submitDisabled = !S.canEdit || waiting || (!inReview.length && !replies.length && !(sub.body || '').trim() && ev === 'COMMENT');
+  const p = pr();
+  const ticket = /^\[([A-Z][A-Z0-9]*-\d+)\]\s*/.exec(p.title || '');
+  const title = ticket ? p.title.slice(ticket[0].length) : p.title;
+  const meta = [p.author ? `@${p.author}` : null, ticket?.[1], `${S.data.commits.length} ${S.data.commits.length === 1 ? 'commit' : 'commits'}`].filter(Boolean).join(' · ');
+  const bucketOf = (f) => {
+    const k = status(f).key;
+    if (['pending', 'queued', 'post_now'].includes(k)) return 'review';
+    if (['posted', 'external'].includes(k)) return 'posted';
+    if (k === 'parked' || (k === 'leaving' && f.parked)) return 'parked';
+    if (k === 'dropped' || (k === 'leaving' && f.decision === 'dropped')) return 'dropped';
+    return 'open';
+  };
+  const own = all.filter((f) => !theirs(f));
+  const buckets = { review: [], posted: [], parked: [], dropped: [], open: [] };
+  own.forEach((f) => buckets[bucketOf(f)].push(f));
+  const BUCKET_TEXT = [['review', 'in your review'], ['posted', 'posted'], ['parked', 'parked'], ['dropped', 'dismissed'], ['open', 'to decide']];
+  const outcome = own.length ? h('div', { class: 'stack', style: 'gap: 8px' },
+    h('div', { class: 'pr-bar-row' },
+      h('div', { class: 'pr-bar', role: 'img', 'aria-label': BUCKET_TEXT.map(([k, t]) => `${buckets[k].length} ${t}`).join(', ') },
+        BUCKET_TEXT.filter(([k]) => buckets[k].length).map(([k]) => h('span', { class: `pr-seg ${k}`, style: `flex: ${buckets[k].length}` }))),
+      h('span', { class: 'pr-bar-n' }, `${own.length - buckets.open.length}/${own.length}`)),
+    h('div', { class: 'pr-legend' },
+      BUCKET_TEXT.filter(([k]) => k === 'open' || buckets[k].length).map(([k, t]) => h('span', {}, h('span', { class: `pr-sq ${k}`, 'aria-hidden': 'true' }), `${buckets[k].length} ${t}`)))) : null;
+  const chev = () => h('span', { class: 'ov-chev', 'aria-hidden': 'true' }, svgIcon('chevron', 14));
+  const noRepro = () => h('span', { class: 'pr-badge', title: INCOMPLETE_TIP }, svgIcon('warn', 12), 'No reproduction');
+  const items = (i) => sideComments().get(i) || [];
+  const startAt = S.data.commits.findIndex((c, i) => items(i).some((x) => x.state !== 'done'));
+  const commitRows = S.data.commits.map((c, i) => {
+    const its = items(i);
+    const done = its.length > 0 && its.every((x) => x.state === 'done');
+    const ds = firstDots(i);
+    return h('a', { class: 'ov-row pr-row', href: `#commit-${i + 1}` },
+      done ? h('span', { class: 'pr-n done', 'aria-label': 'All handled' }, svgIcon('check', 14)) : h('span', { class: `pr-n${i === startAt ? ' start' : ''}` }, String(i + 1)),
+      h('span', { class: 'ov-main' }, h('span', { class: `ov-t${done ? ' pr-done' : ''}` }, c.title), i === startAt ? h('span', { class: 'pr-start' }, 'Start here') : null),
+      ds.length ? h('span', { class: 'ov-dots', 'aria-hidden': 'true' }, ds.map(kindDot)) : null,
+      chev());
+  });
+  const pushes = pushList();
+  const checkCount = toCheckCount();
+  const linkRow = (href, text) => h('a', { class: 'card ov-row pr-row pr-link', href }, h('span', { class: 'ov-main' }, h('span', { class: 'ov-t' }, text)), chev());
+  const findRow = (f, badge) => h('a', { class: 'ov-row pr-row', href: `#finding-${f.id}` }, kindDot({ kind: f.label }),
+    h('span', { class: 'ov-main' }, h('span', { class: 'ov-t' }, f.subject), badge && incomplete(f) ? h('span', {}, noRepro()) : null), chev());
+  const block = (name, list, body, head) => list.length ? h('section', { class: 'ov' }, head || h('h3', { class: 'eyebrow' }, `${name} · ${list.length}`), body) : null;
+  const rowsOf = (list, badge) => h('div', { class: 'card ov-list' }, list.map((f) => findRow(f, badge)));
+  const lists = [
+    block('To decide', buckets.open, rowsOf(buckets.open)),
+    block('In your review', inReview, inReview.map((f) => h('article', { class: 'card' },
+      h('div', { class: 'code-head pr-ch' }, kindDot({ kind: f.label }),
+        h('span', { class: 'pathcut mono', title: `${f.file}:${S.gh[f.id]?.line || f.line}` }, h('bdi', {}, `${f.file}:${S.gh[f.id]?.line || f.line}`)),
+        h('div', { class: 'row', style: 'margin-left: auto' }, incomplete(f) ? noRepro() : null, f.finalized ? h('span', { class: 'ov-chev', title: 'Finalized' }, svgIcon('finalized', 12)) : null,
+          h('span', { class: `pill ${status(f).cls}` }, status(f).text), h('a', { href: `#finding-${f.id}`, style: 'font-size: 13px' }, 'Edit'),
+          S.canEdit ? h('button', { class: 'btn small', onclick: () => write(`findings/${f.id}`, { decision: 'open', finalized: false, finalized_at: null }) }, 'Remove') : null)),
+      h('div', { class: 'pad' }, mdLite(f.body, f))))),
+    block('Posting on its own', postNow, [h('p', { class: 'muted', style: 'margin: 0' }, 'These go out as single comments, not with the review. Claude shows each in chat before posting.'), rowsOf(postNow, true)]),
+    block('Leaving your review on sync', leaving, rowsOf(leaving)),
+    block('Replies', replies, h('div', { class: 'card pad' },
+      h('ul', { style: 'margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px' }, replies.map((a) => h('li', {},
+        h('a', { href: `#round-${a.round}` }, `Round ${a.round}`), ' · ', String(replyText(a)).split('\n')[0].slice(0, 120)))))),
+    block('Parked', parked, [h('p', { class: 'muted', style: 'margin: 0' }, 'Kept with your edits. They stay out of the review you submit now until you include them.',
+      parked.some((f) => !written(f.body)) ? ` ${parked.filter((f) => !written(f.body)).length} of them have no comment yet: ${WRITE_FIRST}.` : null),
+    h('div', { class: 'card pad' }, h('ul', { style: 'margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px' }, parked.map((f) => h('li', {},
+      h('a', { href: `#finding-${f.id}` }, f.subject), ' ',
+      S.canEdit ? h('button', { class: 'btn quiet small', disabled: !written(f.body), title: written(f.body) ? null : WRITE_FIRST, onclick: () => unpark(f, finalizing()) }, 'Include in this review') : null,
+      written(f.body) ? null : h('span', { class: 'muted', style: 'font-size: 12px' }, ` ${WRITE_FIRST}`)))))],
+    h('div', { class: 'row', style: 'justify-content: space-between' }, h('h3', { class: 'eyebrow' }, `Parked · ${parked.length}`),
+      S.canEdit ? h('button', { class: 'btn small', onclick: includeAll }, 'Include all') : null)),
+  ];
   return [crumbs(['Your review']), ...banners(),
-    h('header', { class: 'stack', style: 'gap: 6px' },
-      h('h1', {}, inReview.length ? `${inReview.length} comment${inReview.length === 1 ? '' : 's'} in your review` : 'Your review is empty'),
-      finalizable.length ? h('p', { class: 'muted', style: 'margin: 0' }, `${finalizable.filter((f) => f.finalized).length} of ${finalizable.length} finalized`) : null,
-      h('p', { class: 'muted', style: 'margin: 0' }, pending ? `A pending review with ${pending.comment_count} comment${pending.comment_count === 1 ? '' : 's'} waits on GitHub; only you can see it.` : 'Nothing is pending on GitHub yet.')),
     h('div', { class: 'split' },
       h('main', {},
-        inReview.length ? inReview.map((f) => h('article', { class: 'card' },
-          h('div', { class: 'code-head' }, h('span', { class: 'mono', style: 'font-size: 13px; overflow-wrap: anywhere; min-width: 0' }, `${f.file}:${S.gh[f.id]?.line || f.line}`),
-            h('div', { class: 'row' }, h('span', { class: `pill ${status(f).cls}` }, status(f).text), h('a', { href: `#finding-${f.id}`, style: 'font-size: 13px' }, 'Edit'),
-              S.canEdit ? h('button', { class: 'btn small', onclick: () => write(`findings/${f.id}`, { decision: 'open', finalized: false, finalized_at: null }) }, 'Remove') : null)),
-          h('div', { class: 'pad' }, mdLite(f.body, f)))) : h('div', { class: 'card pad empty' }, 'Add findings to your review from their pages. ', h('a', { href: '#' }, 'Go to the findings')),
-        replies.length ? h('section', { class: 'card pad stack' }, h('h2', {}, 'Replies in your review'),
-          h('ul', { style: 'margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px' }, replies.map((a) => h('li', {},
-            h('a', { href: `#round-${a.round}` }, `Round ${a.round}`), ' · ', String(replyText(a)).split('\n')[0].slice(0, 120))))) : null,
-        leaving.length ? h('section', { class: 'card pad stack' }, h('h2', {}, 'Leaving your review on sync'), h('ul', { style: 'margin: 0; padding-left: 20px' }, leaving.map((f) => h('li', {}, h('a', { href: `#finding-${f.id}` }, f.subject))))) : null,
-        postNow.length ? h('section', { class: 'card pad stack' }, h('h2', {}, 'Posting on their own'), h('p', { class: 'muted', style: 'margin: 0' }, 'These go out as single comments, not with the review. Claude shows each in chat before posting.'),
-          h('ul', { style: 'margin: 0; padding-left: 20px' }, postNow.map((f) => h('li', {}, h('a', { href: `#finding-${f.id}` }, f.subject))))) : null,
-        parked.length ? h('section', { class: 'card pad stack' },
-          h('div', { class: 'row', style: 'justify-content: space-between' }, h('h2', {}, `Parked for a later review (${parked.length})`),
-            S.canEdit ? h('button', { class: 'btn small', onclick: includeAll }, 'Include all') : null),
-          h('p', { class: 'muted', style: 'margin: 0' }, 'Kept with your edits. They stay out of the review you submit now until you include them.',
-            parked.some((f) => !written(f.body)) ? ` ${parked.filter((f) => !written(f.body)).length} of them have no comment yet: ${WRITE_FIRST}.` : null),
-          h('ul', { style: 'margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px' }, parked.map((f) => h('li', {},
-            h('a', { href: `#finding-${f.id}` }, f.subject), ' ',
-            S.canEdit ? h('button', { class: 'btn quiet small', disabled: !written(f.body), title: written(f.body) ? null : WRITE_FIRST, onclick: () => unpark(f, finalizing()) }, 'Include in this review') : null,
-            written(f.body) ? null : h('span', { class: 'muted', style: 'font-size: 12px' }, ` ${WRITE_FIRST}`))))) : null),
+        h('header', { class: 'stack', style: 'gap: 6px' }, h('h1', {}, title), h('p', { class: 'muted', style: 'margin: 0' }, meta),
+          pending ? h('p', { class: 'muted', style: 'margin: 0' }, `A pending review with ${pending.comment_count} comment${pending.comment_count === 1 ? '' : 's'} waits on GitHub; only you can see it.`) : null),
+        outcome,
+        h('section', { class: 'ov' }, h('h2', { class: 'eyebrow' }, `Commits · ${S.data.commits.length}`), h('div', { class: 'card ov-list' }, commitRows)),
+        checkCount > 0 ? linkRow('#to-check', `To check · ${checkCount}`) : null,
+        pushes.length >= 2 ? linkRow(pushesHref(pushes, pushes.length - 2, pushes.length - 1), `Pushes · ${pushes.length - 1}`) : null,
+        h('h2', {}, 'Your review'),
+        lists.some(Boolean) ? lists : h('div', { class: 'card pad empty' }, 'Add findings to your review from their pages.')),
       h('aside', {},
         h('section', { class: 'card pad stack' },
           h('p', { class: 'eyebrow' }, 'Submit'),
@@ -2493,7 +2577,7 @@ function topBar() {
   const n = reviewCount();
   const sub = [p.author ? `@${p.author}` : null, ticket?.[1]].filter(Boolean).join(' · ');
   const badge = n ? h('span', { class: 'tb-badge', 'aria-hidden': 'true' }, String(n)) : null;
-  const review = { href: '#review', 'aria-current': location.hash === '#review' ? 'page' : null, title: n ? `Your review · ${n}` : 'Your review' };
+  const review = { href: '#review', 'aria-current': ['', '#', '#review'].includes(location.hash) ? 'page' : null, title: n ? `Your review · ${n}` : 'Your review' };
   const back = h('a', { class: 'icbtn', href: '/', title: 'Back to your reviews', 'aria-label': 'Back to your reviews' }, svgIcon('back', 18));
   return h('header', { class: 'topbar' },
     h('div', { class: 'tb-dk' }, back,
@@ -2517,6 +2601,7 @@ function render() {
       h('button', { class: 'btn small', onclick: () => location.reload() }, 'Reload')));
     return;
   }
+  frame = {};
   const hash = location.hash.slice(1);
   const [route, rangeText] = hash.split('~');
   const scroll = window.scrollY;
@@ -2539,12 +2624,11 @@ function render() {
     view = commitView(null, nav.rewritten, parseRange(rangeText));
   } else if (hash.startsWith('changes-')) view = changesView(hash.slice(8));
   else if (hash.startsWith('round-')) view = roundView(parseInt(hash.slice(6), 10));
-  else if (hash === 'review') view = reviewView();
   else if (hash === 'to-check') view = toCheckView();
-  else {
-    nav.commit = hash.startsWith('commit-') ? parseInt(hash.slice(7), 10) : 1;
+  else if (hash.startsWith('commit-')) {
+    nav.commit = parseInt(hash.slice(7), 10);
     view = commitView(nav.commit, null, parseRange(rangeText));
-  }
+  } else view = reviewView();
   const sideScroll = document.getElementById('side')?.scrollTop || 0;
   const closeNav = () => { S.navOpen = false; render(); };
   app.classList.add('full');
@@ -2564,6 +2648,7 @@ function render() {
     if (typed && !el.disabled) { el.value = typed.value; try { el.setSelectionRange(typed.start, typed.end); } catch { /* not a text field */ } }
   }
   window.scrollTo(0, scroll);
+  frame = null;
 }
 for (const query of ['(min-width: 600px)', '(min-width: 1024px)']) window.matchMedia(query).addEventListener('change', render);
 let lastHash = location.hash;
