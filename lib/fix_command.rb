@@ -4,6 +4,7 @@ require 'time'
 require_relative 'commands'
 require_relative 'findings_edit'
 require_relative 'findings_link'
+require_relative 'fix_plan'
 require_relative 'github'
 require_relative 'proof'
 require_relative 'repro_config'
@@ -15,11 +16,13 @@ module GenerateReviewArtifact
   module FixCommand
     Refused = Commands::Refused
 
-    VERBS = %w[walk record].freeze
+    VERBS = %w[walk record plan].freeze
     RESULTS = %w[seen not_seen].freeze
     READINGS = %w[looks_fixed looks_not_fixed cant_tell checked_in_diff].freeze
     WALK_USAGE = 'fix walk <owner/repo/n> <finding-id> --head <sha> --result seen|not_seen --screenshot <image>...'.freeze
     RECORD_USAGE = 'fix record <owner/repo/n> <finding-id> --head <sha> --reading looks_fixed|looks_not_fixed|cant_tell|checked_in_diff --reading-file <file>'.freeze
+
+    PLAN_USAGE = 'fix plan <owner/repo/n> [--head <sha>] [--json]'.freeze
 
     module_function
 
@@ -27,7 +30,28 @@ module GenerateReviewArtifact
       verb, *rest = arguments
       raise ReproUsage, "fix takes one of #{VERBS.join(' ')}" unless VERBS.include?(verb)
 
-      verb == 'record' ? do_record(rest, site, github_for, linker) : do_walk(rest, site)
+      case verb
+      when 'record' then do_record(rest, site, github_for, linker)
+      when 'plan' then do_plan(rest, site)
+      else do_walk(rest, site)
+      end
+    end
+
+    def do_plan(rest, site)
+      head = nil
+      json = false
+      OptionParser.new do |o|
+        o.on('--head SHA') { head = it }
+        o.on('--json') { json = true }
+      end.parse!(rest)
+      raise ReproUsage, PLAN_USAGE unless rest.size == 1
+
+      key = rest.first
+      plan = FixPlan.plan(site, key, resolve(site, key, head))
+      json ? puts(FixPlan.json(plan)) : FixPlan.print(plan)
+      0
+    rescue OptionParser::ParseError => e
+      raise ReproUsage, "#{e.message}. #{PLAN_USAGE}"
     end
 
     def do_walk(rest, site)
@@ -160,6 +184,7 @@ module GenerateReviewArtifact
 
     def resolve(site, key, given)
       page = JSON.parse(site.file(key, 'review-data.json') || raise(Refused, "no review-data.json on #{key}; publish the page first"))
+      given ||= page.dig('head', 'sha') || raise(Refused, "no head in review-data.json on #{key}")
       shas = [*Array(page['commits']).map { it['sha'] }, page.dig('head', 'sha')].compact.uniq
       matches = shas.select { it == given || (given.size >= 7 && it.start_with?(given)) }
       raise Refused, "#{given} is not one of the PR's commits (give at least 7 characters of one)" if matches.empty?

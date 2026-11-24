@@ -24,3 +24,17 @@
 - The walk rung is `fixwalk/<id>` only when its `head` is the resolved head, else `none`.
 - `check/<id>` holds the latest check only; a new `fix record` replaces it.
 - It refuses dropped findings, GitHub comments, findings resolved on GitHub (resolved stays resolved) and a reading that does not fit the finding's `behavior_claim`. A finding with no `behavior_claim` (a page built before it existed) takes either reading, and the reading says which it is.
+
+## What `fix plan` decides
+
+`FixPlan.plan` (`fix_plan.rb`) lists, for one head, the findings still to check and the one command to run for each, so the session never picks the order. It skips dropped findings, praise, `source: github` and findings resolved on GitHub. The first match wins:
+
+1. **A `check/<id>` at the head exists:** done and not listed, except: a fix walk at the head that the check does not include (its walk rung is `none` or `not_needed`, so it was recorded before the walk) is `read` again; and a `conflict` decided by spec and reading with no fix walk at the head, steps present and the review app running the head: `walk`, because a walk is the only proof left that can settle it.
+2. **No behaviour claim (`behavior_claim == false`):** `read`. Nothing to run.
+3. **Spec-capable (reproduced, not a removal repro, `expect.subject == fail`) and no fix check at the head:** `spec`. The strongest rung comes first.
+4. **No repro of any kind, behaviour, `tag == blocking`:** `write-repro`. Only blocking findings earn the cost, and any record (even `not_reproduced` or `not_attempted`) means someone already tried: move on.
+5. **A decisive fix check at the head (`fixed`, `partly`, `not_fixed`):** `read`. The spec decided; a walk adds nothing unless the reading disagrees, which rule 1 catches next round.
+6. **Reproduction steps, a review app running the head and no fix walk at the head:** `walk`.
+7. **Otherwise:** `read`.
+
+`read` is always last because every finding gets a recorded verdict, and `fix record` is what writes it. A missing `behavior_claim` counts as behaviour. The review app is usable only when `review/meta`'s `pr.review_app` has a `url` and its `sha` is the head.
