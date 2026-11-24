@@ -41,8 +41,7 @@ updating; entries without one need nothing from you.
   check; a reply from someone else, or Reopen, brings it back.
 - A new To check view (header link "To check · N") lists your findings to check with Claude's verdict and what it
   checked, then what you are waiting on, your drafts, and the done ones.
-- A finding you filed with "Back to handled" is waiting again (or to check when a check waits for your call):
-  that button meant you had read the reply, not that the fix was good.
+- A finding you filed with "Back to handled" counts as done until someone else replies or you reopen it.
 - `fix plan` skips done findings, and `fix walk` and `fix record` refuse them until you reopen them. A thread
   resolved on GitHub is done until someone else replies.
 
