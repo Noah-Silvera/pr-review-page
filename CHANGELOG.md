@@ -3,6 +3,15 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.12.0
+
+- A checked finding's page opens on the verdict and what decided it, then the proof ladder as numbered rungs (the
+  spec's examples at the push where the finding was found and at the push it was checked at, the walk's
+  screenshots, Claude's reading), then your call. The finding as written folds below.
+- "Walk it anyway" and "Try writing one" on a rung ask Claude for a stronger proof through a question thread.
+- One chip palette for verdicts and push kinds across the sidebar, To check, the finding page, Pushes and commit
+  tabs, in both themes; the To check view, sidebar, commit view and Pushes page follow the design boards.
+
 ## 0.11.0
 
 - Each sync records the pull request's pushes: when it was opened, every force-push from the GitHub timeline, and a

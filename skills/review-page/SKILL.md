@@ -227,6 +227,8 @@ The proofs, strongest first:
 
 A blocked command ends that proof, as in "Reproduce findings": do not run it another way. Record the check with the proofs you have and name the block in your report.
 
+On the page a checked finding opens on the verdict and the rungs, then the reviewer's call (Agree, Disagree, Ask Claude about this). Two rung buttons are asks, not commands: "Walk it anyway" (the walk was not needed because the spec decided) and "Try writing one" (a non-blocking finding with no repro) each start a question thread on the finding. Answer them in "Questions": run `fix walk` at the head the check names, or write the repro as "Reproduce findings" says, then `fix record` again. The page itself never runs anything.
+
 ## Publishing reproductions
 
 A comment can link the spec and each run instead of quoting the spec. For a finding with a run repro, `sync` previews one commit on a new branch of the PR's repository: the subject commit's tree plus the spec and one `repro-runs/<run>.md` file per run (a removal repro adds a commit with the removal beneath it). Give the finding a title first: `review-page repro edit <key> <id> --title "<title>"` (72 characters at most). The commit message is that title, the claim, a line per run, how to run the spec, and the configured trailers.
