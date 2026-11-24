@@ -3,7 +3,7 @@ require 'optparse'
 require 'time'
 require_relative 'anchor'
 require_relative 'commands'
-require_relative 'findings_reanchor'
+require_relative 'rewritten'
 require_relative 'schema'
 require_relative 'site'
 
@@ -137,7 +137,7 @@ module GenerateReviewArtifact
       raise Refused, "#{id}: #{finding['file']} is not in the PR head" if head.nil?
       raise Refused, "#{id}: #{number} is not a line of #{finding['file']} at the PR head" if Anchor.line_at(head, number).nil?
 
-      text = FindingsReanchor.known_text(page, finding['commit'], finding['file'])
+      text = Rewritten.known_text(page, finding['commit'], finding['file'])
       line = text && Anchor.head_to_commit(head, text, number)
       commit = line ? finding['commit'] : page['head']['sha']
       { 'commit' => commit, 'line' => line || number, 'line_text' => Anchor.line_at(line ? text : head, line || number), 'line_basis' => 'commit', 'line_set' => true }

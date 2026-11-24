@@ -10,6 +10,7 @@ require_relative 'local_terms'
 require_relative 'registry'
 require_relative 'state'
 require_relative 'rewritten'
+require_relative 'findings_place'
 
 module GenerateReviewArtifact
   module Commands
@@ -45,7 +46,7 @@ module GenerateReviewArtifact
 
     def key_for(data) = "#{data['pr']['repo']}/#{data['pr']['number']}"
 
-    def publish(site, dir, github:, replace: false, sync: true, repro_publish: true)
+    def publish(site, dir, github:, replace: false, sync: true, repro_publish: true, place: true)
       build = File.join(dir, 'build')
       files = %w[index.html review-data.json].to_h { [it, File.read(File.join(build, it))] }
       key = key_for(JSON.parse(files['review-data.json']))
@@ -66,6 +67,7 @@ module GenerateReviewArtifact
       site.put_page(key, files, replace:)
       ops = replace_ops(site, key, ops, existing) if replace
       site.write(key, ops) if ops.any?
+      FindingsPlace.apply(site, key, quiet_empty: true) if replace && place
       url = "#{site.page_base}/r/#{key}/"
       File.write(File.join(dir, 'url'), url)
       begin

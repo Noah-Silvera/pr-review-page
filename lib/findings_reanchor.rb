@@ -95,10 +95,10 @@ module GenerateReviewArtifact
         note = ' (line changed; nearest surviving line)'
       end
 
-      sha = commit_for(data['commits'], finding['file'], line)
+      sha = Anchor.commit_for(data['commits'], finding['file'], line)
       return [:left, "left at #{here} (no PR commit touches the file)"] if sha.nil?
 
-      commit_text = known_text(data, sha, finding['file'])
+      commit_text = Rewritten.known_text(data, sha, finding['file'])
       kept = sha == data['head']['sha'] || commit_text == head_text
       line = Anchor.head_to_commit(head_text, commit_text, line) unless commit_text.nil? || kept
       moved = finding.merge('commit' => sha, 'line' => line, 'line_text' => Anchor.line_at(commit_text || head_text, line))
@@ -116,31 +116,13 @@ module GenerateReviewArtifact
     end
 
     def old_file_text(finding, data, github)
-      known = known_text(data, finding['commit'], finding['file'])
+      known = Rewritten.known_text(data, finding['commit'], finding['file'])
       return known if known
       return nil if github.nil? || finding['commit'].to_s.empty?
 
       github.text_at(finding['file'], finding['commit'])
     rescue GitHubError
       nil
-    end
-
-    def known_text(data, sha, path)
-      commit = (Array(data['commits']) + Array(data['rewritten_commits'])).find { it['sha'] == sha }
-      file = commit && commit['files'].find { it['path'] == path }
-      file && file['blob'] && data['blobs'][file['blob']]
-    end
-
-    def commit_for(commits, path, line)
-      touching = commits.select { |commit| commit['files'].any? { it['path'] == path } }
-      cursor = line
-      touching.reverse_each do |commit|
-        patch = commit['files'].find { it['path'] == path }['patch']
-        return commit['sha'] if patch.nil? || Anchor.added_lines(patch).include?(cursor)
-
-        cursor = Anchor.left_line(patch, cursor)
-      end
-      touching.last&.fetch('sha')
     end
   end
 end

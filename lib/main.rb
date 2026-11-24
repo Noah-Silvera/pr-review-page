@@ -20,6 +20,7 @@ require_relative 'findings_merge'
 require_relative 'findings_combine'
 require_relative 'findings_link'
 require_relative 'findings_reanchor'
+require_relative 'findings_place'
 require_relative 'findings_check'
 require_relative 'findings_edit'
 require_relative 'fix_command'
@@ -28,7 +29,7 @@ require_relative 'setup_command'
 
 USAGE = <<~TEXT.freeze
   usage: review-page build --findings <findings.json> [--out <dir>] [--previous <old review-data.json>]
-         review-page publish --dir <dir> | --key <owner/repo/n> [--replace [--no-sync]]
+         review-page publish --dir <dir> | --key <owner/repo/n> [--replace [--no-sync] [--no-place]]
          review-page publish --key <owner/repo/n> --replace --page-only
          review-page sync --key <owner/repo/n> [--out <dir>] [--apply private] [--apply public --confirm <hash>]
          review-page findings from-code-review --input <report.json> --repo <owner/name> --pr <n> --out <findings.json> [--tag blocking|non-blocking|if-minor|deferred]
@@ -37,6 +38,7 @@ USAGE = <<~TEXT.freeze
          review-page findings link --findings <findings.json> --out <findings.json> (--key <owner/repo/n> | --git-dir <dir> --head <sha> --base <sha> [--main <sha>]) [--report <file>]
          review-page findings link --key <owner/repo/n> --page [--dry-run] [--report <file>]
          review-page findings reanchor --key <owner/repo/n> [--dry-run]
+         review-page findings place --key <owner/repo/n> [--dry-run]
          review-page findings check <owner/repo/n> [--json]
          review-page findings edit <owner/repo/n> <finding-id> [--explanation-file <file>] [--impact-file <file>] [--steps-file <file>] [--root-cause-file <file>] [--root-cause-basis proven|traced|hypothesis] [--behavior-claim yes|no] [--line <head line>] [--walked seen|not_seen --head <sha> --screenshot <image>...]
          review-page fix walk <owner/repo/n> <finding-id> --head <sha> --result seen|not_seen --screenshot <image>...
@@ -74,6 +76,7 @@ USAGE = <<~TEXT.freeze
   it re-anchors a finding doc that an older plugin saved on the wrong line of its commit (same commit, other line or line text, no line_basis),
   from the build's line, unless the finding is dropped, finalized, a GitHub comment, edited with findings edit --line, or pending or posted on GitHub, and prints one line for each;
   --no-sync skips the sync.
+  --no-place skips the placement of items on rewritten commits (findings place, below), which --replace otherwise runs after the page is replaced and before the sync.
   publish --replace --page-only swaps only the page code: it renders this version's index.html around the page's live review-data.json
   and writes no doc, so a page built before a findings.json field became required gets the current page without a rebuild.
   sync --key reads the site, compares it with GitHub, applies what --apply allows and writes the db updates back to the
@@ -101,6 +104,7 @@ USAGE = <<~TEXT.freeze
   fix record combines the proofs that a finding was fixed at a head, strongest first, and writes the outcome to check/<id> (the latest check only): the spec re-run from repro run --on fix at that head (fixed, partly, not_fixed, cant_tell, or none when it was not run there), the fix walk at that head (none when it was walked at another head), and your reading of the diff, given as --reading and its text in --reading-file (linked like round record's evidence). A reading is looks_fixed, looks_not_fixed or cant_tell for a finding that claims behaviour, and checked_in_diff for one that does not; the verdict of a finding without a behaviour claim is always checked_in_diff. The spec decides when it ran, else the walk, else the reading; the reading never says fixed on its own (alone the verdict is looks_fixed, looks_not_fixed or cant_tell). A reading against the deciding proof, or a spec and a walk that disagree, is conflict and is never settled: partly never conflicts. --head is the full sha or at least 7 characters of a commit the page lists or its head. It refuses (exit 1) an unknown finding, a dropped one, a GitHub comment, one already resolved on GitHub, a reading that does not match the finding's behaviour claim, an empty reading file, or a head that is not in the PR; an unknown --reading value is a usage error (exit 2). It prints the verdict and what decided it.
   fix plan says which proof to run next for each finding, so the order is never yours to choose: a finding that claims no behaviour gets a reading; a finding whose spec repro can be re-run and has no fix check at the head gets repro run --on fix; a blocking behaviour finding with no repro at all gets one written; a decisive spec check gets a reading; otherwise a fix walk on the review app when it has reproduction steps and the review app runs the head, else a reading. A conflict between the spec and the reading gets a fix walk when it can run. It lists only the findings still to check at that head (--head as in fix record, default the page's head) and skips dropped ones, praise, other people's comments and findings resolved on GitHub; run the command each line names, then plan again until it lists none. --json prints head, review_app and the findings with action, command, url, file, line and subject. Exit 0.
   findings reanchor moves the findings left on rewritten commits, imported GitHub comments included, onto the head's commits after the page was replaced. A line whose text is gone from the head goes to the nearest line that survives, read from the old commit's file (the page's data, else GitHub). It only changes the page, never GitHub; it never moves dropped, finalized or pending findings. Afterwards it drops the rewritten commits (and their texts) no doc on the page mentions any more from the page's review-data.json. --dry-run only prints the plan.
+  findings place says which current commit and line now hold the code of each finding, imported GitHub comment and open question thread whose commit a force-push removed (dropped findings excepted), and writes it as display-only place/<collection>_<id> docs: {item, from, commit, line, outdated, how}. A rewritten commit is paired with the current commit of the same title, else the one whose changed lines overlap most (at least half, and clearly more than the next); the line is looked up there by its text, else at the one line of the PR head with that text and the commit that last touched it (how: paired or blame), else the item is outdated. It never changes an item's own commit or line, and never touches GitHub. Docs whose item is on a current commit or gone are deleted. --dry-run prints the lines and writes nothing.
   checkout up makes a checkout of the pull request head and prints its directory (checkout.json in the state dir records it): review.checkout auto adds a detached worktree from your local checkout of the repo (run it inside that checkout), command runs review.checkout_command and takes the last line of its stdout. Running it again at the same head prints the same directory. checkout finish removes the worktree (auto) or runs review.finish_command and forgets the checkout once its directory is gone (command). Keys: review.checkout, review.checkout_command, review.finish_command, review.skills (config show --repo).
   setup status says what this user still has to do before using the plugin: setup due (nothing set up yet: run the skill's Guided setup), or upgrade due (set up at an older version, and upgrades.json lists keys or settings added since that the user has not set), or nothing due. setup done records this version as set up. Run it first in a session that uses the plugin. While setup or an upgrade is due, every command except setup, config, settings, serve, status and hook exits 4 (blocked) and prints the same list, unless REVIEW_PAGE_UNATTENDED=1.
   hook session-start is for the plugin's SessionStart hook: it reads the hook JSON on stdin, exports REVIEW_PAGE_SESSION_ID to CLAUDE_ENV_FILE and, unless REVIEW_PAGE_UNATTENDED=1, restarts an installed service that the plugin update left stale, announces a setup or upgrade that is due (once per plugin version) and prints what is known about the review whose checkout holds the working directory. It never fails: exit 0, with nothing printed on an error.
@@ -148,6 +152,7 @@ parser = OptionParser.new do |o|
   o.on('--previous FILE') { options[:previous] = it }
   o.on('--replace') { options[:replace] = true }
   o.on('--no-sync') { options[:sync] = false }
+  o.on('--no-place') { options[:place] = false }
   o.on('--page-only') { options[:page_only] = true }
   o.on('--key KEY') { options[:key] = it }
   o.on('--thread ID') { options[:thread] = it }
@@ -192,7 +197,7 @@ begin
       GenerateReviewArtifact::Commands.publish_page(site, options[:key])
     else
       dir = options[:dir] || GenerateReviewArtifact::State.new(options[:key]).dir
-      GenerateReviewArtifact::Commands.publish(site, dir, github: github_for, replace: options[:replace] || false, sync: options[:sync] != false)
+      GenerateReviewArtifact::Commands.publish(site, dir, github: github_for, replace: options[:replace] || false, sync: options[:sync] != false, place: options[:place] != false)
     end
   when 'findings'
     case arguments.shift
@@ -201,6 +206,7 @@ begin
     when 'combine' then GenerateReviewArtifact::FindingsCombine.run(arguments)
     when 'link' then GenerateReviewArtifact::FindingsLink.run(arguments, site:, github_for:)
     when 'reanchor' then GenerateReviewArtifact::FindingsReanchor.run(arguments, site:, github_for:)
+    when 'place' then GenerateReviewArtifact::FindingsPlace.run(arguments, site:)
     when 'check'
       code = GenerateReviewArtifact::FindingsCheck.run(arguments, site:)
       exit code unless code.zero?

@@ -90,6 +90,18 @@ module GenerateReviewArtifact
       follow(head_text, commit_text, line, wanted) || map_line(head_text, commit_text, line)
     end
 
+    def commit_for(commits, path, line)
+      touching = commits.select { |commit| commit['files'].any? { it['path'] == path } }
+      cursor = line
+      touching.reverse_each do |commit|
+        patch = commit['files'].find { it['path'] == path }['patch']
+        return commit['sha'] if patch.nil? || added_lines(patch).include?(cursor)
+
+        cursor = left_line(patch, cursor)
+      end
+      touching.last&.fetch('sha')
+    end
+
     MAP_LIMIT = 4_000_000
 
     def map_line(old_text, new_text, line)

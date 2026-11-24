@@ -1,6 +1,6 @@
 # anchor.rb
 
-Line arithmetic between versions of a file: `map_line` (diff-based), `relocate` (legacy), `follow` and `head_to_commit` (commit-basis docs).
+Line arithmetic between versions of a file: `map_line` (diff-based), `relocate` (legacy), `follow` and `head_to_commit` (commit-basis docs), and `commit_for` (the PR commit that last touches a head line), shared by `findings reanchor` and `placement.rb`.
 
 ## The doc-line invariant
 
