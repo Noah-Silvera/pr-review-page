@@ -6,10 +6,10 @@ class PageFindingTest < Minitest::Test
   PAGE = File.read(File.expand_path('../page/index.html', __dir__))
 
   def extract
-    functions = %w[kindIcon findingChips].map do |name|
+    functions = %w[kindIcon findingChips plainLine firstSentence findingRows reproWhy].map do |name|
       PAGE[/^function #{name}\(.*?^}$/m] or flunk "function #{name}( not found at the start of a line"
     end
-    consts = %w[LABEL_CLS CONFIDENCE].map { |name| PAGE[/^const #{name} = .*$/] or flunk "const #{name} not found" }
+    consts = %w[LABEL_CLS CONFIDENCE isRemoval].map { |name| PAGE[/^const #{name} = .*$/] or flunk "const #{name} not found" }
     [*consts, *functions].join("\n")
   end
 
@@ -38,9 +38,49 @@ class PageFindingTest < Minitest::Test
     assert_equal [['Comment', '', 'nit']], chips('source' => 'github')
   end
 
+  def rows(finding, repro: nil, locked: false, skipped: nil)
+    node("findingRows(#{JSON.generate(finding)}, #{JSON.generate(repro)}, #{locked}, #{JSON.generate(skipped)}).map((r) => [r.key, r.label, r.text])")
+  end
+
+  def test_the_rows_read_impact_reproduction_then_root_cause_in_one_sentence_each
+    finding = { 'label' => 'issue', 'impact' => "Shoppers see the old price. The cache keeps it for an hour.",
+                'root_cause' => "The [touch chain](https://github.com/o/r/blob/abc/a.rb) stops at Variant. Nothing touches Product.",
+                'root_cause_basis' => 'traced', 'reproduction_steps' => '1. Visit the product page' }
+    got = rows(finding, repro: { 'verdict' => 'reproduced', 'level' => 'system' })
+    assert_equal [['impact', 'Impact', 'Shoppers see the old price.'], ['repro', 'Reproduction', 'Reproduced · system spec'],
+                  ['cause', 'Root cause', 'Traced · The touch chain stops at Variant.']], got
+  end
+
+  def test_an_empty_field_leaves_its_row_out
+    assert_equal [['repro', 'Reproduction', 'Not recorded']], rows({ 'label' => 'issue' }, locked: true)
+    assert_equal [['repro', 'Reproduction', 'Not recorded']], rows({ 'label' => 'praise' })
+    assert_equal [['impact', 'Impact', 'Not recorded'], ['repro', 'Reproduction', 'Not recorded']], rows({ 'label' => 'issue' })
+    assert_empty rows({ 'source' => 'github', 'impact' => 'x', 'root_cause' => 'y' })
+  end
+
+  def test_the_reproduction_row_says_how_the_finding_was_checked
+    line = ->(finding, **opts) { rows({ 'label' => 'praise' }.merge(finding), **opts).to_h { |k, _, text| [k, text] }['repro'] }
+    assert_equal 'Walked on the review app · seen', line.({ 'steps_walk' => { 'result' => 'seen' }, 'reproduction_steps' => 'x' })
+    assert_equal 'Steps written', line.({ 'reproduction_steps' => '1. Visit /cart' })
+    assert_equal 'Not attempted · static review', line.({}, skipped: 'static review')
+    assert_equal 'Not attempted · needs a browser', line.({}, repro: { 'verdict' => 'not_attempted', 'reason' => 'needs a browser' })
+    assert_equal 'Not reproduced · request spec', line.({ 'steps_walk' => { 'result' => 'seen' } }, repro: { 'verdict' => 'not_reproduced', 'level' => 'request' })
+  end
+
+  def test_a_proven_root_cause_without_evidence_says_so
+    got = rows({ 'label' => 'praise', 'root_cause' => 'It is cached.', 'root_cause_basis' => 'proven' })
+    assert_equal ['cause', 'Root cause', 'Proven, no evidence here · It is cached.'], got.last
+  end
+
   def test_the_finding_page_keeps_the_fields_behind_edit_details
     assert_includes PAGE, "'Edit details'"
     assert_includes PAGE, 'S.detailsOpen = e.target.open'
     refute_includes PAGE, 'S.fieldsOpen'
+  end
+
+  def test_the_cards_became_rows
+    refute_includes PAGE, 'explainCard'
+    refute_includes PAGE, 'impactCard'
+    assert_includes PAGE, "'aria-expanded': String(open)"
   end
 end

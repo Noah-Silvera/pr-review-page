@@ -105,6 +105,6 @@ class PageProofLadderTest < Minitest::Test
   def test_the_page_renders_the_ladder_for_a_checked_finding_and_drops_the_old_proof_card
     assert_includes PAGE, 'proofSection(f, check, m)'
     refute_includes PAGE, 'function proofCard('
-    assert_includes PAGE, 'S.writtenOpen'
+    refute_includes PAGE, 'S.writtenOpen'
   end
 end

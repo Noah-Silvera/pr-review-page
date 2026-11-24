@@ -34,6 +34,11 @@ class PageSubjectLineTest < Minitest::Test
     assert_equal 'Potential issue in find_by_uid', subject_line(finding)
   end
 
+  def test_heading_hashes_go_but_hashes_inside_names_stay
+    finding = { 'source' => 'github', 'subject' => '<!-- x -->', 'body' => "## `States#scope` rejects #12's params" }
+    assert_equal "States#scope rejects #12's params", subject_line(finding)
+  end
+
   def test_a_claude_finding_keeps_its_subject_as_written
     finding = { 'source' => 'claude', 'subject' => 'The `quote` call does not escape', 'body' => 'Body' }
     assert_equal 'The `quote` call does not escape', subject_line(finding)
