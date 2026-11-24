@@ -68,7 +68,7 @@ class PageProofLadderTest < Minitest::Test
     m = model(finding('tag' => 'blocking'), check)
     assert_equal [false, false, false], m['rungs'].map { |r| r['decides'] }
     assert_equal 'Nothing could decide', m['decidedBy']
-    assert_equal({ 'label' => 'Looks fixed · not proven', 'cls' => 'chip-gone' }, m['verdict'])
+    assert_equal({ 'label' => 'Looks fixed · not proven', 'cls' => 'chip-fixed' }, m['verdict'])
     assert_equal ['Not available', 'Not available', 'Looks fixed · not proven'], m['rungs'].map { |r| r['label'] }
   end
 

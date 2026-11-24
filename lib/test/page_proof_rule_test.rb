@@ -9,8 +9,8 @@ class PageProofRuleTest < Minitest::Test
     'fixed' => ['Fixed', 'chip-fixed'],
     'partly' => ['Partly fixed', 'chip-partly'],
     'not_fixed' => ['Not fixed', 'chip-notfixed'],
-    'looks_fixed' => ['Looks fixed · not proven', 'chip-gone'],
-    'looks_not_fixed' => ['Looks not fixed · not proven', 'chip-gone'],
+    'looks_fixed' => ['Looks fixed · not proven', 'chip-fixed'],
+    'looks_not_fixed' => ['Looks not fixed · not proven', 'chip-notfixed'],
     'checked_in_diff' => ['Checked in the diff', 'chip-gone'],
     'conflict' => ['Conflict · needs you', 'chip-conflict'],
     'cant_tell' => ["Can't tell", 'chip-gone']
