@@ -1,0 +1,391 @@
+{
+  "cases": [
+    {
+      "name": "the same sha is unchanged",
+      "before": [
+        {
+          "sha": "a1",
+          "title": "Add",
+          "files": [
+            {
+              "path": "a.rb",
+              "patch": "@@ -0,0 +1,2 @@\n+one\n+two"
+            }
+          ]
+        }
+      ],
+      "after": [
+        {
+          "sha": "a1",
+          "title": "Add",
+          "files": [
+            {
+              "path": "a.rb",
+              "patch": "@@ -0,0 +1,2 @@\n+one\n+two"
+            }
+          ]
+        }
+      ],
+      "expect": [
+        {
+          "sha": "a1",
+          "title": "Add",
+          "kind": "unchanged",
+          "from": "a1",
+          "plus": 0,
+          "minus": 0
+        }
+      ]
+    },
+    {
+      "name": "a new sha with the same diff is rebased",
+      "before": [
+        {
+          "sha": "a1",
+          "title": "Add",
+          "files": [
+            {
+              "path": "a.rb",
+              "patch": "@@ -0,0 +1,2 @@\n+one\n+two"
+            }
+          ]
+        }
+      ],
+      "after": [
+        {
+          "sha": "a2",
+          "title": "Add",
+          "files": [
+            {
+              "path": "a.rb",
+              "patch": "@@ -0,0 +1,2 @@\n+one\n+two"
+            }
+          ]
+        }
+      ],
+      "expect": [
+        {
+          "sha": "a2",
+          "title": "Add",
+          "kind": "rebased",
+          "from": "a1",
+          "plus": 0,
+          "minus": 0
+        }
+      ]
+    },
+    {
+      "name": "an amended commit is rewritten with the rows only one side has",
+      "before": [
+        {
+          "sha": "a1",
+          "title": "Add",
+          "files": [
+            {
+              "path": "a.rb",
+              "patch": "@@ -0,0 +1,2 @@\n+one\n+two"
+            }
+          ]
+        }
+      ],
+      "after": [
+        {
+          "sha": "a2",
+          "title": "Add",
+          "files": [
+            {
+              "path": "a.rb",
+              "patch": "@@ -1,2 +1,3 @@\n+one\n+three\n-two"
+            }
+          ]
+        }
+      ],
+      "expect": [
+        {
+          "sha": "a2",
+          "title": "Add",
+          "kind": "rewritten",
+          "from": "a1",
+          "plus": 2,
+          "minus": 1
+        }
+      ]
+    },
+    {
+      "name": "a commit with no counterpart is new",
+      "before": [
+        {
+          "sha": "a1",
+          "title": "Add",
+          "files": [
+            {
+              "path": "a.rb",
+              "patch": "@@ -0,0 +1,2 @@\n+one\n+two"
+            }
+          ]
+        }
+      ],
+      "after": [
+        {
+          "sha": "a1",
+          "title": "Add",
+          "files": [
+            {
+              "path": "a.rb",
+              "patch": "@@ -0,0 +1,2 @@\n+one\n+two"
+            }
+          ]
+        },
+        {
+          "sha": "b1",
+          "title": "Other",
+          "files": [
+            {
+              "path": "b.rb",
+              "patch": "@@ -0,0 +1,2 @@\n+x\n+y"
+            }
+          ]
+        }
+      ],
+      "expect": [
+        {
+          "sha": "a1",
+          "title": "Add",
+          "kind": "unchanged",
+          "from": "a1",
+          "plus": 0,
+          "minus": 0
+        },
+        {
+          "sha": "b1",
+          "title": "Other",
+          "kind": "new",
+          "from": null,
+          "plus": 2,
+          "minus": 0
+        }
+      ]
+    },
+    {
+      "name": "a dropped commit leaves no row and its neighbours stay",
+      "before": [
+        {
+          "sha": "a1",
+          "title": "Add",
+          "files": [
+            {
+              "path": "a.rb",
+              "patch": "@@ -0,0 +1,2 @@\n+one\n+two"
+            }
+          ]
+        },
+        {
+          "sha": "b1",
+          "title": "Other",
+          "files": [
+            {
+              "path": "b.rb",
+              "patch": "@@ -0,0 +1,2 @@\n+x\n+y"
+            }
+          ]
+        }
+      ],
+      "after": [
+        {
+          "sha": "a1",
+          "title": "Add",
+          "files": [
+            {
+              "path": "a.rb",
+              "patch": "@@ -0,0 +1,2 @@\n+one\n+two"
+            }
+          ]
+        }
+      ],
+      "expect": [
+        {
+          "sha": "a1",
+          "title": "Add",
+          "kind": "unchanged",
+          "from": "a1",
+          "plus": 0,
+          "minus": 0
+        }
+      ]
+    },
+    {
+      "name": "commits without files compare by title only",
+      "before": [
+        {
+          "sha": "a1",
+          "title": "Add",
+          "files": null
+        },
+        {
+          "sha": "b1",
+          "title": "Gone",
+          "files": null
+        }
+      ],
+      "after": [
+        {
+          "sha": "a2",
+          "title": "Add",
+          "files": null
+        },
+        {
+          "sha": "c1",
+          "title": "Fresh",
+          "files": null
+        }
+      ],
+      "expect": [
+        {
+          "sha": "a2",
+          "title": "Add",
+          "kind": "rewritten",
+          "from": "a1",
+          "plus": null,
+          "minus": null
+        },
+        {
+          "sha": "c1",
+          "title": "Fresh",
+          "kind": "new",
+          "from": null,
+          "plus": null,
+          "minus": null
+        }
+      ]
+    },
+    {
+      "name": "a retitled commit pairs by overlapping changed lines",
+      "before": [
+        {
+          "sha": "a1",
+          "title": "Old title",
+          "files": [
+            {
+              "path": "a.rb",
+              "patch": "@@ -0,0 +1,4 @@\n+a\n+b\n+c\n+d"
+            }
+          ]
+        }
+      ],
+      "after": [
+        {
+          "sha": "a2",
+          "title": "New title",
+          "files": [
+            {
+              "path": "a.rb",
+              "patch": "@@ -0,0 +1,4 @@\n+a\n+b\n+c\n+e"
+            }
+          ]
+        }
+      ],
+      "expect": [
+        {
+          "sha": "a2",
+          "title": "New title",
+          "kind": "rewritten",
+          "from": "a1",
+          "plus": 1,
+          "minus": 1
+        }
+      ]
+    },
+    {
+      "name": "a retitled commit below the overlap threshold is new",
+      "before": [
+        {
+          "sha": "a1",
+          "title": "Old title",
+          "files": [
+            {
+              "path": "a.rb",
+              "patch": "@@ -0,0 +1,4 @@\n+a\n+b\n+c\n+d"
+            }
+          ]
+        }
+      ],
+      "after": [
+        {
+          "sha": "a2",
+          "title": "New title",
+          "files": [
+            {
+              "path": "a.rb",
+              "patch": "@@ -0,0 +1,4 @@\n+a\n+x\n+y\n+z"
+            }
+          ]
+        }
+      ],
+      "expect": [
+        {
+          "sha": "a2",
+          "title": "New title",
+          "kind": "new",
+          "from": null,
+          "plus": 4,
+          "minus": 0
+        }
+      ]
+    },
+    {
+      "name": "two after commits with the same title do not pair by title",
+      "before": [
+        {
+          "sha": "a1",
+          "title": "Same",
+          "files": [
+            {
+              "path": "a.rb",
+              "patch": "@@ -0,0 +1,4 @@\n+a\n+b\n+c\n+d"
+            }
+          ]
+        }
+      ],
+      "after": [
+        {
+          "sha": "a2",
+          "title": "Same",
+          "files": [
+            {
+              "path": "a.rb",
+              "patch": "@@ -0,0 +1,4 @@\n+a\n+b\n+c\n+e"
+            }
+          ]
+        },
+        {
+          "sha": "a3",
+          "title": "Same",
+          "files": [
+            {
+              "path": "a.rb",
+              "patch": "@@ -0,0 +1,2 @@\n+p\n+q"
+            }
+          ]
+        }
+      ],
+      "expect": [
+        {
+          "sha": "a2",
+          "title": "Same",
+          "kind": "rewritten",
+          "from": "a1",
+          "plus": 1,
+          "minus": 1
+        },
+        {
+          "sha": "a3",
+          "title": "Same",
+          "kind": "new",
+          "from": null,
+          "plus": 2,
+          "minus": 0
+        }
+      ]
+    }
+  ]
+}

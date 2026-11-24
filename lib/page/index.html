@@ -198,6 +198,34 @@ details > summary { cursor: pointer; font-weight: 600; min-height: 28px; }
   .tc-grid.tc-head { display: none; }
   .tc-cell[data-label]::before { content: attr(data-label); font-size: 12px; font-weight: 600; color: var(--muted); margin-right: 4px; }
 }
+.pu-split { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; }
+.pu-side { flex: 1 1 300px; max-width: 400px; min-width: 0; padding: 16px 0 8px; display: flex; flex-direction: column; }
+.pu-main { flex: 999 1 460px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.pu-row { display: flex; gap: 12px; align-items: center; min-height: 52px; padding: 8px 18px; border-left: 3px solid transparent; color: var(--fg); text-decoration: none; }
+a.pu-row:hover { background: var(--surface-2); color: var(--fg); }
+.pu-row.in { border-left-color: var(--accent); background: var(--accent-soft); }
+.pu-dot { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; flex: none; background: var(--chip); color: var(--fg-2); }
+.pu-row.in .pu-dot { background: var(--accent); color: var(--on-accent); }
+.pu-row.base .pu-dot { background: var(--surface); color: var(--accent); border: 2px solid var(--accent); }
+.pu-mark { display: flex; gap: 8px; align-items: center; padding: 6px 18px 6px 25px; font-size: 12px; color: var(--purple); }
+.pu-mark::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--purple); flex: none; }
+.pu-pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 18px 8px; border-top: 1px solid var(--line); margin-top: 8px; }
+.pu-pick label { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); }
+.pu-pick select { font: inherit; font-size: 13px; min-height: 36px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--fg); }
+.pu-grid { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 12px; align-items: center; padding: 12px 18px; border-bottom: 1px solid var(--line); color: var(--fg); text-decoration: none; }
+a.pu-grid:hover, summary.pu-grid:hover { background: var(--surface-2); }
+.pu-grid.pu-head { font-size: 12px; color: var(--muted); font-weight: 600; }
+.pu-detail > summary { list-style: none; cursor: pointer; }
+.pu-detail > summary::-webkit-details-marker { display: none; }
+.pu-detail > .pu-body { padding: 0 0 8px; border-bottom: 1px solid var(--line); }
+.pu-scroll { overflow-x: auto; }
+.pu-table { border-collapse: collapse; font-size: 13px; min-width: 640px; width: 100%; }
+.pu-table td { padding: 7px 8px; border-top: 1px solid var(--line); vertical-align: top; }
+.pu-table td:last-child { text-align: right; }
+@media (max-width: 640px) {
+  .pu-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .pu-grid.pu-head { display: none; }
+}
 .sr { position: absolute; left: -9999px; }
 @media (prefers-reduced-motion: no-preference) { .btn, .side-c, .side-f { transition: border-color .12s, background-color .12s; } }
 </style>
@@ -217,6 +245,7 @@ const S = {
   sel: null, navOpen: false, msgOpen: false, fieldsOpen: false,
   expand: {}, bodyTab: 'edit', wholeFile: {}, flash: '', errors: [],
   repro: {}, place: {}, reproOpen: false, handledOpen: null, walk: {}, walkOpen: {}, check: {}, proofOpen: true, prefill: {},
+  pushes: {}, pcommit: {}, hideMain: true, tab: null,
 };
 const app = document.getElementById('app');
 
@@ -762,6 +791,119 @@ function outdatedCard({ item, collection, w }) {
       : h('p', { class: 'muted pad', style: 'margin: 0' }, 'The old code is no longer stored.'));
 }
 
+const PAIR_OVERLAP = 0.5;
+const pushList = () => S.pushes?.log?.pushes || [];
+function commitFiles(sha) {
+  const known = allCommits().find((c) => c.sha === sha) || S.pcommit?.[sha];
+  return known ? known.files : null;
+}
+function changedLines(commit) {
+  const out = new Set();
+  for (const file of commit?.files || []) {
+    for (const row of String(file.patch ?? '').split(/\r?\n/)) if (row.startsWith('+') || row.startsWith('-')) out.add(`${file.path}\t${row}`);
+  }
+  return out;
+}
+function overlap(one, other) {
+  let both = 0;
+  for (const line of one) if (other.has(line)) both++;
+  const union = one.size + other.size - both;
+  return union === 0 ? 0 : both / union;
+}
+function closestSha(lines, candidates) {
+  const [best, runner] = candidates.map(([sha, other]) => [overlap(lines, other), sha]).sort((a, b) => b[0] - a[0]);
+  return best && best[0] >= PAIR_OVERLAP && (!runner || best[0] > runner[0]) ? best[1] : null;
+}
+function pairs(old, current) {
+  const now = current || [];
+  const changed = now.map((c) => [c.sha, changedLines(c)]);
+  const taken = new Set();
+  const found = new Map();
+  for (const was of old || []) {
+    const titled = now.filter((c) => c.title === was.title);
+    const byTitle = titled.length === 1 && !taken.has(titled[0].sha);
+    const sha = byTitle ? titled[0].sha : closestSha(changedLines(was), changed);
+    if (!sha) continue;
+    if (byTitle) taken.add(sha);
+    found.set(was.sha, sha);
+  }
+  return found;
+}
+function pushChange(commit, kind, from, plus, minus) {
+  return { sha: commit.sha, title: commit.title, kind, from, plus, minus };
+}
+function pushSize(commit) {
+  if (commit.files == null) return [null, null];
+  const rows = [...changedLines(commit)].map((line) => line.slice(line.indexOf('\t') + 1)[0]);
+  return [rows.filter((r) => r === '+').length, rows.filter((r) => r === '-').length];
+}
+function pushCompare(commit, old) {
+  if (commit.files == null || old.files == null) return pushChange(commit, 'rewritten', old.sha, null, null);
+  const now = changedLines(commit), was = changedLines(old);
+  const plus = [...now].filter((line) => !was.has(line)).length;
+  const minus = [...was].filter((line) => !now.has(line)).length;
+  return plus === 0 && minus === 0 ? pushChange(commit, 'rebased', old.sha, 0, 0) : pushChange(commit, 'rewritten', old.sha, plus, minus);
+}
+function changes(before, after) {
+  const shas = before.map((c) => c.sha);
+  const kept = after.map((c) => c.sha);
+  const moved = new Map();
+  for (const [was, now] of pairs(before.filter((c) => !kept.includes(c.sha)), after.filter((c) => !shas.includes(c.sha)))) moved.set(now, was);
+  return after.map((commit) => {
+    if (shas.includes(commit.sha)) return pushChange(commit, 'unchanged', commit.sha, 0, 0);
+    const old = moved.has(commit.sha) ? before.find((c) => c.sha === moved.get(commit.sha)) : null;
+    return old ? pushCompare(commit, old) : pushChange(commit, 'new', null, ...pushSize(commit));
+  });
+}
+function interdiff(oldCommit, newCommit) {
+  const byPath = new Map();
+  const add = (lines, other, type) => {
+    for (const line of lines) {
+      if (other.has(line)) continue;
+      const cut = line.indexOf('\t');
+      const path = line.slice(0, cut);
+      if (!byPath.has(path)) byPath.set(path, []);
+      byPath.get(path).push({ type, text: line.slice(cut + 1) });
+    }
+  };
+  const was = changedLines(oldCommit), now = changedLines(newCommit);
+  add(was, now, '-');
+  add(now, was, '+');
+  const paths = [...new Set([...(newCommit?.files || []), ...(oldCommit?.files || [])].map((f) => f.path))];
+  const rows = (path) => (byPath.get(path) || []).sort((a, b) => (a.type === b.type ? 0 : a.type === '-' ? -1 : 1));
+  return {
+    files: paths.filter((path) => byPath.has(path)).map((path) => ({ path, rows: rows(path) })),
+    unchanged: paths.filter((path) => !byPath.has(path)),
+  };
+}
+function pushIndex(pushes, token) {
+  const wanted = String(token || '').toLowerCase();
+  if (wanted.length < 10) return -1;
+  const hits = pushes.map((p, i) => [p, i]).filter(([p]) => String(p.head).toLowerCase().startsWith(wanted));
+  return hits.length === 1 ? hits[0][1] : -1;
+}
+function stackRows(pushes, from, to) {
+  let a = pushIndex(pushes, from), b = pushIndex(pushes, to);
+  if (a < 0 || b < 0) return [];
+  if (a > b) [a, b] = [b, a];
+  const withFiles = (list) => (list || []).map((c) => ({ sha: c.sha, title: c.title, files: commitFiles(c.sha) }));
+  const before = withFiles(pushes[a].commits), after = withFiles(pushes[b].commits);
+  const rows = changes(before, after);
+  const seen = new Set([...after.map((c) => c.sha), ...rows.map((r) => r.from)]);
+  const dropped = before.filter((c) => !seen.has(c.sha)).map((c) => pushChange(c, 'dropped', null, null, null));
+  return [...rows, ...dropped];
+}
+const rangeRows = (pushes, from, to) => stackRows(pushes, from, to).filter((row) => row.kind !== 'unchanged');
+function parseRange(text) {
+  const m = /^([0-9a-f]{10,40})\.\.([0-9a-f]{10,40})$/i.exec(text || '');
+  return m ? { from: m[1].toLowerCase(), to: m[2].toLowerCase() } : null;
+}
+function changeLabel(row) {
+  if (row.kind === 'rewritten') return row.plus == null ? 'rewritten' : `rewritten · +${row.plus} −${row.minus}`;
+  return { new: 'new', rebased: 'rebased, same diff', unchanged: 'unchanged', dropped: 'dropped' }[row.kind] || row.kind;
+}
+const changeChip = (row) => h('span', { class: `pill ${{ new: 'ok', rewritten: 'edit', dropped: 'del' }[row.kind] || ''}` }, changeLabel(row));
+
 /* ---------- views ---------- */
 function crumbs(parts, prev, next) {
   const n = reviewCount();
@@ -772,6 +914,7 @@ function crumbs(parts, prev, next) {
     h('span', { class: 'row', style: 'margin-left: auto; gap: 6px 14px' },
       roundList().map((r) => h('a', { href: `#round-${r.round}`, title: r.static ? 'Static round' : (r.specs === 'ran' || r.stack === 'up') ? 'Specs ran' : null }, `Round ${r.round}`)),
       h('a', { href: '#to-check', style: location.hash === '#to-check' ? 'font-weight: 700' : null }, `To check · ${toCheckCount()}`),
+      pushesLink(),
       h('a', { href: p.url, target: '_blank', rel: 'noopener' }, 'GitHub ↗'),
       prev ? h('a', { href: prev }, '← Previous') : null,
       next ? h('a', { href: next }, 'Next →') : null,
@@ -1532,7 +1675,7 @@ function actionRow(f, st) {
     note ? h('p', { class: 'muted', style: 'margin: 0; font-size: 12px' }, note) : null);
 }
 
-function commitView(i, sha) {
+function commitView(i, sha, range) {
   const c = sha ? rewrittenOf(sha) : S.data.commits[i - 1];
   if (!c) return [crumbs([]), h('div', { class: 'card pad empty' }, 'No such commit in this PR. ', h('a', { href: '#' }, 'Back to the first commit'))];
   const verdict = (S.meta?.commits || []).find((m) => m.sha === c.sha)?.verdict;
@@ -1591,17 +1734,21 @@ function commitView(i, sha) {
   const dropped = list().filter((f) => placedHere(f, 'findings') && isDropped(f));
   const snap = S.snapshot;
   const prevC = sha ? null : S.data.commits[i - 2], nextC = sha ? null : S.data.commits[i];
+  const tabs = commitTabs(c, range);
+  const tab = tabs.find((t) => t.key === S.tab) || tabs.find((t) => t.key === (range ? 'range' : 'whole'));
   return [crumbs([label], !sha && i > 1 && `#commit-${i - 1}`, !sha && i < n && `#commit-${i + 1}`), ...banners(),
     sha ? h('div', { class: 'banner info' }, 'A force-push removed this commit from the pull request. It stays here while something on the page still refers to it.') : null,
     h('header', { class: 'stack', style: 'gap: 6px' },
       h('a', { class: 'mono', style: 'font-size: 13px', href: ghUrl(`pull/${pr().number}/commits/${c.sha}`), target: '_blank', rel: 'noopener' }, `${short(c.sha)} ↗`),
-      h('h1', {}, c.title)),
+      h('h1', {}, c.title),
+      tabs.length > 1 ? h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Diff to show', style: 'align-self: flex-start' },
+        tabs.map((t) => h('button', { role: 'tab', 'aria-selected': String(t === tab), onclick: () => { S.tab = t.key; render(); } }, t.label))) : null),
     h('section', { class: 'card pad stack', style: 'gap: 8px' },
       verdict ? h('p', { style: 'margin: 0' }, h('strong', {}, 'Claude’s verdict: '), verdict) : null,
       h('details', { open: S.msgOpen, ontoggle: (e) => { S.msgOpen = e.target.open; } },
         h('summary', { class: 'muted', style: 'font-size: 13px' }, 'Commit message'),
         h('pre', { class: 'mono', style: 'margin: 8px 0 0; white-space: pre-wrap; font-size: 13px; color: var(--fg-2)' }, c.message.split('\n').slice(1).join('\n').trim() || '(no message body)'))),
-    chips,
+    ...(tab.key !== 'whole' ? [tabBody(tab, c)] : [chips,
     S.canEdit ? h('p', { class: 'muted', style: 'margin: 0; font-size: 13px' }, 'Click a line number to comment on it or ask Claude; shift-click another to cover a range.') : null,
     looseOutdated.map(outdatedCard),
     ...files,
@@ -1609,7 +1756,7 @@ function commitView(i, sha) {
       h('summary', {}, `${dropped.length} dropped on this commit `, h('span', { class: 'muted', style: 'font-weight: 400' }, 'kept with the reason, so you can bring one back')),
       h('ul', { style: 'margin: 12px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px' },
         dropped.map((f) => h('li', {}, S.repro[f.id] ? [reproBadge(f), ' '] : null, h('a', { href: `#finding-${f.id}` }, h('strong', {}, f.subject)), ' ', f.reason || '', ' ', f.deleted_on_github_at ? h('span', { class: 'muted' }, `Deleted on GitHub ${fmtTime(f.deleted_on_github_at)} `) : null,
-          S.canEdit ? h('button', { class: 'btn quiet small', onclick: () => restore(f) }, 'Restore') : null)))) : null,
+          S.canEdit ? h('button', { class: 'btn quiet small', onclick: () => restore(f) }, 'Restore') : null)))) : null]),
     h('nav', { class: 'row', style: 'justify-content: space-between', 'aria-label': 'Commits' },
       prevC ? h('a', { class: 'btn', href: `#commit-${i - 1}` }, `← ${prevC.title}`) : h('span'),
       nextC ? h('a', { class: 'btn', href: `#commit-${i + 1}` }, `Next: ${nextC.title} →`) : h('a', { class: 'btn primary', href: '#review' }, 'Your review →')),
@@ -1761,7 +1908,7 @@ function toCheckView() {
   const g = toCheckSplit();
   const lost = outdatedItems();
   const button = (label, cls, fn) => (S.canEdit ? h('button', { class: `btn ${cls}`.trim(), onclick: fn }, label) : null);
-  return [crumbs(['To check']), ...banners(),
+  return [crumbs(['To check']), ...banners(), pushesCard(),
     h('section', { class: 'stack', style: 'gap: 10px' },
       h('div', { class: 'row', style: 'align-items: baseline; gap: 8px 16px' }, h('h2', {}, `Your findings: ${g.mine.length} to check`),
         h('span', { class: 'muted', style: 'font-size: 13px' }, "Claude's call on each, and what it checked. Yours decides.")),
@@ -1783,6 +1930,174 @@ function toCheckView() {
         }))))];
 }
 
+const PUSH_KIND = { opened: 'Opened the PR', push: 'Push', force_push: 'Force-push' };
+function pushSummary(p) {
+  const n = (kind) => (p.changes || []).filter((c) => c.kind === kind).length;
+  return [n('rewritten') && `${n('rewritten')} rewritten`, n('rebased') && `${n('rebased')} rebased`, n('new') && `${n('new')} new`].filter(Boolean).join(', ');
+}
+const pushesHref = (pushes, a, b) => `#changes-${short(pushes[a].head)}..${short(pushes[b].head)}`;
+function pushesLink() {
+  const pushes = pushList();
+  return pushes.length < 2 ? null : h('a', { href: pushesHref(pushes, pushes.length - 2, pushes.length - 1), style: location.hash.startsWith('#changes-') ? 'font-weight: 700' : null }, 'Pushes');
+}
+function sincePush(pushes) {
+  const round = roundList()[0];
+  const at = round?.head ? pushIndex(pushes, round.head) : -1;
+  const from = Math.max(at, 0);
+  return pushes.length - 1 > from ? { from, round: at >= 0 ? round : null } : null;
+}
+function pushesCard() {
+  const pushes = pushList();
+  const since = sincePush(pushes);
+  if (!since) return null;
+  const a = pushes[since.from].head, b = pushes[pushes.length - 1].head;
+  const count = pushes.length - 1 - since.from;
+  const author = pr().author;
+  const rows = stackRows(pushes, a, b).filter((r) => r.kind !== 'dropped');
+  const cell = (style, ...kids) => h('td', { style }, ...kids);
+  return h('section', { class: 'card pad stack', style: 'gap: 12px' },
+    h('div', { class: 'row', style: 'align-items: baseline; gap: 8px 16px' },
+      h('h2', {}, `${author ? `@${author}` : 'The author'} pushed ${count === 1 ? 'once' : count === 2 ? 'twice' : `${count} times`} since ${since.round ? 'your last round' : 'your review'}`),
+      h('span', { class: 'muted', style: 'font-size: 13px' }, 'head ', h('span', { class: 'mono' }, short(a)), ' → ', h('span', { class: 'mono' }, short(b))),
+      h('a', { href: `#changes-${short(a)}..${short(b)}` }, 'See the changes')),
+    h('div', { class: 'stack', style: 'gap: 6px' },
+      h('p', { class: 'eyebrow' }, 'The stack, before → after'),
+      h('div', { class: 'pu-scroll' }, h('table', { class: 'pu-table' }, h('tbody', {}, rows.map((r, i) => h('tr', {},
+        cell('width: 28px; font-weight: 600', String(i + 1)),
+        cell('white-space: nowrap; color: var(--muted)', h('span', { class: 'mono' }, r.from && r.from !== r.sha ? `${short(r.from)} → ${short(r.sha)}` : short(r.sha))),
+        cell('', commitHref(r.sha) ? h('a', { href: commitHref(r.sha), style: 'text-decoration: none' }, r.title) : r.title),
+        cell('', changeChip(r)))))))));
+}
+function copyLink(e, link) {
+  const button = e.currentTarget, label = button.textContent;
+  const field = button.parentElement.querySelector('input');
+  const failed = () => { field?.focus(); field?.select(); button.textContent = 'Select and copy'; setTimeout(() => { button.textContent = label; }, 2500); };
+  try {
+    navigator.clipboard.writeText(link).then(() => { button.textContent = 'Copied'; setTimeout(() => { button.textContent = label; }, 1500); }, failed);
+  } catch { failed(); }
+}
+function interdiffView(oldFiles, newCommit, scope) {
+  if (oldFiles == null || newCommit.files == null) return h('div', { class: 'card pad empty' }, 'One of the two versions of this commit is no longer stored, so there is nothing to compare.');
+  const d = interdiff({ files: oldFiles }, newCommit);
+  const cards = d.files.map((file) => h('section', { class: 'card code-card' },
+    h('div', { class: 'code-head' }, h('span', { class: 'mono', style: 'font-size: 13px; font-weight: 500; overflow-wrap: anywhere; min-width: 0' }, file.path)),
+    h('div', { class: 'code-scroll' }, h('table', {}, h('tbody', {}, file.rows.map((r) => h('tr', { class: r.type === '+' ? 'add' : 'rem' },
+      h('td', { class: 'mk' }, r.type === '+' ? '+' : '−'), h('td', { class: 'src' }, r.text))))))));
+  const left = d.unchanged.length ? h('section', { class: 'card pad row', style: 'gap: 8px' },
+    h('span', { class: 'pill' }, `${d.unchanged.length} ${d.unchanged.length === 1 ? 'file' : 'files'}`),
+    h('span', { style: 'font-size: 13px; color: var(--fg-2)' }, `unchanged by ${scope}: `, d.unchanged.map((path, i) => [i ? ', ' : '', h('span', { class: 'mono' }, path.split('/').pop())]))) : null;
+  return h('div', { class: 'stack', style: 'gap: 16px' },
+    h('p', { class: 'muted', style: 'margin: 0; font-size: 13px' }, 'Only what differs between the two versions: lines only in the new one are +, lines only in the old one are −.'),
+    d.files.length ? cards : h('div', { class: 'card pad empty' }, 'The two versions differ in no changed line.'),
+    left);
+}
+function commitTabs(c, range) {
+  const pushes = pushList();
+  const tabs = [{ key: 'whole', label: 'Whole commit' }];
+  for (const p of pushes) {
+    const ch = (p.changes || []).find((x) => x.sha === c.sha && x.kind === 'rewritten' && x.from);
+    if (ch) tabs.push({ key: `push-${p.n}`, label: ch.plus == null ? `Push ${p.n}` : `Push ${p.n} · +${ch.plus} −${ch.minus}`, from: ch.from, scope: `push ${p.n}`, note: `Push ${p.n} rewrote it: ${short(ch.from)} → ${short(c.sha)}.` });
+  }
+  if (range) {
+    const row = stackRows(pushes, range.from, range.to).find((r) => r.sha === c.sha && r.kind !== 'dropped');
+    tabs.push({ key: 'range', label: 'Changes in this range', scope: 'this range', row,
+      from: row?.kind === 'rewritten' ? row.from : null,
+      note: row?.kind === 'rewritten' ? `In this range it went ${short(row.from)} → ${short(c.sha)}.`
+        : row?.kind === 'rebased' ? `It was rebased from ${short(row.from)} with the same diff, so nothing differs.`
+        : row?.kind === 'new' ? 'It is new in this range, so there is no earlier version to compare.'
+        : 'It did not change in this range.' });
+  }
+  return tabs;
+}
+function tabBody(tab, c) {
+  return h('div', { class: 'stack', style: 'gap: 12px' },
+    h('p', { style: 'margin: 0; font-size: 13px; color: var(--fg-2)' }, tab.note),
+    tab.from ? interdiffView(commitFiles(tab.from), c, tab.scope) : null);
+}
+function rowHref(row, a, b) {
+  if (row.kind === 'dropped') return rewrittenOf(row.sha) ? `#rewritten-${row.sha}` : null;
+  const i = commitIndex(row.sha);
+  if (i >= 0) return `#commit-${i + 1}~${a}..${b}`;
+  return rewrittenOf(row.sha) ? `#rewritten-${row.sha}~${a}..${b}` : null;
+}
+function rangeRow(row, a, b) {
+  const href = rowHref(row, a, b);
+  const shas = row.kind === 'rewritten' || row.kind === 'rebased' ? `${short(row.from)} → ${short(row.sha)}` : short(row.sha);
+  const cells = [h('span', { class: 'stack', style: 'gap: 2px; min-width: 0' }, h('span', { class: 'tc-title' }, row.title || '(no title)'), h('span', { class: 'tc-sub mono' }, shas)),
+    h('span', { class: 'tc-cell' }, changeChip(row))];
+  if (href) return h('a', { class: 'pu-grid', href }, cells);
+  const before = row.kind === 'rewritten' ? commitFiles(row.from) : null;
+  if (!before) return h('div', { class: 'pu-grid' }, cells);
+  return h('details', { class: 'pu-detail' }, h('summary', { class: 'pu-grid' }, cells),
+    h('div', { class: 'pu-body pad' }, interdiffView(before, { files: commitFiles(row.sha) }, 'this range')));
+}
+function changesView(text) {
+  const pushes = pushList();
+  const range = parseRange(text);
+  let a = range ? pushIndex(pushes, range.from) : -1, b = range ? pushIndex(pushes, range.to) : -1;
+  if (pushes.length < 2 || a < 0 || b < 0) {
+    return [crumbs(['Pushes']), ...banners(), h('div', { class: 'card pad empty' },
+      pushes.length < 2 ? 'No pushes are recorded for this pull request yet.' : ['No push of this pull request has that head. ', h('a', { href: pushesHref(pushes, pushes.length - 2, pushes.length - 1) }, 'Open the last push')])];
+  }
+  if (a > b) [a, b] = [b, a];
+  const last = pushes.length - 1;
+  const fromHead = pushes[a].head, toHead = pushes[b].head;
+  const marks = pushes.map(() => []);
+  marks[0].push('Your review');
+  const latestRound = roundList()[0];
+  const roundAt = latestRound?.head ? pushIndex(pushes, latestRound.head) : -1;
+  for (const r of [...roundList()].reverse()) {
+    const i = r.head ? pushIndex(pushes, r.head) : -1;
+    if (i >= 0) marks[i].push(r.created_at ? `Round ${r.round} · ${fmtTime(r.created_at)}` : `Round ${r.round}`);
+  }
+  const presets = [['Last push', last - 1, last], roundAt >= 0 && ['Since round ' + latestRound.round, roundAt, last], ['Since your review', 0, last]].filter((x, i, all) => x && x[1] < x[2] && all.findIndex((y) => y && y[1] === x[1] && y[2] === x[2]) === i);
+  const pushRow = (p, i) => {
+    const inside = i > a && i <= b;
+    const cls = `pu-row${inside ? ' in' : ''}${i === a ? ' base' : ''}`;
+    const body = [h('span', { class: 'pu-dot' }, String(p.n)),
+      h('span', { class: 'stack', style: 'gap: 2px; min-width: 0' },
+        h('span', { style: 'font-weight: 600; font-size: 13px' }, `Push ${p.n}`),
+        h('span', { class: 'tc-sub' }, dotted(PUSH_KIND[p.kind] || 'Push', i === 0 ? `${(p.commits || []).length} commits` : pushSummary(p))),
+        h('span', { class: 'tc-sub' }, h('span', { class: 'mono' }, short(p.head)), ' · ', fmtTime(p.at)))];
+    return [i === 0 ? h('div', { class: cls }, body) : h('a', { class: cls, href: pushesHref(pushes, i - 1, i), 'aria-current': inside ? 'true' : null }, body),
+      marks[i].map((m) => h('div', { class: 'pu-mark' }, m))];
+  };
+  const go = (x, y) => { location.hash = `changes-${x}..${y}`; };
+  const picker = (label, value, set) => h('label', {}, label,
+    h('select', { 'aria-label': `${label} push`, onchange: (e) => set(e.target.value) },
+      pushes.map((p, i) => h('option', { value: short(p.head), selected: i === value }, `Push ${p.n}`))));
+  const unknown = !(pushes[a].commits || []).length || !(pushes[b].commits || []).length;
+  const rows = a === b || unknown ? [] : rangeRows(pushes, fromHead, toHead);
+  const link = `${location.origin}${location.pathname}${location.search}#changes-${short(fromHead)}..${short(toHead)}`;
+  const compare = ghUrl(`compare/${fromHead}...${toHead}`);
+  const title = a === b ? 'Pick two different pushes' : b - a === 1 ? `Push ${pushes[b].n} on its own` : `Pushes ${pushes[a + 1].n}–${pushes[b].n} together`;
+  const side = h('section', { class: 'card pu-side' },
+    h('div', { class: 'stack', style: 'gap: 10px; padding: 0 18px 12px' },
+      h('p', { class: 'eyebrow' }, pr().author ? `@${pr().author}'s pushes` : 'Pushes'),
+      h('div', { class: 'row', style: 'gap: 6px' }, presets.map(([label, x, y]) => h('a', { class: `btn small${x === a && y === b ? ' primary' : ''}`, href: pushesHref(pushes, x, y) }, label))),
+      h('span', { class: 'tc-sub' }, 'Click a push for its own changes, or pick any two below.')),
+    pushes.map(pushRow),
+    h('div', { class: 'pu-pick' }, picker('From', a, (v) => go(v, short(toHead))), picker('to', b, (v) => go(short(fromHead), v))));
+  const head = h('div', { class: 'card pad stack', style: 'gap: 12px' },
+    h('div', { class: 'row', style: 'align-items: baseline; gap: 8px 14px' }, h('h1', { style: 'font-size: 20px' }, title),
+      h('span', { class: 'mono muted', style: 'font-size: 12.5px' }, `${short(fromHead)} → ${short(toHead)}`)),
+    h('div', { class: 'row', style: 'gap: 8px' },
+      h('input', { class: 'input mono', readonly: true, value: link, 'aria-label': 'Link to these changes', style: 'flex: 1 1 360px; min-width: 0; font-size: 12px', onfocus: (e) => e.target.select() }),
+      h('button', { class: 'btn primary', onclick: (e) => copyLink(e, link) }, 'Copy link'),
+      h('a', { class: 'btn', href: compare, target: '_blank', rel: 'noopener' }, 'GitHub compare ↗')),
+    h('label', { style: 'display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--fg-2)' },
+      h('input', { type: 'checkbox', checked: S.hideMain, onchange: () => { S.hideMain = !S.hideMain; render(); } }), 'Hide what came in from main'));
+  const list = h('div', { class: 'card' },
+    h('div', { class: 'pu-grid pu-head' }, h('span', {}, 'Commit'), h('span', {}, 'In this range')),
+    rows.map((row) => rangeRow(row, short(fromHead), short(toHead))),
+    !rows.length ? h('p', { class: 'muted', style: 'margin: 0; padding: 12px 18px; font-size: 13px' },
+      a === b ? 'Pick a different push on either side.' : unknown ? 'GitHub no longer has the commits of one of these pushes, so they cannot be compared.' : 'No commit changed in this range.') : null,
+    S.hideMain ? null : h('p', { class: 'muted', style: 'margin: 0; padding: 12px 18px; font-size: 12px' },
+      "GitHub's compare also lists the commits that came in from main when the branch was rebased. ", h('a', { href: compare, target: '_blank', rel: 'noopener' }, 'GitHub compare ↗')),
+    h('p', { class: 'muted', style: 'margin: 0; padding: 12px 18px; font-size: 12px' }, 'Each row opens that commit with “Changes in this range” selected. Unchanged commits are left out.'));
+  return [crumbs(['Pushes']), ...banners(), h('div', { class: 'pu-split' }, side, h('div', { class: 'pu-main' }, head, list))];
+}
+
 function render() {
   if (!S.data) return;
   if (stale()) {
@@ -1791,6 +2106,7 @@ function render() {
     return;
   }
   const hash = location.hash.slice(1);
+  const [route, rangeText] = hash.split('~');
   const scroll = window.scrollY;
   const active = document.activeElement;
   const focusId = active?.id;
@@ -1806,14 +2122,15 @@ function render() {
     if (at && commitIndex(at) >= 0) nav.commit = commitIndex(at) + 1;
     else if (at && rewrittenOf(at)) nav.rewritten = at;
   } else if (hash.startsWith('rewritten-')) {
-    nav.rewritten = hash.slice(10);
-    view = commitView(null, nav.rewritten);
-  } else if (hash.startsWith('round-')) view = roundView(parseInt(hash.slice(6), 10));
+    nav.rewritten = route.slice(10);
+    view = commitView(null, nav.rewritten, parseRange(rangeText));
+  } else if (hash.startsWith('changes-')) view = changesView(hash.slice(8));
+  else if (hash.startsWith('round-')) view = roundView(parseInt(hash.slice(6), 10));
   else if (hash === 'review') view = reviewView();
   else if (hash === 'to-check') view = toCheckView();
   else {
     nav.commit = hash.startsWith('commit-') ? parseInt(hash.slice(7), 10) : 1;
-    view = commitView(nav.commit);
+    view = commitView(nav.commit, null, parseRange(rangeText));
   }
   const sideScroll = document.getElementById('side')?.scrollTop || 0;
   const here = nav.commit ? `Commit ${nav.commit} of ${S.data.commits.length}` : nav.rewritten ? 'Rewritten commit' : 'Commits and comments';
@@ -1830,7 +2147,7 @@ function render() {
   window.scrollTo(0, scroll);
 }
 let lastHash = location.hash;
-window.addEventListener('hashchange', () => { S.sel = null; S.navOpen = false; S.bodyTab = 'edit'; render(); if (location.hash !== lastHash) window.scrollTo(0, 0); lastHash = location.hash; });
+window.addEventListener('hashchange', () => { S.sel = null; S.navOpen = false; S.bodyTab = 'edit'; S.tab = null; render(); if (location.hash !== lastHash) window.scrollTo(0, 0); lastHash = location.hash; });
 
 let pendingRender = 0;
 function soon() {
@@ -1867,6 +2184,8 @@ async function boot() {
   db.collection('check').onSnapshot((snap) => { S.check = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
   db.collection('repro').onSnapshot((snap) => { S.repro = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
   db.collection('viewed').onSnapshot((snap) => { S.viewed = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
+  db.collection('pushes').onSnapshot((snap) => { S.pushes = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
+  db.collection('pcommit').onSnapshot((snap) => { S.pcommit = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
   db.collection('gh').onSnapshot((snap) => { S.gh = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
   db.doc('review/meta').onSnapshot((d) => { S.meta = d.exists ? d.data() : null; soon(); }, onErr);
   db.doc('review/submit').onSnapshot((d) => { S.submit = d.exists ? d.data() : null; settle('review/submit', S.submit); soon(); }, onErr);
