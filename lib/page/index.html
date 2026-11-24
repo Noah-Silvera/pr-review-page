@@ -96,6 +96,7 @@ a { color: var(--accent); } a:hover { color: var(--accent-ink); }
 .abar .final, .abar .final .tile { color: var(--final-ink); } .abar .final .tile { background: var(--final-bg); }
 .abar .primary { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 100px; height: 52px; border: 0; border-radius: 12px; background: var(--write-ink); color: var(--on-accent); font: 600 15px var(--font-ui); cursor: pointer; }
 .abar .primary:hover { opacity: .92; }
+.abar .primary:disabled { opacity: .5; cursor: not-allowed; }
 .abar-note { margin: 0 0 -8px; font-size: 12px; }
 .body > .main:has(> .abar) { padding-bottom: 0; min-height: calc(100vh - var(--top)); min-height: calc(100dvh - var(--top)); }
 .lslim { position: sticky; top: var(--top); flex: none; width: 36px; height: calc(100vh - var(--top)); height: calc(100dvh - var(--top)); box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 14px 0 0; border: 0; border-right: 1px solid var(--line); background: var(--surface); color: var(--fg-2); font: 600 12.5px var(--font-ui); cursor: pointer; }
@@ -486,14 +487,14 @@ const repliesFor = (f) => Object.entries(S.assess).filter(([, a]) => a && findin
 const supersededDraft = (a, mine) => a.round != null && (S.ghReply[a.id]?.state || 'none') === 'none' && a.reply_decision !== 'approved'
   && (a.reply_decision === 'dropped' || a.reply_body == null || a.reply_body === a.draft_reply)
   && mine.some((b) => Number(b.round) > Number(a.round) && replyText(b));
-function replyEditor(a) {
+const setReply = (a, reply_decision) => {
+  const cur = S.assess[a.id] || a;
+  write(`assess/${a.id}`, reply_decision === 'approved' && cur.reply_body == null && cur.draft_reply ? { reply_decision, reply_body: cur.draft_reply } : { reply_decision });
+};
+function replyEditor(a, opts = {}) {
   const st = replyStatus(a.id, a);
   const g = S.ghReply[a.id];
   const locked = !S.canEdit || st.key === 'posted';
-  const set = (reply_decision) => {
-    const cur = S.assess[a.id] || a;
-    write(`assess/${a.id}`, reply_decision === 'approved' && cur.reply_body == null && cur.draft_reply ? { reply_decision, reply_body: cur.draft_reply } : { reply_decision });
-  };
   const d = a.reply_decision || 'open';
   return h('div', { class: 'stack', style: 'gap: 6px' },
     h('div', { class: 'row', style: 'gap: 6px' }, h('label', { class: 'eyebrow', for: `rep-${a.id}` }, a.draft_reply ? 'Draft reply' : 'Your reply'),
@@ -501,9 +502,9 @@ function replyEditor(a) {
     h('textarea', { class: 'input code', id: `rep-${a.id}`, rows: '5', disabled: locked, maxlength: '60000', placeholder: 'Write the reply from the verdict and evidence above',
       oninput: (e) => saveSoon(`assess/${a.id}`, { reply_body: e.target.value }) }, replyText(a)),
     !locked ? h('div', { class: 'row' },
-      d === 'approved' ? h('button', { class: 'btn good', onclick: () => set('open') }, '✓ In review')
-        : h('button', { class: 'btn primary', id: `rep-approve-${a.id}`, disabled: !written(replyText(a)), title: written(replyText(a)) ? null : WRITE_REPLY_FIRST, onclick: () => set('approved') }, 'Add reply to review'),
-      d === 'dropped' ? h('button', { class: 'btn', onclick: () => write(`assess/${a.id}`, { reply_decision: 'open', deleted_on_github_at: null }) }, 'Restore') : h('button', { class: 'btn', onclick: () => set('dropped') }, 'Drop')) : null,
+      opts.bar ? null : d === 'approved' ? h('button', { class: 'btn good', onclick: () => setReply(a, 'open') }, '✓ In review')
+        : h('button', { class: 'btn primary', id: `rep-approve-${a.id}`, disabled: !written(replyText(a)), title: written(replyText(a)) ? null : WRITE_REPLY_FIRST, onclick: () => setReply(a, 'approved') }, 'Add reply to review'),
+      d === 'dropped' ? h('button', { class: 'btn', onclick: () => write(`assess/${a.id}`, { reply_decision: 'open', deleted_on_github_at: null }) }, 'Restore') : h('button', { class: 'btn', onclick: () => setReply(a, 'dropped') }, 'Drop')) : null,
     h('p', { class: 'muted', style: 'margin: 0; font-size: 12px' }, 'Replies go into your pending review, never on their own; Claude shows them before anything is submitted.'));
 }
 function newReply(f) {
@@ -528,17 +529,18 @@ function threadMessage(author, body, url, pill, bot) {
       url ? h('a', { href: url, target: '_blank', rel: 'noopener' }, 'Open on GitHub ↗') : null),
     mdLite(body));
 }
+const openReplies = (mine) => mine.filter((a) => replyStatus(a.id, a).key !== 'posted' && !supersededDraft(a, mine));
 function postedThread(f) {
   const gh = S.gh[f.id] || {};
   const mine = repliesFor(f);
   const sent = mine.filter((a) => replyStatus(a.id, a).key === 'posted');
-  const open = mine.filter((a) => replyStatus(a.id, a).key !== 'posted' && !supersededDraft(a, mine));
+  const open = openReplies(mine);
   return h('section', { class: 'card pad stack', id: 'f-thread', style: 'gap: 14px' },
     h('h2', { style: 'font-size: 15px' }, 'Thread on GitHub'),
     threadMessage(gh.author || f.author, gh.body_synced ?? f.body, gh.url, null, gh.author_bot),
     (gh.replies || []).map((r) => threadMessage(r.author, r.body, r.url, null, r.author_bot)),
     sent.map((a) => threadMessage(S.snapshot?.viewer, replyText(a), S.ghReply[a.id]?.url)),
-    open.length || S.canEdit ? h('div', { class: 'reply-box stack', style: 'gap: 14px' }, open.length ? open.map(replyEditor) : newReply(f)) : null);
+    open.length || S.canEdit ? h('div', { class: 'reply-box stack', style: 'gap: 14px' }, open.length ? open.map((a) => replyEditor(a, S.canEdit && a === open.at(-1) ? { bar: true } : {})) : newReply(f)) : null);
 }
 const LABEL_CLS = { issue: 'del', suggestion: 'accent', commit: 'purple', praise: 'ok', question: 'edit' };
 const provenance = (f) => {
@@ -574,7 +576,7 @@ function saveDraft(path) {
   if (!pending) return;
   clearTimeout(pending.timer);
   delete debounced[path];
-  pending.save(path, { ...drafts[path] });
+  return pending.save(path, { ...drafts[path] });
 }
 const saveDrafts = () => Object.keys(debounced).forEach(saveDraft);
 function settle(path, data) {
@@ -1912,24 +1914,56 @@ function stateNote(f, g, state) {
     : f.reopened_at ? 'you reopened it' : 'not done yet';
   return `To check: ${why}.`;
 }
+const focusReply = (id) => {
+  const el = document.getElementById(id);
+  el?.scrollIntoView({ block: 'center' });
+  el?.focus({ preventScroll: true });
+};
+async function barReply(a) {
+  await saveDraft(`assess/${a.id}`);
+  const cur = S.assess[a.id] || a;
+  if (cur.reply_decision === 'approved') return setReply(a, 'open');
+  const el = document.getElementById(`rep-${a.id}`);
+  if (!written(el ? el.value : replyText(cur))) return focusReply(`rep-${a.id}`);
+  return setReply(a, 'approved');
+}
+function replyTile(f, st) {
+  if (st.key !== 'posted' && st.key !== 'external') return null;
+  const mine = repliesFor(f);
+  const a = openReplies(mine).at(-1);
+  if (!a) return h('button', { class: 'primary', type: 'button', onclick: () => focusReply(`rep-reply-${f.id}-${mine.length + 1}`) }, svgIcon('reply', 18), 'Reply');
+  const approved = a.reply_decision === 'approved';
+  const hold = !approved && !written(replyText(a));
+  return h('button', { class: 'primary', type: 'button', disabled: hold, title: hold ? WRITE_REPLY_FIRST : null, onclick: () => barReply(a) },
+    svgIcon('reply', 18), approved ? '✓ Reply in review' : 'Add reply to review');
+}
+function threadBar(f, st) {
+  const g = S.gh[f.id] || {};
+  const state = stateOf(f);
+  const mayDrop = theirs(f);
+  const mayMark = st.key === 'posted' || mayDrop;
+  const filed = mayDrop && (f.decision === 'dropped' || !!f.resolved);
+  const note = filed ? `${f.decision === 'dropped' ? 'Dropped here' : 'Resolved here'}, never on GitHub. Restore brings it back to To check.` : stateNote(f, g, state);
+  return [note ? h('p', { class: 'muted abar-note' }, note) : null,
+    h('nav', { class: 'abar', 'aria-label': 'Decide' },
+      filed ? actionTile('dismiss', 'restore', 'Restore', () => write(`findings/${f.id}`, { decision: 'open', dropped_at: null, resolved: false, resolved_at: null }))
+        : mayDrop ? actionTile('dismiss', 'dropped', 'Dismiss', () => write(`findings/${f.id}`, { decision: 'dropped', dropped_at: now() })) : null,
+      filed || !mayMark ? null
+        : state === 'done' ? actionTile('final', 'restore', 'Reopen', () => reopen(f))
+        : mayDrop && !g.resolved ? actionTile('final', 'resolved', 'Resolve', () => write(`findings/${f.id}`, { resolved: true, resolved_at: now() }))
+        : actionTile('final', 'resolved', 'Done', () => markDone(f)),
+      actionTile('ask', 'ask', 'Ask', () => showAsk(f)),
+      replyTile(f, st))];
+}
 function actionRow(f, st) {
   if (S.canEdit && st.key !== 'posted' && f.source !== 'github') return actionBar(f, st);
+  if (S.canEdit) return threadBar(f, st);
   const url = S.gh[f.id]?.url;
   let buttons, note = null;
   if (st.key === 'posted' || f.source === 'github') {
-    const mayDrop = theirs(f) && S.canEdit;
-    const g = S.gh[f.id] || {};
-    const filed = f.decision === 'dropped' || f.resolved;
-    const state = stateOf(f);
-    const mayMark = S.canEdit && (st.key === 'posted' || mayDrop);
     buttons = [h('span', {}, f.source === 'github' ? `Written on GitHub by @${f.author}` : 'Posted to the PR'),
-      url ? h('a', { class: 'btn small', href: url, target: '_blank', rel: 'noopener' }, 'Open on GitHub ↗') : null,
-      mayMark && state !== 'done' ? h('button', { class: 'btn primary', onclick: () => markDone(f) }, 'Mark done') : null,
-      mayMark && state === 'done' ? h('button', { class: 'btn', onclick: () => reopen(f) }, 'Reopen') : null,
-      mayDrop && filed ? h('button', { class: 'btn', onclick: () => write(`findings/${f.id}`, { decision: 'open', dropped_at: null, resolved: false, resolved_at: null }) }, 'Restore') : null,
-      mayDrop && !filed && !g.resolved ? h('button', { class: 'btn', onclick: () => write(`findings/${f.id}`, { resolved: true, resolved_at: now() }) }, 'Resolve') : null,
-      mayDrop && !filed ? h('button', { class: 'btn', onclick: () => write(`findings/${f.id}`, { decision: 'dropped', dropped_at: now() }) }, 'Drop') : null];
-    note = stateNote(f, g, state);
+      url ? h('a', { class: 'btn small', href: url, target: '_blank', rel: 'noopener' }, 'Open on GitHub ↗') : null];
+    note = stateNote(f, S.gh[f.id] || {}, stateOf(f));
   } else {
     buttons = [h('span', {}, st.text)];
   }
