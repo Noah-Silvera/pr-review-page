@@ -180,9 +180,24 @@ a { color: var(--accent); } a:hover { color: var(--accent-ink); }
 .legend { margin-top: 12px; padding: 12px 8px 0; border-top: 1px dashed var(--line); display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11.5px; color: var(--muted); }
 .legend span { display: inline-flex; align-items: center; gap: 5px; }
 .crumb-pr { min-width: 0; max-width: 46ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--fg); text-decoration: none; }
-.filechips { display: flex; flex-wrap: wrap; gap: 6px; }
-.filechips button { max-width: 100%; overflow-wrap: anywhere; text-align: left; font: 12px var(--font-code); padding: 3px 8px; border-radius: 6px; border: 0; background: var(--chip); color: var(--fg-2); cursor: pointer; min-height: 26px; }
-.filechips button b { color: var(--del); margin-left: 4px; }
+.ov { display: flex; flex-direction: column; gap: 8px; }
+.ov-list { overflow: hidden; }
+.ov-row { display: flex; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; padding: 12px 14px; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; color: var(--fg); text-align: left; text-decoration: none; cursor: pointer; }
+.ov-row:first-child { border-top: 0; }
+.ov-row:hover { background: var(--chip); }
+.ov-row > .dot, .ov-row > svg { flex: none; }
+.ov-main { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.ov-t { font-size: 14px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.ov-p { display: flex; gap: 8px; min-width: 0; font-size: 12px; color: var(--muted); }
+.ov-p .pathcut { font-size: 12px; font-weight: 400; }
+.ov-end { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--ok); }
+.ov-chev { flex: none; display: inline-flex; color: var(--muted); }
+.ov-dots { flex: none; display: inline-flex; gap: 4px; }
+.ov-n { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ov-add { color: var(--ok); } .ov-del { color: var(--del); }
+.ov-read { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; background: var(--ask-bg); color: var(--fg); border: 1px solid color-mix(in srgb, var(--ask-ink) 22%, transparent); }
+.ov-read > svg { flex: none; margin-top: 3px; color: var(--ask-ink); }
+.ov-read strong { color: var(--ask-ink); }
 .mono { font-family: var(--font-code); }
 .muted { color: var(--muted); }
 h1 { margin: 0; font-size: 24px; line-height: 1.25; font-weight: 700; text-wrap: balance; }
@@ -1093,6 +1108,7 @@ const ICON = {
   unlock: '<rect x="3.5" y="7.2" width="9" height="6.3" rx="1.5"/><path d="M5.6 7.2V5.3a2.4 2.4 0 0 1 4.6-.9"/>',
   bookmark: '<path d="M12.5 14 8 10.7 3.5 14V3.7a1.2 1.2 0 0 1 1.2-1.2h6.6a1.2 1.2 0 0 1 1.2 1.2z"/>',
   restore: '<path d="M3 8a5 5 0 1 0 1.6-3.7L3 6M3 2.7V6h3.3"/>',
+  file: '<path d="M9.5 2H4.5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V5.5z"/><path d="M9.5 2v3.5H13"/>',
 };
 const ICON_LABEL = { finalized: 'finalized', review: 'in your review', single: 'on its own', parked: 'parked', dropped: 'dropped', resolved: 'resolved', reply: 'new reply' };
 const INCOMPLETE_TIP = 'Claims behaviour: add reproduction steps or a spec repro that runs';
@@ -1988,9 +2004,28 @@ function commitView(i, sha, range) {
     if (!byFile.has(path)) byFile.set(path, new Map());
     const m = byFile.get(path); if (!m.has(w.line)) m.set(w.line, []); m.get(w.line).push(item);
   };
+  const findDot = (f) => {
+    const who = f.source === 'github' ? f.author : null, bot = isBot(f.author, S.gh[f.id]?.author_bot);
+    return h('span', { class: `dot ${f.label || ''}${who && !bot && !['issue', 'suggestion', 'question', 'praise'].includes(f.label) ? ' who' : ''}`, style: who && !bot ? `--hue: ${Math.round(humanHue(who))}` : null, 'aria-hidden': 'true' });
+  };
+  const ownRows = [], extRows = [], onFile = new Map();
+  const findRow = (f, w) => {
+    const ext = f.source === 'github';
+    const spot = `${f.file}:${w.line ?? f.line}`;
+    const end = f.resolved ? 'Resolved here' : S.gh[f.id]?.resolved ? 'Resolved on GitHub' : f.done_at ? 'handled' : null;
+    return h('a', { class: 'ov-row', href: `#finding-${f.id}` }, findDot(f),
+      h('span', { class: 'ov-main' }, h('span', { class: 'ov-t' }, ext ? plainLine(f.subject, f.body) : f.subject),
+        h('span', { class: 'ov-p' }, ext ? h('span', { style: 'flex: none' }, `@${f.author}`) : null, h('span', { class: 'pathcut mono', title: spot }, h('bdi', {}, spot)))),
+      ext && end ? h('span', { class: 'ov-end' }, end) : h('span', { class: 'ov-chev', 'aria-hidden': 'true' }, svgIcon('chevron', 16)));
+  };
   for (const f of list()) if (f.file && f.decision !== 'dropped') {
     const w = placedHere(f, 'findings');
-    if (w) put(f.file, w, f.source === 'github' && w.how !== 'own' && w.line !== f.line ? { ...f, movedFrom: f.line, movedTo: w.line } : f, 'findings');
+    if (w) {
+      put(f.file, w, f.source === 'github' && w.how !== 'own' && w.line !== f.line ? { ...f, movedFrom: f.line, movedTo: w.line } : f, 'findings');
+      (f.source === 'github' ? extRows : ownRows).push(findRow(f, w));
+      if (!onFile.has(f.file)) onFile.set(f.file, []);
+      onFile.get(f.file).push(f);
+    }
   }
   for (const t of threadList()) if (t.anchor?.kind === 'line') {
     const w = placedHere(t, 'threads');
@@ -2022,12 +2057,21 @@ function commitView(i, sha, range) {
   });
   const n = S.data.commits.length;
   const label = sha ? `Rewritten commit ${short(c.sha)}` : `Commit ${i} of ${n}`;
-  const chips = c.files.length > 3 ? h('div', { class: 'filechips', 'aria-label': 'Files in this commit' },
-    c.files.map((file, k) => {
-      const notes = [...(byFile.get(file.path)?.values() || [])].flat().length + (outdated.get(file.path)?.length || 0);
-      return h('button', { title: file.path, onclick: () => document.getElementById(`file-${k}`)?.scrollIntoView({ block: 'start' }) },
-        file.path.split('/').pop(), notes ? h('b', {}, String(notes)) : null);
-    })) : null;
+  const counts = c.files.map((file) => {
+    if (!file.patch) return null;
+    let a = 0, d = 0;
+    for (const l of file.patch.split('\n')) { if (l[0] === '+') a++; else if (l[0] === '-') d++; }
+    return { a, d };
+  });
+  const counted = counts.filter(Boolean);
+  const total = counted.length ? { a: counted.reduce((x, y) => x + y.a, 0), d: counted.reduce((x, y) => x + y.d, 0) } : null;
+  const plusMinus = (x) => [h('span', { class: 'ov-add' }, `+${x.a}`), ' ', h('span', { class: 'ov-del' }, `−${x.d}`)];
+  const block = (title, rows, always) => rows.length || always ? h('section', { class: 'ov' }, h('h2', { class: 'eyebrow' }, `${title} · ${rows.length}`), h('div', { class: 'card ov-list' }, rows)) : null;
+  const fileRows = c.files.map((file, k) => h('button', { class: 'ov-row', type: 'button', title: file.path, onclick: () => document.getElementById(`file-${k}`)?.scrollIntoView({ block: 'start' }) },
+    svgIcon('file', 16),
+    h('span', { class: 'pathcut mono', title: file.path }, h('bdi', {}, file.path)),
+    onFile.has(file.path) ? h('span', { class: 'ov-dots', 'aria-hidden': 'true' }, onFile.get(file.path).map(findDot)) : null,
+    h('span', { class: 'ov-n' }, counts[k] ? plusMinus(counts[k]) : '—')));
   const dropped = list().filter((f) => placedHere(f, 'findings') && isDropped(f));
   const snap = S.snapshot;
   const prevC = sha ? null : S.data.commits[i - 2], nextC = sha ? null : S.data.commits[i];
@@ -2036,18 +2080,21 @@ function commitView(i, sha, range) {
   return [crumbs([label], !sha && i > 1 && `#commit-${i - 1}`, !sha && i < n && `#commit-${i + 1}`), ...banners(),
     sha ? h('div', { class: 'banner info' }, 'A force-push removed this commit from the pull request. It stays here while something on the page still refers to it.') : null,
     h('header', { class: 'stack', style: 'gap: 10px' },
-      h('a', { class: 'mono', style: 'font-size: 13px', href: ghUrl(`pull/${pr().number}/commits/${c.sha}`), target: '_blank', rel: 'noopener' }, `${short(c.sha)} ↗`),
+      h('p', { class: 'eyebrow' }, label),
       h('h1', {}, c.title),
+      h('p', { class: 'muted', style: 'margin: 0; font-size: 13px' },
+        h('a', { class: 'mono', href: ghUrl(`pull/${pr().number}/commits/${c.sha}`), target: '_blank', rel: 'noopener' }, `${short(c.sha)} ↗`),
+        ` · ${c.files.length} ${c.files.length === 1 ? 'file' : 'files'}`, total ? [' · ', plusMinus(total)] : null),
       tabs.length > 1 ? h('div', { class: 'row', style: 'gap: 8px 10px' },
         h('div', { class: 'seg', role: 'tablist', 'aria-label': 'Diff to show' },
           tabs.map((t) => h('button', { role: 'tab', 'aria-selected': String(t === tab), onclick: () => { S.tab = t.key; render(); } }, t.label))),
         tab.key !== 'whole' ? h('span', { class: 'tab-note' }, tab.note) : null) : null),
     h('section', { class: 'card pad stack', style: 'gap: 8px' },
-      verdict ? h('p', { style: 'margin: 0' }, h('strong', {}, 'Claude’s verdict: '), verdict) : null,
       h('details', { open: S.msgOpen, ontoggle: (e) => { S.msgOpen = e.target.open; } },
         h('summary', { class: 'muted', style: 'font-size: 13px' }, 'Commit message'),
         h('pre', { class: 'mono', style: 'margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; color: var(--fg-2)' }, c.message.split('\n').slice(1).join('\n').trim() || '(no message body)'))),
-    ...(tab.key !== 'whole' ? [tabBody(tab, c)] : [chips,
+    verdict ? h('div', { class: 'ov-read' }, svgIcon('ask', 18), h('span', {}, h('strong', {}, 'Claude’s read: '), verdict)) : null,
+    ...(tab.key !== 'whole' ? [tabBody(tab, c)] : [block('Findings', ownRows), block('External findings', extRows), block('Files', fileRows, true),
     S.canEdit ? h('p', { class: 'muted', style: 'margin: 0; font-size: 13px' }, 'Click a line number to comment on it or ask Claude; shift-click another to cover a range.') : null,
     looseOutdated.map(outdatedCard),
     ...files,
