@@ -25,8 +25,7 @@ module GenerateReviewArtifact
        (time(call['at']) if call && call['verdict'] == 'agree'),
        (time(finding['dropped_at']) || EPOCH if finding['decision'] == 'dropped'),
        (time(finding['resolved_at']) || EPOCH if finding['resolved']),
-       (time(gh['resolved_at']) || EPOCH if gh['resolved']),
-       time(finding['seen_at'])].compact.max
+       (time(gh['resolved_at']) || EPOCH if gh['resolved'])].compact.max
     end
 
     def reopened_at(finding, gh, viewer)
@@ -38,7 +37,7 @@ module GenerateReviewArtifact
     def to_check?(finding, gh, check, viewer, my_replies)
       call = finding['call']
       reopened = time(finding['reopened_at'])
-      mine = [(time(gh['created_at']) if (gh['author'] || finding['author']) == viewer), *my_replies.map { time(it) }].compact.max
+      mine = [(time(gh['created_at']) if (gh['author'] || finding['author']) == viewer), time(finding['seen_at']), *my_replies.map { time(it) }].compact.max
       newest = others(gh, viewer).map { time(it['created_at']) }.compact.max
       (check && check['head'] != call&.dig('head')) || call&.dig('verdict') == 'disagree' ||
         (reopened && (time(call&.dig('at')).nil? || reopened > time(call['at']))) || (newest && (mine.nil? || newest > mine))

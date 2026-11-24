@@ -784,14 +784,14 @@ const EPOCH = '1970-01-01T00:00:00Z';
 const later = (a, b) => !!a && (!b || Date.parse(a) > Date.parse(b));
 function doneMoment(f, g) {
   return latest([f.done_at, f.call?.verdict === 'agree' ? f.call.at : null, f.decision === 'dropped' ? f.dropped_at || EPOCH : null,
-    f.resolved ? f.resolved_at || EPOCH : null, g.resolved ? g.resolved_at || EPOCH : null, f.seen_at]);
+    f.resolved ? f.resolved_at || EPOCH : null, g.resolved ? g.resolved_at || EPOCH : null]);
 }
 function reopenMoment(f, g, viewer) {
   const comment = (g.author || f.author) !== viewer ? g.created_at : null;
   return latest([f.reopened_at, comment, ...(g.replies || []).filter((r) => r.author !== viewer).map((r) => r.created_at)]);
 }
 function needsCall(f, g, check, viewer, myReplies) {
-  const own = latest([(g.author || f.author) === viewer ? g.created_at : null, ...myReplies]);
+  const own = latest([(g.author || f.author) === viewer ? g.created_at : null, f.seen_at, ...myReplies]);
   const other = latest((g.replies || []).filter((r) => r.author !== viewer).map((r) => r.created_at));
   return (!!check && check.head !== f.call?.head) || f.call?.verdict === 'disagree' || later(f.reopened_at, f.call?.at) || later(other, own);
 }
