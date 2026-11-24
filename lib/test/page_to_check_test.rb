@@ -9,7 +9,7 @@ class PageToCheckTest < Minitest::Test
   T1 = '2026-11-21T10:00:00Z'.freeze
 
   def extract
-    functions = %w[doneMoment reopenMoment needsCall lifecycle toCheckGroups evidenceChips].map do |name|
+    functions = %w[doneMoment reopenMoment needsCall lifecycle ruledOut toCheckGroups evidenceChips].map do |name|
       PAGE[/^function #{name}\(.*?^}$/m] or flunk "function #{name}( not found at the start of a line"
     end
     consts = %w[EPOCH later latest TO_CHECK_SECTION].map { |name| PAGE[/^const #{name} = .*$/] or flunk "const #{name} not found" }
@@ -74,6 +74,12 @@ class PageToCheckTest < Minitest::Test
     got = groups(findings, { 'g-theirs' => { 'state' => 'posted', 'created_at' => T0 } }, {})
     assert_equal [], got['others']
     assert_equal [], got['done']
+  end
+
+  def test_a_candidate_claude_ruled_out_is_in_no_section
+    findings = [own('dropped-1', 'decision' => 'dropped', 'reason' => 'The guard already covers it', 'commit' => nil)]
+    got = groups(findings, {}, {})
+    assert_equal [], got.values.flatten
   end
 
   def test_a_disagreement_keeps_the_finding_to_check
