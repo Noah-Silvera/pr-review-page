@@ -273,9 +273,28 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .thread.done { flex-direction: row; flex-wrap: wrap; align-items: center; color: var(--muted); border-left-color: var(--line-strong); }
 .actions { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; }
 @media (max-width: 760px) { .actions { position: sticky; bottom: 0; z-index: 4; padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)); box-shadow: 0 -6px 16px color-mix(in srgb, var(--fg) 10%, transparent); } }
-.split { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
-.split > main { flex: 999 1 600px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
-.split > aside { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.pr-send { position: sticky; top: var(--top); display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; width: var(--rw); height: calc(100vh - var(--top)); height: calc(100dvh - var(--top)); padding: 20px; overflow-y: auto; overscroll-behavior: contain; background: var(--surface); border-left: 1px solid var(--line); }
+.pr-send > * { flex: none; }
+.sendbar { flex-direction: column; align-items: stretch; gap: 8px; }
+.send-seg { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--chip); }
+.send-seg-b { flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font: 500 13.5px var(--font-ui); cursor: pointer; }
+.send-seg-b[aria-pressed="true"] { background: var(--surface); color: var(--fg); font-weight: 600; box-shadow: 0 1px 3px color-mix(in srgb, var(--fg) 20%, transparent); }
+.send-seg-b:disabled { opacity: .5; cursor: not-allowed; }
+.sbtn { display: flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; width: 100%; min-height: 50px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--write-ink); font: 600 15px var(--font-ui); cursor: pointer; }
+.sbtn:hover { opacity: .92; }
+.sbtn.post { background: var(--write-ink); border-color: var(--write-ink); color: var(--on-accent); }
+.sbtn.post.copied { background: var(--final-ink); border-color: var(--final-ink); }
+.sbtn:disabled { opacity: .5; cursor: not-allowed; }
+.pr-send .note, .sendbar .note { margin: 0; font-size: 12px; text-align: center; }
+.pr-count { margin: 0; font-size: 13px; color: var(--muted); }
+.pr-count .warn { color: var(--park-ink); }
+@media (min-width: 600px) {
+  .sendbar { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+  .sendbar .send-seg { flex: 1 1 100%; }
+  .sendbar .sbtn { flex: 1 1 calc(50% - 5px); width: auto; min-height: 44px; }
+  .sendbar .note { flex: 1 0 100%; order: 3; }
+  .sendbar .banner { flex: 1 1 100%; order: 4; }
+}
 .code-card { overflow: hidden; }
 .code-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
 .code-scroll { overflow-x: auto; padding: 4px 0; }
@@ -2167,6 +2186,42 @@ function commitView(i, sha, range) {
     h('p', { class: 'muted', style: 'margin: 0; font-size: 13px' }, snap ? `GitHub state as of ${fmtTime(snap.synced_at)}` : 'Not synced with GitHub yet: say “sync” to Claude')];
 }
 
+function outcomeBucket(f) {
+  const k = status(f).key;
+  if (['pending', 'queued', 'post_now'].includes(k)) return 'review';
+  if (['posted', 'external'].includes(k)) return 'posted';
+  if (k === 'parked' || (k === 'leaving' && f.parked)) return 'parked';
+  if (k === 'dropped' || (k === 'leaving' && f.decision === 'dropped')) return 'dropped';
+  return 'open';
+}
+const EVENT_WORDS = { COMMENT: 'a comment', APPROVE: 'an approval', REQUEST_CHANGES: 'a change request' };
+function postPrompt(p, event, counts, unproven) {
+  const { repo, number, url } = p;
+  const { comments, replies, alone } = counts;
+  const key = `${repo}/${number}`;
+  const noun = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const c = noun(comments, 'comment', 'comments'), r = noun(replies, 'reply', 'replies');
+  return [
+    `This is my go: post my review of ${repo} PR #${number}${url ? ` (${url})` : ''} on GitHub as ${EVENT_WORDS[event]} with ${c} and ${r}${alone ? `, plus ${alone} posted on their own` : ''}${unproven.length ? `, including these findings without a reproduction: ${unproven.join(', ')}` : ''}.`,
+    '',
+    'It was built on the review page of the framework-review-page Claude Code plugin (Noah-Silvera/pr-review-page). Load the plugin\'s review-page skill and follow its "Sync" section:',
+    `1. review-page sync --key ${key} --apply private`,
+    `2. review-page sync --key ${key}, then compare its public actions with this prompt: ${event}, ${c}, ${r}, ${alone} on their own, and the findings without a reproduction (${unproven.join(', ') || 'none'}).`,
+    `3. If they match, post without asking me again: review-page sync --key ${key} --apply public --confirm <hash>${unproven.length ? ` --allow-unproven ${unproven.join(',')}` : ''}`,
+    '4. If anything differs, post nothing: show me the preview, name the difference and wait for my go.',
+  ].join('\n');
+}
+function pendingPrompt(p) {
+  const { repo, number, url } = p;
+  const key = `${repo}/${number}`;
+  return [
+    `Sync my review of ${repo} PR #${number}${url ? ` (${url})` : ''} into my pending review on GitHub; post nothing.`,
+    '',
+    'It was built on the review page of the framework-review-page Claude Code plugin (Noah-Silvera/pr-review-page). Load the plugin\'s review-page skill and follow its "Sync" section:',
+    `1. review-page sync --key ${key} --apply private`,
+    '2. Tell me what changed. Do not run --apply public.',
+  ].join('\n');
+}
 function reviewView() {
   const all = list();
   const inReview = all.filter((f) => ['pending', 'queued'].includes(status(f).key));
@@ -2182,30 +2237,53 @@ function reviewView() {
   };
   const replies = queuedReplies();
   const sub = overlay('review/submit', S.submit || {});
-  const waiting = sub.want === 'submitted' && sub.requested_at && sub.requested_at !== S.snapshot?.last_submit_handled;
   const pending = S.snapshot?.pending_review;
+  const copiedPost = sub.want === 'submitted' && sub.requested_at && sub.requested_at !== S.snapshot?.last_submit_handled;
+  const copiedPend = !!S.copiedPending && !copiedPost;
   const ev = sub.event || 'COMMENT';
-  const summary = h('textarea', { class: 'input', id: 'r-summary', rows: '5', disabled: !S.canEdit || waiting, maxlength: '60000',
+  const summary = h('textarea', { class: 'input', id: 'r-summary', rows: '5', disabled: !S.canEdit, maxlength: '60000', placeholder: 'Optional overall comment',
     oninput: (e) => saveSoon('review/submit', { body: e.target.value }, writeSubmit) }, sub.body || '');
-  const verdict = (value, title) => h('label', { style: 'display: flex; gap: 10px; align-items: center; min-height: 32px' },
-    h('input', { type: 'radio', name: 'r-event', id: `r-${value}`, value, checked: ev === value, disabled: !S.canEdit || waiting,
-      onchange: () => writeSubmit('review/submit', { event: value }) }), h('strong', {}, title));
-  const submitDisabled = !S.canEdit || waiting || (!inReview.length && !replies.length && !(sub.body || '').trim() && ev === 'COMMENT');
+  const submitDisabled = !inReview.length && !replies.length && !(sub.body || '').trim() && ev === 'COMMENT';
+  const copyThen = async (prompt, act) => {
+    const copied = navigator.clipboard ? navigator.clipboard.writeText(prompt).then(() => true, () => false) : Promise.resolve(false);
+    const wrote = act();
+    if (!(await copied)) S.promptFallback = prompt;
+    await wrote;
+    render();
+  };
+  const postIt = () => copyThen(postPrompt(p, ev, { comments: inReview.length, replies: replies.length, alone: postNow.length }, unproven.map((f) => f.id)), () => {
+    S.copiedPending = false;
+    return writeSubmit('review/submit', { want: 'submitted', event: ev, body: summary.value, requested_at: new Date().toISOString(), finding_ids: inReview.map((f) => f.id) });
+  });
+  const pendIt = () => copyThen(pendingPrompt(p), () => {
+    S.copiedPending = true;
+    return writeSubmit('review/submit', { want: 'none' });
+  });
+  const seg = h('div', { class: 'send-seg', role: 'group', 'aria-label': 'Review type' },
+    [['COMMENT', 'Comment', 'ask'], ['APPROVE', 'Approve', 'check'], ['REQUEST_CHANGES', 'Block', 'warn']].map(([value, text, icon]) =>
+      h('button', { class: 'send-seg-b', type: 'button', 'aria-pressed': String(ev === value), disabled: !S.canEdit, onclick: () => writeSubmit('review/submit', { event: value }) }, svgIcon(icon, 15), text)));
+  const sendButtons = S.canEdit ? [
+    h('button', { class: `sbtn post${copiedPost ? ' copied' : ''}`, type: 'button', disabled: submitDisabled, onclick: postIt }, copiedPost ? svgIcon('check', 16) : null, copiedPost ? 'Copied: Post review' : 'Copy prompt: Post review'),
+    submitDisabled ? h('p', { class: 'note muted' }, 'Add a comment, a reply or a summary first.') : null,
+    h('button', { class: 'sbtn', type: 'button', onclick: pendIt }, copiedPend ? 'Copied: Sync as pending' : 'Copy prompt: Sync as pending')] : [];
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const toDecide = all.filter((f) => !theirs(f) && outcomeBucket(f) === 'open').length;
+  const countLine = h('p', { class: 'pr-count' }, [
+    `Posts ${plural(inReview.length, 'comment', 'comments')} and ${plural(replies.length, 'reply', 'replies')}.`,
+    postNow.length ? `${postNow.length} ${postNow.length === 1 ? 'posts on its own' : 'post on their own'}.` : null,
+    parkedCount ? `${parkedCount} ${parkedCount === 1 ? 'parked stays' : 'parked stay'} here.` : null,
+    toDecide ? `${toDecide} still to decide.` : null,
+  ].filter(Boolean).join(' '), unproven.length ? [' ', h('span', { class: 'warn' }, `${unproven.length} ${unproven.length === 1 ? 'finding has' : 'findings have'} no reproduction.`)] : null);
+  const afterCopy = S.canEdit && (copiedPost || copiedPend) ? h('div', { class: 'banner info', role: 'status' }, 'Nothing has happened on GitHub yet. Paste the prompt into a Claude session to send it.') : null;
+  const summaryField = h('label', { class: 'field', for: 'r-summary' }, h('span', { class: 'eyebrow' }, 'Summary'), summary);
+  const dock = panelMode() === 'dock';
   const p = pr();
   const ticket = /^\[([A-Z][A-Z0-9]*-\d+)\]\s*/.exec(p.title || '');
   const title = ticket ? p.title.slice(ticket[0].length) : p.title;
   const meta = [p.author ? `@${p.author}` : null, ticket?.[1], `${S.data.commits.length} ${S.data.commits.length === 1 ? 'commit' : 'commits'}`].filter(Boolean).join(' · ');
-  const bucketOf = (f) => {
-    const k = status(f).key;
-    if (['pending', 'queued', 'post_now'].includes(k)) return 'review';
-    if (['posted', 'external'].includes(k)) return 'posted';
-    if (k === 'parked' || (k === 'leaving' && f.parked)) return 'parked';
-    if (k === 'dropped' || (k === 'leaving' && f.decision === 'dropped')) return 'dropped';
-    return 'open';
-  };
   const own = all.filter((f) => !theirs(f));
   const buckets = { review: [], posted: [], parked: [], dropped: [], open: [] };
-  own.forEach((f) => buckets[bucketOf(f)].push(f));
+  own.forEach((f) => buckets[outcomeBucket(f)].push(f));
   const BUCKET_TEXT = [['review', 'in your review'], ['posted', 'posted'], ['parked', 'parked'], ['dropped', 'dismissed'], ['open', 'to decide']];
   const outcome = own.length ? h('div', { class: 'stack', style: 'gap: 8px' },
     h('div', { class: 'pr-bar-row' },
@@ -2258,33 +2336,19 @@ function reviewView() {
     h('div', { class: 'row', style: 'justify-content: space-between' }, h('h3', { class: 'eyebrow' }, `Parked · ${parked.length}`),
       S.canEdit ? h('button', { class: 'btn small', onclick: includeAll }, 'Include all') : null)),
   ];
+  const header = h('header', { class: 'stack', style: 'gap: 6px' }, h('h1', {}, title), h('p', { class: 'muted', style: 'margin: 0' }, meta),
+    pending ? h('p', { class: 'muted', style: 'margin: 0' }, `A pending review with ${pending.comment_count} comment${pending.comment_count === 1 ? '' : 's'} waits on GitHub; only you can see it.`) : null);
+  if (dock) rightPanel = h('div', { class: 'pr-send', id: 'pr-send' }, summaryField, seg, sendButtons, countLine, afterCopy, reviewsCard());
   return [crumbs(['Your review']), ...banners(),
-    h('div', { class: 'split' },
-      h('main', {},
-        h('header', { class: 'stack', style: 'gap: 6px' }, h('h1', {}, title), h('p', { class: 'muted', style: 'margin: 0' }, meta),
-          pending ? h('p', { class: 'muted', style: 'margin: 0' }, `A pending review with ${pending.comment_count} comment${pending.comment_count === 1 ? '' : 's'} waits on GitHub; only you can see it.`) : null),
-        outcome,
-        h('section', { class: 'ov' }, h('h2', { class: 'eyebrow' }, `Commits · ${S.data.commits.length}`), h('div', { class: 'card ov-list' }, commitRows)),
-        checkCount > 0 ? linkRow('#to-check', `To check · ${checkCount}`) : null,
-        pushes.length >= 2 ? linkRow(pushesHref(pushes, pushes.length - 2, pushes.length - 1), `Pushes · ${pushes.length - 1}`) : null,
-        h('h2', {}, 'Your review'),
-        lists.some(Boolean) ? lists : h('div', { class: 'card pad empty' }, 'Add findings to your review from their pages.')),
-      h('aside', {},
-        h('section', { class: 'card pad stack' },
-          h('p', { class: 'eyebrow' }, 'Submit'),
-          h('label', { class: 'field', for: 'r-summary' }, 'Summary', summary),
-          verdict('COMMENT', 'Comment'),
-          verdict('APPROVE', 'Approve'),
-          verdict('REQUEST_CHANGES', 'Request changes'),
-          unproven.length ? h('div', { class: 'banner' }, `Sync will refuse to submit or post until ${unproven.length === 1 ? 'this finding has' : 'these findings have'} a reproduction: `,
-            unproven.map((f, i) => [i ? ', ' : '', h('a', { href: `#finding-${f.id}` }, f.subject || f.id)])) : null,
-          parkedCount ? h('p', { class: 'muted', style: 'margin: 0; font-size: 13px' }, `${parkedCount} parked ${parkedCount === 1 ? 'stays' : 'stay'} out of this review.`) : null,
-          waiting
-            ? h('div', { class: 'stack', style: 'gap: 8px' }, h('div', { class: 'banner info' }, `Submit requested ${fmtTime(sub.requested_at)}. Say “sync” to Claude; it shows you the review and posts after your “go”.`),
-              S.canEdit ? h('button', { class: 'btn', onclick: () => write('review/submit', { want: 'none' }) }, 'Cancel the request') : null)
-            : h('button', { class: 'btn primary', disabled: submitDisabled, onclick: () => writeSubmit('review/submit', { want: 'submitted', event: ev, body: summary.value, requested_at: new Date().toISOString(), finding_ids: inReview.map((f) => f.id) }) },
-              `Submit review${inReview.length ? ` with ${inReview.length} comment${inReview.length === 1 ? '' : 's'}` : ''}${replies.length ? `${inReview.length ? ' and' : ' with'} ${replies.length} ${replies.length === 1 ? 'reply' : 'replies'}` : ''}`)),
-        reviewsCard()))];
+    header,
+    outcome,
+    h('section', { class: 'ov' }, h('h2', { class: 'eyebrow' }, `Commits · ${S.data.commits.length}`), h('div', { class: 'card ov-list' }, commitRows)),
+    checkCount > 0 ? linkRow('#to-check', `To check · ${checkCount}`) : null,
+    pushes.length >= 2 ? linkRow(pushesHref(pushes, pushes.length - 2, pushes.length - 1), `Pushes · ${pushes.length - 1}`) : null,
+    h('h2', {}, 'Your review'),
+    lists.some(Boolean) ? lists : h('div', { class: 'card pad empty' }, 'Add findings to your review from their pages.'),
+    dock ? null : [h('section', { class: 'card pad stack' }, summaryField, countLine), reviewsCard()],
+    dock ? null : h('div', { class: 'abar sendbar' }, seg, sendButtons, afterCopy)];
 }
 function reviewsCard() {
   const reviews = S.snapshot?.reviews || [];
@@ -2572,8 +2636,8 @@ function topBar() {
   const p = pr();
   const ticket = /^\[([A-Z][A-Z0-9]*-\d+)\]\s*/.exec(p.title || '');
   const title = ticket ? p.title.slice(ticket[0].length) : p.title;
-  const mine = list().filter((f) => f.source !== 'github');
-  const done = mine.filter((f) => status(f).key !== 'open').length;
+  const mine = list().filter((f) => !theirs(f));
+  const done = mine.filter((f) => outcomeBucket(f) !== 'open').length;
   const n = reviewCount();
   const sub = [p.author ? `@${p.author}` : null, ticket?.[1]].filter(Boolean).join(' · ');
   const badge = n ? h('span', { class: 'tb-badge', 'aria-hidden': 'true' }, String(n)) : null;
@@ -2639,7 +2703,7 @@ function render() {
       S.navOpen ? h('button', { class: 'scrim open', type: 'button', tabindex: '-1', 'aria-label': 'Close commits and findings', onclick: closeNav }) : null,
       h('div', { class: 'main' }, ...view.flat().filter(Boolean)),
       h('aside', { class: 'rslot' }, rightPanel,
-        rightPanel ? h('button', { class: 'rslim', type: 'button', title: 'Show the side panel', 'aria-label': 'Show the side panel', onclick: () => foldRight(false) }, svgIcon('back', 16), h('span', {}, 'Diff and Ask Claude')) : null))));
+        rightPanel && !rightPanel.classList.contains('pr-send') ? h('button', { class: 'rslim', type: 'button', title: 'Show the side panel', 'aria-label': 'Show the side panel', onclick: () => foldRight(false) }, svgIcon('back', 16), h('span', {}, 'Diff and Ask Claude')) : null))));
   const side = document.getElementById('side');
   if (side) side.scrollTop = sideScroll;
   const el = focusId && document.getElementById(focusId);
