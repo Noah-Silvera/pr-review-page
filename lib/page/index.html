@@ -201,7 +201,7 @@ const S = {
   db: null, user: null, canEdit: false, threads: {}, rounds: {}, assess: {}, ghReply: {},
   sel: null, navOpen: false, msgOpen: false, fieldsOpen: false,
   expand: {}, bodyTab: 'edit', wholeFile: {}, flash: '', errors: [],
-  repro: {}, reproOpen: false, handledOpen: null, walk: {}, walkOpen: {}, check: {}, proofOpen: true,
+  repro: {}, reproOpen: false, handledOpen: null, walk: {}, walkOpen: {}, check: {}, proofOpen: true, prefill: {},
 };
 const app = document.getElementById('app');
 
@@ -780,6 +780,40 @@ function svgIcon(name, size = 12, cls = '') {
 const theirs = (f) => f.source === 'github' && f.author !== S.snapshot?.viewer;
 const OWN_ICON = { queued: 'review', pending: 'review', post_now: 'single', parked: 'parked', dropped: 'dropped' };
 const latest = (times) => times.filter(Boolean).reduce((a, b) => (!a || Date.parse(b) > Date.parse(a) ? b : a), null);
+const EPOCH = '1970-01-01T00:00:00Z';
+const later = (a, b) => !!a && (!b || Date.parse(a) > Date.parse(b));
+function doneMoment(f, g) {
+  return latest([f.done_at, f.call?.verdict === 'agree' ? f.call.at : null, f.decision === 'dropped' ? f.dropped_at || EPOCH : null,
+    f.resolved ? f.resolved_at || EPOCH : null, g.resolved ? g.resolved_at || EPOCH : null, f.seen_at]);
+}
+function reopenMoment(f, g, viewer) {
+  const comment = (g.author || f.author) !== viewer ? g.created_at : null;
+  return latest([f.reopened_at, comment, ...(g.replies || []).filter((r) => r.author !== viewer).map((r) => r.created_at)]);
+}
+function needsCall(f, g, check, viewer, myReplies) {
+  const own = latest([(g.author || f.author) === viewer ? g.created_at : null, ...myReplies]);
+  const other = latest((g.replies || []).filter((r) => r.author !== viewer).map((r) => r.created_at));
+  return (!!check && check.head !== f.call?.head) || f.call?.verdict === 'disagree' || later(f.reopened_at, f.call?.at) || later(other, own);
+}
+function lifecycle(f, g, check, viewer, myReplies) {
+  const done = doneMoment(f, g);
+  if (done && !later(reopenMoment(f, g, viewer), done)) return 'done';
+  if (f.source === 'github' && f.author !== viewer) return 'to_check';
+  if (needsCall(f, g, check, viewer, myReplies || [])) return 'to_check';
+  return g.state === 'posted' ? 'waiting' : 'draft';
+}
+function stateOf(f) {
+  const mine = repliesFor(f).filter((a) => S.ghReply[a.id]?.state === 'posted').map((a) => S.ghReply[a.id].created_at);
+  return lifecycle(f, S.gh[f.id] || {}, S.check[f.id] || null, S.snapshot?.viewer, mine);
+}
+const awaitingCall = (f) => { const c = S.check[f.id]; return c && c.head !== f.call?.head ? c : null; };
+const SHORT_VERDICT = { fixed: 'fixed', partly: 'partly', not_fixed: 'not fixed', looks_fixed: 'looks fixed', looks_not_fixed: 'looks not fixed', conflict: 'conflict', cant_tell: "can't tell", checked_in_diff: 'checked in diff' };
+function statePill(f, state) {
+  if (theirs(f) || !['to_check', 'waiting'].includes(state)) return null;
+  const c = state === 'to_check' ? awaitingCall(f) : null;
+  if (c) return { text: SHORT_VERDICT[c.verdict] || 'to check', cls: proofView(c).cls };
+  return { text: state === 'waiting' ? 'waiting' : 'to check', cls: '' };
+}
 function reopened(f) {
   const g = S.gh[f.id];
   if (g?.state !== 'posted') return null;
@@ -792,27 +826,27 @@ function reopened(f) {
 }
 function mark(f) {
   const st = status(f).key;
+  const state = stateOf(f);
   if (theirs(f)) {
     const g = S.gh[f.id] || {};
     const dropped = f.decision === 'dropped';
     const resolved = !!f.resolved || !!g.resolved;
     const back = (dropped || resolved) && reopened(f);
-    if (back) return { icon: 'reply', amber: false, lock: false, dropped: false, handled: false, tip: `New reply ${fmtTime(back)}` };
+    if (back) return { icon: 'reply', amber: false, lock: false, dropped: false, state, tip: `New reply ${fmtTime(back)}` };
     const icon = dropped ? 'dropped' : resolved ? 'resolved' : null;
     const tip = dropped ? 'Dropped' : f.resolved ? 'Resolved' : g.resolved ? 'Resolved on GitHub' : status(f).text;
-    return { icon, amber: false, lock: false, dropped, handled: dropped || resolved, tip };
+    return { icon, amber: false, lock: false, dropped, state, tip };
   }
   const posted = st === 'posted';
   const icon = posted ? (f.decision === 'post_now' ? 'single' : 'review')
     : st === 'leaving' ? (f.parked ? 'parked' : f.decision === 'dropped' ? 'dropped' : 'open') : OWN_ICON[st] || null;
   const amber = ['queued', 'post_now', 'leaving'].includes(st) || (st === 'pending' && f.body !== S.gh[f.id]?.body_synced);
   const lock = !!f.finalized && !posted;
-  const settled = posted || lock || ['parked', 'dropped'].includes(st) || (st === 'leaving' && (f.parked || f.decision === 'dropped'));
   const back = posted && reopened(f);
-  if (back) return { icon: 'reply', amber: false, lock: false, dropped: false, handled: false, tip: `New reply ${fmtTime(back)}` };
+  if (back) return { icon: 'reply', amber: false, lock: false, dropped: false, state, tip: `New reply ${fmtTime(back)}` };
   const lacking = !posted && incomplete(f);
   const needs = !posted && needsComment(f);
-  return { icon, amber, lock, dropped: st === 'dropped', handled: settled, lacking, needs, tip: `${status(f).text}${lock ? ' · finalized' : ''}${lacking ? ' · incomplete: no reproduction' : ''}${needs ? ` · ${NEEDS_COMMENT.toLowerCase()}` : ''}` };
+  return { icon, amber, lock, dropped: st === 'dropped', state, pill: statePill(f, state), lacking, needs, tip: `${status(f).text}${lock ? ' · finalized' : ''}${lacking ? ' · incomplete: no reproduction' : ''}${needs ? ` · ${NEEDS_COMMENT.toLowerCase()}` : ''}` };
 }
 function sideComments() {
   const by = new Map();
@@ -867,25 +901,26 @@ function sidebar(active) {
     h('span', { class: `dot ${x.kind}${x.who && !x.bot && !['issue', 'suggestion', 'question', 'praise'].includes(x.kind) ? ' who' : ''}`, style: x.who && !x.bot ? `--hue: ${Math.round(humanHue(x.who))}` : '', 'aria-hidden': 'true' }),
     h('span', { class: 's' }, x.lacking ? h('span', { style: 'color: var(--edit); font-weight: 700', 'aria-hidden': 'true' }, '! ') : null, x.who ? [h('span', { class: x.bot ? 'who-bot' : 'who-human', style: x.bot ? '' : `--hue: ${Math.round(humanHue(x.who))}` }, `@${x.who}`), `: ${x.text}`] : x.text),
     x.ask && ASK_STATE[x.ask] ? h('span', { class: `pill ${ASK_STATE[x.ask].cls}`, style: 'padding: 0 6px; font-size: 11px' }, ASK_STATE[x.ask].pill) : null,
+    x.pill ? h('span', { class: `pill ${x.pill.cls}`, style: 'padding: 0 6px; font-size: 11px' }, x.pill.text) : null,
     x.needs ? h('span', { class: 'pill edit', style: 'padding: 0 6px; font-size: 11px' }, NEEDS_COMMENT) : null);
   const slotKey = (slot) => (typeof slot === 'number' && slot >= 0 ? S.data.commits[slot].sha : String(slot));
   const group = (slot) => {
     const items = by.get(slot) || [];
-    const done = items.filter((x) => x.handled);
+    const done = items.filter((x) => x.state === 'done');
     if (!done.length) return items.map(item);
     const open = handledOpen().has(slotKey(slot));
     const counts = Object.keys(ICON_LABEL).map((k) => [k, done.filter((x) => (x.lock ? 'finalized' : x.icon) === k).length]).filter(([, n]) => n);
-    return [items.filter((x) => !x.handled).map(item),
-      h('button', { class: 'side-tog', type: 'button', 'aria-expanded': String(open), title: open ? 'Hide the handled comments' : 'Show the handled comments', onclick: () => toggleHandled(slotKey(slot)) },
+    return [items.filter((x) => x.state !== 'done').map(item),
+      h('button', { class: 'side-tog', type: 'button', 'aria-expanded': String(open), title: open ? 'Hide the done comments' : 'Show the done comments', onclick: () => toggleHandled(slotKey(slot)) },
         svgIcon('chevron', 12, 'chev'),
-        h('span', { class: 'sum' }, h('span', {}, `${done.length} handled`),
+        h('span', { class: 'sum' }, h('span', {}, `${done.length} done`),
           counts.map(([k, n]) => h('span', { class: 'ic', title: `${n} ${ICON_LABEL[k]}` }, svgIcon(k, 11), String(n))),
           done.some((x) => x.amber) ? h('span', { class: 'sync-dot', title: 'Changes on the next sync' }) : null)),
       open ? done.map(item) : null];
   };
   const count = (slot) => {
     const items = by.get(slot) || [];
-    const left = items.filter((x) => !x.handled).length;
+    const left = items.filter((x) => x.state !== 'done').length;
     return h('span', { class: 'ct', title: `${left} need you · ${items.length} in total` }, String(left));
   };
   const all = [...by.values()].flat();
@@ -1247,7 +1282,25 @@ function proofCard(f) {
         rung(v.rungs[1], h('div', { class: 'stack', style: 'gap: 6px' }, was(walk),
           shots.length ? h('div', { class: 'row', style: 'align-items: flex-start' }, shots) : null)),
         rung(v.rungs[2], reading?.text ? mdLite(reading.text, f) : null),
-        h('span', { class: 'muted', style: 'font-size: 12px' }, `Checked ${fmtTime(c.at)}`))));
+        h('span', { class: 'muted', style: 'font-size: 12px' }, `Checked ${fmtTime(c.at)}`))),
+    callRow(f));
+}
+function agree(f, check) {
+  const t = now();
+  return write(`findings/${f.id}`, { call: { verdict: 'agree', at: t, head: check.head }, done_at: t });
+}
+async function disagree(f, check) {
+  await write(`findings/${f.id}`, { call: { verdict: 'disagree', at: now(), head: check.head } });
+  S.prefill = { ...S.prefill, [f.id]: 'I disagree: ' };
+  render();
+}
+function callRow(f) {
+  const c = awaitingCall(f);
+  if (!c || !S.canEdit) return null;
+  return h('div', { class: 'row', style: 'gap: 8px' },
+    h('span', { class: 'muted', style: 'font-size: 13px' }, 'Your call on this check:'),
+    h('button', { class: 'btn primary small', onclick: () => agree(f, c) }, 'Agree'),
+    h('button', { class: 'btn small', onclick: () => disagree(f, c) }, 'Disagree'));
 }
 const BASIS_CLS = { proven: 'ok', traced: 'accent', hypothesis: 'outline' };
 function rootCauseCard(f, locked) {
@@ -1290,6 +1343,11 @@ function findingQuestions(f) {
   const mine = threadList().filter((t) => t.anchor?.kind === 'finding' && t.anchor.finding_id === f.id);
   const q = h('textarea', { class: 'input', rows: '2', id: `fq-${f.id}`, placeholder: 'Ask Claude about this finding…', maxlength: '3500' });
   if (!mine.length && !S.canEdit) return null;
+  if (S.prefill[f.id] != null) {
+    q.value = S.prefill[f.id];
+    delete S.prefill[f.id];
+    setTimeout(() => { q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 0);
+  }
   return h('section', { class: 'card pad stack', style: 'gap: 10px' },
     mine.map((t) => threadView(t, false)),
     S.canEdit ? h('div', { class: 'row', style: 'align-items: flex-end; flex-wrap: nowrap' },
@@ -1344,6 +1402,19 @@ const unpark = (f, extra = {}) => write(`findings/${f.id}`, { parked: false, par
 const finalizeButton = (f) => f.finalized
   ? h('button', { class: 'btn quiet', onclick: () => write(`findings/${f.id}`, { finalized: false, finalized_at: null }) }, 'Unfinalize')
   : h('button', { class: 'btn quiet', onclick: () => write(`findings/${f.id}`, { finalized: true, finalized_at: new Date().toISOString() }) }, 'Finalize');
+function stateNote(f, g, state) {
+  if (state === 'waiting') return 'Waiting on the author.';
+  if (state === 'done') {
+    const why = f.decision === 'dropped' ? 'dropped on this page, never on GitHub' : f.resolved ? 'resolved on this page, never on GitHub'
+      : g.resolved ? 'resolved on GitHub' : f.call?.verdict === 'agree' ? 'you agreed with the check' : 'marked done';
+    return `Done: ${why}. Reopen brings it back to To check.`;
+  }
+  if (state !== 'to_check') return null;
+  const back = reopened(f);
+  const why = back ? `new reply on GitHub ${fmtTime(back)}` : awaitingCall(f) ? 'a check is waiting for your call' : f.call?.verdict === 'disagree' ? 'you disagreed with the check'
+    : f.reopened_at ? 'you reopened it' : 'not done yet';
+  return `To check: ${why}.`;
+}
 function actionRow(f, st) {
   const set = (decision) => write(`findings/${f.id}`, { decision });
   const url = S.gh[f.id]?.url;
@@ -1352,17 +1423,16 @@ function actionRow(f, st) {
     const mayDrop = theirs(f) && S.canEdit;
     const g = S.gh[f.id] || {};
     const filed = f.decision === 'dropped' || f.resolved;
-    const back = S.canEdit && (st.key === 'posted' || mayDrop) && mark(f).icon === 'reply';
+    const state = stateOf(f);
+    const mayMark = S.canEdit && (st.key === 'posted' || mayDrop);
     buttons = [h('span', {}, f.source === 'github' ? `Written on GitHub by @${f.author}` : 'Posted to the PR'),
       url ? h('a', { class: 'btn small', href: url, target: '_blank', rel: 'noopener' }, 'Open on GitHub ↗') : null,
-      back ? h('button', { class: 'btn primary', onclick: () => write(`findings/${f.id}`, { seen_at: now() }) }, 'Back to handled') : null,
+      mayMark && state !== 'done' ? h('button', { class: 'btn primary', onclick: () => write(`findings/${f.id}`, { done_at: now() }) }, 'Mark done') : null,
+      mayMark && state === 'done' ? h('button', { class: 'btn', onclick: () => write(`findings/${f.id}`, { reopened_at: now(), call: null }) }, 'Reopen') : null,
       mayDrop && filed ? h('button', { class: 'btn', onclick: () => write(`findings/${f.id}`, { decision: 'open', dropped_at: null, resolved: false, resolved_at: null }) }, 'Restore') : null,
       mayDrop && !filed && !g.resolved ? h('button', { class: 'btn', onclick: () => write(`findings/${f.id}`, { resolved: true, resolved_at: now() }) }, 'Resolve') : null,
       mayDrop && !filed ? h('button', { class: 'btn', onclick: () => write(`findings/${f.id}`, { decision: 'dropped', dropped_at: now() }) }, 'Drop') : null];
-    if (back) note = `New reply on GitHub ${fmtTime(reopened(f))}, so it is back at the top of the sidebar. "Back to handled" files it away again.`;
-    else if (mayDrop && f.decision === 'dropped') note = 'Dropped: listed under handled in the sidebar. Only this page changes, never GitHub.';
-    else if (mayDrop && f.resolved) note = 'Resolved: listed under handled in the sidebar. Only this page changes, never GitHub.';
-    else if (g.resolved && theirs(f)) note = 'Resolved on GitHub: listed under handled in the sidebar.';
+    note = stateNote(f, g, state);
   } else if (!S.canEdit) {
     buttons = [h('span', {}, st.text)];
   } else if (f.parked) {
