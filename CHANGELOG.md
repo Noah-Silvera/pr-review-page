@@ -3,6 +3,16 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.15.1
+
+- Candidates Claude checked and ruled out while reviewing no longer count as your dismissals. The outcome bar, the
+  top bar, the left column and To check leave them out; Your review ends with a closed "Ruled out by Claude" fold
+  listing each one with its reason and Restore.
+- A GitHub finding's title shows as plain text everywhere instead of the raw HTML comment or markdown it starts with.
+- The commit page no longer repeats "Commit i of n" above its title, and the "To check · 0" link is gone when nothing
+  is to check.
+  Pages already published pick this up with `publish --replace --page-only`.
+
 ## 0.15.0
 
 - The page opens on the pull request: its title, an outcome bar (in your review, posted, parked, dismissed, to
