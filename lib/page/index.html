@@ -238,6 +238,8 @@ h2 { margin: 0; font-size: 16px; font-weight: 600; text-wrap: balance; }
 .pad { padding: 16px 20px; }
 .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--chip); color: var(--fg-2); }
 .pill.accent { background: var(--accent-soft); color: var(--accent-ink); }
+.fchips { gap: 8px; } .fchips > .pill { font-size: 13px; padding: 4px 12px; }
+.fdetails > summary { cursor: pointer; font-size: 13px; line-height: 24px; color: var(--muted); }
 .pill.ok { background: var(--ok-soft); color: var(--ok); }
 .pill.edit { background: var(--edit-soft); color: var(--edit); }
 .pill.purple { background: var(--purple-soft); color: var(--purple); }
@@ -429,7 +431,7 @@ a.pu-grid:hover, summary.pu-grid:hover { background: var(--surface-2); }
 const S = {
   data: null, meta: null, findings: {}, gh: {}, snapshot: null, submit: null,
   db: null, user: null, canEdit: false, threads: {}, rounds: {}, assess: {}, ghReply: {},
-  sel: null, navOpen: false, leftFolded: false, rightFolded: false, rtab: 'diff', msgOpen: false, ruledOpen: false, fieldsOpen: false,
+  sel: null, navOpen: false, leftFolded: false, rightFolded: false, rtab: 'diff', msgOpen: false, ruledOpen: false, detailsOpen: false,
   expand: {}, bodyTab: 'edit', wholeFile: {}, flash: '', errors: [],
   repro: {}, place: {}, reproOpen: false, handledOpen: null, walk: {}, walkOpen: {}, check: {}, writtenOpen: false, prefill: {},
   pushes: {}, pcommit: {}, hideMain: true, tab: null,
@@ -618,6 +620,18 @@ const provenance = (f) => {
     by.length > 1 ? h('div', {}, `found by ${by.join(' + ')}`) : null,
     also.map((m) => h('div', {}, `also reported by ${(m.found_by || []).join(' + ')}: ${m.subject}`)));
 };
+const CONFIDENCE = { verified: 'Verified', plausible: 'Plausible', reproduced: 'Reproduced', not_reproduced: 'Not reproduced' };
+function findingChips(f) {
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const sure = ['verified', 'reproduced'].includes(f.confidence);
+  return [
+    { text: cap(f.label || 'comment'), cls: LABEL_CLS[f.label] || '', icon: kindIcon(f.label, false) },
+    f.tag ? { text: cap(f.tag), cls: f.tag === 'blocking' ? 'del' : '', icon: f.tag === 'blocking' ? 'blocking' : null } : null,
+    f.confidence ? { text: CONFIDENCE[f.confidence] || f.confidence, cls: sure ? 'ok' : '', icon: sure ? 'check' : null } : null,
+    f.finalized ? { text: 'Finalized', cls: 'ok', icon: 'finalized' } : null,
+  ].filter(Boolean);
+}
+const chip = (c) => h('span', { class: `pill ${c.cls}` }, c.icon ? svgIcon(KIND_GLYPH[c.icon] || c.icon, 14) : null, c.text);
 const labelPill = (f) => h('span', { class: `pill mono ${LABEL_CLS[f.label] || ''}` }, f.label || 'comment');
 const LABELS = ['issue', 'suggestion', 'nitpick', 'question', 'thought', 'praise', 'chore', 'commit'];
 const TAGS = ['non-blocking', 'blocking', 'if-minor', 'deferred'];
@@ -1662,12 +1676,8 @@ function findingView(id) {
   const pos = all.findIndex((x) => x.id === id);
   const explanation = f.explanation ?? f.discussion;
   const restated = !explanation || (f.claude_body && String(f.body || '').includes(explanation.trim()));
-  const fields = h('details', { class: 'card pad', open: S.fieldsOpen, ontoggle: (e) => { S.fieldsOpen = e.target.open; } },
-    h('summary', {}, h('span', { class: 'row', style: 'display: inline-flex; gap: 8px' }, labelPill(f), reproBadge(f), f.finalized ? h('span', { class: 'pill good' }, 'Finalized') : null,
-      st.key !== 'posted' && incomplete(f) ? h('span', { class: 'pill edit', title: INCOMPLETE_TIP }, 'Incomplete') : null,
-      st.key !== 'posted' && stepsProblem(f) ? h('span', { class: 'pill edit', title: stepsProblem(f).reason }, 'Steps') : null,
-      st.key !== 'posted' && needsComment(f) ? h('span', { class: 'pill edit', title: WRITE_FIRST }, NEEDS_COMMENT) : null,
-      h('span', { class: 'mono muted', style: 'font-size: 13px; font-weight: 400' }, [f.tag, f.confidence].filter(Boolean).join(' · ')))),
+  const details = h('details', { class: 'fdetails', open: S.detailsOpen, ontoggle: (e) => { S.detailsOpen = e.target.open; } },
+    h('summary', {}, locked ? 'Details' : 'Edit details'),
     h('div', { class: 'stack', style: 'margin-top: 12px' },
       h('div', { class: 'row', style: 'align-items: flex-end' },
         select('Label', 'f-label', LABELS, f.label, locked, (v) => write(`findings/${id}`, { label: v })),
@@ -1727,9 +1737,13 @@ function findingView(id) {
   const qpos = queue.findIndex((x) => x.id === id);
   const prev = qpos >= 0 ? queue[qpos - 1] : all[pos - 1], next = qpos >= 0 ? queue[qpos + 1] : all[pos + 1];
   const onGithub = st.key === 'posted' || st.key === 'external';
-  const head = onGithub ? h('section', { class: 'card pad row', style: 'gap: 8px' }, labelPill(f), reproBadge(f),
-    h('span', { class: 'mono muted', style: 'font-size: 13px' }, [f.tag, f.confidence].filter(Boolean).join(' · ')),
-    h('span', { style: 'font-weight: 500' }, subjectLine(f)), provenance(f)) : fields;
+  const head = h('header', { class: 'stack', style: 'gap: 12px' },
+    h('div', { class: 'row fchips' }, findingChips(f).map(chip), reproBadge(f),
+      st.key !== 'posted' && incomplete(f) ? h('span', { class: 'pill edit', title: INCOMPLETE_TIP }, 'Incomplete') : null,
+      st.key !== 'posted' && stepsProblem(f) ? h('span', { class: 'pill edit', title: stepsProblem(f).reason }, 'Steps') : null,
+      st.key !== 'posted' && needsComment(f) ? h('span', { class: 'pill edit', title: WRITE_FIRST }, NEEDS_COMMENT) : null),
+    h('h1', {}, subjectLine(f)),
+    onGithub ? provenance(f) : details);
   const trail = qpos >= 0 ? [h('a', { href: '#to-check' }, '← To check'), `Finding ${qpos + 1} of ${queue.length} to check`]
     : [commitHref(placedCommit(f)) ? h('a', { class: 'mono', href: commitHref(placedCommit(f)) }, short(placedCommit(f))) : null, pos >= 0 ? `Finding ${pos + 1} of ${all.length}` : 'Finding'];
   const thread = onGithub ? postedThread(f) : ghReplies(id);
