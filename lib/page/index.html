@@ -244,7 +244,7 @@ const S = {
   db: null, user: null, canEdit: false, threads: {}, rounds: {}, assess: {}, ghReply: {},
   sel: null, navOpen: false, msgOpen: false, fieldsOpen: false,
   expand: {}, bodyTab: 'edit', wholeFile: {}, flash: '', errors: [],
-  repro: {}, place: {}, reproOpen: false, handledOpen: null, walk: {}, walkOpen: {}, check: {}, proofOpen: true, prefill: {},
+  repro: {}, place: {}, reproOpen: false, handledOpen: null, walk: {}, walkOpen: {}, check: {}, writtenOpen: false, prefill: {},
   pushes: {}, pcommit: {}, hideMain: true, tab: null,
 };
 const app = document.getElementById('app');
@@ -1424,23 +1424,41 @@ function findingView(id) {
       h('h2', { class: 'row', style: 'font-size: 15px; gap: 8px' }, st.key === 'posted' ? 'Posted comment' : 'Comment to post',
         f.claude_body && f.body !== f.claude_body ? h('span', { class: 'pill edit' }, 'edited by you') : null), tabs),
     bodyView);
-  const prev = all[pos - 1], next = all[pos + 1];
+  const check = S.check[id] || null;
+  const queue = check && stateOf(f) === 'to_check' ? (() => { const g = toCheckSplit(); return [...g.mine, ...g.others]; })() : [];
+  const qpos = queue.findIndex((x) => x.id === id);
+  const prev = qpos >= 0 ? queue[qpos - 1] : all[pos - 1], next = qpos >= 0 ? queue[qpos + 1] : all[pos + 1];
   const onGithub = st.key === 'posted' || st.key === 'external';
   const head = onGithub ? h('section', { class: 'card pad row', style: 'gap: 8px' }, labelPill(f), reproBadge(f),
     h('span', { class: 'mono muted', style: 'font-size: 13px' }, [f.tag, f.confidence].filter(Boolean).join(' · ')),
     h('span', { style: 'font-weight: 500' }, f.subject), provenance(f)) : fields;
-  return [crumbs([commitHref(placedCommit(f)) ? h('a', { class: 'mono', href: commitHref(placedCommit(f)) }, short(placedCommit(f))) : null, pos >= 0 ? `Finding ${pos + 1} of ${all.length}` : 'Finding'],
-    prev && `#finding-${prev.id}`, next && `#finding-${next.id}`),
-    ...banners(), head, code, ...(onGithub ? [postedThread(f)] : [ghReplies(id)]), proofCard(f), explainCard, impactCard, evidence, reproCard(f, locked), ...(onGithub ? [] : [reproAsks(f)]),
-    rootCauseCard(f, locked), fixCard(f, locked), ...(onGithub ? [] : [bodyCard]), findingQuestions(f), actionRow(f, st)];
+  const trail = qpos >= 0 ? [h('a', { href: '#to-check' }, '← To check'), `Finding ${qpos + 1} of ${queue.length} to check`]
+    : [commitHref(placedCommit(f)) ? h('a', { class: 'mono', href: commitHref(placedCommit(f)) }, short(placedCommit(f))) : null, pos >= 0 ? `Finding ${pos + 1} of ${all.length}` : 'Finding'];
+  const thread = onGithub ? postedThread(f) : ghReplies(id);
+  const asks = onGithub ? [] : [reproAsks(f)];
+  const tail = () => [fixCard(f, locked), ...(onGithub ? [] : [bodyCard]), findingQuestions(f), actionRow(f, st)];
+  if (!check) {
+    return [crumbs(trail, prev && `#finding-${prev.id}`, next && `#finding-${next.id}`),
+      ...banners(), head, code, thread, explainCard, impactCard, evidence, reproCard(f, locked), ...asks,
+      rootCauseCard(f, locked), ...tail()];
+  }
+  const m = proofModel(f, check, pushList(), S.canEdit, !!S.repro[id]);
+  const written = [explainCard, impactCard, rootCauseCard(f, locked)].filter(Boolean);
+  return [crumbs(trail, prev && `#finding-${prev.id}`, next && `#finding-${next.id}`),
+    ...banners(), head, proofMeta(m.meta), code, thread, ...proofSection(f, check, m), callCard(f, m),
+    written.length ? h('details', { open: S.writtenOpen, ontoggle: (e) => { S.writtenOpen = e.target.open; }, style: 'font-size: 13px; color: var(--muted)' },
+      h('summary', {}, 'The finding as written: explanation, impact, root cause'),
+      h('div', { class: 'stack', style: 'margin-top: 12px; color: var(--fg)' }, written)) : null,
+    evidence, reproCard(f, locked), ...asks, ...tail()];
 }
-function walkShot(key, k) {
+function walkShot(key, k, caption) {
   const url = S.walk[String(key).replace(/^walk\//, '')]?.data_url;
   if (!/^data:image\//.test(url || '')) return h('span', { class: 'muted', style: 'font-size: 12px' }, `Screenshot ${k + 1} not loaded`);
   const img = (style) => h('img', { src: url, alt: `Screenshot ${k + 1}`, style: `${style}; border: 1px solid var(--line); border-radius: 6px` });
   return h('details', { class: 'walk-shot', open: S.walkOpen[key], style: S.walkOpen[key] ? 'flex-basis: 100%' : null,
     ontoggle: (e) => { S.walkOpen[key] = e.target.open; e.target.style.flexBasis = e.target.open ? '100%' : ''; } },
-    h('summary', { title: 'Open full size' }, img('max-width: 160px; max-height: 110px; vertical-align: middle')),
+    h('summary', { title: 'Open full size' }, img('max-width: 160px; max-height: 110px; vertical-align: middle'),
+      typeof caption === 'string' ? h('div', { class: 'muted', style: 'font-size: 12px; font-weight: 400' }, caption) : null),
     img('max-width: 100%; margin-top: 8px'));
 }
 function walkView(f) {
@@ -1474,34 +1492,98 @@ function proofView(check) {
   });
   return { label, cls, decidedBy, rungs };
 }
-function proofCard(f) {
-  const c = S.check[f.id];
-  if (!c) return null;
-  const v = proofView(c);
+const PROOF_RUNGS = [
+  ['spec', 'Repro spec', 'strongest: runs the code, fails where the bug was'],
+  ['walk', 'Manual reproduction', 'strong: Claude sees it in the product'],
+  ['reading', "Claude's reading", 'weakest: nothing was run'],
+];
+function proofModel(f, check, pushes, canEdit, hasRepro) {
+  const v = proofView(check);
+  const found = pushes.find((p) => (p.commits || []).some((c) => c.sha === f.commit)) || null;
+  const nowAt = pushIndex(pushes, check.head);
+  const now = nowAt < 0 ? null : pushes[nowAt];
+  const meta = {
+    id: f.id,
+    foundPush: found ? found.n : null, nowPush: now ? now.n : null,
+    foundSha: short(found ? found.head : f.commit), nowSha: short(now ? now.head : check.head),
+  };
+  const ask = (key, status) => (!canEdit ? null
+    : key === 'walk' && status === 'not_needed' ? 'Walk it anyway'
+    : key === 'spec' && !hasRepro && f.tag !== 'blocking' ? 'Try writing one' : null);
+  const rungs = PROOF_RUNGS.map(([key, name, note], i) => ({
+    n: i + 1, key, name, note,
+    decides: (check.decided_by || []).includes(key),
+    label: v.rungs[i].label, cls: v.rungs[i].cls,
+    status: check.rungs?.[key]?.status || 'none',
+    ask: ask(key, check.rungs?.[key]?.status),
+  }));
+  return {
+    verdict: { label: v.label, cls: v.cls }, decidedBy: v.decidedBy, meta, rungs,
+    headers: { was: meta.foundPush && meta.nowPush ? `Push ${meta.foundPush} · where found` : 'Was', now: meta.foundPush && meta.nowPush ? `Push ${meta.nowPush} · now` : 'Now' },
+    agreeLabel: `Agree: ${v.label}`,
+  };
+}
+const EXAMPLE_CLS = { fails: 'del', passes: 'ok' };
+function proofMeta(m) {
+  const where = (label, push, sha) => [`${label} `, push ? `push ${push} ` : null, h('span', { class: 'mono' }, sha)];
+  return h('p', { class: 'muted', style: 'margin: 0; font-size: 12px' }, m.id, ' · ', where('found at', m.foundPush, m.foundSha), ' · ', where('now', m.nowPush, m.nowSha));
+}
+function rungBody(f, c, m, r) {
+  const data = c.rungs?.[r.key];
+  const was = data?.was ? h('span', { class: 'mono muted', style: 'font-size: 12px' }, `was ${short(data.was)} → now ${short(c.head)}`) : null;
+  if (r.key === 'spec') {
+    const rows = data?.examples || [];
+    const chip = (v) => h('span', { class: `pill ${EXAMPLE_CLS[v] || 'muted'}` }, String(v ?? '—'));
+    return [was, data?.reason ? h('p', { style: 'margin: 0; font-size: 13px; color: var(--fg-2)' }, data.reason) : null,
+      rows.length ? h('div', { style: 'overflow-x: auto' }, h('table', { style: 'border-collapse: collapse; font-size: 13px; width: 100%' },
+        h('thead', {}, h('tr', { style: 'color: var(--muted); font-size: 12px; text-align: left' },
+          ['Example', m.headers.was, m.headers.now].map((t) => h('th', { style: 'padding: 6px 8px 6px 0; font-weight: 600' }, t)))),
+        h('tbody', {}, rows.map((e) => h('tr', { style: 'border-top: 1px solid var(--line)' },
+          h('td', { style: 'padding: 8px 8px 8px 0; overflow-wrap: anywhere' }, e.name), h('td', { style: 'padding: 8px 8px 8px 0' }, chip(e.was)), h('td', { style: 'padding: 8px 0' }, chip(e.now))))))) : null];
+  }
+  if (r.key === 'walk') {
+    const shots = (data?.screenshots || []).map((key, k) => walkShot(key, k, `Step ${k + 1}`));
+    return [was, r.status === 'not_needed' ? h('p', { class: 'muted', style: 'margin: 0; font-size: 13px' }, 'A stronger proof decided, so the steps were not walked at this push.') : null,
+      shots.length ? h('div', { class: 'row', style: 'align-items: flex-start' }, shots) : null];
+  }
+  return data?.text ? mdLite(data.text, f) : null;
+}
+function proofSection(f, c, m) {
   const head = S.data?.head.sha;
-  const now = short(c.head);
-  const was = (r) => r?.was ? h('span', { class: 'mono muted' }, `was ${short(r.was)} → now ${now}`) : null;
-  const rung = (r, body) => h('div', { class: 'stack', style: 'gap: 6px; padding-top: 10px; border-top: 1px solid var(--line)' },
-    h('div', { class: 'row', style: 'gap: 8px; font-size: 13px' }, h('strong', {}, r.name), h('span', { class: `pill ${r.cls}` }, r.label)), body);
-  const spec = c.rungs?.spec, walk = c.rungs?.walk, reading = c.rungs?.reading;
-  const examples = spec?.examples?.length ? h('div', { style: 'overflow-x: auto' }, h('table', { style: 'border-collapse: collapse; font-size: 12px; width: 100%' },
-    h('tr', {}, ['Example', 'Was', 'Now'].map((t) => h('th', { style: 'text-align: left; padding: 2px 8px 2px 0' }, t))),
-    spec.examples.map((e) => h('tr', {}, h('td', { style: 'padding: 2px 8px 2px 0; overflow-wrap: anywhere' }, e.name), h('td', { style: 'padding: 2px 8px 2px 0' }, e.was), h('td', { style: 'padding: 2px 8px 2px 0' }, e.now))))) : null;
-  const shots = (walk?.screenshots || []).map(walkShot);
-  return h('section', { class: 'card pad stack', id: 'f-proof' },
-    h('details', { open: S.proofOpen, ontoggle: (e) => { S.proofOpen = e.target.open; } },
-      h('summary', {}, h('span', { class: 'row', style: 'display: inline-flex; flex-wrap: wrap; gap: 8px; max-width: calc(100% - 1.5em); vertical-align: top' },
-        h('h2', { style: 'font-size: 15px' }, 'Proof'), h('span', { class: `pill ${v.cls}`, style: 'white-space: normal' }, v.label),
-        h('span', { class: 'muted', style: 'font-size: 13px; font-weight: 400' }, v.decidedBy))),
-      h('div', { class: 'stack', style: 'margin-top: 12px' },
-        head && c.head !== head ? h('p', { class: 'muted', style: 'margin: 0; font-size: 13px' }, `Checked at ${short(c.head)}; the PR head is now ${short(head)}`) : null,
-        rung(v.rungs[0], h('div', { class: 'stack', style: 'gap: 6px' }, was(spec),
-          spec?.reason ? h('p', { style: 'margin: 0; color: var(--fg-2)' }, spec.reason) : null, examples)),
-        rung(v.rungs[1], h('div', { class: 'stack', style: 'gap: 6px' }, was(walk),
-          shots.length ? h('div', { class: 'row', style: 'align-items: flex-start' }, shots) : null)),
-        rung(v.rungs[2], reading?.text ? mdLite(reading.text, f) : null),
-        h('span', { class: 'muted', style: 'font-size: 12px' }, `Checked ${fmtTime(c.at)}`))),
-    callRow(f));
+  const border = { ok: 'var(--ok)', del: 'var(--del)', accent: 'var(--accent)', edit: 'var(--edit)' }[m.verdict.cls] || 'var(--line-strong)';
+  const verdict = h('section', { class: 'card pad row', id: 'f-proof', style: `gap: 8px 16px; border: 2px solid ${border}` },
+    h('span', { class: `pill ${m.verdict.cls}`, style: 'font-size: 15px; padding: 4px 12px; white-space: normal' }, m.verdict.label),
+    h('div', { class: 'stack', style: 'gap: 2px; flex: 1 1 260px; min-width: 0' },
+      h('span', { style: 'font-size: 14px; color: var(--fg-2)' }, m.decidedBy),
+      h('span', { class: 'muted', style: 'font-size: 12px' }, `Checked ${fmtTime(c.at)}`),
+      head && c.head !== head ? h('span', { class: 'muted', style: 'font-size: 12px' }, `Checked at ${short(c.head)}; the PR head is now ${short(head)}`) : null));
+  const rung = (r) => h('div', { class: 'card pad stack', id: `f-rung-${r.key}`, style: `gap: 10px; ${r.decides ? 'border: 2px solid var(--fg);' : ''}${r.status === 'not_needed' ? ' opacity: .72' : ''}` },
+    h('div', { class: 'row', style: 'gap: 6px 10px' },
+      h('span', { 'aria-hidden': 'true', style: 'width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; background: var(--fg); color: var(--bg); flex: none' }, String(r.n)),
+      h('strong', { style: 'font-size: 15px' }, r.name),
+      h('span', { class: 'muted', style: 'font-size: 12px' }, r.note),
+      h('span', { style: 'flex: 1' }),
+      r.decides ? h('span', { class: 'pill', style: 'background: var(--fg); color: var(--bg)' }, 'decides the verdict') : null,
+      h('span', { class: `pill ${r.cls}`, style: 'white-space: normal' }, r.label)),
+    rungBody(f, c, m, r),
+    r.ask ? h('div', { class: 'row', style: 'gap: 8px' }, h('button', { class: 'btn ask small', title: 'Holds a question for Claude; it goes with your next “Copy prompt”', onclick: () => startThread(findingAnchor(f), RUNG_ASK_TEXT[r.key]) }, r.ask)) : null);
+  return [verdict,
+    h('section', { class: 'stack', style: 'gap: 10px' },
+      h('div', { class: 'row', style: 'align-items: baseline; gap: 6px 14px' }, h('h2', { style: 'font-size: 16px' }, 'Proof'),
+        h('span', { class: 'muted', style: 'font-size: 13px' }, "Checked strongest first. A weaker proof runs only when the stronger one is missing or can't tell; Claude's reading always runs, to catch a conflict.")),
+      m.rungs.map(rung))];
+}
+function callCard(f, m) {
+  const c = awaitingCall(f);
+  const note = c ? (S.canEdit ? null : 'Waiting for the reviewer’s call.')
+    : f.call ? `You ${f.call.verdict === 'agree' ? 'agreed' : 'disagreed'} at ${fmtTime(f.call.at)}.` : null;
+  return h('section', { class: 'card pad stack', id: 'f-call' },
+    h('p', { class: 'eyebrow' }, 'Your call'),
+    c && S.canEdit ? h('div', { class: 'row', style: 'gap: 8px' },
+      h('button', { class: 'btn primary', onclick: () => agree(f, c) }, m.agreeLabel),
+      h('button', { class: 'btn', onclick: () => disagree(f, c) }, 'Disagree'),
+      h('button', { class: 'btn ask', onclick: () => { const q = document.getElementById(`fq-${f.id}`); q?.scrollIntoView({ block: 'center' }); q?.focus(); } }, 'Ask Claude about this')) : null,
+    note ? h('p', { class: 'muted', style: 'margin: 0; font-size: 13px' }, note) : null);
 }
 const markDone = (f) => write(`findings/${f.id}`, { done_at: now() });
 const reopen = (f) => write(`findings/${f.id}`, { reopened_at: now(), call: null });
@@ -1513,14 +1595,6 @@ async function disagree(f, check) {
   await write(`findings/${f.id}`, { call: { verdict: 'disagree', at: now(), head: check.head } });
   S.prefill = { ...S.prefill, [f.id]: 'I disagree: ' };
   render();
-}
-function callRow(f) {
-  const c = awaitingCall(f);
-  if (!c || !S.canEdit) return null;
-  return h('div', { class: 'row', style: 'gap: 8px' },
-    h('span', { class: 'muted', style: 'font-size: 13px' }, 'Your call on this check:'),
-    h('button', { class: 'btn primary small', onclick: () => agree(f, c) }, 'Agree'),
-    h('button', { class: 'btn small', onclick: () => disagree(f, c) }, 'Disagree'));
 }
 const BASIS_CLS = { proven: 'ok', traced: 'accent', hypothesis: 'outline' };
 function rootCauseCard(f, locked) {
@@ -1575,6 +1649,9 @@ function findingQuestions(f) {
       h('button', { class: 'btn ask small', onclick: () => startThread(findingAnchor(f), q.value) }, 'Ask')) : null);
 }
 const findingAnchor = (f) => ({ kind: 'finding', finding_id: f.id, commit: f.commit, path: f.file, start: f.start_line || f.line, end: f.line });
+const WALK_ASK = 'Walk the reproduction steps on the review app at the new head, even though the spec decided.';
+const SPEC_ASK = 'Try writing a reproduction spec for this finding.';
+const RUNG_ASK_TEXT = { walk: WALK_ASK, spec: SPEC_ASK };
 const REPRO_ASK = 'Write a reproduction spec that proves this problem. Be creative about what makes it show: the data, the order of steps, or the level (request, system or unit) at which the claim becomes a failing assertion.';
 function stepsAsk() {
   const app = S.meta?.pr?.review_app, url = app?.url;
