@@ -1588,8 +1588,8 @@ function findingView(id) {
       h('h2', { class: 'row', style: 'font-size: 15px; gap: 8px' }, st.key === 'posted' ? 'Posted comment' : 'Comment to post',
         f.claude_body && f.body !== f.claude_body ? h('span', { class: 'pill edit' }, 'edited by you') : null), tabs),
     bodyView,
-    S.canEdit && f.finalized ? h('div', { class: 'row', style: 'justify-content: flex-end' },
-      f.decision === 'post_now' ? h('button', { class: 'btn small', onclick: () => write(`findings/${id}`, { decision: 'approved' }) }, 'Cancel posting now')
+    S.canEdit && (f.finalized || f.decision === 'post_now') ? h('div', { class: 'row', style: 'justify-content: flex-end' },
+      f.decision === 'post_now' ? h('button', { class: 'btn small', onclick: () => write(`findings/${id}`, { decision: f.finalized ? 'approved' : 'open' }) }, 'Cancel posting now')
         : st.key !== 'pending' ? h('button', { class: 'btn small', disabled: incomplete(f), title: incomplete(f) ? INCOMPLETE_TIP : null, onclick: () => write(`findings/${id}`, { decision: 'post_now' }) }, 'Post on its own') : null) : null);
   const check = S.check[id] || null;
   const queue = check && stateOf(f) === 'to_check' ? (() => { const g = toCheckSplit(); return [...g.mine, ...g.others]; })() : [];
@@ -1871,11 +1871,13 @@ const COMES_BACK = { approved: 'in your review', post_now: 'to post on its own',
 const park = (f) => write(`findings/${f.id}`, { parked: true, parked_at: new Date().toISOString() });
 const restore = (f) => write(`findings/${f.id}`, { decision: 'open', deleted_on_github_at: null });
 const unpark = (f, extra = {}) => write(`findings/${f.id}`, { parked: false, parked_at: null, ...extra });
+const dismissing = { decision: 'dropped', finalized: false, finalized_at: null };
+const finalizing = () => ({ finalized: true, finalized_at: new Date().toISOString(), decision: 'approved' });
 const actionTile = (kind, icon, label, onclick, hold) => h('button', { class: `bb ${kind}`, type: 'button', disabled: !!hold, title: hold || null, onclick },
   h('span', { class: 'tile' }, svgIcon(icon, 18)), label);
 const finalizeButton = (f) => f.finalized
-  ? actionTile('dismiss', 'unlock', 'Unfinalize', () => write(`findings/${f.id}`, { finalized: false, finalized_at: null, decision: 'open' }))
-  : actionTile('final', 'finalized', 'Finalize', () => write(`findings/${f.id}`, { finalized: true, finalized_at: new Date().toISOString(), decision: 'approved' }), written(f.body) ? null : WRITE_FIRST);
+  ? actionTile('dismiss', 'unlock', 'Unfinalize', () => write(`findings/${f.id}`, { finalized: false, finalized_at: null }))
+  : actionTile('final', 'finalized', 'Finalize', () => write(`findings/${f.id}`, finalizing()), f.decision === 'dropped' ? 'Restore it first' : written(f.body) ? null : WRITE_FIRST);
 function focusComment() {
   if (S.bodyTab !== 'edit') { saveDrafts(); S.bodyTab = 'edit'; render(); }
   const el = document.getElementById('f-body');
@@ -1890,7 +1892,7 @@ function actionBar(f, st) {
   return [h('p', { class: 'muted abar-note' }, note),
     h('nav', { class: 'abar', 'aria-label': 'Decide' },
       dropped ? actionTile('dismiss', 'restore', 'Restore', () => restore(f))
-        : actionTile('dismiss', 'dropped', 'Dismiss', () => (f.parked ? unpark(f, { decision: 'dropped' }) : write(`findings/${f.id}`, { decision: 'dropped' }))),
+        : actionTile('dismiss', 'dropped', 'Dismiss', () => (f.parked ? unpark(f, dismissing) : write(`findings/${f.id}`, dismissing))),
       f.parked ? actionTile('park', 'bookmark', 'Un-park', () => unpark(f), unwritten ? WRITE_FIRST : null)
         : actionTile('park', 'bookmark', 'Park', () => park(f), dropped ? 'Restore it first' : null),
       actionTile('ask', 'ask', 'Ask', () => showAsk(f)),
@@ -2037,7 +2039,7 @@ function reviewView() {
   const unproven = [...inReview, ...postNow].filter(incomplete);
   const includeAll = () => {
     const ready = parked.filter((f) => written(f.body));
-    ready.forEach((f) => unpark(f, { decision: 'approved' }));
+    ready.forEach((f) => unpark(f, finalizing()));
     if (ready.length < parked.length) flash(`Included ${ready.length}; skipped ${parked.length - ready.length} with no comment. ${WRITE_FIRST}.`);
   };
   const replies = queuedReplies();
@@ -2061,7 +2063,7 @@ function reviewView() {
         inReview.length ? inReview.map((f) => h('article', { class: 'card' },
           h('div', { class: 'code-head' }, h('span', { class: 'mono', style: 'font-size: 13px; overflow-wrap: anywhere; min-width: 0' }, `${f.file}:${S.gh[f.id]?.line || f.line}`),
             h('div', { class: 'row' }, h('span', { class: `pill ${status(f).cls}` }, status(f).text), h('a', { href: `#finding-${f.id}`, style: 'font-size: 13px' }, 'Edit'),
-              S.canEdit ? h('button', { class: 'btn small', onclick: () => write(`findings/${f.id}`, { decision: 'open' }) }, 'Remove') : null)),
+              S.canEdit ? h('button', { class: 'btn small', onclick: () => write(`findings/${f.id}`, { decision: 'open', finalized: false, finalized_at: null }) }, 'Remove') : null)),
           h('div', { class: 'pad' }, mdLite(f.body, f)))) : h('div', { class: 'card pad empty' }, 'Add findings to your review from their pages. ', h('a', { href: '#' }, 'Go to the findings')),
         replies.length ? h('section', { class: 'card pad stack' }, h('h2', {}, 'Replies in your review'),
           h('ul', { style: 'margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px' }, replies.map((a) => h('li', {},
@@ -2076,7 +2078,7 @@ function reviewView() {
             parked.some((f) => !written(f.body)) ? ` ${parked.filter((f) => !written(f.body)).length} of them have no comment yet: ${WRITE_FIRST}.` : null),
           h('ul', { style: 'margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px' }, parked.map((f) => h('li', {},
             h('a', { href: `#finding-${f.id}` }, f.subject), ' ',
-            S.canEdit ? h('button', { class: 'btn quiet small', disabled: !written(f.body), title: written(f.body) ? null : WRITE_FIRST, onclick: () => unpark(f, { decision: 'approved' }) }, 'Include in this review') : null,
+            S.canEdit ? h('button', { class: 'btn quiet small', disabled: !written(f.body), title: written(f.body) ? null : WRITE_FIRST, onclick: () => unpark(f, finalizing()) }, 'Include in this review') : null,
             written(f.body) ? null : h('span', { class: 'muted', style: 'font-size: 12px' }, ` ${WRITE_FIRST}`))))) : null),
       h('aside', {},
         h('section', { class: 'card pad stack' },

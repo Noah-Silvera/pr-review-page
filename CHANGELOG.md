@@ -3,6 +3,15 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.13.1
+
+- Unfinalize only unlocks a finding now; it stays in your review. In 0.13.0 it also took the finding out, so the next
+  sync removed its comment from your pending GitHub review. Park or Dismiss takes a finding out.
+- Include and Include all on Your review finalize what they add, and Remove unlocks what it takes out, so a finding
+  in your review is always finalized. Dismiss unlocks too, so a restored finding comes back editable.
+- Finalize waits until a dismissed finding is restored, as Park does. "Cancel posting now" shows on any finding set
+  to post on its own, finalized or not.
+
 ## 0.13.0
 
 - New layout at every width, from phone to desktop. A top bar holds the pull request, its progress and Your review.

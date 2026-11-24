@@ -28,7 +28,7 @@ The review page: one file of vanilla JS. `h()` builds elements, the global `S` h
 
 `actionRow(f, st)` hands the reviewer's own unposted findings to `actionBar()`: Dismiss/Restore (grey), Park/Un-park (amber), Ask (violet, `showAsk`), Finalize/Unfinalize (green, `finalizeButton`) and Write/Edit (blue primary, `focusComment`, hidden once finalized). The bar is `position: sticky` as the last item of `.main`, so it never covers the last card. Posted, GitHub-sourced and read-only findings keep the text-button row.
 
-Finalize = lock + add to review: it writes `{finalized: true, finalized_at, decision: 'approved'}`, and Unfinalize writes `{finalized: false, finalized_at: null, decision: 'open'}`. "Post on its own" (`decision: 'post_now'`) sits on the comment card of a finalized finding. `sync.rb` reads the same fields as before.
+Finalize = lock + add to review: it writes `{finalized: true, finalized_at, decision: 'approved'}` (`finalizing()`, also used by Include and Include all on Your review). Unfinalize writes only `{finalized: false, finalized_at: null}` and keeps the decision: writing `open` would make the next private sync delete a comment already in the GitHub pending review. Unfinalize is the way to edit a finding in the review; Park or Dismiss takes it out, and Your review's Remove and the Dismiss tile both unlock it as well, so nothing out of the review stays locked. Finalize is held on a dropped finding until it is restored. "Post on its own" (`decision: 'post_now'`) sits on the comment card of a finalized finding. `sync.rb` reads the same fields as before.
 
 ## Colours
 
