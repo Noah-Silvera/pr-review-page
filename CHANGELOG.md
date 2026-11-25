@@ -10,6 +10,8 @@ updating; entries without one need nothing from you.
   comment's commit and keeps it across rebuilds.
 - On a finding page, clicking a file in the left column's Files list opens it in the Code tab beside the finding
   instead of leaving for the commit page.
+- A commit with more than 5 files has a "Find a file" box above its Files list that filters by a fuzzy match on the
+  path: "ordsh" finds `app/views/orders/show.html.erb`.
 
 ## 0.28.0
 

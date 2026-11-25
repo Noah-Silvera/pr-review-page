@@ -224,4 +224,15 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_the_side_file_list_filters_by_a_fuzzy_match_on_the_path
+    result = run_scenario('fileSearch')
+
+    assert_equal 8, result['start']
+    assert_equal({ 'files' => ['app/views/orders/show.html.erb'], 'focused' => 'side-find-1', 'value' => 'ordsh' }, result['typed'])
+    assert_equal ['spec/models/order_spec.rb'], result['spaced']
+    assert_equal({ 'files' => [], 'note' => 'No file matches.' }, result['none'])
+    assert_equal 8, result['cleared']
+    refute result['fewFiles'], 'a commit with one file shows no search box'
+    assert_empty result['errors']
+  end
 end

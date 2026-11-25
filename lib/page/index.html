@@ -211,6 +211,8 @@ button.ccard-open .ccard-title { color: var(--accent); }
 .side-file svg { flex: none; }
 .side-file .pathcut { font-size: 12px; font-weight: 400; }
 .side-file:hover { background: var(--chip); color: var(--fg); }
+.side-find { display: block; width: calc(100% - 16px); margin: 2px 8px 4px; padding: 4px 8px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; font-size: 12px; }
+.side-none { margin: 2px 0; padding: 0 8px; font-size: 12px; color: var(--muted); }
 .kind { display: block; flex: none; color: var(--muted); }
 .kind.blocking { color: var(--del); } .kind.issue { color: var(--edit); } .kind.bulb { color: var(--accent); } .kind.question, .kind.ask { color: var(--purple); } .kind.praise { color: var(--ok); }
 .av { box-sizing: border-box; width: 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center; flex: none; font-size: 10.5px; font-weight: 700; line-height: 1; color: hsl(var(--hue) 70% calc(var(--who-l) - 12%)); background: hsl(var(--hue) 55% var(--who-l) / .15); }
@@ -569,7 +571,7 @@ const S = {
   data: null, meta: null, findings: {}, gh: {}, snapshot: null, submit: null,
   db: null, user: null, canEdit: false, threads: {}, rounds: {}, assess: {}, ghReply: {},
   sel: null, navOpen: false, leftFolded: false, rightFolded: false, rtab: 'diff', msgOpen: false, ruledOpen: false, detailsOpen: false,
-  diffOpen: {}, diffView: {}, composing: null, composeOpening: '', composeTyped: false, composeView: 'edit', cfile: {}, flash: '', errors: [],
+  diffOpen: {}, diffView: {}, composing: null, composeOpening: '', composeTyped: false, composeView: 'edit', cfile: {}, fileQuery: {}, flash: '', errors: [],
   repro: {}, place: {}, reproOpen: false, handledOpen: null, walk: {}, walkOpen: {}, check: {}, rowOpen: {}, prefill: {},
   pushes: {}, pcommit: {}, hideMain: true, tab: null, askOpen: {}, askList: {}, askDraft: {},
 };
@@ -640,6 +642,12 @@ function walkOf(id) {
   const w = commitWalk(items, id, S.data.commits.map((c) => c.sha));
   const step = (x) => x && (x.id ? { href: `#finding-${x.id}`, label: 'Next finding' } : { href: commitHref(x.slot), label: 'Next commit' });
   return w && { ...w, prev: w.prev.id ? { href: `#finding-${w.prev.id}`, label: 'Previous finding' } : { href: commitHref(w.prev.slot), label: 'Back to the commit' }, next: step(w.next) };
+}
+function fuzzyMatch(path, query) {
+  const p = path.toLowerCase();
+  let at = 0;
+  for (const ch of String(query || '').toLowerCase().replace(/\s+/g, '')) { at = p.indexOf(ch, at) + 1; if (!at) return false; }
+  return true;
 }
 function splitFile(route) {
   const m = route.match(/^(.*)\/file-(\d+)$/);
@@ -1809,14 +1817,18 @@ function sidebar(active) {
           h('span', { class: 'n' }, String(i + 1)), h('span', { class: 'tt' }, c.title, pushChip(c)), ds.length ? h('span', { class: 'side-dots', 'aria-hidden': 'true' }, ds.map(kindMark)) : null, count(i)),
         isOpen && own.length ? [h('p', { class: 'side-sec' }, 'Findings'), group(own, slotKey(i))] : null,
         isOpen && ext.length ? [h('p', { class: 'side-sec' }, 'External findings'), group(ext, `${slotKey(i)}:ext`)] : null,
-        isOpen && files.length ? [h('p', { class: 'side-sec' }, 'Files'), files.map((file, k) => h('button', { class: 'side-file', type: 'button', title: file.path,
+        isOpen && files.length ? [h('p', { class: 'side-sec' }, 'Files'),
+          files.length > 5 ? h('input', { class: 'side-find', id: `side-find-${i + 1}`, type: 'search', placeholder: 'Find a file', autocomplete: 'off', spellcheck: 'false',
+            'aria-label': `Find a file in commit ${i + 1}`, value: S.fileQuery[c.sha] || null, oninput: (e) => { S.fileQuery[c.sha] = e.target.value; render(); } }) : null,
+          files.map((file, k) => fuzzyMatch(file.path, S.fileQuery[c.sha]) ? h('button', { class: 'side-file', type: 'button', title: file.path,
           onclick: () => {
             const route = splitFile(location.hash.slice(1).split('~')[0]).route;
             if (panelMode() === 'phone') location.hash = `#commit-${i + 1}/file-${k + 1}`;
             else if (route === `commit-${i + 1}`) pickFile(c, file.path);
             else if (route.startsWith('finding-')) showFile(c, file.path); else { S.cfile[c.sha] = file.path; location.hash = `#commit-${i + 1}`; }
           } },
-          svgIcon(generated(file.path) ? 'box' : 'file', 14), h('span', { class: 'pathcut mono', title: file.path }, h('bdi', {}, file.path)), generated(file.path) ? h('span', { class: 'gen' }, '(generated)') : null))] : null,
+          svgIcon(generated(file.path) ? 'box' : 'file', 14), h('span', { class: 'pathcut mono', title: file.path }, h('bdi', {}, file.path)), generated(file.path) ? h('span', { class: 'gen' }, '(generated)') : null) : null),
+          files.some((file) => fuzzyMatch(file.path, S.fileQuery[c.sha])) ? null : h('p', { class: 'side-none' }, 'No file matches.')] : null,
         h('div', { class: 'side-gap' })];
     }),
     by.has(-1) ? [h('p', { class: 'eyebrow', style: 'padding-top: 8px' }, 'Not on a commit'), group(by.get(-1), slotKey(-1))] : null,
