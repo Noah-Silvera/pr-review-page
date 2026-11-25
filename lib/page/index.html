@@ -1698,6 +1698,7 @@ function changedSinceViewed(c) {
   const before = earlierShas(c.sha);
   return before.size ? countedFiles(c).filter((file) => !isViewed(file) && [...(viewedPaths.get(file.path) || [])].some((sha) => before.has(sha))) : [];
 }
+const changedTag = (phone) => h('span', { class: 'ychg' }, phone ? ['Changed', h('span', { class: 'sr' }, ' since you viewed')] : 'Changed since you viewed');
 function toggleViewed(file, sha) {
   if (isViewed(file)) write(`viewed/${viewedId(file)}`, null, 'delete');
   else write(`viewed/${viewedId(file)}`, { path: file.path, commit: sha, at: now() }, 'set');
@@ -2765,7 +2766,8 @@ function commitView(i, sha, range, file = null) {
   const mode = panelMode();
   const base = sha ? `#rewritten-${c.sha}` : `#commit-${i}`;
   if (file != null && seeded !== location.hash) { seeded = location.hash; if (c.files[file]) S.cfile[c.sha] = c.files[file].path; }
-  if (mode === 'phone' && file != null) return fileView(c, file, base, sha ? short(c.sha) : `commit ${i}`, { cardItems, threadsOn, outdated, onFile });
+  const changedHere = new Set((!sha && changedSinceViewed(c) || []).map((file) => file.path));
+  if (mode === 'phone' && file != null) return fileView(c, file, base, sha ? short(c.sha) : `commit ${i}`, { cardItems, threadsOn, outdated, onFile, changedHere });
   const open = c.files.find((x) => x.path === S.cfile[c.sha]) || c.files.find((x) => x.path === commitFileDefault(c, onFile));
   const filePanel = () => {
     const key = `c${c.sha}-${open.path}`;
@@ -2784,7 +2786,8 @@ function commitView(i, sha, range, file = null) {
             h('div', { class: 'row', style: 'gap: 4px 14px; font-size: 13px' }, viewed ? null : d.head,
               h('a', { href: fileUrl(c.sha, open.path), target: '_blank', rel: 'noopener' }, 'File at commit ↗'),
               S.canEdit ? h('label', { style: 'display: flex; gap: 6px; align-items: center; min-height: 32px' },
-                h('input', { type: 'checkbox', checked: viewed, onchange: () => toggleViewed(open, c.sha) }), 'Viewed') : null)),
+                h('input', { type: 'checkbox', checked: viewed, onchange: () => toggleViewed(open, c.sha) }), 'Viewed') : null,
+              changedHere.has(open.path) ? changedTag(dock) : null)),
           (outdated.get(open.path) || []).map(outdatedCard),
           viewed ? null : d.body),
         S.canEdit && !viewed ? h('p', { class: 'muted cp-note' }, 'Click a line number to comment on it or ask Claude; shift-click another to cover a range.') : null,
@@ -2807,7 +2810,6 @@ function commitView(i, sha, range, file = null) {
     return h('section', { class: 'ov' }, action ? h('div', { class: 'ov-head' }, head, action) : head, h('div', { class: 'card ov-list' }, rows));
   };
   const read = sha ? null : readOf(c);
-  const changedHere = new Set((read && changedSinceViewed(c) || []).map((file) => file.path));
   const bulk = S.canEdit && read?.total && read.seen < read.total
     ? h('button', { class: 'btn small you', type: 'button', onclick: () => markRead(c) }, svgIcon('eye', 14), read.seen ? `Mark the other ${read.total - read.seen} viewed` : `Mark all ${read.total} viewed`) : null;
   const fileRows = c.files.map((file, k) => h(mode === 'phone' ? 'a' : 'button', { class: 'ov-row', id: `cf-${k}`, title: file.path, ...(mode === 'phone' ? { href: `${base}/file-${k + 1}` }
@@ -2816,7 +2818,7 @@ function commitView(i, sha, range, file = null) {
     h('span', { class: 'pathcut mono', title: file.path }, h('bdi', {}, file.path)),
     generated(file.path) ? h('span', { class: 'ygen' }, mode === 'phone' ? [generatedReason(file.path), h('span', { class: 'sr' }, ' · not counted')] : `${generatedReason(file.path)} · not counted`) : null,
     onFile.has(file.path) ? h('span', { class: 'ov-dots', 'aria-hidden': 'true' }, onFile.get(file.path).map((f) => kindMark(markOf(f)))) : null,
-    changedHere.has(file.path) ? h('span', { class: 'ychg' }, mode === 'phone' ? ['Changed', h('span', { class: 'sr' }, ' since you viewed')] : 'Changed since you viewed') : null,
+    changedHere.has(file.path) ? changedTag(mode === 'phone') : null,
     h('span', { class: 'ov-n' }, counts[k] ? plusMinus(counts[k]) : '—'),
     !read ? null : generated(file.path) ? h('span', { class: 'yeye na' }, svgIcon('eye', 14), h('span', { class: 'sr' }, ', not counted'))
       : h('span', { class: `yeye${isViewed(file) ? ' on' : ''}` }, svgIcon('eye', 14), h('span', { class: 'sr' }, isViewed(file) ? ', viewed' : ', not viewed'))));
@@ -2860,7 +2862,7 @@ function commitView(i, sha, range, file = null) {
     readTile || diffLink ? h('nav', { class: 'abar', 'aria-label': 'Commit actions' }, readTile,
       mode === 'phone' ? diffLink : h('a', { class: 'primary', href: nextC ? `#commit-${i + 1}` : '#review' }, nextC ? 'Next commit' : 'Your review', svgIcon('next', 18))) : null];
 }
-function fileView(c, k, base, where, { cardItems, threadsOn, outdated, onFile }) {
+function fileView(c, k, base, where, { cardItems, threadsOn, outdated, onFile, changedHere }) {
   const file = c.files[k];
   if (!file) return [pageBar({ title: 'File', sub: where, back: { href: base, label: 'the commit' } }), ...banners(), h('div', { class: 'card pad empty' }, 'No such file in this commit. ', h('a', { href: base }, 'Back to the commit'))];
   const key = `c${c.sha}-${file.path}`;
@@ -2879,6 +2881,7 @@ function fileView(c, k, base, where, { cardItems, threadsOn, outdated, onFile })
           h('a', { href: fileUrl(c.sha, file.path), target: '_blank', rel: 'noopener' }, 'File at commit ↗'),
           S.canEdit ? h('label', { style: 'display: flex; gap: 6px; align-items: center; min-height: 32px' },
             h('input', { type: 'checkbox', checked: viewed, onchange: () => toggleViewed(file, c.sha) }), 'Viewed') : null,
+          changedHere.has(file.path) ? changedTag(true) : null,
           viewed ? null : h('label', { style: 'display: flex; gap: 6px; align-items: center; min-height: 32px' },
             h('input', { type: 'checkbox', checked: !!S.wrap, onchange: (e) => { S.wrap = e.target.checked; saveLocal(WRAP_KEY, S.wrap ? '1' : '0'); render(); } }), 'Wrap long lines'))),
       (outdated.get(file.path) || []).map(outdatedCard),
