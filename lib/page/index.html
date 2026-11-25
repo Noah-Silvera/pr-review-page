@@ -961,6 +961,9 @@ function sendButton(big) {
   if (sent) return h('button', { class: cls, onclick: sendBatch, title: 'Copies the prompt again; nothing is re-sent' }, `${sent} waiting for Claude · Copy prompt`);
   return null;
 }
+function lineReply(fresh, text, at) {
+  return { status: fresh.status === 'sent' ? 'sent' : 'held', messages: [...(fresh.messages || []), { who: 'reviewer', text, at }] };
+}
 function threadView(t, inline = true) {
   const style = inline ? null : 'margin: 0';
   if (t.status === 'resolved') {
@@ -976,7 +979,7 @@ function threadView(t, inline = true) {
       h('button', { class: 'btn quiet small', onclick: () => write(`threads/${t.id}`, null, 'delete') }, 'Remove')) : null,
     S.canEdit && t.status !== 'held' ? [h('label', { class: 'sr', for: `rep-${t.id}` }, 'Reply'), reply,
       h('div', { class: 'row', style: 'justify-content: flex-end; gap: 6px' },
-        h('button', { class: 'btn small', onclick: () => { if (!reply.value.trim()) return; write(`threads/${t.id}`, { status: t.status === 'sent' ? 'sent' : 'held', messages: [...(t.messages || []), { who: 'reviewer', text: reply.value.trim(), at: now() }] }, 'update', { ifVersion: S.db.doc(`threads/${t.id}`).version?.() }); } }, 'Reply'),
+        h('button', { class: 'btn small', onclick: () => { if (!reply.value.trim()) return; write(`threads/${t.id}`, lineReply(threadList().find((x) => x.id === t.id) || t, reply.value.trim(), now()), 'update', { ifVersion: S.db.doc(`threads/${t.id}`).version?.() }); } }, 'Reply'),
         h('button', { class: 'btn small', onclick: () => write(`threads/${t.id}`, { status: 'resolved' }) }, 'Resolve'))] : null);
 }
 function threadsAt(commit, path, line) {

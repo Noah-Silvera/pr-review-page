@@ -83,6 +83,14 @@ class PageAskTest < Minitest::Test
     assert PAGE.include?("const fresh = current && (threadList().find((t) => t.id === current.id) || current);"), 'Send reads the thread as it is at the click, not at the last render'
   end
 
+  def test_a_reply_on_a_line_thread_keeps_an_answer_that_arrived_since_the_last_render
+    fresh = { status: 'answered', messages: [{ who: 'reviewer', text: 'Why?' }, { who: 'claude', text: 'Because.' }] }
+    assert_equal({ 'status' => 'held', 'messages' => [{ 'who' => 'reviewer', 'text' => 'Why?' }, { 'who' => 'claude', 'text' => 'Because.' }, { 'who' => 'reviewer', 'text' => 'And?', 'at' => 't2' }] },
+                 run_page(%w[lineReply], "lineReply(#{fresh.to_json}, 'And?', 't2')"))
+    assert_equal 'sent', run_page(%w[lineReply], "lineReply({ status: 'sent', messages: [] }, 'More', 't2')")['status']
+    assert PAGE.include?('lineReply(threadList().find((x) => x.id === t.id) || t,'), 'Reply reads the thread as it is at the click'
+  end
+
   def test_the_ask_box_sends_with_a_round_labelled_button
     assert_equal ['Send to Claude', 'Send held questions to Claude', 'Send to Claude'],
                  run_page(%w[sendLabel], "[sendLabel('Why?', 2), sendLabel('  ', 2), sendLabel('', 0)]")
