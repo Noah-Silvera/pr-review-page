@@ -307,7 +307,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .thread .who { font-size: 12px; font-weight: 600; color: var(--muted); }
 .thread .claude .who { color: var(--purple); }
 .thread .gh { border: 0; padding: 0; font-size: 13px; gap: 6px; }
-.code-scroll .thread, .code-scroll .selbar { position: sticky; left: 16px; max-width: min(900px, calc(100vw - 96px)); box-sizing: border-box; }
+.code-scroll .thread, .code-scroll .selbar, .code-scroll .dcard { position: sticky; left: 16px; max-width: min(900px, calc(100vw - 96px)); box-sizing: border-box; }
 .thread.done { flex-direction: row; flex-wrap: wrap; align-items: center; color: var(--muted); border-left-color: var(--line-strong); }
 .actions { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; }
 @media (max-width: 760px) { .actions { position: sticky; bottom: 0; z-index: 4; padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)); box-shadow: 0 -6px 16px color-mix(in srgb, var(--fg) 10%, transparent); } }
@@ -352,7 +352,16 @@ tr.focus td { box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--accent) 10
 tr.sel td { background: var(--sel); } tr.sel .ln { color: var(--accent-ink); font-weight: 500; }
 tr.hunk td { color: var(--muted); background: var(--surface-2); padding: 2px 12px; }
 tr.note td { white-space: normal; font: 500 12px var(--font-ui); padding: 2px 12px 4px; }
-.expander { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 0 16px; border: 0; background: var(--sel); color: var(--accent-ink); font: 500 13px var(--font-ui); cursor: pointer; text-align: left; }
+tr.skip td { padding: 0; background: var(--surface-2); }
+tr.skip button, tr.skip span { display: block; width: 100%; min-height: 24px; padding: 0 12px; border: 0; background: transparent; color: var(--muted); font: 500 12px/24px var(--font-ui); text-align: left; }
+tr.skip button { cursor: pointer; }
+tr.skip button:hover { color: var(--accent-ink); }
+tr.skip button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.dcard { display: flex; align-items: center; gap: 10px; margin: 4px 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); color: var(--fg); font: 400 13px/18px var(--font-ui); text-decoration: none; }
+.dcard.this { border: 1.5px solid var(--accent); background: var(--accent-soft); }
+.dcard-t { flex: 1; min-width: 0; }
+a.dcard:hover { border-color: var(--line-strong); }
+a.dcard:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .selbar { margin: 6px 16px 10px; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); display: flex; flex-direction: column; gap: 10px; font-family: var(--font-ui); white-space: normal; }
 .tabs { display: flex; gap: 4px; background: var(--chip); border-radius: 8px; padding: 3px; }
 .tabs button { border: 0; border-radius: 6px; background: transparent; padding: 5px 12px; font: 500 13px var(--font-ui); color: var(--fg-2); cursor: pointer; min-height: 30px; }
@@ -470,7 +479,7 @@ const S = {
   data: null, meta: null, findings: {}, gh: {}, snapshot: null, submit: null,
   db: null, user: null, canEdit: false, threads: {}, rounds: {}, assess: {}, ghReply: {},
   sel: null, navOpen: false, leftFolded: false, rightFolded: false, rtab: 'diff', msgOpen: false, ruledOpen: false, detailsOpen: false,
-  expand: {}, composing: null, composeOpening: '', composeTyped: false, composeView: 'edit', wholeFile: {}, flash: '', errors: [],
+  diffOpen: {}, diffView: {}, composing: null, composeOpening: '', composeTyped: false, composeView: 'edit', wholeFile: {}, flash: '', errors: [],
   repro: {}, place: {}, reproOpen: false, handledOpen: null, walk: {}, walkOpen: {}, check: {}, rowOpen: {}, prefill: {},
   pushes: {}, pcommit: {}, hideMain: true, tab: null,
 };
@@ -937,12 +946,18 @@ function codeTable(ctx, rows) {
   for (const r of rows) {
     if (r.hunk) { body.append(h('tr', { class: 'hunk' }, h('td', { colspan: '4' }, r.hunk))); continue; }
     if (r.note) { body.append(h('tr', { class: 'note' }, h('td', { colspan: '4' }, r.note))); continue; }
+    if (r.skip) {
+      const { from, to } = r.skip;
+      const label = `⋯ ${from === to ? `line ${from}` : `lines ${from}–${to}`} unchanged`;
+      body.append(h('tr', { class: 'skip' }, h('td', { colspan: '4' }, ctx.openSkip ? h('button', { type: 'button', onclick: () => ctx.openSkip(from) }, label) : h('span', {}, label))));
+      continue;
+    }
     const n = r.n;
     const selected = n && S.sel && S.sel.key === ctx.key && n >= S.sel.start && n <= S.sel.end;
     const cls = [r.type === '+' ? 'add' : r.type === '-' ? 'rem' : '', r.focus ? 'focus' : '', selected ? 'sel' : ''].join(' ');
     body.append(h('tr', { class: cls, 'data-line': n || '' },
       h('td', { class: 'ln' }, r.old != null && r.type === '-' ? h('span', { style: 'padding: 0 10px 0 12px' }, r.old) : ''),
-      h('td', { class: 'ln' }, n ? h('button', { 'aria-label': `Select line ${n}`, title: 'Select to ask or comment; shift-click for a range', onclick: (e) => selectLine(ctx, n, e.shiftKey) }, n) : ''),
+      h('td', { class: 'ln' }, n ? h('button', { id: `ln-${ctx.key}-${n}`, 'aria-label': `Select line ${n}`, title: 'Select to ask or comment; shift-click for a range', onclick: (e) => selectLine(ctx, n, e.shiftKey) }, n) : ''),
       h('td', { class: 'mk' }, r.type === '+' ? '+' : r.type === '-' ? '−' : ''),
       h('td', { class: 'src' }, r.text)));
     if (selected && n === S.sel.end) body.append(h('tr', {}, h('td', { colspan: '4', style: 'white-space: normal' }, selectionBar(ctx))));
@@ -950,25 +965,43 @@ function codeTable(ctx, rows) {
   table.append(body);
   return h('div', { class: 'code-scroll' }, table);
 }
-function excerpt(f) {
-  const text = textAt(f.commit, f.file) ?? headText(f.file);
-  if (text == null) return h('p', { class: 'muted pad', style: 'margin: 0' }, 'This file’s text is not in the review data (binary, too large, or removed).');
-  const all = text.split('\n');
-  const key = `x-${f.id}`;
-  const ex = S.expand[key] || { up: 4, down: 4 };
-  const first = f.start_line || f.line;
-  const from = Math.max(1, first - ex.up), to = Math.min(all.length, f.line + ex.down);
-  const added = addedLines(f.commit, f.file);
-  const ctx = { key, path: f.file, commit: f.commit, text };
-  const rows = [];
-  for (let n = from; n <= to; n++) {
-    rows.push({ n, text: all[n - 1], type: added.has(n) ? '+' : '', focus: n >= first && n <= f.line });
-    for (const t of threadsAt(f.commit, f.file, n)) rows.push({ note: threadView(t) });
+function fileAt(sha, path) {
+  return commitOf(sha)?.files.find((x) => x.path === path) || (sha === S.data?.head.sha ? S.data.head.files.find((x) => x.path === path) : null);
+}
+function fileDiff({ key, commit, path, items, thisId, hot, only }) {
+  const patch = fileAt(commit, path)?.patch || null;
+  const text = textAt(commit, path) ?? headText(path);
+  if (!patch && text == null) return { head: null, body: h('p', { class: 'muted pad', style: 'margin: 0' }, 'This file’s text is not in the review data (binary, too large, or removed).') };
+  const cards = cardsByLine(items, thisId);
+  const byId = new Map(items.map((x) => [x.id, x]));
+  const whole = text != null && (!patch || S.diffView[key] === 'whole');
+  const closed = diffRows(patch, text, new Set());
+  const marked = (only ? [] : [...cards.keys()].filter((n) => n != null)).concat(hot ? [hot[0]] : []);
+  const open = new Set(closed.filter((r) => r.skip && (whole || marked.some((n) => n >= r.skip.from && n <= r.skip.to))).map((r) => r.skip.from));
+  for (const from of S.diffOpen[key] || []) open.add(from);
+  let rows = diffRows(patch, text, open);
+  if (only && hot) rows = rowsAround(rows, hot[0], hot[1], 4);
+  const card = (c) => ({ note: diffCard(byId.get(c.id), c) });
+  const out = only ? [] : (cards.get(null) || []).map(card);
+  for (const r of rows) {
+    out.push(r.n && hot ? { ...r, focus: r.n >= hot[0] && r.n <= hot[1] } : r);
+    if (!r.n) continue;
+    for (const t of threadsAt(commit, path, r.n)) out.push({ note: threadView(t) });
+    for (const c of only ? [] : cards.get(r.n) || []) out.push(card(c));
   }
-  return h('div', {},
-    from > 1 ? h('button', { class: 'expander', onclick: () => { S.expand[key] = { ...ex, up: ex.up + 12 }; render(); } }, `↑ Show more above (${Math.max(1, from - 12)}–${from - 1})`) : null,
-    codeTable(ctx, rows),
-    to < all.length ? h('button', { class: 'expander', onclick: () => { S.expand[key] = { ...ex, down: ex.down + 12 }; render(); } }, `↓ Show more below (${to + 1}–${Math.min(all.length, to + 12)})`) : null);
+  const pick = (v) => h('button', { type: 'button', id: `dv-${key}-${v}`, 'aria-pressed': String((v === 'whole') === whole), onclick: () => { S.diffView[key] = v; render(); } }, v === 'whole' ? 'Whole file' : 'Changes');
+  const head = only ? null : patch && text != null ? h('div', { class: 'tabs', role: 'group', 'aria-label': 'Diff view' }, pick('changes'), pick('whole'))
+    : !patch ? h('span', { class: 'muted', style: 'font-size: 12px' }, 'GitHub sent no diff for this file') : null;
+  const ctx = { key, path, commit, text, openSkip: text == null ? null : (from) => { S.diffOpen[key] = [...(S.diffOpen[key] || []), from]; render(); document.getElementById(`ln-${key}-${from}`)?.focus(); } };
+  return { head, body: codeTable(ctx, out) };
+}
+function diffCard(x, c) {
+  if (c.kind === 'this') {
+    return h('div', { class: 'dcard this', id: 'dcard-this' }, kindMark(markOf(x)),
+      h('span', { class: 'dcard-t' }, h('strong', {}, 'This finding'), c.also.length ? ` · ${c.also.join(', ')} raised it too` : null),
+      c.also.map((a) => avatar(a, isBot(a))));
+  }
+  return h('a', { class: 'dcard', href: `#finding-${x.id}` }, kindMark(markOf(x)), h('span', { class: 'dcard-t' }, subjectLine(x)), svgIcon('chevron', 16));
 }
 function addedLines(sha, path) {
   const file = commitOf(sha)?.files.find((x) => x.path === path) || (sha === S.data?.head.sha ? S.data.head.files.find((x) => x.path === path) : null);
@@ -998,6 +1031,46 @@ function patchRows(patch, findingsByLine) {
     n++;
   }
   return rows;
+}
+function diffRows(patch, text, open) {
+  const lines = text == null ? null : String(text).split('\n');
+  if (lines && lines.at(-1) === '') lines.pop();
+  const rows = [];
+  let o = 0, n = 0, next = 1;
+  const gap = (to) => {
+    if (to < next) return;
+    if (lines && open?.has(next)) for (let k = next; k <= to; k++) rows.push({ type: '', n: k, text: lines[k - 1] ?? '' });
+    else rows.push({ skip: { from: next, to } });
+  };
+  for (const row of String(patch || '').split('\n')) {
+    const m = row.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+    if (m) { o = +m[1]; n = +m[2]; gap(n - 1); continue; }
+    if (!row || row.startsWith('\\')) continue;
+    if (row.startsWith('-')) { rows.push({ type: '-', old: o++, text: row.slice(1) }); continue; }
+    const type = row.startsWith('+') ? '+' : '';
+    rows.push({ type, n, text: row.slice(1) });
+    if (!type) o++;
+    next = ++n;
+  }
+  if (lines) gap(lines.length);
+  return rows;
+}
+function rowsAround(rows, from, to, reach) {
+  const a = rows.findIndex((r) => r.n === from), b = Math.max(a, rows.findLastIndex((r) => r.n === to));
+  if (a < 0) return rows;
+  let lo = a, hi = b;
+  while (lo > 0 && !rows[lo - 1].skip && a - lo < reach) lo--;
+  while (hi < rows.length - 1 && !rows[hi + 1].skip && hi - b < reach) hi++;
+  return rows.slice(lo, hi + 1);
+}
+function cardsByLine(fs, thisId) {
+  const at = new Map();
+  const add = (line, card) => { if (!at.has(line)) at.set(line, []); at.get(line).push(card); };
+  const me = fs.find((x) => x.id === thisId);
+  const folded = (x) => me && x.id !== me.id && x.source === 'github' && x.line === me.line;
+  if (me) add(me.line, { id: me.id, kind: 'this', also: fs.filter(folded).map((x) => x.author) });
+  for (const x of fs) if (x !== me && !folded(x)) add(x.line, { id: x.id, kind: x.source === 'github' ? 'ext' : 'own' });
+  return at;
 }
 function noteFor(f) {
   if (f.messages) return threadView(f);
@@ -1746,7 +1819,7 @@ function codeView(href) {
 }
 function sidePanel(code, ask, repro, mode) {
   const tab = PANEL_TABS.includes(S.rtab) ? S.rtab : 'diff';
-  const pick = (key) => { S.rtab = key; render(); document.getElementById(`ptab-${key}`)?.focus(); };
+  const pick = (key) => { S.rtab = key; if (key === 'diff') centered = null; render(); document.getElementById(`ptab-${key}`)?.focus(); };
   const keys = (e) => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
     e.preventDefault();
@@ -1756,13 +1829,13 @@ function sidePanel(code, ask, repro, mode) {
   const tabBtn = (key, icon, label) => h('button', { class: 'ptab', type: 'button', role: 'tab', id: `ptab-${key}`, 'aria-selected': String(tab === key), 'aria-controls': 'ptab-panel',
     tabindex: tab === key ? '0' : '-1', onclick: () => pick(key), onkeydown: keys }, svgIcon(icon, 14), label);
   const empty = (text) => h('p', { class: 'muted pad', style: 'margin: 0' }, text);
-  const body = { diff: () => code || empty('This finding is not on a line of code.'), code: () => codeView(S.codeRef),
+  const body = { diff: () => code?.() || empty('This finding is not on a line of code.'), code: () => codeView(S.codeRef),
     repro: () => repro || empty('Nothing to reproduce on this finding.'), ask: () => ask || empty('No questions on this finding.') }[tab]();
   return h(mode === 'dock' ? 'div' : 'section', { class: `rpanel${mode === 'dock' ? '' : ' inl'}`, id: 'f-panel' },
     h('div', { class: 'ptabs' },
       h('div', { class: 'ptablist', role: 'tablist', 'aria-label': 'Side panel' }, tabBtn('diff', 'diff', 'Diff'), tabBtn('code', 'code', 'Code'), tabBtn('repro', 'repro', 'Repro'), tabBtn('ask', 'ask', 'Ask Claude')),
       mode === 'dock' ? h('button', { class: 'icbtn pfold', type: 'button', title: 'Fold the panel', 'aria-label': 'Fold the side panel', onclick: () => foldRight(true) }, svgIcon('next', 16)) : null),
-    h('div', { class: 'rpbody', role: 'tabpanel', id: 'ptab-panel', 'aria-labelledby': `ptab-${tab}`, tabindex: '0' }, body));
+    h('div', { class: 'rpbody', role: 'tabpanel', id: 'ptab-panel', 'aria-labelledby': `ptab-${tab}`, tabindex: '0', 'data-keep-scroll': `ptab-${tab}` }, body));
 }
 function showTab(key) {
   S.rtab = key;
@@ -1837,14 +1910,23 @@ function findingView(id) {
       } }, h('span', { class: 'frow-l' }, label), h('span', { class: 'frow-t' }, text), svgIcon('chevron', 14, 'chev')),
       body);
   })) : null;
-  const spot = `${f.file} : ${f.start_line ? `${f.start_line}–` : ''}${f.line}`;
-  const code = f.file ? h('section', { class: 'card code-card' },
-    h('div', { class: 'code-head' },
-      h('span', { class: 'pathcut mono', title: spot }, h('bdi', {}, spot)),
-      h('div', { class: 'row', style: 'gap: 4px 14px; font-size: 13px' },
-        prDiffLink(f.file, gh?.line || f.line, 'In PR diff ↗'),
-        commitHref(placedCommit(f)) ? h('a', { href: commitHref(placedCommit(f)) }, 'Whole commit') : null)),
-    excerpt(f)) : null;
+  const placed = whereNow(f, 'findings');
+  const moved = placed.commit && placed.line != null;
+  const at = moved ? placed.commit : f.commit, line = moved ? placed.line : f.line;
+  const span = f.start_line ? f.line - f.start_line : 0;
+  const spot = `${f.file} : ${span ? `${line - span}–` : ''}${line}`;
+  const onFile = () => [f, ...list().filter((x) => x.id !== id && x.file === f.file && x.decision !== 'dropped')].flatMap((x) => {
+    const w = x === f ? { commit: at, line } : whereNow(x, 'findings');
+    return w.commit === at && !w.outdated ? [{ ...x, line: w.line ?? null }] : [];
+  });
+  const code = f.file ? (only) => {
+    const d = fileDiff({ key: `d-${id}`, commit: at, path: f.file, items: onFile(), thisId: id, hot: line ? [line - span, line] : null, only });
+    return h('section', { class: 'card code-card' },
+      h('div', { class: 'code-head' },
+        h('span', { class: 'pathcut mono', title: spot }, h('bdi', {}, spot)),
+        h('div', { class: 'row', style: 'gap: 4px 14px; font-size: 13px' }, d.head, prDiffLink(f.file, gh?.line || line, 'GitHub ↗'))),
+      d.body);
+  } : null;
   const check = S.check[id] || null;
   const queue = check && stateOf(f) === 'to_check' ? (() => { const g = toCheckSplit(); return [...g.mine, ...g.others]; })() : [];
   const qpos = queue.findIndex((x) => x.id === id);
@@ -1869,7 +1951,7 @@ function findingView(id) {
   const docked = mode !== 'phone' && (code || ask || repro || hasRef) ? sidePanel(code, ask, repro, mode) : null;
   if (mode === 'dock') rightPanel = docked;
   const inline = mode === 'inline' ? docked : null;
-  const flowCode = mode === 'phone' ? code : null;
+  const flowCode = mode === 'phone' && code ? code(true) : null;
   const tail = () => [...asks, inline, fixCard(f, locked), mode === 'phone' ? ask : null, actionRow(f, st, next)];
   const comment = onGithub ? null : commentCard(f, st, locked);
   if (!check) {
@@ -2841,6 +2923,7 @@ function openLeft() {
 const RIGHT_FOLDED_KEY = 'review-page:right-folded';
 function foldRight(on) {
   S.rightFolded = on;
+  if (!on) centered = null;
   saveLocal(RIGHT_FOLDED_KEY, on ? '1' : '0');
   render();
 }
@@ -2906,6 +2989,8 @@ function render() {
     view = commitView(nav.commit, null, parseRange(rangeText));
   } else view = reviewView();
   const sideScroll = document.getElementById('side')?.scrollTop || 0;
+  const kept = freshRoute ? [] : [...document.querySelectorAll('[data-keep-scroll]')].map((x) => [x.dataset.keepScroll, x.scrollTop]);
+  freshRoute = false;
   const closeNav = () => { S.navOpen = false; render(); };
   app.classList.add('full');
   app.replaceChildren(h('div', { class: `shell${S.leftFolded ? ' lfold' : ''}${S.rightFolded ? ' rfold' : ''}` }, topBar(),
@@ -2918,17 +3003,27 @@ function render() {
         rightPanel && !rightPanel.classList.contains('pr-send') ? h('button', { class: 'rslim', type: 'button', title: 'Show the side panel', 'aria-label': 'Show the side panel', onclick: () => foldRight(false) }, svgIcon('back', 16), h('span', {}, 'Side panel')) : null))));
   const side = document.getElementById('side');
   if (side) side.scrollTop = sideScroll;
+  for (const [k, top] of kept) { const x = document.querySelector(`[data-keep-scroll="${k}"]`); if (x) x.scrollTop = top; }
   const el = focusId && document.getElementById(focusId);
   if (el) {
     el.focus({ preventScroll: true });
     if (typed && !el.disabled) { el.value = typed.value; try { el.setSelectionRange(typed.start, typed.end); } catch { /* not a text field */ } }
   }
   window.scrollTo(0, scroll);
+  centerThisCard();
   frame = null;
 }
 for (const query of ['(min-width: 600px)', '(min-width: 1024px)']) window.matchMedia(query).addEventListener('change', render);
 let lastHash = location.hash;
 let fileTarget = null;
+let freshRoute = false;
+let centered = null;
+function centerThisCard() {
+  const c = centered !== location.hash && panelMode() === 'dock' && document.getElementById('dcard-this'), pb = c && c.closest('.rpbody');
+  if (!pb) return;
+  pb.scrollTop += c.getBoundingClientRect().top - pb.getBoundingClientRect().top - pb.clientHeight / 3;
+  centered = location.hash;
+}
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.navOpen) { S.navOpen = false; render(); } });
 document.addEventListener('click', (e) => {
   const a = e.target.closest?.('.plain a[href]');
@@ -2936,7 +3031,7 @@ document.addEventListener('click', (e) => {
   e.preventDefault();
   showCode(a.getAttribute('href'));
 });
-window.addEventListener('hashchange', () => { S.sel = null; S.navOpen = false; S.composing = null; S.composeView = 'edit'; S.tab = null; S.rtab = 'diff'; S.codeRef = null; render(); if (location.hash !== lastHash) window.scrollTo(0, 0); lastHash = location.hash; if (fileTarget) { document.getElementById(fileTarget)?.scrollIntoView({ block: 'start' }); fileTarget = null; } });
+window.addEventListener('hashchange', () => { S.sel = null; S.navOpen = false; S.composing = null; S.composeView = 'edit'; S.tab = null; S.rtab = 'diff'; S.codeRef = null; freshRoute = true; centered = null; render(); if (location.hash !== lastHash) window.scrollTo(0, 0); centerThisCard(); lastHash = location.hash; if (fileTarget) { document.getElementById(fileTarget)?.scrollIntoView({ block: 'start' }); fileTarget = null; } });
 
 let pendingRender = 0;
 function soon() {
