@@ -3,6 +3,13 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.25.0
+
+- Picking Approve on Your review warns when commits still have counted files you haven't viewed: "You haven't read 2
+  of 5 commits", the first 3 listed with the files left, and Open commit to the first. The Post button turns amber and
+  reads "Approve anyway". The copied prompt is unchanged. Below 1024 px the warning is just the heading and the link.
+  Comment and Block never warn.
+
 ## 0.24.0
 
 - After a push rewrites a commit, its row on the PR page says "1 file changed since you read it" when a file you had
