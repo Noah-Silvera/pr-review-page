@@ -160,6 +160,32 @@ class ReproUploadTest < Minitest::Test
     assert_empty @publisher.calls
   end
 
+  def test_upload_publishes_again_when_the_spec_changed_since_it_was_published
+    enable_auto
+    auto_publisher
+    titled_run
+    path = File.join(@state.dir, 'repro', 'alpha.json')
+    data = JSON.parse(File.read(path))
+    old = { 'sha' => 'b' * 40, 'subject' => data['subject'], 'spec_digest' => Digest::SHA256.hexdigest('another spec') }
+    File.write(path, JSON.generate(data.merge('published' => [old])))
+
+    rcommand('upload', KEY)
+
+    assert_equal [:preview, :publish], @publisher.calls.map(&:first)
+  end
+
+  def test_rewriting_a_record_keeps_what_was_published
+    titled_run
+    path = File.join(@state.dir, 'repro', 'alpha.json')
+    data = JSON.parse(File.read(path))
+    entry = { 'sha' => 'b' * 40, 'subject' => data['subject'], 'branch' => 'tester/repro/7/alpha-1' }
+    File.write(path, JSON.generate(data.merge('published' => [entry])))
+
+    GenerateReviewArtifact::ReproStore.write_record(@state, 'alpha', data.reject { |key, _| key == 'published' })
+
+    assert_equal [entry], JSON.parse(File.read(path))['published']
+  end
+
   def test_upload_does_not_publish_a_record_that_did_not_reproduce
     enable_auto
     auto_publisher

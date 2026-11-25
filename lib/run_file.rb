@@ -15,7 +15,7 @@ module GenerateReviewArtifact
       return record unless record['runs'].is_a?(Hash) && record['subject']
 
       files = record['runs'].reject { |label, run| label == 'x' || run.nil? }.to_h { |label, _| [label, new(record, label, repo_url:).to_s] }
-      record.merge('run_files' => files)
+      record.merge('run_files' => files, 'spec_digest' => ReproStore.spec_digest(record))
     end
 
     def initialize(record, label, repo_url: nil)

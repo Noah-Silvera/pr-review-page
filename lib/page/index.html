@@ -1776,7 +1776,7 @@ const REMOVAL_RUN_NAMES = { ...RUN_NAMES, subject: 'affected commit, code remove
 const isRemoval = (r) => r?.mode_kind === 'removal';
 const runName = (r, label) => (isRemoval(r) ? REMOVAL_RUN_NAMES : RUN_NAMES)[label] || label;
 const SENSITIVITY = { shown: 'fails when the mechanism is also removed', not_shown: 'not shown able to fail', none: 'not shown able to fail', errored: 'sensitivity run errored' };
-const publishedFor = (r) => (r.published || []).filter((p) => p.subject === r.subject).at(-1);
+const publishedFor = (r) => (r.published || []).filter((p) => p.subject === r.subject && (p.spec_digest ? p.spec_digest === r.spec_digest : !p.files?.length || p.files.includes(r.spec_paths?.[0]))).at(-1);
 function reproLinks(r, p) {
   const base = `https://github.com/${pr().repo}`;
   const runs = (p.files || []).filter((x) => x.startsWith('repro-runs/')).map((x) => {
@@ -1853,7 +1853,7 @@ function reproJudgement(r) {
   return h('p', { class: 'muted', style: 'margin: 0; font-size: 12px' }, parts.join(' · '));
 }
 function reproPublished(r) {
-  const last = (r.published || []).at(-1);
+  const last = publishedFor(r);
   if (!last) return null;
   const base = `https://github.com/${pr().repo}`;
   const runLinks = (last.files || []).filter((p) => p.startsWith('repro-runs/'))

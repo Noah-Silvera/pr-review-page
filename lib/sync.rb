@@ -363,7 +363,8 @@ module GenerateReviewArtifact
         add_default_repro_block(fid, f, record)
         next unless record.is_a?(Hash) && record['subject'] && %w[approved post_now].include?(effective_decision(f)) && repro_pending?(fid, f['body'])
 
-        if (entry = Array(record['published']).reverse.find { it['subject'] == record['subject'] })
+        require_relative 'repro_store'
+        if (entry = ReproStore.published_for(record).last)
           base = "https://github.com/#{pr['repo']}"
           published = { 'verdict' => record['verdict'], 'title' => entry['title'] || 'this repro', 'runs' => record['runs'],
                         'commit_url' => "#{base}/commit/#{entry['sha']}",

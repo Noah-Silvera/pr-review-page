@@ -64,7 +64,7 @@ module GenerateReviewArtifact
 
     def auto_publishable?(record)
       record['subject'] && record['verdict'] == 'reproduced' && (record['mode_kind'] != 'removal' || record['sensitivity'] == 'shown') &&
-        Array(record['published']).none? { it['subject'] == record['subject'] }
+        ReproStore.published_for(record).empty?
     end
 
     def title_for(site, key, state, id)

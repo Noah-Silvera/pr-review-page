@@ -3,6 +3,13 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.19.1
+
+- A finding's repro keeps its links to the published branch and run results when it is run again. Before, a re-run
+  dropped the list of published branches, so the comment fell back to the spec pasted inline and publishing refused
+  because the branch already existed. A repro whose spec changed since it was published is published again, as the
+  next branch, instead of linking the old one.
+
 ## 0.19.0
 
 - Every page has one bar saying where you are: "Finding 1 of 2 · commit 1 · file:line", "Commit 2 of 5", "File 1 of 9",

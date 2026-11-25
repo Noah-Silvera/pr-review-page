@@ -172,7 +172,7 @@ module GenerateReviewArtifact
       end
 
       def entry
-        { 'sha' => @sha, 'branch' => @branch, 'subject' => @subject, 'title' => @title, 'files' => @paths }
+        { 'sha' => @sha, 'branch' => @branch, 'subject' => @subject, 'title' => @title, 'files' => @paths, 'spec_digest' => ReproStore.spec_digest(@record) }
           .merge(@p0 ? { 'removal' => { 'sha' => @p0, 'title' => @removal_title } } : {})
       end
 

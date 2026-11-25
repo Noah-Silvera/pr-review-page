@@ -135,12 +135,26 @@ module GenerateReviewArtifact
       ids.flat_map { |id| Array(load_record(state, id)&.fetch('published', nil)).map { |entry| [id, entry] } }
     end
 
+    def spec_digest(record) = Digest::SHA256.hexdigest(record['spec_text'].to_s)
+
+    def published_for(record)
+      Array(record['published']).select do |entry|
+        next false unless entry['subject'] == record['subject']
+
+        next entry['spec_digest'] == spec_digest(record) if entry['spec_digest']
+
+        Array(entry['files']).empty? || (Array(entry['files']) & Array(record['spec_paths'])).any?
+      end
+    end
+
     def load_record(state, id)
       file = record_path(state, id)
       File.file?(file) ? JSON.parse(File.read(file)) : nil
     end
 
     def write_record(state, id, record)
+      earlier = load_record(state, id)&.dig('published')
+      record = record.merge('published' => earlier) if earlier && !record.key?('published')
       FileUtils.mkdir_p(root(state))
       tmp = File.join(root(state), ".#{id}.json.#{Process.pid}.#{rand(1_000_000)}")
       File.write(tmp, "#{JSON.pretty_generate(record)}\n")
