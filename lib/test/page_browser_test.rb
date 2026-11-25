@@ -17,23 +17,31 @@ class PageBrowserTest < Minitest::Test
       @name = 'shop'
     end
 
-    def graphql(_query, **_variables) = { 'repository' => { 'pullRequest' => { 'headRefOid' => 'c1', 'timelineItems' => { 'nodes' => [] } } } }
+    def graphql(_query, **_variables) = { 'repository' => { 'pullRequest' => { 'headRefOid' => 'c2', 'timelineItems' => { 'nodes' => [] } } } }
 
     def rest(path)
       case path
-      when 'pulls/7' then { 'title' => 'Shop fix', 'body' => '', 'html_url' => 'u', 'user' => { 'login' => 'me' }, 'base' => { 'sha' => 'b0', 'ref' => 'main' }, 'head' => { 'sha' => 'c1', 'ref' => 'topic' } }
+      when 'pulls/7' then { 'title' => 'Shop fix', 'body' => '', 'html_url' => 'u', 'user' => { 'login' => 'me' }, 'base' => { 'sha' => 'b0', 'ref' => 'main' }, 'head' => { 'sha' => 'c2', 'ref' => 'topic' } }
       when %r{\Acompare/} then { 'merge_base_commit' => { 'sha' => 'b0' } }
-      when %r{\Acommits/} then { 'files' => [file_json] }
+      when 'commits/c1' then { 'files' => [file_json, lock_json] }
+      when 'commits/c2' then { 'files' => [later_json] }
       end
     end
 
-    def rest_all(path) = path.end_with?('/commits') ? [{ 'sha' => 'c1', 'commit' => { 'message' => "Charge once\n\nbody" }, 'author' => { 'login' => 'me' } }] : [file_json]
+    def rest_all(path)
+      return [file_json, lock_json, later_json] unless path.end_with?('/commits')
+
+      [{ 'sha' => 'c1', 'commit' => { 'message' => "Charge once\n\nbody" }, 'author' => { 'login' => 'me' } },
+       { 'sha' => 'c2', 'commit' => { 'message' => "Log the charge\n\nbody" }, 'author' => { 'login' => 'me' } }]
+    end
 
     def text_at(_path, _ref) = FILE
 
     private
 
     def file_json = { 'filename' => 'app.rb', 'status' => 'modified', 'patch' => "@@ -1,3 +1,4 @@\n a\n b\n+target\n c", 'sha' => 'blob-c1' }
+    def lock_json = { 'filename' => 'Gemfile.lock', 'status' => 'modified', 'patch' => "@@ -1,3 +1,4 @@\n a\n b\n+target\n c", 'sha' => 'blob-lock' }
+    def later_json = { 'filename' => 'lib/log.rb', 'status' => 'added', 'patch' => "@@ -0,0 +1,4 @@\n+a\n+b\n+target\n+c", 'sha' => 'blob-log' }
   end
 
   FINDINGS = { 'pr' => { 'repo' => 'acme/shop', 'number' => 7 }, 'commits' => [],
@@ -123,6 +131,9 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['dock']
     assert_empty result['inline']
     assert_equal ['topbar Previous commit', 'topbar Next commit'], result['phone']
+    assert_equal({ 'first' => [], 'nextLinks' => 1, 'last' => ['#commit-1'] }, result['dockRows'])
+    assert_equal({ 'first' => [], 'nextLinks' => 1, 'last' => ['#commit-1'] }, result['inlineRows'])
+    assert_equal({ 'first' => ['#commit-2'], 'nextLinks' => 1, 'last' => ['#commit-1', '#review'] }, result['phoneRows'])
     assert_empty result['errors']
   end
 
@@ -131,7 +142,7 @@ class PageBrowserTest < Minitest::Test
 
     assert_equal({ 'arrows' => [], 'out' => 'https://github.example/c/9' }, result['phoneExternal'])
     assert_equal ['Back to the commit', 'Next finding'], result['phoneOwn']
-    assert_equal ['Previous finding', 'Next finding'], result['wideExternal']
+    assert_equal ['Previous finding', 'Next commit'], result['wideExternal']
     assert_empty result['errors']
   end
 

@@ -2843,9 +2843,9 @@ function commitView(i, sha, range, file = null) {
     dropped.length ? h('details', { class: 'card pad' },
       h('summary', {}, `${dropped.length} dropped on this commit `, h('span', { class: 'muted', style: 'font-weight: 400' }, 'kept with the reason, so you can bring one back')),
       droppedList(dropped)) : null]),
-    h('nav', { class: 'row', style: 'justify-content: space-between', 'aria-label': 'Commits' },
+    prevC || mode === 'phone' ? h('nav', { class: 'row', style: 'justify-content: space-between', 'aria-label': 'Commits' },
       prevC ? h('a', { class: 'btn', href: `#commit-${i - 1}` }, `← ${prevC.title}`) : h('span'),
-      nextC ? h('a', { class: 'btn', href: `#commit-${i + 1}` }, `Next: ${nextC.title} →`) : h('a', { class: 'btn primary', href: '#review' }, 'Your review →')),
+      mode !== 'phone' ? null : nextC ? h('a', { class: 'btn', href: `#commit-${i + 1}` }, `Next: ${nextC.title} →`) : h('a', { class: 'btn primary', href: '#review' }, 'Your review →')) : null,
     h('p', { class: 'muted', style: 'margin: 0; font-size: 13px' }, snap ? `GitHub state as of ${fmtTime(snap.synced_at)}` : 'Not synced with GitHub yet: say “sync” to Claude'),
     readTile || diffLink ? h('nav', { class: 'abar', 'aria-label': 'Commit actions' }, readTile,
       mode === 'phone' ? diffLink : h('a', { class: 'primary', href: nextC ? `#commit-${i + 1}` : '#review' }, nextC ? 'Next commit' : 'Your review', svgIcon('next', 18))) : null];
