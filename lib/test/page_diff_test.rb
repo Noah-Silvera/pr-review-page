@@ -78,6 +78,27 @@ class PageDiffTest < Minitest::Test
     refute PAGE.include?('S.expand'), 'S.expand'
   end
 
+  def commit_file_default(paths, with_findings)
+    skip 'node is not installed' unless system('command -v node > /dev/null 2>&1')
+    function = PAGE[/^function commitFileDefault\(.*?^}$/m] or flunk 'function commitFileDefault( not found at the start of a line'
+    script = "#{function}\nconsole.log(JSON.stringify(commitFileDefault({ files: #{paths.map { { path: it } }.to_json} }, new Map(#{with_findings.map { [it, []] }.to_json}))));"
+    out, err, status = Open3.capture3('node', '-e', script)
+    assert status.success?, err
+    JSON.parse(out)
+  end
+
+  def test_the_commit_page_opens_the_first_file_with_a_finding_else_the_first_file
+    assert_equal 'b.rb', commit_file_default(%w[a.rb b.rb c.rb], %w[c.rb b.rb])
+    assert_equal 'a.rb', commit_file_default(%w[a.rb b.rb], [])
+    assert_nil commit_file_default([], [])
+  end
+
+  def test_the_open_file_row_is_marked_current_and_the_stacked_file_cards_are_gone
+    assert PAGE.include?("'aria-current': file.path === open?.path ? 'true' : null"), 'aria-current on the open file row'
+    refute PAGE.include?('S.wholeFile'), 'S.wholeFile'
+    refute PAGE.include?('fileTarget'), 'fileTarget'
+  end
+
   def test_a_new_file_has_no_stretch_and_a_removed_file_keeps_its_old_numbers
     assert_equal %w[+1 +2], shape(diff_rows("@@ -0,0 +1,2 @@\n+a\n+b", "a\nb"))
     assert_equal %w[-1 -2], shape(diff_rows("@@ -1,2 +0,0 @@\n-a\n-b", nil))

@@ -79,6 +79,10 @@ a { color: var(--accent); } a:hover { color: var(--accent-ink); }
 .ptab[aria-selected="true"] { color: var(--fg); box-shadow: inset 0 -2px 0 var(--fg); }
 .ptablist { display: flex; align-items: center; gap: 2px; min-width: 0; }
 .pfold { margin-left: auto; }
+.cp-h { display: flex; align-items: center; gap: 8px; min-width: 0; height: 46px; margin: 0; font-size: 13.5px; font-weight: 600; }
+.cp-h:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cp-note { margin: 12px 16px 0; font-size: 13px; }
+.cp-next { margin: 12px 16px 16px; }
 .plain a[href*="/blob/"]::before { content: "<>" / ""; display: inline-block; margin-right: 4px; padding: 0 4px; border-radius: 4px; background: var(--chip); color: var(--fg-2); font: 500 11px/16px var(--font-code); text-decoration: none; vertical-align: 1px; }
 .rpbody { flex: 1; min-height: 0; overflow: auto; }
 .rpanel .card { border: 0; border-radius: 0; }
@@ -216,6 +220,7 @@ button.ccard-open .ccard-title { color: var(--accent); }
 .ov-row { display: flex; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; padding: 12px 14px; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; color: var(--fg); text-align: left; text-decoration: none; cursor: pointer; }
 .ov-row:first-child { border-top: 0; }
 .ov-row:hover { background: var(--chip); }
+.ov-row[aria-current="true"] { background: var(--chip); box-shadow: inset 3px 0 0 var(--accent); }
 .ov-row > .av, .ov-row > svg { flex: none; }
 .ov-main { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .ov-t { font-size: 14px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
@@ -479,7 +484,7 @@ const S = {
   data: null, meta: null, findings: {}, gh: {}, snapshot: null, submit: null,
   db: null, user: null, canEdit: false, threads: {}, rounds: {}, assess: {}, ghReply: {},
   sel: null, navOpen: false, leftFolded: false, rightFolded: false, rtab: 'diff', msgOpen: false, ruledOpen: false, detailsOpen: false,
-  diffOpen: {}, diffView: {}, composing: null, composeOpening: '', composeTyped: false, composeView: 'edit', wholeFile: {}, flash: '', errors: [],
+  diffOpen: {}, diffView: {}, composing: null, composeOpening: '', composeTyped: false, composeView: 'edit', cfile: {}, flash: '', errors: [],
   repro: {}, place: {}, reproOpen: false, handledOpen: null, walk: {}, walkOpen: {}, check: {}, rowOpen: {}, prefill: {},
   pushes: {}, pcommit: {}, hideMain: true, tab: null,
 };
@@ -968,7 +973,7 @@ function codeTable(ctx, rows) {
 function fileAt(sha, path) {
   return commitOf(sha)?.files.find((x) => x.path === path) || (sha === S.data?.head.sha ? S.data.head.files.find((x) => x.path === path) : null);
 }
-function fileDiff({ key, commit, path, items, thisId, hot, only }) {
+function fileDiff({ key, commit, path, items, thisId, hot, only, threads }) {
   const patch = fileAt(commit, path)?.patch || null;
   const text = textAt(commit, path) ?? headText(path);
   if (!patch && text == null) return { head: null, body: h('p', { class: 'muted pad', style: 'margin: 0' }, 'This file’s text is not in the review data (binary, too large, or removed).') };
@@ -986,7 +991,7 @@ function fileDiff({ key, commit, path, items, thisId, hot, only }) {
   for (const r of rows) {
     out.push(r.n && hot ? { ...r, focus: r.n >= hot[0] && r.n <= hot[1] } : r);
     if (!r.n) continue;
-    for (const t of threadsAt(commit, path, r.n)) out.push({ note: threadView(t) });
+    for (const t of threads ? threads.get(r.n) || [] : threadsAt(commit, path, r.n)) out.push({ note: threadView(t) });
     for (const c of only ? [] : cards.get(r.n) || []) out.push(card(c));
   }
   const pick = (v) => h('button', { type: 'button', id: `dv-${key}-${v}`, 'aria-pressed': String((v === 'whole') === whole), onclick: () => { S.diffView[key] = v; render(); } }, v === 'whole' ? 'Whole file' : 'Changes');
@@ -1003,20 +1008,7 @@ function diffCard(x, c) {
   }
   return h('a', { class: 'dcard', href: `#finding-${x.id}` }, kindMark(markOf(x)), h('span', { class: 'dcard-t' }, subjectLine(x)), svgIcon('chevron', 16));
 }
-function addedLines(sha, path) {
-  const file = commitOf(sha)?.files.find((x) => x.path === path) || (sha === S.data?.head.sha ? S.data.head.files.find((x) => x.path === path) : null);
-  const set = new Set();
-  let n = null;
-  for (const row of String(file?.patch || '').split('\n')) {
-    const m = row.match(/^@@ -\d+(?:,\d+)? \+(\d+)/);
-    if (m) { n = +m[1]; continue; }
-    if (n == null || row.startsWith('-') || row.startsWith('\\')) continue;
-    if (row.startsWith('+')) set.add(n);
-    n++;
-  }
-  return set;
-}
-function patchRows(patch, findingsByLine) {
+function patchRows(patch) {
   const rows = [];
   let o = 0, n = 0;
   for (const row of String(patch || '').split('\n')) {
@@ -1026,7 +1018,6 @@ function patchRows(patch, findingsByLine) {
     if (row.startsWith('-')) { rows.push({ type: '-', old: o++, text: row.slice(1) }); continue; }
     const type = row.startsWith('+') ? '+' : '';
     rows.push({ type, n, text: row.slice(1) });
-    for (const f of findingsByLine.get(n) || []) rows.push({ note: noteFor(f) });
     if (type !== '+') o++;
     n++;
   }
@@ -1072,18 +1063,12 @@ function cardsByLine(fs, thisId) {
   for (const x of fs) if (x !== me && !folded(x)) add(x.line, { id: x.id, kind: x.source === 'github' ? 'ext' : 'own' });
   return at;
 }
-function noteFor(f) {
-  if (f.messages) return threadView(f);
-  const st = status(f);
-  const link = h('a', { href: `#finding-${f.id}`, style: `color: var(--${st.cls === 'ok' ? 'ok' : 'accent'})` }, `↳ ${f.label}: ${subjectLine(f)} · ${st.text}`);
-  return f.movedTo == null ? link : h('span', {}, link, h('span', { class: 'muted', style: 'margin-left: 8px' }, `moved here: line ${f.movedFrom} → ${f.movedTo}`));
-}
 const itemSubject = (item, collection) => collection === 'threads' ? String(item.messages?.[0]?.text || '').split('\n')[0].slice(0, 120) : item.subject;
 function oldRows(from, path, line) {
   const file = (S.data?.rewritten_commits || []).find((c) => c.sha === from)?.files?.find((x) => x.path === path);
   if (!file || line == null) return null;
   const lo = line - 3, hi = line + 3;
-  const rows = patchRows(file.patch, new Map());
+  const rows = patchRows(file.patch);
   const inside = (r) => r.n != null && r.n >= lo && r.n <= hi;
   const first = rows.findIndex(inside), last = rows.findLastIndex(inside);
   if (first >= 0 && rows.some((r) => r.n === line)) return rows.slice(first, last + 1).filter((r) => !r.hunk).map((r) => ({ ...r, focus: r.n === line }));
@@ -1579,7 +1564,7 @@ function sidebar(active) {
         isOpen && ext.length ? [h('p', { class: 'side-sec' }, 'External findings'), group(ext, `${slotKey(i)}:ext`)] : null,
         isOpen && files.length ? [h('p', { class: 'side-sec' }, 'Files'), files.map((file, k) => h('button', { class: 'side-file', type: 'button', title: file.path,
           onclick: () => {
-            if (location.hash === `#commit-${i + 1}`) { S.navOpen = false; render(); document.getElementById(`file-${k}`)?.scrollIntoView({ block: 'start' }); } else { fileTarget = `file-${k}`; location.hash = `#commit-${i + 1}`; }
+            if (location.hash === `#commit-${i + 1}`) pickFile(c, file.path); else { S.cfile[c.sha] = file.path; location.hash = `#commit-${i + 1}`; }
           } },
           svgIcon(generated(file.path) ? 'box' : 'file', 14), h('span', { class: 'pathcut mono', title: file.path }, h('bdi', {}, file.path)), generated(file.path) ? h('span', { class: 'gen' }, '(generated)') : null))] : null,
         h('div', { class: 'side-gap' })];
@@ -2356,19 +2341,14 @@ function commitView(i, sha, range) {
   const c = sha ? rewrittenOf(sha) : S.data.commits[i - 1];
   if (!c) return [crumbs([]), h('div', { class: 'card pad empty' }, 'No such commit in this PR. ', h('a', { href: '#commit-1' }, 'Back to the first commit'))];
   const verdict = (S.meta?.commits || []).find((m) => m.sha === c.sha)?.verdict;
-  const byFile = new Map();
-  const outdated = new Map();
+  const outdated = new Map(), threadsOn = new Map();
   const placedHere = (item, collection) => {
     if (!sha) { const w = whereNow(item, collection); return w.commit === c.sha ? w : null; }
     const own = collection === 'threads' ? item.anchor : item;
     return own.commit === c.sha ? { commit: c.sha, line: collection === 'threads' ? own.end : own.line, outdated: false, how: 'own', from: c.sha } : null;
   };
-  const put = (path, w, item, collection) => {
-    if (w.outdated) { if (!outdated.has(path)) outdated.set(path, []); outdated.get(path).push({ item, collection, w }); return; }
-    if (!byFile.has(path)) byFile.set(path, new Map());
-    const m = byFile.get(path); if (!m.has(w.line)) m.set(w.line, []); m.get(w.line).push(item);
-  };
-  const ownRows = [], extRows = [], onFile = new Map();
+  const push = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
+  const ownRows = [], extRows = [], onFile = new Map(), cardItems = new Map();
   const findRow = (f, w) => {
     const ext = f.source === 'github';
     const spot = `${f.file}:${w.line ?? f.line}`;
@@ -2381,40 +2361,43 @@ function commitView(i, sha, range) {
   for (const f of list()) if (f.file && f.decision !== 'dropped') {
     const w = placedHere(f, 'findings');
     if (w) {
-      put(f.file, w, f.source === 'github' && w.how !== 'own' && w.line !== f.line ? { ...f, movedFrom: f.line, movedTo: w.line } : f, 'findings');
+      if (w.outdated) push(outdated, f.file, { item: f, collection: 'findings', w });
+      else push(cardItems, f.file, { ...f, line: w.line ?? null });
       (f.source === 'github' ? extRows : ownRows).push(findRow(f, w));
-      if (!onFile.has(f.file)) onFile.set(f.file, []);
-      onFile.get(f.file).push(f);
+      push(onFile, f.file, f);
     }
   }
   for (const t of threadList()) if (t.anchor?.kind === 'line') {
     const w = placedHere(t, 'threads');
-    if (w) put(t.anchor.path, w, t, 'threads');
+    if (w?.outdated) push(outdated, t.anchor.path, { item: t, collection: 'threads', w });
+    else if (w) { if (!threadsOn.has(t.anchor.path)) threadsOn.set(t.anchor.path, new Map()); push(threadsOn.get(t.anchor.path), w.line, t); }
   }
   const looseOutdated = [...outdated.entries()].filter(([path]) => !c.files.some((x) => x.path === path)).flatMap(([, v]) => v);
-  const files = c.files.map((file, k) => {
-    const key = `c${c.sha}-${file.path}`;
-    const whole = S.wholeFile[key];
-    const text = file.blob ? S.data.blobs[file.blob] : null;
-    const ctx = { key, path: file.path, commit: c.sha, text };
-    let rows;
-    if (whole && text != null) {
-      const added = addedLines(c.sha, file.path);
-      const marks = byFile.get(file.path) || new Map();
-      rows = text.split('\n').flatMap((t, k) => [{ n: k + 1, text: t, type: added.has(k + 1) ? '+' : '' }, ...(marks.get(k + 1) || []).map((f) => ({ note: noteFor(f) }))]);
-    } else rows = patchRows(file.patch, byFile.get(file.path) || new Map());
-    const viewed = isViewed(file);
-    return h('section', { class: 'card code-card', id: `file-${k}` },
-      h('div', { class: 'code-head', style: viewed ? 'border-bottom: 0' : null },
-        h('span', { class: 'mono', style: 'font-size: 13px; font-weight: 500; overflow-wrap: anywhere; min-width: 0' }, file.path, ' ', h('span', { class: 'pill' }, file.status)),
-        h('div', { class: 'row', style: 'gap: 4px 14px; font-size: 13px' },
-          text != null && !viewed ? h('button', { class: 'btn quiet small', onclick: () => { S.wholeFile[key] = !whole; render(); } }, whole ? 'Show the diff' : 'Show whole file') : null,
-          h('a', { href: fileUrl(c.sha, file.path), target: '_blank', rel: 'noopener' }, 'File at commit ↗'),
-          S.canEdit ? h('label', { style: 'display: flex; gap: 6px; align-items: center; min-height: 32px' },
-            h('input', { type: 'checkbox', checked: viewed, onchange: () => toggleViewed(file, c.sha) }), 'Viewed') : null)),
-      (outdated.get(file.path) || []).map(outdatedCard),
-      viewed ? null : file.patch || whole ? codeTable(ctx, rows) : h('p', { class: 'muted pad', style: 'margin: 0' }, 'No text diff (binary or too large to show).'));
-  });
+  const mode = panelMode();
+  const open = c.files.find((x) => x.path === S.cfile[c.sha]) || c.files.find((x) => x.path === commitFileDefault(c, onFile));
+  const filePanel = () => {
+    const key = `c${c.sha}-${open.path}`;
+    const viewed = isViewed(open);
+    const d = fileDiff({ key, commit: c.sha, path: open.path, items: cardItems.get(open.path) || [], thisId: null, threads: threadsOn.get(open.path) || new Map() });
+    const next = c.files[c.files.indexOf(open) + 1];
+    const dock = mode === 'dock';
+    return h(dock ? 'div' : 'section', { class: `rpanel${dock ? '' : ' inl'}`, id: 'c-panel' },
+      h('div', { class: 'ptabs' },
+        h('h2', { class: 'cp-h', id: 'c-panel-h', tabindex: '-1' }, svgIcon(generated(open.path) ? 'box' : 'file', 14),
+          h('span', { class: 'pathcut mono', title: open.path }, h('bdi', {}, open.path)), h('span', { class: 'pill' }, open.status)),
+        dock ? h('button', { class: 'icbtn pfold', type: 'button', title: 'Fold the panel', 'aria-label': 'Fold the side panel', onclick: () => foldRight(true) }, svgIcon('next', 16)) : null),
+      h('div', { class: 'rpbody', role: 'region', 'aria-labelledby': 'c-panel-h', tabindex: '0', 'data-keep-scroll': key },
+        h('section', { class: 'card code-card' },
+          h('div', { class: 'code-head', style: viewed ? 'border-bottom: 0' : null },
+            h('div', { class: 'row', style: 'gap: 4px 14px; font-size: 13px' }, viewed ? null : d.head,
+              h('a', { href: fileUrl(c.sha, open.path), target: '_blank', rel: 'noopener' }, 'File at commit ↗'),
+              S.canEdit ? h('label', { style: 'display: flex; gap: 6px; align-items: center; min-height: 32px' },
+                h('input', { type: 'checkbox', checked: viewed, onchange: () => toggleViewed(open, c.sha) }), 'Viewed') : null)),
+          (outdated.get(open.path) || []).map(outdatedCard),
+          viewed ? null : d.body),
+        S.canEdit && !viewed ? h('p', { class: 'muted cp-note' }, 'Click a line number to comment on it or ask Claude; shift-click another to cover a range.') : null,
+        next ? h('button', { class: 'btn cp-next', type: 'button', id: 'c-next', onclick: () => pickFile(c, next.path) }, `Next file: ${next.path.split('/').pop()}`) : null));
+  };
   const n = S.data.commits.length;
   const label = sha ? `Rewritten commit ${short(c.sha)}` : `Commit ${i} of ${n}`;
   const counts = c.files.map((file) => {
@@ -2427,7 +2410,7 @@ function commitView(i, sha, range) {
   const total = counted.length ? { a: counted.reduce((x, y) => x + y.a, 0), d: counted.reduce((x, y) => x + y.d, 0) } : null;
   const plusMinus = (x) => [h('span', { class: 'ov-add' }, `+${x.a}`), ' ', h('span', { class: 'ov-del' }, `−${x.d}`)];
   const block = (title, rows, always) => rows.length || always ? h('section', { class: 'ov' }, h('h2', { class: 'eyebrow' }, `${title} · ${rows.length}`), h('div', { class: 'card ov-list' }, rows)) : null;
-  const fileRows = c.files.map((file, k) => h('button', { class: 'ov-row', type: 'button', title: file.path, onclick: () => document.getElementById(`file-${k}`)?.scrollIntoView({ block: 'start' }) },
+  const fileRows = c.files.map((file, k) => h('button', { class: 'ov-row', type: 'button', id: `cf-${k}`, title: file.path, 'aria-current': file.path === open?.path ? 'true' : null, onclick: () => pickFile(c, file.path) },
     svgIcon(generated(file.path) ? 'box' : 'file', 16),
     h('span', { class: 'pathcut mono', title: file.path }, h('bdi', {}, file.path)),
     generated(file.path) ? h('span', { class: 'gen' }, '(generated)') : null,
@@ -2438,6 +2421,8 @@ function commitView(i, sha, range) {
   const prevC = sha ? null : S.data.commits[i - 2], nextC = sha ? null : S.data.commits[i];
   const tabs = commitTabs(c, range);
   const tab = tabs.find((t) => t.key === S.tab) || tabs.find((t) => t.key === (range ? 'range' : 'whole'));
+  const panel = tab.key === 'whole' && open ? filePanel() : null;
+  if (mode === 'dock') rightPanel = panel;
   return [crumbs([label], !sha && i > 1 && `#commit-${i - 1}`, !sha && i < n && `#commit-${i + 1}`), ...banners(),
     sha ? h('div', { class: 'banner info' }, 'A force-push removed this commit from the pull request. It stays here while something on the page still refers to it.') : null,
     h('header', { class: 'stack', style: 'gap: 10px' },
@@ -2455,9 +2440,8 @@ function commitView(i, sha, range) {
         h('pre', { class: 'mono', style: 'margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; color: var(--fg-2)' }, c.message.split('\n').slice(1).join('\n').trim() || '(no message body)'))),
     verdict ? h('div', { class: 'ov-read' }, svgIcon('ask', 18), h('span', {}, h('strong', {}, 'Claude’s read: '), verdict)) : null,
     ...(tab.key !== 'whole' ? [tabBody(tab, c)] : [block('Findings', ownRows), block('External findings', extRows), block('Files', fileRows, true),
-    S.canEdit ? h('p', { class: 'muted', style: 'margin: 0; font-size: 13px' }, 'Click a line number to comment on it or ask Claude; shift-click another to cover a range.') : null,
     looseOutdated.map(outdatedCard),
-    ...files,
+    mode === 'dock' ? null : panel,
     dropped.length ? h('details', { class: 'card pad' },
       h('summary', {}, `${dropped.length} dropped on this commit `, h('span', { class: 'muted', style: 'font-weight: 400' }, 'kept with the reason, so you can bring one back')),
       droppedList(dropped)) : null]),
@@ -2465,6 +2449,19 @@ function commitView(i, sha, range) {
       prevC ? h('a', { class: 'btn', href: `#commit-${i - 1}` }, `← ${prevC.title}`) : h('span'),
       nextC ? h('a', { class: 'btn', href: `#commit-${i + 1}` }, `Next: ${nextC.title} →`) : h('a', { class: 'btn primary', href: '#review' }, 'Your review →')),
     h('p', { class: 'muted', style: 'margin: 0; font-size: 13px' }, snap ? `GitHub state as of ${fmtTime(snap.synced_at)}` : 'Not synced with GitHub yet: say “sync” to Claude')];
+}
+
+function commitFileDefault(c, onFile) {
+  return (c.files.find((x) => onFile.has(x.path)) || c.files[0])?.path ?? null;
+}
+function pickFile(c, path) {
+  S.cfile[c.sha] = path;
+  S.navOpen = false;
+  S.sel = null;
+  render();
+  if (panelMode() === 'dock') { if (document.activeElement === document.body) document.getElementById('c-panel-h')?.focus({ preventScroll: true }); return; }
+  document.getElementById('c-panel')?.scrollIntoView({ block: 'start' });
+  document.getElementById('c-panel-h')?.focus({ preventScroll: true });
 }
 
 const droppedList = (items) => h('ul', { style: 'margin: 12px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px' },
@@ -3015,7 +3012,6 @@ function render() {
 }
 for (const query of ['(min-width: 600px)', '(min-width: 1024px)']) window.matchMedia(query).addEventListener('change', render);
 let lastHash = location.hash;
-let fileTarget = null;
 let freshRoute = false;
 let centered = null;
 function centerThisCard() {
@@ -3031,7 +3027,7 @@ document.addEventListener('click', (e) => {
   e.preventDefault();
   showCode(a.getAttribute('href'));
 });
-window.addEventListener('hashchange', () => { S.sel = null; S.navOpen = false; S.composing = null; S.composeView = 'edit'; S.tab = null; S.rtab = 'diff'; S.codeRef = null; freshRoute = true; centered = null; render(); if (location.hash !== lastHash) window.scrollTo(0, 0); centerThisCard(); lastHash = location.hash; if (fileTarget) { document.getElementById(fileTarget)?.scrollIntoView({ block: 'start' }); fileTarget = null; } });
+window.addEventListener('hashchange', () => { S.sel = null; S.navOpen = false; S.composing = null; S.composeView = 'edit'; S.tab = null; S.rtab = 'diff'; S.codeRef = null; freshRoute = true; centered = null; render(); if (location.hash !== lastHash) window.scrollTo(0, 0); centerThisCard(); lastHash = location.hash; });
 
 let pendingRender = 0;
 function soon() {
