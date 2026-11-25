@@ -143,7 +143,7 @@ class PageDiffTest < Minitest::Test
   end
 
   def test_phones_read_the_diff_from_a_bottom_bar
-    assert PAGE.include?("h('nav', { class: 'abar', 'aria-label': 'Diff' }"), 'Read the diff bar'
+    assert PAGE.include?("h('a', { class: 'btn primary cp-read'"), 'Read the diff bar'
     assert PAGE.include?("'Read the whole diff'"), 'Read the whole diff link'
   end
 
