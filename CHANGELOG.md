@@ -3,6 +3,11 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.27.0
+
+- package-lock.json counts as generated, like Gemfile.lock and yarn.lock: it shows "(generated)" with no eye and never
+  keeps a commit unread. The dashboard's chip counts it the same way once the next server build is out.
+
 ## 0.26.0
 
 - The dashboard's Ready to review rows end in a teal eye chip with the commits you've read, "3/5", counting only
