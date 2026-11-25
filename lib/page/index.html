@@ -1021,6 +1021,12 @@ async function sendBatch() {
   S.promptFallback = prompt;
   render();
 }
+async function copyPrompt(prompt) {
+  const copied = await navigator.clipboard?.writeText(prompt).then(() => true, () => false);
+  if (copied) return flash('Copied. Paste it into a Claude session.');
+  S.promptFallback = prompt;
+  render();
+}
 function sendButton(big) {
   const held = byStatus('held').length, sent = byStatus('sent').length;
   const cls = `btn ask${big ? '' : ' small'}`;
@@ -1433,7 +1439,10 @@ function banners() {
     h('textarea', { class: 'input', rows: '10', readonly: true, onfocus: (e) => e.target.select() }, S.promptFallback)));
   const snap = S.snapshot;
   if (snap && snap.head_sha && snap.head_sha !== pr().head_sha)
-    out.push(h('div', { class: 'banner' }, `New commits since this review was built (head is now ${short(snap.head_sha)}). Code here shows ${short(pr().head_sha)}; ask Claude to rebuild.`));
+    out.push(h('div', { class: 'banner' }, `New commits since this review was built (head is now ${short(snap.head_sha)}). Code here shows ${short(pr().head_sha)}${S.canEdit ? '.' : '; ask Claude to rebuild.'}`,
+      S.canEdit ? h('div', { class: 'row', style: 'gap: 8px; margin-top: 8px' },
+        h('button', { class: 'btn small', type: 'button', onclick: () => copyPrompt(rebuildPrompt(pr(), short(snap.head_sha), false)) }, svgIcon('copy', 14), 'Copy prompt: Rebuild'),
+        h('button', { class: 'btn small', type: 'button', onclick: () => copyPrompt(rebuildPrompt(pr(), short(snap.head_sha), true)) }, svgIcon('copy', 14), 'Copy prompt: Rebuild and review the diff')) : null));
   const lacking = (p) => Object.keys(S.findings).some((id) => p.startsWith(`${id}: `) && incomplete({ id, ...S.findings[id] }));
   for (const p of snap?.problems || []) if (!lacking(p)) out.push(h('div', { class: 'banner' }, p));
   if (!S.canEdit && S.db) out.push(h('div', { class: 'banner info' }, 'You can view this review. Only editors can change findings.'));
@@ -2955,6 +2964,27 @@ function pendingPrompt(p) {
     'It was built on the review page of the framework-review-page Claude Code plugin (Noah-Silvera/pr-review-page). Load the plugin\'s review-page skill and follow its "Sync" section:',
     `1. review-page sync --key ${key} --apply private`,
     '2. Tell me what changed. Do not run --apply public.',
+  ].join('\n');
+}
+function rebuildPrompt(p, head, review) {
+  const { repo, number, url } = p;
+  const key = `${repo}/${number}`;
+  const pull = `${repo} PR #${number}${url ? ` (${url})` : ''}`;
+  const plugin = 'It was built on the review page of the framework-review-page Claude Code plugin (Noah-Silvera/pr-review-page). Load the plugin\'s review-page skill and follow its';
+  if (!review) return [
+    `This is my go: rebuild my review page for ${pull} so it shows the new head ${head}. Review nothing new.`,
+    '',
+    `${plugin} "Replacing a page after the author pushes" paragraph; this prompt is the go it asks for:`,
+    `1. Rebuild on top of the last build (\`review-page status ${key}\` prints the state directory; build with --previous) and replace the page with publish --replace.`,
+    '2. Add no findings, start no round and post nothing on GitHub. Tell me what the page shows now.',
+  ].join('\n');
+  return [
+    `Run a round on my review of ${pull}: review what was pushed since the page was built (head is now ${head}) and rebuild the page.`,
+    '',
+    `${plugin} "Run a round" section:`,
+    `1. review-page round status ${key} --json. I am asking for this round, so run it even when status says it is not due; stop and tell me if it exits 3.`,
+    '2. Follow the rest of the section: a verdict on each of my threads, a re-review of the new code, the rebuild with --previous, round record and findings check.',
+    '3. Post nothing on GitHub.',
   ].join('\n');
 }
 function reviewView() {

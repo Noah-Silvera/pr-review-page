@@ -8,7 +8,7 @@ class PageSendPromptTest < Minitest::Test
   KEY = 'acme/shop/11466'.freeze
 
   def extract
-    functions = %w[postPrompt pendingPrompt].map do |name|
+    functions = %w[postPrompt pendingPrompt rebuildPrompt].map do |name|
       PAGE[/^function #{name}\(.*?^}$/m] or flunk "function #{name}( not found at the start of a line"
     end
     consts = %w[EVENT_WORDS].map { |name| PAGE[/^const #{name} = .*$/] or flunk "const #{name} not found" }
@@ -77,5 +77,29 @@ class PageSendPromptTest < Minitest::Test
 
   def test_pending_prompt_posts_nothing
     assert_equal "Sync my review of acme/shop PR #11466 (#{PR['url']}) into my pending review on GitHub; post nothing.", pending.lines.first.chomp
+  end
+
+  def rebuild(review)
+    node("rebuildPrompt(#{JSON.generate(PR)}, 'ed88eaab9f', #{review})")
+  end
+
+  def test_rebuild_prompt_is_the_go_to_replace_the_page_and_reviews_nothing
+    text = rebuild(false)
+    assert_equal "This is my go: rebuild my review page for acme/shop PR #11466 (#{PR['url']}) so it shows the new head ed88eaab9f. Review nothing new.", text.lines.first.chomp
+    assert_includes text, '"Replacing a page after the author pushes" paragraph'
+    assert_includes text, "review-page status #{KEY}"
+    refute_includes text, 'round status'
+  end
+
+  def test_rebuild_and_review_prompt_runs_a_round_even_when_not_due
+    text = rebuild(true)
+    assert_equal "Run a round on my review of acme/shop PR #11466 (#{PR['url']}): review what was pushed since the page was built (head is now ed88eaab9f) and rebuild the page.", text.lines.first.chomp
+    assert_includes text, '"Run a round" section'
+    assert_includes text, "1. review-page round status #{KEY} --json. I am asking for this round, so run it even when status says it is not due"
+  end
+
+  def test_both_rebuild_prompts_post_nothing
+    assert_includes rebuild(false), 'start no round and post nothing on GitHub'
+    assert_includes rebuild(true), '3. Post nothing on GitHub.'
   end
 end
