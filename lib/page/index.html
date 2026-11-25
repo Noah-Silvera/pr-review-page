@@ -67,7 +67,6 @@ a { color: var(--accent); } a:hover { color: var(--accent-ink); }
 .tb-rv { position: relative; flex: none; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border: 1px solid var(--fg); border-radius: 12px; background: var(--fg); color: var(--bg); font-size: 14px; font-weight: 600; text-decoration: none; }
 .tb-rv:hover { color: var(--bg); opacity: .9; }
 .tb-badge { position: absolute; top: -7px; right: -7px; min-width: 20px; height: 20px; padding: 0 4px; box-sizing: border-box; border-radius: 10px; border: 2px solid var(--surface); background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 700; line-height: 16px; text-align: center; }
-.tb-ph .icbtn .tb-badge { top: 0; right: 0; }
 .body { display: flex; align-items: flex-start; }
 .body > .main { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 20px; padding: 10px max(24px, env(safe-area-inset-right, 0px)) 64px 24px; }
 .rslot { flex: none; align-self: stretch; }
@@ -84,10 +83,7 @@ a { color: var(--accent); } a:hover { color: var(--accent-ink); }
 .cp-note { margin: 12px 16px 0; font-size: 13px; }
 .cp-next { margin: 12px 16px 16px; }
 .cp-read { flex: 1; justify-content: center; }
-.fp-head { display: flex; align-items: center; gap: 10px; }
-.fp-t { flex: 1; min-width: 0; }
-.fp-t h1 { margin: 0; font: 600 17px var(--font-code); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fp-t p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+.fp-h1 { margin: 0; font: 600 17px var(--font-code); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plain a[href*="/blob/"]::before { content: "<>" / ""; display: inline-block; margin-right: 4px; padding: 0 4px; border-radius: 4px; background: var(--chip); color: var(--fg-2); font: 500 11px/16px var(--font-code); text-decoration: none; vertical-align: 1px; }
 .rpbody { flex: 1; min-height: 0; overflow: auto; }
 .rpanel .card { border: 0; border-radius: 0; }
@@ -152,7 +148,7 @@ button.ccard-open .ccard-title { color: var(--accent); }
   .abar .bb .tile { max-width: 68px; }
   .abar .primary { max-width: 400px; min-width: 140px; margin-left: auto; }
 }
-@media (max-width: 819px) { .tb-prog, .tb-gh { display: none; } }
+@media (max-width: 819px) { .tb-prog { display: none; } }
 @media (min-width: 1310px) {
   .lslim { display: none; }
   .side, .side.open { display: flex; position: sticky; top: var(--top); bottom: auto; height: calc(100vh - var(--top)); height: calc(100dvh - var(--top)); flex: none; width: var(--lw); box-shadow: none; z-index: auto; }
@@ -219,7 +215,6 @@ button.ccard-open .ccard-title { color: var(--accent); }
 .gen { flex: none; color: var(--muted); font-size: 12px; }
 .legend { margin-top: 12px; padding: 12px 8px 0; border-top: 1px dashed var(--line); display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11.5px; color: var(--muted); }
 .legend span { display: inline-flex; align-items: center; gap: 5px; }
-@media (min-width: 820px) { .crumb-gh { display: none; } }
 .ov { display: flex; flex-direction: column; gap: 8px; }
 .ov-list { overflow: hidden; }
 .ov-row { display: flex; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; padding: 12px 14px; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; color: var(--fg); text-align: left; text-decoration: none; cursor: pointer; }
@@ -311,7 +306,15 @@ textarea.code { font: 400 13px/1.6 var(--font-code); }
 .banner { padding: 10px 14px; border-radius: 8px; font-size: 13px; background: var(--edit-soft); color: var(--edit); }
 .banner.info { background: var(--accent-soft); color: var(--accent-ink); }
 body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
-.crumbbar { position: sticky; top: var(--top); z-index: 5; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding-block: 10px; margin-top: -10px; background: var(--bg); border-bottom: 1px solid var(--line); font-size: 14px; }
+.pagebar { position: sticky; top: var(--top); z-index: 5; display: flex; align-items: center; gap: 6px; min-height: 44px; box-sizing: border-box; margin: -10px -24px 0; padding: 4px 12px 4px 24px; background: var(--bg); border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.pb-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pb-t strong { color: var(--fg); font-weight: 600; }
+.pb-lead { flex: none; display: inline-flex; align-items: center; gap: 4px; margin-right: 6px; }
+.pb-a { width: 36px; height: 36px; }
+.pb-a[aria-disabled="true"] { opacity: .35; cursor: default; }
+.pb-a[aria-disabled="true"]:hover { background: transparent; }
+.tb-ph .tb-t1 { font-size: 14px; }
+.tb-ph .tb-gh { height: 32px; padding: 0 10px; font-size: 12.5px; }
 .btn.ask { background: var(--purple); border-color: var(--purple); color: var(--on-accent); }
 .thread { margin: 6px 16px 10px; padding: 10px 12px; border: 1px solid var(--line); border-left: 3px solid var(--purple); border-radius: 8px; background: var(--surface); display: flex; flex-direction: column; gap: 8px; font: 400 13px/1.5 var(--font-ui); white-space: normal; color: var(--fg); }
 .thread .who { font-size: 12px; font-weight: 600; color: var(--muted); }
@@ -1291,18 +1294,27 @@ function changeLabel(row) {
 const changeChip = (row) => h('span', { class: `pill ${{ new: 'chip-fixed', rewritten: 'chip-partly', dropped: 'chip-notfixed' }[row.kind] || 'chip-gone'}` }, changeLabel(row));
 
 /* ---------- views ---------- */
-function crumbs(parts, prev, next) {
-  const p = pr(), onCheck = location.hash === '#to-check', checks = toCheckCount();
-  return h('nav', { class: 'crumbbar', 'aria-label': 'Breadcrumb' },
-    parts.filter(Boolean).map((x, k) => [k ? h('span', { class: 'muted', 'aria-hidden': 'true' }, '/') : null, x instanceof Node ? x : h('span', {}, x)]),
-    h('span', { class: 'row', style: 'margin-left: auto; gap: 6px 14px' },
-      roundList().map((r) => h('a', { href: `#round-${r.round}`, title: r.static ? 'Static round' : (r.specs === 'ran' || r.stack === 'up') ? 'Specs ran' : null }, `Round ${r.round}`)),
-      checks > 0 || onCheck ? h('a', { href: '#to-check', style: onCheck ? 'font-weight: 700' : null }, `To check · ${checks}`) : null,
-      pushesLink(),
-      h('a', { class: 'crumb-gh', href: p.url, target: '_blank', rel: 'noopener' }, 'GitHub ↗'),
-      prev ? h('a', { href: prev }, '← Previous') : null,
-      next ? h('a', { href: next }, 'Next →') : null,
-      sendButton(false)));
+let pageHead = null;
+const REVIEW_BACK = { href: '#review', label: 'Your review' };
+function prHead() {
+  const p = pr(), n = S.data.commits.length;
+  return { title: `#${p.number}`, sub: [p.author, `${n} ${n === 1 ? 'commit' : 'commits'}`].filter(Boolean).join(' · '), back: { href: '/', label: 'all reviews' }, out: { href: p.url, label: 'GitHub' }, desk: false };
+}
+function pageBar(head) {
+  pageHead = head;
+  if (head.desk === false || panelMode() === 'phone') return null;
+  const moves = head.lead || head.prev || head.next;
+  return h(moves ? 'nav' : 'div', { class: 'pagebar', 'aria-label': moves ? head.nav || head.title : null },
+    head.lead ? h('a', { class: 'pb-lead', href: head.lead.href }, svgIcon('back', 12), head.lead.label) : null,
+    h('span', { class: 'pb-t' }, h('strong', {}, head.title), head.sub ? ` · ${head.sub}` : null),
+    barArrows(head));
+}
+function barArrows(head) {
+  if (!head.prev && !head.next) return null;
+  const [up, down] = head.icons === 'lr' ? ['back', 'next'] : ['up', 'down'];
+  const one = (x, id, icon) => x && (x.href ? h('a', { class: 'icbtn pb-a', id, href: x.href, 'aria-label': x.label, title: x.label }, svgIcon(icon, 18))
+    : h('button', { class: 'icbtn pb-a', id, type: 'button', 'aria-disabled': 'true', 'aria-label': x.label, title: x.label }, svgIcon(icon, 18)));
+  return [one(head.prev, 'pb-prev', up), one(head.next, 'pb-next', down)];
 }
 function fmtTime(iso) {
   if (!iso) return 'never';
@@ -1370,11 +1382,12 @@ const ICON = {
   resolved: '<circle cx="8" cy="8" r="5.5"/><path d="M5.7 8.2l1.6 1.6 3-3.3"/>',
   reply: '<path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/>',
   open: '<path d="M4.5 8h7"/>',
+  up: '<path d="M3.5 10 8 5.5l4.5 4.5"/>',
+  down: '<path d="M3.5 6 8 10.5 12.5 6"/>',
   chevron: '<path d="M6 4l4 4-4 4"/>',
   back: '<path d="M10 3.5 5.5 8l4.5 4.5"/>',
   next: '<path d="M6 3.5 10.5 8 6 12.5"/>',
   close: '<path d="M4 4l8 8M12 4l-8 8"/>',
-  list: '<path d="M3 4.5h10M3 8h10M3 11.5h10"/>',
   code: '<path d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5"/>',
   diff: '<path d="M8 2.5v6M5 5.5h6M5 12.5h6"/>',
   repro: '<path d="M6 2h4M6.5 2v4.2L3 12.6a1 1 0 0 0 .9 1.4h8.2a1 1 0 0 0 .9-1.4L9.5 6.2V2"/><path d="M4.6 10h6.8"/>',
@@ -1668,7 +1681,7 @@ const VERDICT_CLS = { addressed: 'chip-fixed', partly: 'chip-partly', 'pushed ba
 const checksAtHead = (head) => head ? Object.values(S.check).filter((c) => c && c.head === head) : [];
 function roundView(n) {
   const r = Object.values(S.rounds).find((x) => x && Number(x.round) === n);
-  if (!r) return [crumbs([]), h('div', { class: 'card pad empty' }, 'No such round in this review. ', h('a', { href: '#commit-1' }, 'Back to the first commit'))];
+  if (!r) return [pageBar({ title: `Round ${n}`, sub: `#${pr().number}`, back: REVIEW_BACK }), h('div', { class: 'card pad empty' }, 'No such round in this review. ', h('a', { href: '#commit-1' }, 'Back to the first commit'))];
   const c = r.counts || {};
   const parts = [['addressed', 'addressed'], ['partly', 'partly'], ['pushed_back', 'pushed back'], ['question', 'asking you'], ['untouched', 'untouched'], ['outdated', 'outdated'], ['new_findings', 'new findings']]
     .filter(([k]) => c[k]).map(([k, label]) => `${c[k]} ${label}`);
@@ -1699,7 +1712,7 @@ function roundView(n) {
       latestGhReply(fid || a.thread),
       replyEditor(a));
   };
-  return [crumbs([`Round ${n}`]),
+  return [pageBar({ title: roundLabel(r), sub: `#${pr().number}`, back: REVIEW_BACK }),
     r.static ? h('div', { class: 'banner', role: 'alert' }, h('strong', {}, 'Static round: no specs were run.'), r.static_reason ? ` ${r.static_reason[0].toUpperCase()}${r.static_reason.slice(1)}.` : '') : null,
     (r.specs === 'ran' || r.stack === 'up') ? h('div', { class: 'banner info' }, 'Specs ran for this round.') : null,
     ...banners(),
@@ -1927,7 +1940,7 @@ function showAsk(f) {
 }
 function findingView(id) {
   const f = S.findings[id] ? list().find((x) => x.id === id) : null;
-  if (!f) return [crumbs([]), h('div', { class: 'card pad empty' }, 'That finding is not in this review. ', h('a', { href: '#commit-1' }, 'Back to the first commit'))];
+  if (!f) return [pageBar({ title: 'Finding', sub: `#${pr().number}`, back: REVIEW_BACK }), h('div', { class: 'card pad empty' }, 'That finding is not in this review. ', h('a', { href: '#commit-1' }, 'Back to the first commit'))];
   const st = status(f);
   const gh = S.gh[id];
   const locked = st.key === 'posted' || f.source === 'github' || !S.canEdit || !!f.finalized;
@@ -2008,8 +2021,16 @@ function findingView(id) {
       st.key !== 'posted' && needsComment(f) ? h('span', { class: 'pill edit', title: WRITE_FIRST }, NEEDS_COMMENT) : null),
     h('h1', {}, subjectLine(f)),
     onGithub ? provenance(f) : details);
-  const trail = qpos >= 0 ? [h('a', { href: '#to-check' }, '← To check'), `Finding ${qpos + 1} of ${queue.length} to check`]
-    : [commitHref(placedCommit(f)) ? h('a', { class: 'mono', href: commitHref(placedCommit(f)) }, short(placedCommit(f))) : null, walk ? `Finding ${walk.n} of ${walk.of}` : 'Finding'];
+  const home = placedCommit(f), homeHref = commitHref(home), homeIndex = commitIndex(home);
+  const fileAt = f.file ? `${f.file.split('/').pop()}${line ? `:${line}` : ''}` : null;
+  const ext = f.source === 'github';
+  const bar = pageBar(qpos >= 0
+    ? { title: `Finding ${qpos + 1} of ${queue.length} to check`, sub: fileAt, back: { href: '#to-check', label: 'To check' }, lead: { href: '#to-check', label: 'To check' }, nav: 'Findings to check',
+      prev: prev || { label: 'Previous finding' }, next: next || { label: 'Next finding' } }
+    : { title: `${ext ? 'External finding' : 'Finding'}${walk ? ` ${walk.n} of ${walk.of}` : ''}`, sub: [homeHref ? (homeIndex >= 0 ? `commit ${homeIndex + 1}` : short(home)) : null, fileAt].filter(Boolean).join(' · '),
+      back: homeHref ? { href: homeHref, label: 'the commit' } : REVIEW_BACK, nav: 'Findings in this commit',
+      prev: prev || { label: 'Previous finding' }, next: next || { label: 'Next finding' },
+      out: ext && (S.gh[f.id]?.url || f.url) ? { href: S.gh[f.id]?.url || f.url, label: 'GitHub' } : null });
   const thread = onGithub ? postedThread(f) : ghReplies(id);
   const asks = onGithub ? [] : [reproAsks(f)];
   const ask = askView(f);
@@ -2024,11 +2045,11 @@ function findingView(id) {
   const tail = () => [...asks, inline, fixCard(f, locked), mode === 'phone' ? ask : null, actionRow(f, st, next)];
   const comment = onGithub ? null : commentCard(f, st, locked);
   if (!check) {
-    return [crumbs(trail, prev?.href, next?.href),
+    return [bar,
       ...banners(), head, flowCode, thread, comment, askedRow(f), prose, rowsCard, ...tail()];
   }
   const m = proofModel(f, check, pushList(), S.canEdit, !!S.repro[id]);
-  return [crumbs(trail, prev?.href, next?.href),
+  return [bar,
     ...banners(), head, proofMeta(m.meta), flowCode, thread, ...proofSection(f, check, m), callCard(f, m),
     comment, askedRow(f), prose, rowsCard, ...tail()];
 }
@@ -2509,7 +2530,7 @@ function actionRow(f, st, next) {
 
 function commitView(i, sha, range, file = null) {
   const c = sha ? rewrittenOf(sha) : S.data.commits[i - 1];
-  if (!c) return [crumbs([]), h('div', { class: 'card pad empty' }, 'No such commit in this PR. ', h('a', { href: '#commit-1' }, 'Back to the first commit'))];
+  if (!c) return [pageBar({ title: 'Commit', sub: `#${pr().number}`, back: REVIEW_BACK }), h('div', { class: 'card pad empty' }, 'No such commit in this PR. ', h('a', { href: '#commit-1' }, 'Back to the first commit'))];
   const verdict = (S.meta?.commits || []).find((m) => m.sha === c.sha)?.verdict;
   const outdated = new Map(), threadsOn = new Map();
   const placedHere = (item, collection) => {
@@ -2597,7 +2618,8 @@ function commitView(i, sha, range, file = null) {
   const tab = tabs.find((t) => t.key === S.tab) || tabs.find((t) => t.key === (range ? 'range' : 'whole'));
   const panel = tab.key === 'whole' && open && mode !== 'phone' ? filePanel() : null;
   if (mode === 'dock') rightPanel = panel;
-  return [crumbs([label], !sha && i > 1 && `#commit-${i - 1}`, !sha && i < n && `#commit-${i + 1}`), ...banners(),
+  return [pageBar({ title: sha ? 'Removed commit' : label, sub: `${short(c.sha)} · ${c.files.length} ${c.files.length === 1 ? 'file' : 'files'}`, back: REVIEW_BACK, nav: 'This commit', icons: 'lr',
+    prev: sha ? null : { href: i > 1 ? `#commit-${i - 1}` : null, label: 'Previous commit' }, next: sha ? null : { href: i < n ? `#commit-${i + 1}` : null, label: 'Next commit' } }), ...banners(),
     sha ? h('div', { class: 'banner info' }, 'A force-push removed this commit from the pull request. It stays here while something on the page still refers to it.') : null,
     h('header', { class: 'stack', style: 'gap: 10px' },
       h('h1', {}, c.title),
@@ -2627,19 +2649,16 @@ function commitView(i, sha, range, file = null) {
 }
 function fileView(c, k, base, where, { cardItems, threadsOn, outdated, onFile }) {
   const file = c.files[k];
-  if (!file) return [...banners(), h('div', { class: 'card pad empty' }, 'No such file in this commit. ', h('a', { href: base }, 'Back to the commit'))];
+  if (!file) return [pageBar({ title: 'File', sub: where, back: { href: base, label: 'the commit' } }), ...banners(), h('div', { class: 'card pad empty' }, 'No such file in this commit. ', h('a', { href: base }, 'Back to the commit'))];
   const key = `c${c.sha}-${file.path}`;
   const viewed = isViewed(file);
   const d = fileDiff({ key, commit: c.sha, path: file.path, items: cardItems.get(file.path) || [], thisId: null, threads: threadsOn.get(file.path) || new Map() });
   const next = c.files[k + 1];
   const m = onFile.get(file.path)?.length || 0;
   const name = (x) => x.path.split('/').pop();
-  return [...banners(),
-    h('header', { class: 'fp-head' },
-      h('a', { class: 'icbtn', href: base, title: 'Back to the commit', 'aria-label': 'Back to the commit' }, svgIcon('back', 16)),
-      h('div', { class: 'fp-t' }, h('h1', { title: file.path }, name(file)),
-        h('p', {}, `File ${k + 1} of ${c.files.length} · ${where} · ${m} ${m === 1 ? 'finding' : 'findings'}`)),
-      next ? h('a', { class: 'btn small', href: `${base}/file-${k + 2}` }, 'Next file') : null),
+  return [pageBar({ title: name(file), sub: `File ${k + 1} of ${c.files.length} · ${where} · ${m} ${m === 1 ? 'finding' : 'findings'}`, back: { href: base, label: 'the commit' }, nav: 'Files in this commit', icons: 'lr',
+    prev: { href: k > 0 ? `${base}/file-${k}` : null, label: 'Previous file' }, next: { href: next ? `${base}/file-${k + 2}` : null, label: 'Next file' } }), ...banners(),
+    h('h1', { class: 'fp-h1', title: file.path }, name(file)),
     h('section', { class: 'card code-card' },
       h('div', { class: 'code-head', style: viewed ? 'border-bottom: 0' : null },
         h('span', { class: 'pathcut mono', title: file.path, style: 'flex-basis: 100%; font-size: 12px' }, h('bdi', {}, file.path)),
@@ -2828,7 +2847,7 @@ function reviewView() {
   const header = h('header', { class: 'stack', style: 'gap: 6px' }, h('h1', {}, title), h('p', { class: 'muted', style: 'margin: 0' }, meta),
     pending ? h('p', { class: 'muted', style: 'margin: 0' }, `A pending review with ${pending.comment_count} comment${pending.comment_count === 1 ? '' : 's'} waits on GitHub; only you can see it.`) : null);
   if (dock) rightPanel = h('div', { class: 'pr-send', id: 'pr-send' }, summaryField, seg, sendButtons, countLine, afterCopy, reviewsCard());
-  return [crumbs(['Your review']), ...banners(),
+  return [pageBar(prHead()), ...banners(),
     header,
     outcome,
     h('section', { class: 'ov' }, h('h2', { class: 'eyebrow' }, `Commits · ${S.data.commits.length}`), h('div', { class: 'card ov-list' }, commitRows)),
@@ -2921,7 +2940,7 @@ function toCheckView() {
   const g = toCheckSplit();
   const lost = outdatedItems();
   const button = (label, cls, fn) => (S.canEdit ? h('button', { class: `btn ${cls}`.trim(), onclick: fn }, label) : null);
-  return [crumbs(['To check']), ...banners(), pushesCard(),
+  return [pageBar({ title: 'To check', sub: `#${pr().number}`, back: REVIEW_BACK }), ...banners(), pushesCard(),
     h('section', { class: 'stack', style: 'gap: 10px' },
       h('div', { class: 'row', style: 'align-items: baseline; gap: 8px 16px' }, h('h2', {}, `Your findings: ${g.mine.length} to check`),
         h('span', { class: 'muted', style: 'font-size: 13px' }, "Claude's call on each, and what it checked. Yours decides.")),
@@ -2949,10 +2968,6 @@ function pushSummary(p) {
   return [n('rewritten') && `${n('rewritten')} rewritten`, n('rebased') && `${n('rebased')} rebased`, n('new') && `${n('new')} new`].filter(Boolean).join(', ');
 }
 const pushesHref = (pushes, a, b) => `#changes-${short(pushes[a].head)}..${short(pushes[b].head)}`;
-function pushesLink() {
-  const pushes = pushList();
-  return pushes.length < 2 ? null : h('a', { href: pushesHref(pushes, pushes.length - 2, pushes.length - 1), style: location.hash.startsWith('#changes-') ? 'font-weight: 700' : null }, 'Pushes');
-}
 function sincePush(pushes) {
   const round = roundList()[0];
   const at = round?.head ? pushIndex(pushes, round.head) : -1;
@@ -3049,7 +3064,7 @@ function changesView(text) {
   const range = parseRange(text);
   let a = range ? pushIndex(pushes, range.from) : -1, b = range ? pushIndex(pushes, range.to) : -1;
   if (pushes.length < 2 || a < 0 || b < 0) {
-    return [crumbs(['Pushes']), ...banners(), h('div', { class: 'card pad empty' },
+    return [pageBar({ title: 'Pushes', sub: `#${pr().number}`, back: REVIEW_BACK }), ...banners(), h('div', { class: 'card pad empty' },
       pushes.length < 2 ? 'No pushes are recorded for this pull request yet.' : ['No push of this pull request has that head. ', h('a', { href: pushesHref(pushes, pushes.length - 2, pushes.length - 1) }, 'Open the last push')])];
   }
   if (a > b) [a, b] = [b, a];
@@ -3108,7 +3123,7 @@ function changesView(text) {
     S.hideMain ? null : h('p', { class: 'muted', style: 'margin: 0; padding: 12px 18px; font-size: 12px' },
       "GitHub's compare also lists the commits that came in from main when the branch was rebased. ", h('a', { href: compare, target: '_blank', rel: 'noopener' }, 'GitHub compare ↗')),
     h('p', { class: 'muted', style: 'margin: 0; padding: 12px 18px; font-size: 12px' }, 'Each row opens that commit with “Changes in this range” selected. Unchanged commits are left out.'));
-  return [crumbs(['Pushes']), ...banners(), h('div', { class: 'pu-split' }, side, h('div', { class: 'pu-main' }, head, list))];
+  return [pageBar({ title: 'Pushes', sub: `#${pr().number}`, back: REVIEW_BACK }), ...banners(), h('div', { class: 'pu-split' }, side, h('div', { class: 'pu-main' }, head, list))];
 }
 
 const LEFT_FOLDED_KEY = 'review-page:left-folded';
@@ -3139,6 +3154,7 @@ function topBar() {
   const badge = n ? h('span', { class: 'tb-badge', 'aria-hidden': 'true' }, String(n)) : null;
   const review = { href: '#review', 'aria-current': ['', '#', '#review'].includes(location.hash) ? 'page' : null, title: n ? `Your review · ${n}` : 'Your review' };
   const back = h('a', { class: 'icbtn', href: '/', title: 'Back to your reviews', 'aria-label': 'Back to your reviews' }, svgIcon('back', 18));
+  const ph = pageHead || prHead();
   return h('header', { class: 'topbar' },
     h('div', { class: 'tb-dk' }, back,
       h('div', { class: 'tb-t' }, h('a', { class: 'tb-t1', href: '#', title: `#${p.number} ${title}` }, h('span', { class: 'n' }, `#${p.number}`), title),
@@ -3147,10 +3163,11 @@ function topBar() {
         h('div', { class: 'bar' }, h('span', { style: `width: ${Math.round(100 * done / mine.length)}%` })), `${done}/${mine.length}`) : null,
       h('a', { class: 'tb-gh', href: p.url, target: '_blank', rel: 'noopener' }, 'GitHub ↗'),
       h('a', { class: 'tb-rv', ...review }, svgIcon('single', 14), 'Your review', badge)),
-    h('div', { class: 'tb-ph' }, back,
-      h('div', { class: 'tb-t' }, h('div', { class: 'tb-t2' }, `#${p.number}`), h('a', { class: 'tb-t1', href: '#', title }, title)),
-      h('button', { class: 'icbtn', type: 'button', title: 'Commits and findings', 'aria-label': 'Commits and findings', 'aria-expanded': String(S.navOpen), 'aria-controls': 'side', onclick: () => { S.navOpen = !S.navOpen; render(); } }, svgIcon('list', 18)),
-      h('a', { class: 'icbtn', ...review, 'aria-label': review.title }, svgIcon('single', 18), badge)));
+    h('div', { class: 'tb-ph' },
+      h('a', { class: 'icbtn', href: ph.back.href, title: `Back to ${ph.back.label}`, 'aria-label': `Back to ${ph.back.label}` }, svgIcon('back', 18)),
+      h('div', { class: 'tb-t' }, h('div', { class: 'tb-t1' }, ph.title), ph.sub ? h('div', { class: 'tb-t2' }, ph.sub) : null),
+      panelMode() === 'phone' ? barArrows(ph) : null,
+      ph.out ? h('a', { class: 'tb-gh', href: ph.out.href, target: '_blank', rel: 'noopener' }, `${ph.out.label} ↗`) : null));
 }
 
 function render() {
@@ -3172,6 +3189,7 @@ function render() {
     ? { value: active.value, start: active.selectionStart, end: active.selectionEnd } : null;
   let view;
   rightPanel = null;
+  pageHead = null;
   const nav = { commit: null, finding: null, rewritten: null };
   if (hash.startsWith('finding-')) {
     view = findingView(hash.slice(8));

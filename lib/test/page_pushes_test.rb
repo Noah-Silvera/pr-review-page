@@ -106,6 +106,6 @@ class PagePushesTest < Minitest::Test
     assert_includes PAGE, "hash.startsWith('changes-')"
     assert_includes PAGE, "db.collection('pushes')"
     assert_includes PAGE, "db.collection('pcommit')"
-    assert_includes PAGE, 'pushes.length < 2 ? null'
+    assert_includes PAGE, 'pushes.length >= 2 ? linkRow(pushesHref('
   end
 end

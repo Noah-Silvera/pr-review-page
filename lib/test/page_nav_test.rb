@@ -53,4 +53,19 @@ class PageNavTest < Minitest::Test
     assert_includes review, 'sendButton(false)'
     assert_includes PAGE[/^function threadView\(.*?^}$/m], "t.status === 'held' && S.canEdit ? h('div', { class: 'row' }, sendButton(false))"
   end
+
+  def test_every_page_draws_one_bar_whose_arrows_sit_in_the_phone_top_bar_or_the_page_bar
+    refute PAGE.include?('function crumbs('), 'the crumb row is replaced by the page bar'
+    %w[findingView commitView fileView reviewView roundView toCheckView changesView].each do |view|
+      assert_includes PAGE[/^function #{view}\(.*?^}$/m], 'pageBar(', "#{view} draws a page bar"
+    end
+    bar = PAGE[/^function pageBar\(.*?^}$/m]
+    assert_includes bar, "head.desk === false || panelMode() === 'phone'"
+    assert_includes PAGE[/^function topBar\(.*?^}$/m], "panelMode() === 'phone' ? barArrows(ph) : null"
+    assert_includes PAGE[/^function barArrows\(.*?^}$/m], "'aria-disabled': 'true'"
+    assert_includes PAGE[/^function render\(.*?^}$/m], "rightPanel = null;\n  pageHead = null;"
+    assert_includes bar, "h(moves ? 'nav' : 'div'", 'a bar with nothing to move to is not a landmark'
+    assert_includes PAGE[/^function findingView\(.*?^}$/m], "`${ext ? 'External finding' : 'Finding'}${walk ? ` ${walk.n} of ${walk.of}` : ''}`"
+    refute PAGE.include?('function pushesLink('), 'only the crumb row used it'
+  end
 end
