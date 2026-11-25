@@ -852,6 +852,7 @@ fn generated(path: &str) -> bool {
         || path == "db/schema.rb"
         || path == "db/structure.sql"
         || path.ends_with(".min.js")
+        || base[0] == "package-lock.json"
 }
 
 fn commit_read(commit: &Value, viewed: &std::collections::HashSet<String>) -> (usize, usize) {

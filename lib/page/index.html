@@ -1717,7 +1717,7 @@ function kindIcon(kind, blocking) {
 function initial(login) {
   return (String(login || '').match(/[a-z0-9]/i)?.[0] || '?').toUpperCase();
 }
-const GENERATED = /(^|\/)(cassettes?|vcr[^/]*)\/|(^|\/)[^/]+\.lock$|^db\/(schema\.rb|structure\.sql)$|\.min\.js$/;
+const GENERATED = /(^|\/)(cassettes?|vcr[^/]*)\/|(^|\/)[^/]+\.lock$|^db\/(schema\.rb|structure\.sql)$|\.min\.js$|(^|\/)package-lock\.json$/;
 function generated(path) {
   return GENERATED.test(path);
 }

@@ -80,6 +80,12 @@
       "expect_id": "1v55ib2zjm3-1zirwc3dtct"
     },
     {
+      "name": "package lock",
+      "path": "web/package-lock.json",
+      "patch": "@@ -1 +1 @@\n-a\n+b",
+      "expect_id": "1q6obw225jk-1zirwc3dtct"
+    },
+    {
       "name": "yarn lock",
       "path": "yarn.lock",
       "patch": "@@ -1 +1 @@\n-a\n+b",
@@ -162,6 +168,22 @@
     {
       "path": "app/models/user.rb",
       "expect": false
+    },
+    {
+      "path": "package-lock.json",
+      "expect": true
+    },
+    {
+      "path": "web/package-lock.json",
+      "expect": true
+    },
+    {
+      "path": "package-lock.json.bak",
+      "expect": false
+    },
+    {
+      "path": "my-package-lock.json",
+      "expect": false
     }
   ],
   "prs": [
@@ -212,6 +234,18 @@
               "blob": "whole file\ncontent"
             }
           ]
+        },
+        {
+          "files": [
+            {
+              "path": "app/b.rb",
+              "patch": "@@ -1 +1 @@\n+x = '@@ -1 +1 @@'\n"
+            },
+            {
+              "path": "web/package-lock.json",
+              "patch": "@@ -1 +1 @@\n-a\n+b"
+            }
+          ]
         }
       ],
       "viewed": [
@@ -219,6 +253,7 @@
         "qjv7ngwdkr-1zirwc3dtct",
         "9u0xxzgopj-2ce6k718331",
         "waqs4dtaim-g9nc1e83o8",
+        "1my40hnh89h-15vfgkrbti0",
         "zzz-zzz"
       ],
       "expect_commits": [
@@ -237,11 +272,15 @@
         {
           "seen": 1,
           "total": 2
+        },
+        {
+          "seen": 1,
+          "total": 1
         }
       ],
       "expect": {
-        "read": 2,
-        "total": 3
+        "read": 3,
+        "total": 4
       }
     },
     {
