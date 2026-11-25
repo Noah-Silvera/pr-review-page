@@ -390,6 +390,11 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .sbtn.post { background: var(--write-ink); border-color: var(--write-ink); color: var(--on-accent); }
 .sbtn.post.copied { background: var(--final-ink); border-color: var(--final-ink); }
 .sbtn:disabled { opacity: .5; cursor: not-allowed; }
+.approve-warn { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--park-bg); color: var(--fg); font-size: 13px; }
+.approve-warn .aw-h { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 600; color: var(--park-ink); }
+.approve-warn ul { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+.approve-warn.short { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; padding: 6px 6px 6px 12px; }
+.sendbar .approve-warn { flex: 1 1 100%; }
 .pr-send .note, .sendbar .note { margin: 0; font-size: 12px; text-align: center; }
 .pr-count { margin: 0; font-size: 13px; color: var(--muted); }
 .pr-count .warn { color: var(--park-ink); }
@@ -1664,6 +1669,10 @@ function readOf(c) {
   if (S.viewed == null) return null;
   const counted = countedFiles(c);
   return { seen: counted.filter(isViewed).length, total: counted.length };
+}
+function unreadCommits() {
+  if (S.viewed == null) return null;
+  return S.data.commits.map((c, k) => ({ i: k + 1, c, read: readOf(c) })).filter(({ read }) => read.total && read.seen < read.total);
 }
 let earlierFor = null, earlierMap = new Map();
 function earlierShas(sha) {
@@ -2974,6 +2983,12 @@ function reviewView() {
   const seg = h('div', { class: 'send-seg', role: 'group', 'aria-label': 'Review type' },
     [['COMMENT', 'Comment', 'ask'], ['APPROVE', 'Approve', 'check'], ['REQUEST_CHANGES', 'Block', 'warn']].map(([value, text, icon]) =>
       h('button', { class: 'send-seg-b', type: 'button', 'aria-pressed': String(ev === value), disabled: !S.canEdit, onclick: () => writeSubmit('review/submit', { event: value }) }, svgIcon(icon, 15), text)));
+  const unread = ev === 'APPROVE' ? unreadCommits() : null;
+  const approveWarn = (full) => unread?.length ? h('div', { class: `approve-warn${full ? '' : ' short'}` },
+    h('p', { class: 'aw-h' }, svgIcon('warn', 14), `You haven’t read ${unread.length} of ${S.data.commits.length} commits`),
+    full ? h('ul', {}, unread.slice(0, 3).map(({ i, c, read }) => h('li', {}, `${i}. ${c.title} · ${read.total - read.seen} of ${read.total} files to read`)),
+      unread.length > 3 ? h('li', {}, `and ${unread.length - 3} more`) : null) : null,
+    h('a', { class: 'btn small', href: `#commit-${unread[0].i}` }, `Open commit ${unread[0].i}`)) : null;
   const sendButtons = S.canEdit ? [
     h('button', { class: `sbtn post${copiedPost ? ' copied' : ''}`, type: 'button', disabled: submitDisabled, onclick: postIt }, svgIcon(copiedPost ? 'check' : 'copy', 16), copiedPost ? 'Copied: Post review' : 'Copy prompt: Post review'),
     submitDisabled ? h('p', { class: 'note muted' }, 'Add a comment, a reply or a summary first.') : null,
@@ -3058,7 +3073,7 @@ function reviewView() {
   ];
   const header = h('header', { class: 'stack', style: 'gap: 6px' }, h('h1', {}, title), h('p', { class: 'muted', style: 'margin: 0' }, meta),
     pending ? h('p', { class: 'muted', style: 'margin: 0' }, `A pending review with ${pending.comment_count} comment${pending.comment_count === 1 ? '' : 's'} waits on GitHub; only you can see it.`) : null);
-  if (dock) rightPanel = h('div', { class: 'pr-send', id: 'pr-send' }, summaryField, seg, sendButtons, countLine, afterCopy, reviewsCard());
+  if (dock) rightPanel = h('div', { class: 'pr-send', id: 'pr-send' }, summaryField, seg, approveWarn(true), sendButtons, countLine, afterCopy, reviewsCard());
   return [pageBar(prHead()), ...banners(),
     header,
     outcome,
@@ -3074,7 +3089,7 @@ function reviewView() {
       h('summary', {}, `Ruled out by Claude · ${ruled.length} `, h('span', { class: 'muted', style: 'font-weight: 400' }, 'checked and left out of your review, with the reason')),
       droppedList(ruled)) : null,
     dock ? null : [h('section', { class: 'card pad stack' }, summaryField, countLine), reviewsCard()],
-    dock ? null : h('div', { class: 'abar sendbar' }, seg, sendButtons, afterCopy)];
+    dock ? null : h('div', { class: 'abar sendbar' }, seg, approveWarn(false), sendButtons, afterCopy)];
 }
 function reviewsCard() {
   const reviews = S.snapshot?.reviews || [];
