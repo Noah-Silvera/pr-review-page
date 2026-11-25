@@ -3,6 +3,21 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.28.0
+
+- Desktop commit pages show Next commit once, in the bottom bar; the row above it keeps only the link back to the
+  previous commit. Phones keep both.
+- A generated file on the commit page shows a dashed, empty eye and says why it isn't counted: "VCR cassette",
+  "Lockfile", "Schema dump" or "Minified", then "· not counted".
+- "Changed since you viewed" also shows on the phone file page and in the side panel's Viewed box, and ticking Viewed
+  clears it.
+- When the PR head moved since the page was built, the banner offers two copy-prompt buttons: "Rebuild" (rebuild the
+  page at the new head, nothing reviewed) and "Rebuild and review the diff" (a round on what was pushed).
+- Merged and closed reviews always go to the dashboard's Archived section, even with parked findings; the row keeps its
+  "N parked" chip. This rides the untagged server 0.3.0.
+- The reply box under a round verdict says "Write the reply from the verdict and evidence", without "above".
+- Browser and node tests for the read mark, the approve warning and the tags after a push.
+
 ## 0.27.0
 
 - package-lock.json counts as generated, like Gemfile.lock and yarn.lock: it shows "(generated)" with no eye and never
