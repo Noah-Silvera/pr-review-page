@@ -8,6 +8,8 @@ updating; entries without one need nothing from you.
 - A GitHub comment or finding on a file its commit didn't change (an outdated comment whose commit was rewritten
   into one that only touched other files) shows that file's text again. The build fetches the text at the
   comment's commit and keeps it across rebuilds.
+- On a finding page, clicking a file in the left column's Files list opens it in the Code tab beside the finding
+  instead of leaving for the commit page.
 
 ## 0.28.0
 

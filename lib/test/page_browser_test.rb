@@ -215,4 +215,13 @@ class PageBrowserTest < Minitest::Test
     assert_nil result['phoneTicked']['head']
     assert_empty result['errors']
   end
+
+  def test_a_file_picked_beside_a_finding_opens_in_the_code_tab_without_leaving_it
+    result = run_scenario('sideFileCode')
+
+    assert_equal({ 'hash' => '#finding-f1', 'tab' => 'Code', 'path' => 'Gemfile.lock', 'lines' => 5, 'github' => 'https://github.com/acme/shop/blob/c1/Gemfile.lock' }, result['wide'])
+    assert_equal '#commit-1', result['commit']['hash']
+    assert_empty result['errors']
+  end
+
 end
