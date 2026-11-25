@@ -511,7 +511,7 @@ fn put_doc(s: &Srv, key: &str, collection: &str, id: &str, data: Value) {
 fn review(s: &Srv, number: u32, title: &str, author: &str, built: &str, snapshot: Option<(&str, &str)>) -> String {
     let key = format!("octo/repo/{number}");
     put_page(s, &key);
-    put_doc(s, &key, "review", "meta", json!({ "built_at": built, "pr": { "title": title, "author": author, "head_sha": "aaa" } }));
+    put_doc(s, &key, "review", "meta", json!({ "built_at": built, "pr": { "title": title, "author": author, "head_sha": "aaa", "url": format!("https://github.com/octo/repo/pull/{number}") } }));
     if let Some((state, head)) = snapshot {
         put_doc(s, &key, "github", "snapshot", json!({ "viewer": "me", "pr_state": state, "head_sha": head }));
     }
@@ -527,6 +527,7 @@ fn dashboard_groups_reviews_by_what_they_need_from_me() {
     assert!(empty.body.contains("No review pages yet."));
 
     let k = review(&s, 7, "<b>Pushed</b>", "al", "2026-01-03T00:00:00Z", Some(("OPEN", "bbb")));
+    put_doc(&s, &k, "github", "snapshot", json!({ "viewer": "me", "pr_state": "OPEN", "head_sha": "bbb", "pending_review": { "id": "r1", "comment_count": 2 } }));
     put_doc(&s, &k, "findings", "f1", json!({ "decision": "open", "commit": "c" }));
     put_doc(&s, &k, "findings", "f2", json!({ "decision": "approved", "commit": "c" }));
     let k = review(&s, 8, "Merged parked", "al", "2026-01-04T00:00:00Z", Some(("MERGED", "bbb")));
@@ -544,14 +545,15 @@ fn dashboard_groups_reviews_by_what_they_need_from_me() {
     put_doc(&s, &k, "findings", "f1", json!({ "decision": "open", "parked": true, "commit": "c" }));
     review(&s, 12, "Closed clean", "al", "2026-01-06T00:00:00Z", Some(("CLOSED", "bbb")));
     review(&s, 13, "My merged clean", "me", "2026-01-06T00:00:00Z", Some(("MERGED", "aaa")));
-    review(&s, 14, "No snapshot", "cy", "not a time", None);
+    let k = review(&s, 14, "No snapshot", "cy", "not a time", None);
+    put_doc(&s, &k, "review", "meta", json!({ "built_at": "not a time", "pr": { "title": "No snapshot", "author": "cy", "url": "javascript:alert(1)" } }));
     put_page(&s, "octo/repo/15");
 
     let body = get(&s, "/").body;
     assert!(body.contains("<h1>Reviews</h1>"));
     assert!(body.contains("&lt;b&gt;Pushed&lt;/b&gt;") && !body.contains("<b>Pushed"));
     assert!(body.contains("href=\"/r/octo/repo/7/\"") && !body.contains("/r/octo/repo/15/"));
-    assert!(!body.contains("github.com") && !body.contains("pending comments"));
+    assert!(!body.contains("javascript:"));
     let pos = |needle: &str| body.find(needle).unwrap_or_else(|| panic!("missing {needle}"));
     let order = ["Needs you · 3", "Merged parked", "&lt;b&gt;Pushed", "My merged parked", "Ready to review · 2", "Ready one", "No snapshot", "Your PRs · 1", "My open", "Archived · 2", "Closed clean", "My merged clean"];
     for pair in order.windows(2) {
@@ -564,6 +566,9 @@ fn dashboard_groups_reviews_by_what_they_need_from_me() {
     let pushed = row("&lt;b&gt;Pushed");
     assert!(pushed.contains("<span>2 findings</span>") && pushed.contains("d</span>") && pushed.contains("New push</span>"), "{pushed}");
     assert!(pushed.contains("<span class=\"sr\"> by al</span>") && pushed.contains("aria-hidden=\"true\">A</span>"));
+    assert!(pushed.contains("<span class=\"pend\">2 pending<span class=\"sr\"> review comments</span></span>"), "{pushed}");
+    assert!(pushed.contains("</a><a class=\"ghl\" href=\"https://github.com/octo/repo/pull/7\" target=\"_blank\" rel=\"noopener\" aria-label=\"#7 on GitHub\""), "{pushed}");
+    assert_eq!(pushed.matches("<a ").count(), 2);
     let parked = row("Merged parked");
     assert!(parked.contains("<span class=\"num\">#8</span><span>merged</span></span>") && parked.contains("1 parked</span>") && !parked.contains("New push"), "{parked}");
     assert!(row("My merged parked").contains("1 parked</span>"));
@@ -572,6 +577,8 @@ fn dashboard_groups_reviews_by_what_they_need_from_me() {
     assert!(ready.contains("<span class=\"n\">3/4<span class=\"sr\"> decided</span></span>") && !ready.contains("findings"));
     let bare = row("No snapshot");
     assert!(bare.contains("<span class=\"num\">#14</span></span>") && bare.contains("<span class=\"dprog\"></span>"), "{bare}");
+    assert!(!bare.contains("class=\"ghl\"") && !bare.contains("class=\"pend\""), "{bare}");
+    assert!(row("Ready one").contains("class=\"ghl\"") && !row("Ready one").contains("class=\"pend\""));
     let mine = row("My open");
     assert!(mine.contains("<span>0 findings</span>") && !mine.contains("New push") && !mine.contains("class=\"segs\""), "{mine}");
     assert!(row("Closed clean").contains("<span>closed</span>"));

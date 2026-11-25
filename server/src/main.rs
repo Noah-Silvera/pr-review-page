@@ -796,6 +796,8 @@ struct DashRow {
     own: bool,
     head_moved: bool,
     counts: [i64; 5],
+    pending: i64,
+    url: String,
 }
 
 impl DashRow {
@@ -834,7 +836,7 @@ fn dash_rows(conn: &Connection) -> Result<Vec<DashRow>, ApiErr> {
     let mut st = conn.prepare(
         "SELECT p.key, m.data -> '$.pr.title', m.data -> '$.pr.author', m.data -> '$.pr.head_sha',
                 (julianday('now') - julianday(json_extract(m.data, '$.built_at'))) * 86400,
-                s.data -> '$.viewer', s.data -> '$.pr_state', s.data -> '$.head_sha'
+                s.data -> '$.viewer', s.data -> '$.pr_state', s.data -> '$.head_sha', s.data -> '$.pending_review.comment_count', m.data -> '$.pr.url'
          FROM pages p
          JOIN docs m ON m.key=p.key AND m.collection='review' AND m.id='meta'
          LEFT JOIN docs s ON s.key=p.key AND s.collection='github' AND s.id='snapshot'
@@ -849,6 +851,7 @@ fn dash_rows(conn: &Connection) -> Result<Vec<DashRow>, ApiErr> {
         let built_head = text(json_at(r, 3)?);
         let viewer = json_at(r, 5)?;
         let snap_head = text(json_at(r, 7)?);
+        let url = text(json_at(r, 9)?);
         out.push(DashRow {
             number: key.rsplit('/').next().unwrap_or("").to_string(),
             title: text(json_at(r, 1)?),
@@ -858,6 +861,8 @@ fn dash_rows(conn: &Connection) -> Result<Vec<DashRow>, ApiErr> {
             age: r.get(4)?,
             head_moved: !built_head.is_empty() && !snap_head.is_empty() && built_head != snap_head,
             counts: [0; 5],
+            pending: json_at(r, 8)?.as_ref().and_then(Value::as_i64).unwrap_or(0),
+            url: if url.starts_with("https://") || url.starts_with("http://") { url } else { String::new() },
             key,
         });
         viewers.push(viewer);
@@ -918,8 +923,12 @@ input[type=search]{flex:1;min-width:0;box-sizing:border-box;height:40px;padding:
 main{max-width:1100px;margin:0 auto;padding:8px 0 32px}
 h2{margin:0;padding:18px 16px 8px;font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.03em;text-transform:uppercase}
 .dlist{list-style:none;margin:0;padding:0;background:var(--surface);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.dlist li{display:flex;align-items:center}
 .dlist li+li{border-top:1px solid var(--line-soft)}
-.drow{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:4px 12px;align-items:center;min-height:44px;padding:12px 16px;color:var(--fg);text-decoration:none}
+.ghl{flex:none;display:grid;place-items:center;width:40px;height:40px;margin-right:8px;border-radius:8px;color:var(--muted)}
+.ghl:hover{background:var(--line-soft);color:var(--fg)}
+.pend{display:inline-flex;align-items:center;height:18px;padding:0 7px;border-radius:9px;background:var(--write-bg);color:var(--write-ink);font-weight:600}
+.drow{flex:1;min-width:0;display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:4px 12px;align-items:center;min-height:44px;padding:12px 16px;color:var(--fg);text-decoration:none}
 .drow:focus-visible{outline-offset:-2px}
 .drow:hover .t{text-decoration:underline}
 .av{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:700;color:hsl(var(--hue) 70% calc(var(--who-l) - 12%));background:hsl(var(--hue) 55% var(--who-l) / .15)}
@@ -967,6 +976,7 @@ input[type=search]{flex:none;width:240px;height:36px;font-size:14px}
 
 const ICON_PARKED: &str = "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z\"/></svg>";
 const ICON_PUSH: &str = "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M3 12h6m6 0h6\"/></svg>";
+const ICON_OUT: &str = "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5\"/></svg>";
 const ICON_CHEVRON: &str = "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m9 18 6-6-6-6\"/></svg>";
 
 fn dash_item(r: &DashRow, hue: f64) -> String {
@@ -982,6 +992,9 @@ fn dash_item(r: &DashRow, hue: f64) -> String {
         if !age.is_empty() {
             meta.push(format!("<span>{age}</span>"));
         }
+    }
+    if r.pending > 0 {
+        meta.push(format!("<span class=\"pend\">{} pending<span class=\"sr\"> review comments</span></span>", r.pending));
     }
     let meta = meta.concat();
     let prog = if group == Group::Ready && r.total() > 0 {
@@ -1005,8 +1018,13 @@ fn dash_item(r: &DashRow, hue: f64) -> String {
     let title = if r.title.is_empty() { format!("PR {}", html_escape(&r.number)) } else { html_escape(&r.title) };
     let by = if r.author.is_empty() { String::new() } else { format!("<span class=\"sr\"> by {}</span>", html_escape(&r.author)) };
     let initial = r.author.chars().find(|c| c.is_ascii_alphanumeric()).map_or('?', |c| c.to_ascii_uppercase());
+    let github = if r.url.is_empty() {
+        String::new()
+    } else {
+        format!("<a class=\"ghl\" href=\"{}\" target=\"_blank\" rel=\"noopener\" aria-label=\"#{} on GitHub\" title=\"Open on GitHub\">{ICON_OUT}</a>", html_escape(&r.url), html_escape(&r.number))
+    };
     format!(
-        "<li><a class=\"drow\" href=\"/r/{}/\"><span class=\"av\" style=\"--hue: {}\" aria-hidden=\"true\">{initial}</span><span class=\"dmain\"><span class=\"t\">{title}{by}</span><span class=\"dmeta\">{meta}</span></span><span class=\"dprog\">{prog}</span><span class=\"dright\">{right}</span></a></li>",
+        "<li><a class=\"drow\" href=\"/r/{}/\"><span class=\"av\" style=\"--hue: {}\" aria-hidden=\"true\">{initial}</span><span class=\"dmain\"><span class=\"t\">{title}{by}</span><span class=\"dmeta\">{meta}</span></span><span class=\"dprog\">{prog}</span><span class=\"dright\">{right}</span></a>{github}</li>",
         html_escape(&r.key),
         hue.round(),
     )
