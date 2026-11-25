@@ -3,6 +3,18 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.19.0
+
+- Every page has one bar saying where you are: "Finding 1 of 2 · commit 1 · file:line", "Commit 2 of 5", "File 1 of 9",
+  with the up/down (left/right on commits and files) arrows. On a phone it is the top bar itself, with back; the
+  hamburger and Your review icons are gone from it, and the crumb row is gone everywhere.
+- Findings are numbered inside their commit, yours and external ones apart, as the commit page lists them. Next on a
+  commit's last finding goes on to the next commit's first finding, or its page when it has none.
+- The PR page lists each round and a "Questions to Claude" row with the Copy prompt button; a held line question has
+  the button under it too.
+- The top bar's progress shows a segment per finding, coloured by what happened to it.
+- Every Copy prompt button shows a copy icon until it is copied.
+
 ## 0.18.0
 
 - Ask Claude shows one conversation at a time: your questions as bubbles, Claude's answers beside the Claude mark,
