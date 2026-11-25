@@ -259,6 +259,9 @@ button.ccard-open .ccard-title { color: var(--accent); }
 .ychip { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 24px; box-sizing: border-box; padding: 0 9px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .ychip.part { color: var(--you); border-color: color-mix(in srgb, var(--you) 45%, transparent); }
 .ychip.full { color: var(--on-you); background: var(--you); border-color: var(--you); }
+.yeye { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; box-sizing: border-box; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); }
+.yeye.on { background: var(--you); border-color: var(--you); color: var(--on-you); }
+.you-n { color: var(--you); }
 .pr-badge { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; background: var(--park-bg); color: var(--park-ink); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .pr-link { overflow: hidden; }
 .pr-ch { justify-content: flex-start; gap: 8px 10px; }
@@ -2712,14 +2715,16 @@ function commitView(i, sha, range, file = null) {
   const counted = counts.filter(Boolean);
   const total = counted.length ? { a: counted.reduce((x, y) => x + y.a, 0), d: counted.reduce((x, y) => x + y.d, 0) } : null;
   const plusMinus = (x) => [h('span', { class: 'ov-add' }, `+${x.a}`), ' ', h('span', { class: 'ov-del' }, `−${x.d}`)];
-  const block = (title, rows, always) => rows.length || always ? h('section', { class: 'ov' }, h('h2', { class: 'eyebrow' }, `${title} · ${rows.length}`), h('div', { class: 'card ov-list' }, rows)) : null;
+  const block = (title, rows, always, extra) => rows.length || always ? h('section', { class: 'ov' }, h('h2', { class: 'eyebrow' }, `${title} · ${rows.length}`, extra), h('div', { class: 'card ov-list' }, rows)) : null;
+  const read = sha ? null : readOf(c);
   const fileRows = c.files.map((file, k) => h(mode === 'phone' ? 'a' : 'button', { class: 'ov-row', id: `cf-${k}`, title: file.path, ...(mode === 'phone' ? { href: `${base}/file-${k + 1}` }
     : { type: 'button', 'aria-current': file.path === open?.path ? 'true' : null, onclick: () => pickFile(c, file.path) }) },
     svgIcon(generated(file.path) ? 'box' : 'file', 16),
     h('span', { class: 'pathcut mono', title: file.path }, h('bdi', {}, file.path)),
     generated(file.path) ? h('span', { class: 'gen' }, '(generated)') : null,
     onFile.has(file.path) ? h('span', { class: 'ov-dots', 'aria-hidden': 'true' }, onFile.get(file.path).map((f) => kindMark(markOf(f)))) : null,
-    h('span', { class: 'ov-n' }, counts[k] ? plusMinus(counts[k]) : '—')));
+    h('span', { class: 'ov-n' }, counts[k] ? plusMinus(counts[k]) : '—'),
+    read && !generated(file.path) ? h('span', { class: `yeye${isViewed(file) ? ' on' : ''}` }, svgIcon('eye', 14), h('span', { class: 'sr' }, isViewed(file) ? ', viewed' : ', not viewed')) : null));
   const dropped = list().filter((f) => placedHere(f, 'findings') && isDropped(f));
   const snap = S.snapshot;
   const prevC = sha ? null : S.data.commits[i - 2], nextC = sha ? null : S.data.commits[i];
@@ -2744,7 +2749,7 @@ function commitView(i, sha, range, file = null) {
         h('summary', { class: 'muted', style: 'font-size: 13px' }, 'Commit message'),
         h('pre', { class: 'mono', style: 'margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; color: var(--fg-2)' }, c.message.split('\n').slice(1).join('\n').trim() || '(no message body)'))),
     verdict ? h('div', { class: 'ov-read' }, svgIcon('ask', 18), h('span', {}, h('strong', {}, 'Claude’s read: '), verdict)) : null,
-    ...(tab.key !== 'whole' ? [tabBody(tab, c)] : [block('Findings', ownRows), block('External findings', extRows), block('Files', fileRows, true),
+    ...(tab.key !== 'whole' ? [tabBody(tab, c)] : [block('Findings', ownRows), block('External findings', extRows), block('Files', fileRows, true, read?.total ? [' · ', h('span', { class: 'you-n' }, `You’ve viewed ${read.seen} of ${read.total} counted`)] : null),
     looseOutdated.map(outdatedCard),
     mode === 'inline' ? panel : null,
     dropped.length ? h('details', { class: 'card pad' },
