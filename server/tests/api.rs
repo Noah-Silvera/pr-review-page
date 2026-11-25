@@ -555,7 +555,7 @@ fn dashboard_groups_reviews_by_what_they_need_from_me() {
     assert!(body.contains("href=\"/r/octo/repo/7/\"") && !body.contains("/r/octo/repo/15/"));
     assert!(!body.contains("javascript:"));
     let pos = |needle: &str| body.find(needle).unwrap_or_else(|| panic!("missing {needle}"));
-    let order = ["Needs you · 3", "Merged parked", "&lt;b&gt;Pushed", "My merged parked", "Ready to review · 2", "Ready one", "No snapshot", "Your PRs · 1", "My open", "Archived · 2", "Closed clean", "My merged clean"];
+    let order = ["Needs you · 1", "&lt;b&gt;Pushed", "Ready to review · 2", "Ready one", "No snapshot", "Your PRs · 1", "My open", "Archived · 4", "Closed clean", "My merged clean", "Merged parked", "My merged parked"];
     for pair in order.windows(2) {
         assert!(pos(pair[0]) < pos(pair[1]), "{} before {}", pair[0], pair[1]);
     }
@@ -582,7 +582,7 @@ fn dashboard_groups_reviews_by_what_they_need_from_me() {
     let mine = row("My open");
     assert!(mine.contains("<span>0 findings</span>") && !mine.contains("New push") && !mine.contains("class=\"segs\""), "{mine}");
     assert!(row("Closed clean").contains("<span>closed</span>"));
-    assert!(pos("<details class=\"archived\">") < pos("Closed clean") && pos("My merged clean") < pos("</details>"));
+    assert!(pos("<details class=\"archived\">") < pos("Closed clean") && pos("My merged parked") < pos("</details>"));
 
     put_doc(&s, "octo/repo/7", "github", "snapshot", json!({ "viewer": "me", "pr_state": "CLOSED", "head_sha": "bbb" }));
     for n in [8, 9, 10, 11, 14] {

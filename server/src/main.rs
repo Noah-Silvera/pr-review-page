@@ -908,10 +908,10 @@ impl DashRow {
     }
 
     fn group(&self) -> Group {
-        if (self.closed() && self.parked() > 0) || self.new_push() {
-            Group::NeedsYou
-        } else if self.closed() {
+        if self.closed() {
             Group::Archived
+        } else if self.new_push() {
+            Group::NeedsYou
         } else if self.own {
             Group::Mine
         } else {
