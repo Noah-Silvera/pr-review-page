@@ -3,6 +3,23 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.22.0
+
+- Ask Claude offers up to three starter questions the review wrote for each finding. Tapping one fills the box and
+  sends nothing, so you can edit it first.
+- On a phone, Ask and "Asked Claude" open Ask Claude as its own screen, with back to the finding. A link to that screen
+  opened on a wider screen shows the finding with the Ask Claude tab.
+- The phone's top bar ends in a Your review icon with how many of your findings you have decided ("3/8"). The bar of a
+  GitHub comment shows only its GitHub link, without arrows.
+- The commit page's bar has no Previous / Next commit arrows from tablet width up; the left column lists the commits.
+  Phones keep the arrows.
+- The phone file page has a "Wrap long lines" checkbox that wraps the diff's code instead of scrolling it sideways.
+- Comparing two versions of a rewritten commit (a Push tab or Changes in this range) shows each differing line in its
+  place, with line numbers and three lines around it, the rest folded behind "lines a–b unchanged", and a Whole file
+  switch. Lines from the old version sit under "Only in the old version", read from that version's file.
+- A candidate Claude ruled out that you restore can post to GitHub: its line is read from the pull request's head
+  instead of being left out as unplaceable. Pages published before get the line on their next rebuild.
+
 ## 0.21.0
 
 - Each commit row on the pull request page shows how many of its files you marked Viewed ("1/4"), and a teal "Read"
