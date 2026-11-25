@@ -407,6 +407,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .ln button:hover, .code-scroll tr:hover .ln button { color: var(--accent-ink); background: var(--accent-soft); border-radius: 4px; }
 .mk { width: 18px; text-align: center; color: var(--muted); user-select: none; }
 .src { padding-right: 16px; }
+.code-card.wrap-lines .code-scroll td.src { white-space: pre-wrap; word-break: break-all; }
 tr.add { background: var(--ok-soft); } tr.add .mk { color: var(--ok); }
 tr.rem { background: var(--del-soft); } tr.rem .mk { color: var(--del); }
 tr.focus td { box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--accent) 10%, transparent); }
@@ -2773,13 +2774,15 @@ function fileView(c, k, base, where, { cardItems, threadsOn, outdated, onFile })
   return [pageBar({ title: name(file), sub: `File ${k + 1} of ${c.files.length} · ${where} · ${m} ${m === 1 ? 'finding' : 'findings'}`, back: { href: base, label: 'the commit' }, nav: 'Files in this commit', icons: 'lr',
     prev: { href: k > 0 ? `${base}/file-${k}` : null, label: 'Previous file' }, next: { href: next ? `${base}/file-${k + 2}` : null, label: 'Next file' } }), ...banners(),
     h('h1', { class: 'fp-h1', title: file.path }, name(file)),
-    h('section', { class: 'card code-card' },
+    h('section', { class: `card code-card${S.wrap ? ' wrap-lines' : ''}` },
       h('div', { class: 'code-head', style: viewed ? 'border-bottom: 0' : null },
         h('span', { class: 'pathcut mono', title: file.path, style: 'flex-basis: 100%; font-size: 12px' }, h('bdi', {}, file.path)),
         h('div', { class: 'row', style: 'gap: 4px 14px; font-size: 13px' }, viewed ? null : d.head,
           h('a', { href: fileUrl(c.sha, file.path), target: '_blank', rel: 'noopener' }, 'File at commit ↗'),
           S.canEdit ? h('label', { style: 'display: flex; gap: 6px; align-items: center; min-height: 32px' },
-            h('input', { type: 'checkbox', checked: viewed, onchange: () => toggleViewed(file, c.sha) }), 'Viewed') : null)),
+            h('input', { type: 'checkbox', checked: viewed, onchange: () => toggleViewed(file, c.sha) }), 'Viewed') : null,
+          viewed ? null : h('label', { style: 'display: flex; gap: 6px; align-items: center; min-height: 32px' },
+            h('input', { type: 'checkbox', checked: !!S.wrap, onchange: (e) => { S.wrap = e.target.checked; saveLocal(WRAP_KEY, S.wrap ? '1' : '0'); render(); } }), 'Wrap long lines'))),
       (outdated.get(file.path) || []).map(outdatedCard),
       viewed ? null : d.body),
     next ? h('a', { class: 'btn', href: `${base}/file-${k + 2}` }, `Next file: ${name(next)}`) : h('a', { class: 'btn', href: base }, 'Back to the commit')];
@@ -3256,6 +3259,7 @@ function changesView(text) {
 }
 
 const LEFT_FOLDED_KEY = 'review-page:left-folded';
+const WRAP_KEY = 'review-page:wrap';
 function foldLeft(on) {
   S.leftFolded = on;
   saveLocal(LEFT_FOLDED_KEY, on ? '1' : '0');
@@ -3398,6 +3402,7 @@ async function boot() {
   }
   document.title = `#${S.data.pr.number} review`;
   try { S.leftFolded = localStorage.getItem(LEFT_FOLDED_KEY) === '1'; } catch { S.leftFolded = false; }
+  try { S.wrap = localStorage.getItem(WRAP_KEY) === '1'; } catch { S.wrap = false; }
   try { S.rightFolded = localStorage.getItem(RIGHT_FOLDED_KEY) === '1'; } catch { S.rightFolded = false; }
   render();
   const claude = window.claude;

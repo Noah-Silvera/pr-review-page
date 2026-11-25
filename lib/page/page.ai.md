@@ -42,7 +42,7 @@ The send panel holds Summary (`#r-summary`), the Comment / Approve / Block switc
 
 ## Fold state is per viewer
 
-`S.leftFolded` and `S.rightFolded` live in `localStorage` (`review-page:left-folded`, `review-page:right-folded`) through `saveLocal`, read in `boot()`. They never go to the site's docs. `S.rtab` (`diff` | `code` | `repro` | `ask`), `S.codeRef`, `S.composing` and `S.composeView` are per page load and reset on every route change; `S.tab` belongs to the commit view. `S.cfile` (open file per commit), `S.diffOpen` and `S.diffView` last for the page load; a file route seeds `S.cfile` once per hash, so a later pick wins.
+`S.leftFolded` and `S.rightFolded` live in `localStorage` (`review-page:left-folded`, `review-page:right-folded`) through `saveLocal`, read in `boot()`, and so does `S.wrap` (`review-page:wrap`), the phone file page's "Wrap long lines" checkbox, which wraps the diff's code cells instead of scrolling them sideways. They never go to the site's docs. `S.rtab` (`diff` | `code` | `repro` | `ask`), `S.codeRef`, `S.composing` and `S.composeView` are per page load and reset on every route change; `S.tab` belongs to the commit view. `S.cfile` (open file per commit), `S.diffOpen` and `S.diffView` last for the page load; a file route seeds `S.cfile` once per hash, so a later pick wins.
 
 ## Why the panel renders each part once
 
