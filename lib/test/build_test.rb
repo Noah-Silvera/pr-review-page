@@ -183,6 +183,20 @@ class BuildTest < Minitest::Test
     refute dropped.key?('discussion')
   end
 
+  def test_a_ruled_out_candidate_carries_the_text_of_its_pr_head_line
+    source = doc('c1').merge('dropped' => [{ 'subject' => 's', 'reason' => 'r', 'file' => 'app.rb', 'line' => 3 }])
+    dropped = Build.new(source, PrGitHub.new(sha: 'c1', text: FILE), terms: []).run['docs']['findings/dropped-1']
+
+    assert_equal [nil, 3, 'target', 'head'], dropped.values_at('commit', 'line', 'line_text', 'line_basis')
+  end
+
+  def test_a_ruled_out_candidate_off_the_pr_head_keeps_its_line_unanchored
+    source = doc('c1').merge('dropped' => [{ 'subject' => 's', 'reason' => 'r', 'file' => 'app.rb', 'line' => 99 }, { 'subject' => 's', 'reason' => 'r' }])
+    docs = Build.new(source, PrGitHub.new(sha: 'c1', text: FILE), terms: []).run['docs']
+
+    assert_equal [[nil, nil], [nil, nil]], docs.values_at('findings/dropped-1', 'findings/dropped-2').map { it.values_at('line_text', 'line_basis') }
+  end
+
   def test_root_cause_without_a_basis_a_bad_basis_and_proven_are_refused
     [{ 'root_cause' => 'x' }, { 'root_cause' => 'x', 'root_cause_basis' => 'guess' }, { 'root_cause' => 'x', 'root_cause_basis' => 'proven' }].each do |extra|
       source = doc('c1')

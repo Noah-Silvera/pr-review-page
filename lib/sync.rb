@@ -518,11 +518,12 @@ module GenerateReviewArtifact
     def unplaceable(fid, finding, head_text)
       here = "#{fid}: #{finding['file']}:#{finding['line']}"
       edit = "review-page findings edit #{pr['repo']}/#{pr['number']} #{fid} --line <head line>"
-      return "#{here} was saved by an older plugin and may point at the wrong line; rebuild the page (`review-page build` then `review-page publish --dir <dir> --replace`) to re-anchor it, or choose its head line with `#{edit}`" unless finding['line_basis'] == 'commit'
+      return "#{here} was saved by an older plugin and may point at the wrong line; rebuild the page (`review-page build` then `review-page publish --dir <dir> --replace`) to re-anchor it, or choose its head line with `#{edit}`" unless finding['line_basis']
 
       count = head_text.to_s.lines(chomp: true).count(finding['line_text'])
       seen = count.zero? ? 'appears nowhere in the PR head' : "appears #{count} times in the PR head"
-      "#{here} at #{finding['commit'].to_s[0, 10]} (`#{finding['line_text']}`) #{seen}, so it can't be placed; choose its head line with `#{edit}`"
+      at = finding['line_basis'] == 'commit' ? " at #{finding['commit'].to_s[0, 10]}" : ''
+      "#{here}#{at} (`#{finding['line_text']}`) #{seen}, so it can't be placed; choose its head line with `#{edit}`"
     end
 
     def text(path, ref)

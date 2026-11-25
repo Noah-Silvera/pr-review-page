@@ -8,6 +8,8 @@ A finding doc's `line` is a line of its `commit`'s version of the file, and `lin
 
 A doc with `side: LEFT` is on a line the commit removed: `line` is a line of the commit's parent version and `line_text` is the removed text. `findings reanchor` and placement leave it alone, and `removed_lines(patch)` (old line → text of each `-` row) is how sync finds it in the pull request's net diff.
 
+A ruled-out candidate (`Build#dropped_doc`) has no commit: its `line` is a PR head line, and build stores that head line's text as `line_text` with `line_basis: 'head'` (neither when the line is not in the head). Sync relocates it by that text like a legacy doc, so a candidate the reviewer restores can post; when the text is no longer in the head exactly once, the problem names the text and the `findings edit --line` fix, not a rebuild.
+
 Rewritten (force-pushed away) commits keep the old behaviour: the line is used as is and no `line_basis` is set. `findings reanchor` and `findings edit --line` convert head lines the same way and set `line_basis`.
 
 ## Why sync does not auto-move legacy docs

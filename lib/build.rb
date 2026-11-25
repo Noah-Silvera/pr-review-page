@@ -39,7 +39,7 @@ module GenerateReviewArtifact
       leaks = LocalTerms.problems(Schema.leak_entries(findings), @terms, own_text)
       raise Refused, leaks.join("\n") if leaks.any?
       refs = code_refs(findings)
-      dropped = Array(@doc['dropped']).each_with_index.map { |entry, index| dropped_doc(entry, index) }
+      dropped = Array(@doc['dropped']).each_with_index.map { |entry, index| dropped_doc(entry, index, pr['head']['sha'], head_files) }
       built_at = Time.now.utc.iso8601
 
       {
@@ -140,8 +140,7 @@ module GenerateReviewArtifact
       line = finding['line']
       return line if commit['sha'] == head_sha || text.nil?
 
-      entry = head_files.find { it['path'] == finding['file'] }
-      head = entry && entry['blob'] ? @blobs[entry['blob']] : @github.text_at(finding['file'], head_sha)
+      head = head_text(finding['file'], head_sha, head_files)
       return line if text == head
 
       from_head = Anchor.head_to_commit(head, text, line)
@@ -173,14 +172,20 @@ module GenerateReviewArtifact
       end
     end
 
-    def dropped_doc(entry, index)
+    def head_text(path, head_sha, head_files)
+      entry = head_files.find { it['path'] == path }
+      entry && entry['blob'] ? @blobs[entry['blob']] : @github.text_at(path, head_sha)
+    end
+
+    def dropped_doc(entry, index, head_sha, head_files)
+      line_text = entry['file'] && entry['line'] ? Anchor.line_at(head_text(entry['file'], head_sha, head_files), entry['line']) : nil
       {
         'id' => "dropped-#{index + 1}", 'label' => entry['label'] || 'thought', 'tag' => entry['tag'] || 'non-blocking',
         'confidence' => 'verified', 'subject' => entry['subject'], 'explanation' => entry['explanation'].to_s,
-        'file' => entry['file'], 'line' => entry['line'], 'commit' => nil, 'line_text' => nil,
+        'file' => entry['file'], 'line' => entry['line'], 'commit' => nil, 'line_text' => line_text,
         'source' => 'claude', 'author' => nil, 'decision' => 'dropped', 'reason' => entry['reason'],
         'body' => nil, 'claude_body' => nil
-      }
+      }.merge(line_text ? { 'line_basis' => 'head' } : {})
     end
   end
 end

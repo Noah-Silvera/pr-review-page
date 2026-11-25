@@ -149,6 +149,20 @@ class SyncTest < Minitest::Test
     refute_match(/edit it on the finding page/, problem)
   end
 
+  def test_a_restored_candidate_is_placed_on_its_head_line
+    result = sync(findings: [finding('decision' => 'approved', 'commit' => nil, 'line_basis' => 'head')], texts: { 'app.rb' => "new\n#{FILE}" })
+
+    assert_equal [4], result['plan']['actions'].map { it['line'] }
+    assert_empty result['plan']['problems']
+  end
+
+  def test_a_restored_candidate_whose_text_left_the_head_says_so
+    result = sync(findings: [finding('decision' => 'approved', 'commit' => nil, 'line_basis' => 'head', 'line_text' => 'gone')])
+
+    assert_empty kinds(result)
+    assert_equal ["f1: app.rb:3 (`gone`) appears nowhere in the PR head, so it can't be placed; choose its head line with `#{EDIT}`"], result['plan']['problems']
+  end
+
   def test_a_commit_basis_finding_is_placed_by_following_its_commit_to_the_head
     texts = { ['app.rb', 'c1'] => FILE, ['app.rb', 'h1'] => "new\n#{FILE}" }
     result = sync(findings: [finding('decision' => 'approved', 'commit' => 'c1', 'line_basis' => 'commit')], texts:)
