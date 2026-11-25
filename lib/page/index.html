@@ -388,6 +388,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .sbtn { display: flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; width: 100%; min-height: 50px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--write-ink); font: 600 15px var(--font-ui); cursor: pointer; }
 .sbtn:hover { opacity: .92; }
 .sbtn.post { background: var(--write-ink); border-color: var(--write-ink); color: var(--on-accent); }
+.sbtn.post.warn { background: var(--park-ink); border-color: var(--park-ink); color: var(--surface); }
 .sbtn.post.copied { background: var(--final-ink); border-color: var(--final-ink); }
 .sbtn:disabled { opacity: .5; cursor: not-allowed; }
 .approve-warn { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--park-bg); color: var(--fg); font-size: 13px; }
@@ -2990,7 +2991,8 @@ function reviewView() {
       unread.length > 3 ? h('li', {}, `and ${unread.length - 3} more`) : null) : null,
     h('a', { class: 'btn small', href: `#commit-${unread[0].i}` }, `Open commit ${unread[0].i}`)) : null;
   const sendButtons = S.canEdit ? [
-    h('button', { class: `sbtn post${copiedPost ? ' copied' : ''}`, type: 'button', disabled: submitDisabled, onclick: postIt }, svgIcon(copiedPost ? 'check' : 'copy', 16), copiedPost ? 'Copied: Post review' : 'Copy prompt: Post review'),
+    h('button', { class: `sbtn post${unread?.length ? ' warn' : ''}${copiedPost ? ' copied' : ''}`, type: 'button', disabled: submitDisabled, onclick: postIt }, svgIcon(copiedPost ? 'check' : 'copy', 16),
+      `${copiedPost ? 'Copied' : 'Copy prompt'}: ${unread?.length ? 'Approve anyway' : 'Post review'}`),
     submitDisabled ? h('p', { class: 'note muted' }, 'Add a comment, a reply or a summary first.') : null,
     h('button', { class: 'sbtn', type: 'button', onclick: pendIt }, svgIcon(copiedPend ? 'check' : 'copy', 16), copiedPend ? 'Copied: Sync as pending' : 'Copy prompt: Sync as pending')] : [];
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
