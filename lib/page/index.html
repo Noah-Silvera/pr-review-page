@@ -319,6 +319,35 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .thread .gh { border: 0; padding: 0; font-size: 13px; gap: 6px; }
 .code-scroll .thread, .code-scroll .selbar, .code-scroll .dcard { position: sticky; left: 16px; max-width: min(900px, calc(100vw - 96px)); box-sizing: border-box; }
 .thread.done { flex-direction: row; flex-wrap: wrap; align-items: center; color: var(--muted); border-left-color: var(--line-strong); }
+.askcard { display: flex; flex-direction: column; }
+.askhd { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.askbefore, .asknew { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; font: 600 12.5px var(--font-ui); color: var(--muted); cursor: pointer; }
+.asknew { margin-left: auto; color: var(--ask-ink); }
+.askbefore:hover, .asknew:hover { background: var(--chip); }
+.askbefore .chev { transition: transform .15s; }
+.askbefore[aria-expanded="true"] .chev { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .askbefore .chev { transition: none; } }
+.asklist { list-style: none; margin: 0; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.askitem { display: flex; gap: 10px; align-items: flex-start; width: 100%; padding: 8px 14px; border: 0; background: transparent; text-align: left; font: 400 13px/18px var(--font-ui); color: var(--fg); cursor: pointer; }
+.askitem:hover { background: var(--chip); }
+.askitem .av { margin-top: 1px; }
+.askitem-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.askitem-t > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.askconv { display: flex; flex-direction: column; gap: 14px; padding: 16px; }
+.askme { align-self: flex-end; max-width: 80%; padding: 10px 14px; border-radius: 16px 16px 4px 16px; background: var(--write-bg); color: var(--fg); font-size: 14px; line-height: 21px; overflow-wrap: anywhere; }
+.askme .gh, .askans .gh { border: 0; padding: 0; gap: 8px; font-size: 14px; line-height: 21px; color: var(--fg); }
+.askans { display: flex; gap: 10px; align-items: flex-start; }
+.askans .plain { flex: 1; min-width: 0; }
+.askmark { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 8px; background: var(--ask-bg); color: var(--ask-ink); }
+.asknote { margin: 0; padding: 0 16px 12px; font-size: 12.5px; }
+.askconv .asknote { padding: 0; align-self: flex-end; }
+.askacts { justify-content: flex-end; gap: 6px; }
+.askacts:empty { display: none; }
+.askbox { display: flex; gap: 8px; align-items: flex-end; padding: 10px 12px 12px; border-top: 1px solid var(--line); border-radius: 0 0 12px 12px; background: var(--surface); }
+.rpanel:not(.inl) .askbox { position: sticky; bottom: 0; }
+.askbox .input { flex: 1; min-width: 0; border-radius: 20px; padding: 9px 14px; resize: vertical; }
+.send { display: inline-grid; place-items: center; flex: none; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--ask-ink); color: var(--surface); cursor: pointer; }
+.send:hover { filter: brightness(1.1); }
 .actions { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; }
 @media (max-width: 760px) { .actions { position: sticky; bottom: 0; z-index: 4; padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)); box-shadow: 0 -6px 16px color-mix(in srgb, var(--fg) 10%, transparent); } }
 .pr-send { position: sticky; top: var(--top); display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; width: var(--rw); height: calc(100vh - var(--top)); height: calc(100dvh - var(--top)); padding: 20px; overflow-y: auto; overscroll-behavior: contain; background: var(--surface); border-left: 1px solid var(--line); }
@@ -491,7 +520,7 @@ const S = {
   sel: null, navOpen: false, leftFolded: false, rightFolded: false, rtab: 'diff', msgOpen: false, ruledOpen: false, detailsOpen: false,
   diffOpen: {}, diffView: {}, composing: null, composeOpening: '', composeTyped: false, composeView: 'edit', cfile: {}, flash: '', errors: [],
   repro: {}, place: {}, reproOpen: false, handledOpen: null, walk: {}, walkOpen: {}, check: {}, rowOpen: {}, prefill: {},
-  pushes: {}, pcommit: {}, hideMain: true, tab: null,
+  pushes: {}, pcommit: {}, hideMain: true, tab: null, askOpen: {}, askList: {}, askDraft: {},
 };
 const app = document.getElementById('app');
 
@@ -703,8 +732,11 @@ const TAGS = ['non-blocking', 'blocking', 'if-minor', 'deferred'];
 
 async function write(path, data, mode = 'update', opts) {
   if (!S.db || !S.canEdit) return flash('Saving is off in this view: you need edit access to this page.');
-  try { await S.db.doc(path)[mode](data, opts); }
-  catch (e) { flash(e?.code === 'quota_exceeded' ? 'The page store is full; ask Claude to prune it.' : e?.code === 'version_conflict' ? 'This thread changed meanwhile: read the new message, then reply again.' : `Not saved (${e?.code || 'error'}). Try again.`); }
+  try { await S.db.doc(path)[mode](data, opts); return true; }
+  catch (e) {
+    flash(e?.code === 'quota_exceeded' ? 'The page store is full; ask Claude to prune it.' : e?.code === 'version_conflict' ? 'This thread changed meanwhile: read the new message, then reply again.' : `Not saved (${e?.code || 'error'}). Try again.`);
+    return false;
+  }
 }
 function flash(text) { S.flash = text; render(); setTimeout(() => { if (S.flash === text) { S.flash = ''; render(); } }, 5000); }
 const debounced = {};
@@ -885,10 +917,9 @@ function questionLine(t) {
   const asked = [...(t.messages || [])].reverse().find((m) => m.who === 'reviewer')?.text || '';
   return `- ${t.id}, ${where}:\n${asked.trim().split('\n').map((l) => `    ${l}`).join('\n')}`;
 }
-function questionsPrompt() {
-  const { repo, number, url } = pr();
+function questionsPrompt({ repo, number, url }, threads, override) {
   const key = `${repo}/${number}`;
-  const waiting = threadList().filter((t) => t.status === 'held' || t.status === 'sent');
+  const waiting = (override ? [...threads.filter((t) => t.id !== override.id), override] : threads).filter((t) => t.status === 'held' || t.status === 'sent');
   return [
     `Answer the questions the user asked on the review page built by the framework-review-page Claude Code plugin (Noah-Silvera/pr-review-page) for ${repo} PR #${number}${url ? ` (${url})` : ''}.`,
     '',
@@ -904,7 +935,7 @@ function questionsPrompt() {
 }
 async function sendBatch() {
   const held = byStatus('held');
-  const prompt = questionsPrompt();
+  const prompt = questionsPrompt(pr(), threadList());
   const copied = await navigator.clipboard?.writeText(prompt).then(() => true, () => false);
   if (S.canEdit) await Promise.all(held.map((t) => write(`threads/${t.id}`, { status: 'sent', sent_at: now() })));
   if (copied) return flash('Copied. Paste it into a Claude session.');
@@ -1942,7 +1973,7 @@ function findingView(id) {
     : [commitHref(placedCommit(f)) ? h('a', { class: 'mono', href: commitHref(placedCommit(f)) }, short(placedCommit(f))) : null, pos >= 0 ? `Finding ${pos + 1} of ${all.length}` : 'Finding'];
   const thread = onGithub ? postedThread(f) : ghReplies(id);
   const asks = onGithub ? [] : [reproAsks(f)];
-  const ask = findingQuestions(f);
+  const ask = askView(f);
   ask?.setAttribute('id', 'f-ask');
   const repro = mode === 'phone' || f.source === 'github' ? null : h('div', { class: 'stack pad' }, evidence());
   const linked = [explanation, f.suggestion, f.impact, f.reproduction_steps, f.root_cause].map((t) => String(t || ''));
@@ -2149,6 +2180,7 @@ function agree(f, check) {
 async function disagree(f, check) {
   await write(`findings/${f.id}`, { call: { verdict: 'disagree', at: now(), head: check.head } });
   S.prefill = { ...S.prefill, [f.id]: 'I disagree: ' };
+  S.askOpen[f.id] = 'new';
   showAsk(f);
 }
 const BASIS_CLS = { proven: 'ok', traced: 'accent', hypothesis: 'outline' };
@@ -2187,20 +2219,97 @@ function ghReplies(id) {
         r.url ? h('a', { href: r.url, target: '_blank', rel: 'noopener' }, 'Open on GitHub ↗') : null),
       mdLite(r.body))));
 }
-function findingQuestions(f) {
+function askModel(threads, openId) {
+  const newest = [...threads].reverse();
+  const current = openId === 'new' ? null : threads.find((t) => t.id === openId) || newest.find((t) => t.status !== 'resolved') || null;
+  return { current, before: newest.filter((t) => t !== current) };
+}
+function sendLabel(text, held) {
+  return !text.trim() && held ? 'Send held questions to Claude' : 'Send to Claude';
+}
+function openAsk(f, id) {
+  S.askOpen[f.id] = id;
+  S.askList[f.id] = false;
+  render();
+  (document.getElementById(`fq-${f.id}`) || document.getElementById(`ask-before-${f.id}`))?.focus();
+}
+const askThen = (f, saving) => saving.then(() => document.getElementById(`fq-${f.id}`)?.focus());
+function askLine(t) {
+  const answer = [...(t.messages || [])].reverse().find((m) => m.who === 'claude');
+  const first = (m) => String(m?.text || '').trim().split('\n')[0].replace(/\*\*|`|^[#>\s]+/g, '');
+  if (t.status === 'held') return 'Goes with your next Send';
+  if (t.status === 'sent') return 'Waiting for Claude';
+  return `${t.status === 'resolved' ? 'Resolved · ' : ''}Claude: ${first(answer)}`;
+}
+function askView(f) {
   const mine = threadList().filter((t) => t.anchor?.kind === 'finding' && t.anchor.finding_id === f.id);
-  const q = h('textarea', { class: 'input', rows: '2', id: `fq-${f.id}`, placeholder: 'Ask Claude about this finding…', maxlength: '3500' });
   if (!mine.length && !S.canEdit) return null;
+  const { current, before } = askModel(mine, S.askOpen[f.id]);
+  const held = byStatus('held'), others = held.filter((t) => t.id !== current?.id).length;
   if (S.prefill[f.id] != null) {
-    q.value = S.prefill[f.id];
+    S.askDraft[f.id] = S.prefill[f.id];
     delete S.prefill[f.id];
-    setTimeout(() => { q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 0);
+    setTimeout(() => { const q = document.getElementById(`fq-${f.id}`); q?.focus(); q?.setSelectionRange(q.value.length, q.value.length); }, 0);
   }
-  return h('section', { class: 'card pad stack', style: 'gap: 10px' },
-    mine.map((t) => threadView(t, false)),
-    S.canEdit ? h('div', { class: 'row', style: 'align-items: flex-end; flex-wrap: nowrap' },
-      h('label', { class: 'sr', for: `fq-${f.id}` }, 'Question'), q,
-      h('button', { class: 'btn ask small', onclick: () => startThread(findingAnchor(f), q.value) }, 'Ask')) : null);
+  const draft = S.askDraft[f.id] ?? '';
+  const send = h('button', { class: 'send', id: `fq-send-${f.id}`, 'aria-label': sendLabel(draft, held.length), onclick: () => askSend(f, current, q.value) }, svgIcon('next', 16));
+  const q = h('textarea', { class: 'input', rows: '1', id: `fq-${f.id}`, placeholder: current ? 'Ask a follow-up' : 'Ask Claude about this finding', maxlength: '3500',
+    oninput: () => { S.askDraft[f.id] = q.value; send.setAttribute('aria-label', sendLabel(q.value, held.length)); } });
+  q.value = draft;
+  const listOpen = !!S.askList[f.id];
+  const you = S.snapshot?.viewer || 'you';
+  const head = before.length || (current && S.canEdit) ? h('div', { class: 'askhd' },
+    before.length ? h('button', { class: 'askbefore', id: `ask-before-${f.id}`, 'aria-expanded': listOpen ? 'true' : 'false', 'aria-controls': `ask-list-${f.id}`,
+      onclick: () => { S.askList[f.id] = !listOpen; render(); } }, svgIcon('chevron', 12, 'chev'), `Asked before · ${before.length}`) : null,
+    current && S.canEdit ? h('button', { class: 'asknew', id: `ask-new-${f.id}`, onclick: () => openAsk(f, 'new') }, svgIcon('pen', 12), 'New question') : null) : null;
+  const list = before.length ? h('ul', { class: 'asklist', id: `ask-list-${f.id}`, hidden: !listOpen },
+    before.map((t) => h('li', {}, h('button', { class: 'askitem', id: `ask-c-${t.id}`, onclick: () => openAsk(f, t.id) }, avatar(you),
+      h('span', { class: 'askitem-t' }, h('span', {}, String(t.messages?.[0]?.text || '').trim().split('\n')[0]), h('span', { class: 'muted' }, askLine(t))))))) : null;
+  const last = current?.messages?.at(-1);
+  const conversation = current ? h('div', { class: 'askconv' },
+    (current.messages || []).map((m) => m.who === 'claude'
+      ? h('div', { class: 'askans' }, h('span', { class: 'askmark' }, svgIcon('ask', 14)), h('div', { class: 'plain' }, h('span', { class: 'sr' }, 'Claude: '), mdLite(m.text, f)))
+      : h('div', { class: 'askme' }, h('span', { class: 'sr' }, 'You: '), mdLite(m.text, f))),
+    last?.who !== 'claude' && ['held', 'sent'].includes(current.status) ? h('p', { class: 'asknote muted' }, askLine(current)) : null,
+    S.canEdit ? h('div', { class: 'row askacts' },
+      current.status === 'held' ? h('button', { class: 'btn quiet small', onclick: () => askThen(f, write(`threads/${current.id}`, null, 'delete')) }, 'Remove') : null,
+      ['sent', 'answered'].includes(current.status) ? h('button', { class: 'btn quiet small', onclick: () => { S.askOpen[f.id] = current.id; askThen(f, write(`threads/${current.id}`, { status: 'resolved' })); } }, 'Resolve') : null,
+      current.status === 'resolved' ? h('button', { class: 'btn quiet small', onclick: () => askThen(f, write(`threads/${current.id}`, { status: 'answered' })) }, 'Reopen') : null) : null)
+    : S.canEdit ? h('p', { class: 'asknote muted' }, "Claude reads this finding and its code at the finding's commit. Your questions stay with the finding.") : null;
+  return h('section', { class: 'card askcard' }, head, list, conversation,
+    S.canEdit ? h('div', { class: 'askbox' }, h('label', { class: 'sr', for: `fq-${f.id}` }, 'Your question'), q, send) : null,
+    S.canEdit && others ? h('p', { class: 'asknote muted' }, `Also sends ${others} other held question${others === 1 ? '' : 's'}`) : null);
+}
+function askNext(fresh, anchor, text, at, id) {
+  const message = { who: 'reviewer', text, at };
+  return fresh ? { ...fresh, status: 'sent', sent_at: at, messages: [...(fresh.messages || []), message] }
+    : { id, anchor, status: 'sent', sent_at: at, created_at: at, messages: [message] };
+}
+let asking = false;
+async function askSend(f, current, text) {
+  const body = text.trim(), held = byStatus('held'), at = now();
+  if (asking) return;
+  if (!body && !held.length) return flash('Write the question first.');
+  const fresh = current && (threadList().find((t) => t.id === current.id) || current);
+  const next = body ? askNext(fresh, findingAnchor(f), body, at, 'q-' + Date.now().toString(36)) : null;
+  const prompt = questionsPrompt(pr(), threadList(), next);
+  const copied = navigator.clipboard?.writeText(prompt).then(() => true, () => false);
+  if (next) {
+    const path = `threads/${next.id}`;
+    asking = true;
+    const saved = await (fresh ? write(path, { status: 'sent', sent_at: at, messages: next.messages }, 'update', { ifVersion: S.db?.doc(path).version?.() })
+      : write(path, next, 'set')).finally(() => { asking = false; });
+    if (!saved) {
+      if (await copied) flash(`${S.flash || 'Not saved.'} The prompt just copied asks about it anyway: send again once it saves.`);
+      return;
+    }
+    S.askOpen[f.id] = next.id;
+    delete S.askDraft[f.id];
+  }
+  await Promise.all(held.filter((t) => t.id !== next?.id).map((t) => write(`threads/${t.id}`, { status: 'sent', sent_at: at })));
+  if (await copied) flash('Copied. Paste it into a Claude session.');
+  else { S.promptFallback = prompt; render(); }
+  document.getElementById(`fq-${f.id}`)?.focus();
 }
 const findingAnchor = (f) => ({ kind: 'finding', finding_id: f.id, commit: f.commit, path: f.file, start: f.start_line || f.line, end: f.line });
 const WALK_ASK = 'Walk the reproduction steps on the review app at the new head, even though the spec decided.';
