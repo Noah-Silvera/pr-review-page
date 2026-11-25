@@ -991,6 +991,7 @@ function threadView(t, inline = true) {
   return h('div', { class: 'thread', style },
     (t.messages || []).map((m) => h('div', { class: m.who }, h('div', { class: 'who' }, m.who === 'claude' ? 'Claude' : 'You'), mdLite(m.text))),
     t.status === 'held' ? h('p', { class: 'muted', style: 'margin: 0; font-size: 12px' }, 'Held: goes with your next “Copy prompt”.') : null,
+    t.status === 'held' && S.canEdit ? h('div', { class: 'row' }, sendButton(false)) : null,
     t.status === 'sent' ? h('p', { class: 'muted', style: 'margin: 0; font-size: 12px' }, 'Sent: waiting for Claude.') : null,
     S.canEdit && t.status === 'held' ? h('div', { class: 'row', style: 'justify-content: flex-end' },
       h('button', { class: 'btn quiet small', onclick: () => write(`threads/${t.id}`, null, 'delete') }, 'Remove')) : null,
@@ -1655,6 +1656,12 @@ function sidebar(active) {
     icons.size ? h('div', { class: 'legend', style: 'margin-top: 0; border-top: 0' },
       Object.keys(ICON_LABEL).filter((k) => icons.has(k)).map((k) => h('span', {}, svgIcon(k), ICON_LABEL[k])),
       all.some((x) => x.amber) ? h('span', { style: 'color: var(--edit)' }, h('span', { class: 'sync-dot' }), 'changes on the next sync') : null) : null);
+}
+function roundLabel(r) {
+  return `Round ${r.round}${r.static ? ' · static' : r.specs === 'ran' || r.stack === 'up' ? ' · specs ran' : ''}`;
+}
+function questionsLabel(held, sent) {
+  return `Questions to Claude${held && sent ? ` · ${sent} waiting` : ''}`;
 }
 const roundList = () => Object.values(S.rounds).filter((r) => r && r.round != null).sort((a, b) => Number(b.round) - Number(a.round));
 const VERDICT_CLS = { addressed: 'chip-fixed', partly: 'chip-partly', 'pushed back: unsound': 'chip-notfixed', 'pushed back: sound': 'chip-conflict', 'asks you a question': 'chip-conflict' };
@@ -2827,6 +2834,9 @@ function reviewView() {
     h('section', { class: 'ov' }, h('h2', { class: 'eyebrow' }, `Commits · ${S.data.commits.length}`), h('div', { class: 'card ov-list' }, commitRows)),
     checkCount > 0 ? linkRow('#to-check', `To check · ${checkCount}`) : null,
     pushes.length >= 2 ? linkRow(pushesHref(pushes, pushes.length - 2, pushes.length - 1), `Pushes · ${pushes.length - 1}`) : null,
+    roundList().map((r) => linkRow(`#round-${r.round}`, roundLabel(r))),
+    byStatus('held').length || byStatus('sent').length ? h('div', { class: 'card ov-row pr-row', id: 'pr-asks' },
+      h('span', { class: 'ov-main' }, h('span', { class: 'ov-t' }, questionsLabel(byStatus('held').length, byStatus('sent').length))), sendButton(false)) : null,
     h('h2', {}, 'Your review'),
     lists.some(Boolean) ? lists : h('div', { class: 'card pad empty' }, 'Add findings to your review from their pages.'),
     ruled.length ? h('details', { class: 'card pad', open: S.ruledOpen, ontoggle: (e) => { S.ruledOpen = e.target.open; } },

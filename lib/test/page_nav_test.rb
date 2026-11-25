@@ -42,4 +42,15 @@ class PageNavTest < Minitest::Test
     assert_nil walk('n1')
     assert_nil walk('dropped')
   end
+
+  def test_rounds_and_questions_to_claude_are_rows_on_the_pr_page
+    assert_equal ['Round 2 · static', 'Round 1 · specs ran', 'Round 3'],
+                 run_page(%w[roundLabel], "[roundLabel({ round: 2, static: true }), roundLabel({ round: 1, specs: 'ran' }), roundLabel({ round: 3 })]")
+    assert_equal ['Questions to Claude · 1 waiting', 'Questions to Claude', 'Questions to Claude'],
+                 run_page(%w[questionsLabel], '[questionsLabel(2, 1), questionsLabel(0, 1), questionsLabel(2, 0)]')
+    review = PAGE[/^function reviewView\(.*?^}$/m]
+    assert_operator review.index('roundList().map((r) => linkRow('), :>, review.index("`Pushes · ${"), 'round rows sit after Pushes'
+    assert_includes review, 'sendButton(false)'
+    assert_includes PAGE[/^function threadView\(.*?^}$/m], "t.status === 'held' && S.canEdit ? h('div', { class: 'row' }, sendButton(false))"
+  end
 end
