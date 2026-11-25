@@ -3,6 +3,26 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.16.0
+
+- Lists mark each item with its kind icon (issue, suggestion, nitpick, question, praise, blocking) and GitHub comments
+  with the author's initial in their colour, instead of coloured dots. Lockfiles, cassettes, `db/schema.rb` and
+  minified files show as "(generated)" in the file lists.
+- A finding page leads with its label, tag and confidence as chips and its subject as the heading. Label, tag,
+  confidence and subject are edited under "Edit details".
+- Impact, Reproduction and Root cause are one-line rows that open in place.
+- The side panel has four tabs: Diff, Code, Repro and Ask Claude. A code link in a finding into the PR's own repo
+  opens the file in the Code tab around the cited lines, or whole; gem and other-repo links still open GitHub. On
+  wide screens the Reproduction row opens the Repro tab, which holds the steps, the walk and the repro card.
+- The comment card opens a composer in place: Save keeps the draft, Cancel puts back the text it opened with, and
+  GitHub preview and Changes vs Claude's draft swap in place. Finalized, the card turns green with "Post on its own
+  instead", and the bar's main button becomes Next finding.
+- Accessibility fixes found by axe: the page declares its language; diff line numbers and header links are 24 px
+  targets; code tables scroll by keyboard; author names and not-needed proof rungs meet AA contrast in both themes;
+  the outdated-comment fold holds no link.
+- Pages already published pick all this up with `publish --replace --page-only`, except the Code tab, which needs a
+  rebuild (`build`, then `publish --replace`) to store the linked files. Until then code links open GitHub.
+
 ## 0.15.1
 
 - Candidates Claude checked and ruled out while reviewing no longer count as your dismissals. The outcome bar, the
