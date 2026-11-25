@@ -17,6 +17,11 @@ class PageStandardsTest < Minitest::Test
     assert_includes PAGE, '.code-scroll:focus-visible {'
   end
 
+  def test_a_rung_that_was_not_needed_keeps_its_text_contrast
+    refute PAGE.include?("r.status === 'not_needed' ? ' opacity"), 'not-needed rung dimmed with opacity'
+    assert PAGE.include?("r.status === 'not_needed' ? ' border-style: dashed;'"), 'not-needed rung marked with a dashed border'
+  end
+
   def test_a_fold_summary_holds_no_link
     refute PAGE.match?(/h\('summary', \{\}, [^\n]*h\('a'/), 'a fold summary holds a link'
   end

@@ -2031,7 +2031,7 @@ function proofSection(f, c, m) {
       h('span', { style: 'font-size: 14px; color: var(--fg-2)' }, m.decidedBy),
       h('span', { class: 'muted', style: 'font-size: 12px' }, `Checked ${fmtTime(c.at)}`),
       head && c.head !== head ? h('span', { class: 'muted', style: 'font-size: 12px' }, `Checked at ${short(c.head)}; the PR head is now ${short(head)}`) : null));
-  const rung = (r) => h('div', { class: 'card pad stack', id: `f-rung-${r.key}`, style: `gap: 10px; ${r.decides ? 'border: 2px solid var(--fg);' : ''}${r.status === 'not_needed' ? ' opacity: .72' : ''}` },
+  const rung = (r) => h('div', { class: 'card pad stack', id: `f-rung-${r.key}`, style: `gap: 10px; ${r.decides ? 'border: 2px solid var(--fg);' : ''}${r.status === 'not_needed' ? ' border-style: dashed;' : ''}` },
     h('div', { class: 'row', style: 'gap: 6px 10px' },
       h('span', { 'aria-hidden': 'true', style: 'width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; background: var(--fg); color: var(--bg); flex: none' }, String(r.n)),
       h('strong', { style: 'font-size: 15px' }, r.name),
