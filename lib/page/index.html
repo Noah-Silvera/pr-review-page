@@ -578,6 +578,23 @@ function where(item, collection, places, currentShas) {
 }
 const whereNow = (item, collection) => where(item, collection, S.place, (S.data?.commits || []).map((c) => c.sha));
 const placedCommit = (f) => whereNow(f, 'findings').commit || f.commit;
+function commitWalk(items, id, order) {
+  const me = items.find((x) => x.id === id);
+  if (!me || me.slot == null) return null;
+  const rows = (slot) => [...items.filter((x) => x.slot === slot && !x.ext), ...items.filter((x) => x.slot === slot && x.ext)];
+  const row = rows(me.slot), k = row.findIndex((x) => x.id === id), mine = row.filter((x) => !x.ext === !me.ext);
+  const at = order.indexOf(me.slot), after = at >= 0 ? order[at + 1] : null;
+  const first = after ? rows(after)[0] : null;
+  return { n: mine.indexOf(me) + 1, of: mine.length, prev: row[k - 1] ? { id: row[k - 1].id } : { slot: me.slot },
+    next: row[k + 1] ? { id: row[k + 1].id } : first ? { id: first.id } : after ? { slot: after } : null };
+}
+function walkOf(id) {
+  const items = list().filter((f) => f.id === id || (f.file && f.decision !== 'dropped'))
+    .map((f) => ({ id: f.id, slot: whereNow(f, 'findings').commit || (rewrittenOf(f.commit) ? f.commit : null), ext: f.source === 'github' }));
+  const w = commitWalk(items, id, S.data.commits.map((c) => c.sha));
+  const step = (x) => x && (x.id ? { href: `#finding-${x.id}`, label: 'Next finding' } : { href: commitHref(x.slot), label: 'Next commit' });
+  return w && { ...w, prev: w.prev.id ? { href: `#finding-${w.prev.id}`, label: 'Previous finding' } : { href: commitHref(w.prev.slot), label: 'Back to the commit' }, next: step(w.next) };
+}
 function splitFile(route) {
   const m = route.match(/^(.*)\/file-(\d+)$/);
   return m ? { route: m[1], file: +m[2] - 1 } : { route, file: null };
@@ -1907,8 +1924,7 @@ function findingView(id) {
   const st = status(f);
   const gh = S.gh[id];
   const locked = st.key === 'posted' || f.source === 'github' || !S.canEdit || !!f.finalized;
-  const all = list().filter((x) => x.decision !== 'dropped');
-  const pos = all.findIndex((x) => x.id === id);
+  const walk = walkOf(id);
   const explanation = f.explanation ?? f.discussion;
   const restated = !explanation || (f.claude_body && String(f.body || '').includes(explanation.trim()));
   const details = h('details', { class: 'fdetails', open: S.detailsOpen, ontoggle: (e) => { S.detailsOpen = e.target.open; } },
@@ -1975,7 +1991,8 @@ function findingView(id) {
   const check = S.check[id] || null;
   const queue = check && stateOf(f) === 'to_check' ? (() => { const g = toCheckSplit(); return [...g.mine, ...g.others]; })() : [];
   const qpos = queue.findIndex((x) => x.id === id);
-  const prev = qpos >= 0 ? queue[qpos - 1] : all[pos - 1], next = qpos >= 0 ? queue[qpos + 1] : all[pos + 1];
+  const step = (x, label) => x && { href: `#finding-${x.id}`, label };
+  const prev = qpos >= 0 ? step(queue[qpos - 1], 'Previous finding') : walk?.prev, next = qpos >= 0 ? step(queue[qpos + 1], 'Next finding') : walk?.next;
   const onGithub = st.key === 'posted' || st.key === 'external';
   const head = h('header', { class: 'stack', style: 'gap: 12px' },
     h('div', { class: 'row fchips' }, findingChips(f).map(chip), reproBadge(f),
@@ -1985,7 +2002,7 @@ function findingView(id) {
     h('h1', {}, subjectLine(f)),
     onGithub ? provenance(f) : details);
   const trail = qpos >= 0 ? [h('a', { href: '#to-check' }, '← To check'), `Finding ${qpos + 1} of ${queue.length} to check`]
-    : [commitHref(placedCommit(f)) ? h('a', { class: 'mono', href: commitHref(placedCommit(f)) }, short(placedCommit(f))) : null, pos >= 0 ? `Finding ${pos + 1} of ${all.length}` : 'Finding'];
+    : [commitHref(placedCommit(f)) ? h('a', { class: 'mono', href: commitHref(placedCommit(f)) }, short(placedCommit(f))) : null, walk ? `Finding ${walk.n} of ${walk.of}` : 'Finding'];
   const thread = onGithub ? postedThread(f) : ghReplies(id);
   const asks = onGithub ? [] : [reproAsks(f)];
   const ask = askView(f);
@@ -2000,11 +2017,11 @@ function findingView(id) {
   const tail = () => [...asks, inline, fixCard(f, locked), mode === 'phone' ? ask : null, actionRow(f, st, next)];
   const comment = onGithub ? null : commentCard(f, st, locked);
   if (!check) {
-    return [crumbs(trail, prev && `#finding-${prev.id}`, next && `#finding-${next.id}`),
+    return [crumbs(trail, prev?.href, next?.href),
       ...banners(), head, flowCode, thread, comment, askedRow(f), prose, rowsCard, ...tail()];
   }
   const m = proofModel(f, check, pushList(), S.canEdit, !!S.repro[id]);
-  return [crumbs(trail, prev && `#finding-${prev.id}`, next && `#finding-${next.id}`),
+  return [crumbs(trail, prev?.href, next?.href),
     ...banners(), head, proofMeta(m.meta), flowCode, thread, ...proofSection(f, check, m), callCard(f, m),
     comment, askedRow(f), prose, rowsCard, ...tail()];
 }
@@ -2410,7 +2427,7 @@ function actionBar(f, st, next) {
       actionTile('ask', 'ask', 'Ask', () => showAsk(f)),
       composing ? null : finalizeButton(f),
       composing ? null : !f.finalized ? h('button', { class: 'primary', type: 'button', onclick: () => focusComment(f) }, svgIcon('pen', 18), written(f.body) ? 'Edit' : 'Write')
-        : next ? h('a', { class: 'primary', href: `#finding-${next.id}` }, 'Next finding', svgIcon('next', 18)) : null)];
+        : next ? h('a', { class: 'primary', href: next.href }, next.label, svgIcon('next', 18)) : null)];
 }
 function doneReason(f, g) {
   return f.decision === 'dropped' ? 'dropped on this page, never on GitHub' : f.resolved ? 'resolved on this page, never on GitHub'

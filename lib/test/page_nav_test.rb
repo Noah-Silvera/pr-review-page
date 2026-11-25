@@ -1,0 +1,45 @@
+require 'minitest/autorun'
+require 'open3'
+require 'json'
+
+class PageNavTest < Minitest::Test
+  PAGE = File.read(File.expand_path('../page/index.html', __dir__))
+
+  def run_page(names, expression)
+    skip 'node is not installed' unless system('command -v node > /dev/null 2>&1')
+    functions = names.map { PAGE[/^function #{it}\(.*?^}$/m] or flunk "function #{it}( not found at the start of a line" }
+    out, err, status = Open3.capture3('node', '-e', "#{functions.join("\n")}\nconsole.log(JSON.stringify(#{expression}));")
+    assert status.success?, err
+    JSON.parse(out)
+  end
+
+  ITEMS = [{ id: 'a1', slot: 'c1' }, { id: 'x1', slot: 'c1', ext: true }, { id: 'a2', slot: 'c1' },
+           { id: 'b1', slot: 'c3' }, { id: 'r1', slot: 'gone' }, { id: 'n1', slot: nil }].freeze
+  ORDER = %w[c1 c2 c3].freeze
+
+  def walk(id, items = ITEMS)
+    run_page(%w[commitWalk], "commitWalk(#{items.to_json}, #{id.to_json}, #{ORDER.to_json})")
+  end
+
+  def test_findings_count_inside_their_commit_with_their_own_before_external_ones
+    assert_equal({ 'n' => 1, 'of' => 2, 'prev' => { 'slot' => 'c1' }, 'next' => { 'id' => 'a2' } }, walk('a1'))
+    assert_equal({ 'n' => 2, 'of' => 2, 'prev' => { 'id' => 'a1' }, 'next' => { 'id' => 'x1' } }, walk('a2'))
+  end
+
+  def test_the_last_finding_leads_on_to_the_next_commit_first_finding_or_its_page
+    assert_equal({ 'n' => 1, 'of' => 1, 'prev' => { 'id' => 'a2' }, 'next' => { 'slot' => 'c2' } }, walk('x1'))
+    assert_equal({ 'n' => 1, 'of' => 1, 'prev' => { 'slot' => 'c1' }, 'next' => { 'id' => 'a1' } },
+                 walk('a0', [{ id: 'a0', slot: 'c1' }, { id: 'a1', slot: 'c2' }]))
+  end
+
+  def test_the_finding_on_screen_keeps_its_place_once_dismissed
+    assert_includes PAGE[/^function walkOf\(.*?^}$/m], "f.id === id || (f.file && f.decision !== 'dropped')"
+  end
+
+  def test_the_last_commit_ends_the_walk_and_removed_or_unplaced_findings_walk_alone
+    assert_equal({ 'n' => 1, 'of' => 1, 'prev' => { 'slot' => 'c3' }, 'next' => nil }, walk('b1'))
+    assert_equal({ 'n' => 1, 'of' => 1, 'prev' => { 'slot' => 'gone' }, 'next' => nil }, walk('r1'))
+    assert_nil walk('n1')
+    assert_nil walk('dropped')
+  end
+end
