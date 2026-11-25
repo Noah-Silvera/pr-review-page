@@ -15,6 +15,7 @@
   --chip-gone-bg: #EEF0F3; --chip-gone-fg: #3A404C;
   --dismiss-bg: #EEF0F3; --dismiss-ink: #475061; --park-bg: #FFF4E5; --park-ink: #B45309; --ask-bg: #F1EAFE; --ask-ink: #6D28D9;
   --write-bg: #EAF0FF; --write-ink: #2357D9; --final-bg: #E8F6EC; --final-ink: #15803D; --block-bg: #FDECEC; --block-ink: #B42318;
+  --you: #0E7490; --you-soft: #E0F2F6; --on-you: #FFFFFF;
   --who-l: 28%; --font-ui: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-code: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
 }
@@ -29,6 +30,7 @@
   --chip-gone-bg: #232831; --chip-gone-fg: #C3C8D2;
   --dismiss-bg: #232831; --dismiss-ink: #B6BDCB; --park-bg: #33240F; --park-ink: #F0A65C; --ask-bg: #2A2142; --ask-ink: #B79CFF;
   --write-bg: #1A2742; --write-ink: #6E9BFF; --final-bg: #15301F; --final-ink: #5CC98A; --block-bg: #3A1A1A; --block-ink: #F08A80;
+  --you: #4FC3D9; --you-soft: #11303A; --on-you: #0F1115;
   color-scheme: dark;
 } }
 :root[data-theme="dark"] {
@@ -42,6 +44,7 @@
   --chip-gone-bg: #232831; --chip-gone-fg: #C3C8D2;
   --dismiss-bg: #232831; --dismiss-ink: #B6BDCB; --park-bg: #33240F; --park-ink: #F0A65C; --ask-bg: #2A2142; --ask-ink: #B79CFF;
   --write-bg: #1A2742; --write-ink: #6E9BFF; --final-bg: #15301F; --final-ink: #5CC98A; --block-bg: #3A1A1A; --block-ink: #F08A80;
+  --you: #4FC3D9; --you-soft: #11303A; --on-you: #0F1115;
   color-scheme: dark;
 }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 400 14px/1.5 var(--font-ui); }
@@ -251,6 +254,9 @@ button.ccard-open .ccard-title { color: var(--accent); }
 .pr-n.done { background: var(--final-ink); border-color: var(--final-ink); color: var(--final-bg); }
 .pr-done { color: var(--muted); }
 .pr-start { font-size: 12px; font-weight: 600; color: var(--accent); }
+.ychip { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 24px; box-sizing: border-box; padding: 0 9px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ychip.part { color: var(--you); border-color: color-mix(in srgb, var(--you) 45%, transparent); }
+.ychip.full { color: var(--on-you); background: var(--you); border-color: var(--you); }
 .pr-badge { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; background: var(--park-bg); color: var(--park-ink); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .pr-link { overflow: hidden; }
 .pr-ch { justify-content: flex-start; gap: 8px 10px; }
@@ -1448,6 +1454,7 @@ const ICON = {
   restore: '<path d="M3 8a5 5 0 1 0 1.6-3.7L3 6M3 2.7V6h3.3"/>',
   warn: '<path d="M8 2.5 14.2 13H1.8z"/><path d="M8 6.8v2.9M8 11.5v.1"/>',
   check: '<path d="M3.8 8.4 6.6 11.2 12.2 5"/>',
+  eye: '<path d="M1.5 8s2.4-4.7 6.5-4.7 6.5 4.7 6.5 4.7-2.4 4.7-6.5 4.7S1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>',
   copy: '<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5V3A1.5 1.5 0 0 0 9 1.5H3A1.5 1.5 0 0 0 1.5 3v6A1.5 1.5 0 0 0 3 10.5h.5"/>',
   file: '<path d="M9.5 2H4.5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V5.5z"/><path d="M9.5 2v3.5H13"/>',
   bulb: '<path d="M6.2 12.2h3.6M6.7 14.2h2.6"/><path d="M8 1.8a4.2 4.2 0 0 0-2.4 7.7c.4.3.6.7.6 1.2v.5h3.6v-.5c0-.5.2-.9.6-1.2A4.2 4.2 0 0 0 8 1.8z"/>',
@@ -1612,8 +1619,17 @@ function hash53(s) {
   b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
   return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
 }
-const viewedId = (file) => `${hash53(file.path)}-${hash53(String(file.patch ?? file.blob ?? '').replace(/^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/gm, '@@'))}`;
+const viewedIds = new WeakMap();
+function viewedId(file) {
+  if (!viewedIds.has(file)) viewedIds.set(file, `${hash53(file.path)}-${hash53(String(file.patch ?? file.blob ?? '').replace(/^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/gm, '@@'))}`);
+  return viewedIds.get(file);
+}
 const isViewed = (file) => !!S.viewed?.[viewedId(file)];
+function readOf(c) {
+  if (S.viewed == null) return null;
+  const counted = c.files.filter((file) => !generated(file.path));
+  return { seen: counted.filter(isViewed).length, total: counted.length };
+}
 function toggleViewed(file, sha) {
   if (isViewed(file)) write(`viewed/${viewedId(file)}`, null, 'delete');
   else write(`viewed/${viewedId(file)}`, { path: file.path, commit: sha, at: now() }, 'set');
@@ -2908,11 +2924,15 @@ function reviewView() {
     const its = items(i);
     const done = its.length > 0 && its.every(settled);
     const ds = done ? [] : firstDots(i);
+    const read = readOf(c);
+    const all = read && read.seen === read.total;
+    const chip = read?.total ? h('span', { class: `ychip${all ? ' full' : read.seen ? ' part' : ''}` }, svgIcon('eye', 13),
+      all ? 'Read' : `${read.seen}/${read.total}`, h('span', { class: 'sr' }, all ? ', every file viewed' : ' files viewed')) : null;
     return h('a', { class: 'ov-row pr-row', href: `#commit-${i + 1}` },
       done ? h('span', { class: 'pr-n done', 'aria-label': 'All handled' }, svgIcon('check', 14)) : h('span', { class: `pr-n${i === startAt ? ' start' : ''}` }, String(i + 1)),
       h('span', { class: 'ov-main' }, h('span', { class: `ov-t${done ? ' pr-done' : ''}` }, c.title), i === startAt ? h('span', { class: 'pr-start' }, 'Start here') : null),
       ds.length ? h('span', { class: 'ov-dots', 'aria-hidden': 'true' }, ds.map(kindMark)) : null,
-      chev());
+      chip, chev());
   });
   const pushes = pushList();
   const checkCount = toCheckCount();
