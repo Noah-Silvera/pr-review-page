@@ -587,6 +587,37 @@ fn dashboard_groups_reviews_by_what_they_need_from_me() {
 }
 
 #[test]
+fn dashboard_search_matches_titles_authors_and_numbers() {
+    let s = start();
+    review(&s, 7, "Fix the café menu", "al", "2026-01-03T00:00:00Z", Some(("OPEN", "aaa")));
+    review(&s, 8, "Ship a+b totals", "bo", "2026-01-02T00:00:00Z", Some(("OPEN", "aaa")));
+    review(&s, 9, "Old merged one", "Cy", "2026-01-01T00:00:00Z", Some(("MERGED", "aaa")));
+    put_page(&s, "team/x/1");
+    put_doc(&s, "team/x/1", "dashboard", "entry", json!({ "section": "Stacks", "title": "Fix the stack" }));
+    let found = |q: &str| {
+        let body = get(&s, &format!("/?q={q}")).body;
+        [7, 8, 9].into_iter().filter(|n| body.contains(&format!("href=\"/r/octo/repo/{n}/\""))).collect::<Vec<_>>()
+    };
+    assert_eq!(found("fix"), [7]);
+    assert_eq!(found("CAF%C3%A9"), [7]);
+    assert_eq!(found("a%2Bb"), [8]);
+    assert_eq!(found("a+b"), Vec::<i32>::new());
+    assert_eq!(found("cy"), [9]);
+    assert_eq!(found("%238"), [8]);
+    assert_eq!(found("+"), [7, 8, 9]);
+    assert!(get(&s, "/?q=%+1").body.contains("value=\"% 1\"") && get(&s, "/?q=caf%zz").body.contains("value=\"caf%zz\"") && get(&s, "/?q=caf%").body.contains("value=\"caf%\""));
+    let body = get(&s, "/?q=fix").body;
+    assert!(body.contains("value=\"fix\"") && body.contains("<a class=\"clear\" href=\"/\">Clear</a>"));
+    assert!(!body.contains("Fix the stack") && !body.contains("Stacks"));
+    assert!(get(&s, "/?q=merged").body.contains("<details class=\"archived\" open>"));
+    let none = get(&s, "/?q=%3Cb%3E%22x").body;
+    assert!(none.contains("No reviews match “&lt;b&gt;&quot;x”.") && none.contains("value=\"&lt;b&gt;&quot;x\"") && !none.contains("<b>\"x"));
+    let plain = get(&s, "/").body;
+    assert!(plain.contains("<form role=\"search\" method=\"get\" action=\"/\">") && plain.contains("<label class=\"sr\" for=\"q\">Search titles, authors and numbers</label>"));
+    assert!(plain.contains("value=\"\"") && !plain.contains("class=\"clear\"") && plain.contains("Fix the stack") && !plain.contains("archived\" open"));
+}
+
+#[test]
 fn dashboard_lists_other_pages_below_the_reviews() {
     let s = start();
     review(&s, 8, "Merged one", "al", "2026-02-01T00:00:00Z", Some(("MERGED", "eee")));

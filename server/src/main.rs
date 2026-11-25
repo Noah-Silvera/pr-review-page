@@ -443,7 +443,7 @@ fn route(req: &Request, conn: &Connection, body: &[u8]) -> Res {
     let not_found = || ApiErr::new(404, "not_found", "not found");
     match (method, segs.as_slice()) {
         (Method::Get, ["", "healthz"]) => Ok(Out { status: 200, body: b"ok".to_vec(), ctype: "text/plain".into(), location: None }),
-        (Method::Get, ["", ""]) => dashboard(conn),
+        (Method::Get, ["", ""]) => dashboard(conn, query),
         (Method::Get, ["", "settings"]) => settings_page(conn),
         (Method::Get, ["", "api", "settings"]) => get_settings(conn),
         (Method::Put, ["", "api", "settings"]) => put_settings(conn, body),
@@ -903,15 +903,18 @@ fn age_label(secs: Option<f64>) -> String {
 }
 
 const DASH_CSS: &str = "
-:root{--bg:#F4F5F7;--surface:#FFFFFF;--line:#D9DDE3;--line-soft:#EEF0F3;--fg:#16181D;--muted:#586070;--accent:#1F5FD1;--park-bg:#FFF4E5;--park-ink:#B45309;--write-bg:#EAF0FF;--write-ink:#2357D9;--final-ink:#15803D;--dismiss-ink:#475061;--who-l:28%;--font-ui:Inter,system-ui,-apple-system,\"Segoe UI\",sans-serif;--font-code:\"JetBrains Mono\",ui-monospace,\"SFMono-Regular\",Menlo,monospace}
-@media(prefers-color-scheme:dark){:root:not([data-theme=\"light\"]){--bg:#0F1115;--surface:#171A20;--line:#2A2F38;--line-soft:#22262E;--fg:#E7E9EE;--muted:#9AA2B1;--accent:#6E9BFF;--park-bg:#33240F;--park-ink:#F0A65C;--write-bg:#1A2742;--write-ink:#6E9BFF;--final-ink:#5CC98A;--dismiss-ink:#B6BDCB;--who-l:72%;color-scheme:dark}}
-:root[data-theme=\"dark\"]{--bg:#0F1115;--surface:#171A20;--line:#2A2F38;--line-soft:#22262E;--fg:#E7E9EE;--muted:#9AA2B1;--accent:#6E9BFF;--park-bg:#33240F;--park-ink:#F0A65C;--write-bg:#1A2742;--write-ink:#6E9BFF;--final-ink:#5CC98A;--dismiss-ink:#B6BDCB;--who-l:72%;color-scheme:dark}
+:root{--bg:#F4F5F7;--surface:#FFFFFF;--line:#D9DDE3;--line-strong:#8A919C;--line-soft:#EEF0F3;--fg:#16181D;--muted:#586070;--accent:#1F5FD1;--park-bg:#FFF4E5;--park-ink:#B45309;--write-bg:#EAF0FF;--write-ink:#2357D9;--final-ink:#15803D;--dismiss-ink:#475061;--who-l:28%;--font-ui:Inter,system-ui,-apple-system,\"Segoe UI\",sans-serif;--font-code:\"JetBrains Mono\",ui-monospace,\"SFMono-Regular\",Menlo,monospace}
+@media(prefers-color-scheme:dark){:root:not([data-theme=\"light\"]){--bg:#0F1115;--surface:#171A20;--line:#2A2F38;--line-strong:#6B7380;--line-soft:#22262E;--fg:#E7E9EE;--muted:#9AA2B1;--accent:#6E9BFF;--park-bg:#33240F;--park-ink:#F0A65C;--write-bg:#1A2742;--write-ink:#6E9BFF;--final-ink:#5CC98A;--dismiss-ink:#B6BDCB;--who-l:72%;color-scheme:dark}}
+:root[data-theme=\"dark\"]{--bg:#0F1115;--surface:#171A20;--line:#2A2F38;--line-strong:#6B7380;--line-soft:#22262E;--fg:#E7E9EE;--muted:#9AA2B1;--accent:#6E9BFF;--park-bg:#33240F;--park-ink:#F0A65C;--write-bg:#1A2742;--write-ink:#6E9BFF;--final-ink:#5CC98A;--dismiss-ink:#B6BDCB;--who-l:72%;color-scheme:dark}
 body{margin:0;background:var(--bg);color:var(--fg);font:400 14px/1.5 var(--font-ui)}
 a{color:var(--accent)}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .sr{position:absolute;left:-9999px}
-header{display:flex;align-items:center;gap:8px;min-height:56px;padding:0 max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px));background:var(--surface);border-bottom:1px solid var(--line)}
-h1{flex:1;margin:0;font-size:17px;font-weight:700}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:56px;padding:0 max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px));background:var(--surface);border-bottom:1px solid var(--line)}
+h1{flex:1;margin:0;padding:14px 0;font-size:17px;font-weight:700}
+form{flex:1 1 100%;display:flex;align-items:center;gap:8px;padding-bottom:10px}
+input[type=search]{flex:1;min-width:0;box-sizing:border-box;height:40px;padding:0 12px;font:inherit;font-size:15px;color:var(--fg);background:var(--surface);border:1px solid var(--line-strong);border-radius:10px}
+.clear{display:inline-flex;align-items:center;min-height:24px;padding:8px 4px;font-size:13px}
 main{max-width:1100px;margin:0 auto;padding:8px 0 32px}
 h2{margin:0;padding:18px 16px 8px;font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.03em;text-transform:uppercase}
 .dlist{list-style:none;margin:0;padding:0;background:var(--surface);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
@@ -951,7 +954,9 @@ details.archived summary{cursor:pointer;padding:18px 16px 8px;font-size:12px;fon
 .foot{padding:16px}
 @media(min-width:600px){
 h2,details.archived summary{padding:22px 24px 8px}
-header{min-height:60px;padding:0 24px}
+header{min-height:60px;padding:0 24px;flex-wrap:nowrap}
+form{flex:none;padding:0}
+input[type=search]{flex:none;width:240px;height:36px;font-size:14px}
 .dlist,.other ul{margin:0 24px;border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .drow{grid-template-columns:32px minmax(0,1fr) 200px 130px;padding:14px 18px}
 .dprog{grid-column:3;grid-row:1}
@@ -1085,12 +1090,37 @@ fn entry_sections(conn: &Connection) -> Result<String, ApiErr> {
     Ok(out)
 }
 
-fn dashboard(conn: &Connection) -> Res {
-    let rows = dash_rows(conn)?;
-    let mut authors: Vec<&str> = rows.iter().map(|r| r.author.as_str()).filter(|a| !a.is_empty()).collect();
+fn form_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let hex = b.get(i + 1..i + 3).filter(|h| h.iter().all(u8::is_ascii_hexdigit)).and_then(|h| u8::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok());
+        match (b[i], hex) {
+            (b'+', _) => out.push(b' '),
+            (b'%', Some(v)) => {
+                out.push(v);
+                i += 2;
+            }
+            (c, _) => out.push(c),
+        }
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn dashboard(conn: &Connection, query: &str) -> Res {
+    let q = query_param(query, "q").map(|v| form_decode(&v).trim().to_string()).filter(|v| !v.is_empty());
+    let all = dash_rows(conn)?;
+    let mut authors: Vec<&str> = all.iter().map(|r| r.author.as_str()).filter(|a| !a.is_empty()).collect();
     authors.sort();
     authors.dedup();
     let hue = |r: &DashRow| (authors.iter().position(|a| *a == r.author).map_or(-1.0, |i| i as f64) * 137.508).rem_euclid(360.0);
+    let needle = q.as_deref().map(str::to_lowercase);
+    let rows: Vec<&DashRow> = all
+        .iter()
+        .filter(|r| needle.as_ref().is_none_or(|n| [&r.title, &r.author, &format!("#{}", r.number)].iter().any(|f| f.to_lowercase().contains(n.as_str()))))
+        .collect();
     let mut lists = String::new();
     for (group, name) in [(Group::NeedsYou, "Needs you"), (Group::Ready, "Ready to review"), (Group::Mine, "Your PRs")] {
         let items: Vec<String> = rows.iter().filter(|r| r.group() == group).map(|r| dash_item(r, hue(r))).collect();
@@ -1098,20 +1128,24 @@ fn dashboard(conn: &Connection) -> Res {
             lists.push_str(&format!("<section><h2>{name} · {}</h2><ul class=\"dlist\">{}</ul></section>", items.len(), items.concat()));
         }
     }
-    if rows.is_empty() {
+    if let (Some(q), true) = (&q, rows.is_empty()) {
+        lists.push_str(&format!("<p class=\"empty\">No reviews match “{}”.</p>", html_escape(q)));
+    } else if all.is_empty() {
         lists.push_str("<p class=\"empty\">No review pages yet.</p>");
-    } else if lists.is_empty() {
+    } else if lists.is_empty() && q.is_none() {
         lists.push_str("<p class=\"empty\">No open review pages.</p>");
     }
     let archived: Vec<String> = rows.iter().filter(|r| r.group() == Group::Archived).map(|r| dash_item(r, hue(r))).collect();
     let archived = if archived.is_empty() {
         String::new()
     } else {
-        format!("<details class=\"archived\"><summary>Archived · {}</summary><ul class=\"dlist\">{}</ul></details>", archived.len(), archived.concat())
+        format!("<details class=\"archived\"{}><summary>Archived · {}</summary><ul class=\"dlist\">{}</ul></details>", if q.is_some() { " open" } else { "" }, archived.len(), archived.concat())
     };
-    let commits = entry_sections(conn)?;
+    let commits = if q.is_some() { String::new() } else { format!("<div class=\"other\">{}</div>", entry_sections(conn)?) };
+    let value = q.as_deref().map(html_escape).unwrap_or_default();
+    let clear = if q.is_some() { "<a class=\"clear\" href=\"/\">Clear</a>" } else { "" };
     let page = format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>PR Reviews</title><link rel=\"preconnect\" href=\"https://fonts.googleapis.com\"><link href=\"https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap\" rel=\"stylesheet\"><style>{DASH_CSS}</style></head><body><header><h1>Reviews</h1></header><main>{lists}{archived}<div class=\"other\">{commits}</div><p class=\"foot\"><a href=\"/settings\">Settings</a></p></main></body></html>"
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>PR Reviews</title><link rel=\"preconnect\" href=\"https://fonts.googleapis.com\"><link href=\"https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap\" rel=\"stylesheet\"><style>{DASH_CSS}</style></head><body><header><h1>Reviews</h1><form role=\"search\" method=\"get\" action=\"/\"><label class=\"sr\" for=\"q\">Search titles, authors and numbers</label><input type=\"search\" id=\"q\" name=\"q\" value=\"{value}\" placeholder=\"Search\">{clear}</form></header><main>{lists}{archived}{commits}<p class=\"foot\"><a href=\"/settings\">Settings</a></p></main></body></html>"
     );
     Ok(Out { status: 200, body: page.into_bytes(), ctype: "text/html; charset=utf-8".into(), location: None })
 }
