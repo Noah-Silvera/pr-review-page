@@ -83,4 +83,13 @@ class PageFindingTest < Minitest::Test
     refute_includes PAGE, 'impactCard'
     assert_includes PAGE, "'aria-expanded': String(open)"
   end
+
+  def test_a_github_thread_reads_as_messages_with_the_reply_as_the_last_one
+    message = PAGE[/^function threadMessage\(.*?^}$/m] or flunk 'function threadMessage( not found at the start of a line'
+    assert_includes message, 'avatar('
+    assert_includes message, 'fmtTime(when)'
+    assert_includes PAGE, "'reply, not posted yet'"
+    assert_includes PAGE, 'Nothing reaches GitHub until you post your review.'
+    refute_includes PAGE, 'reply-box'
+  end
 end

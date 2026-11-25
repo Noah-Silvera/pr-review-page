@@ -420,16 +420,17 @@ a.dcard:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .outdated-card .code-scroll { margin-top: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 0; }
 .gh { border: 1px solid var(--line); border-radius: 6px; padding: 12px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.55; min-width: 0; overflow-wrap: anywhere; }
 .gh p { margin: 0; }
-.msg { border-left: 3px solid var(--line-strong); padding: 2px 0 2px 14px; display: flex; flex-direction: column; gap: 6px; }
+.msg { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 0 10px; }
+.msg-av { display: flex; flex-direction: column; align-items: center; }
+.msg-av .av { width: 28px; height: 28px; font-size: 13px; }
+.msg-av::after { content: ""; flex: 1; width: 2px; margin-top: 6px; background: var(--line); }
+.msg:last-child .msg-av::after { display: none; }
+.msg-b { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding-bottom: 16px; }
+.msg:last-child .msg-b { padding-bottom: 0; }
 .msg .gh { border: 0; padding: 0; color: var(--fg-2); }
 .plain .gh { border: 0; padding: 0; color: var(--fg-2); }
 .msg-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; font-size: 13px; color: var(--muted); }
 .msg-head strong { color: var(--fg); }
-.msg.human { border-left-color: hsl(var(--hue) 55% var(--who-l)); }
-.msg.human .msg-head strong { color: hsl(var(--hue) 55% var(--who-l)); }
-.msg.bot { border-left-style: dashed; }
-.msg.bot .msg-head strong { color: var(--muted); font-weight: 500; }
-.reply-box { border-top: 1px solid var(--line); padding-top: 14px; }
 .gh ul, .gh ol { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; }
 .gh h1, .gh h2, .gh h3, .gh h4, .gh h5, .gh h6 { margin: 4px 0 0; font-size: 15px; line-height: 1.35; }
 .gh h1, .gh h2 { font-size: 16px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
@@ -663,22 +664,24 @@ function replyEditor(a, opts = {}) {
   const g = S.ghReply[a.id];
   const locked = !S.canEdit || st.key === 'posted';
   const d = a.reply_decision || 'open';
-  return h('div', { class: 'stack', style: 'gap: 6px' },
-    h('div', { class: 'row', style: 'gap: 6px' }, h('label', { class: 'eyebrow', for: `rep-${a.id}` }, a.draft_reply ? 'Draft reply' : 'Your reply'),
+  const body = [opts.inline ? h('label', { class: 'msg-head', for: `rep-${a.id}` }, h('strong', {}, 'You'), ' · ', st.key !== 'open' ? h('span', { class: `pill sm ${st.cls}` }, st.text) : a.draft_reply ? 'draft reply, not posted yet' : 'reply, not posted yet')
+    : h('div', { class: 'row', style: 'gap: 6px' }, h('label', { class: 'eyebrow', for: `rep-${a.id}` }, a.draft_reply ? 'Draft reply' : 'Your reply'),
       st.key === 'posted' && g?.url ? h('a', { class: `pill ${st.cls}`, href: g.url, target: '_blank', rel: 'noopener' }, st.text) : h('span', { class: `pill ${st.cls}` }, st.text)),
     h('textarea', { class: 'input code', id: `rep-${a.id}`, rows: '5', disabled: locked, maxlength: '60000', placeholder: 'Write the reply from the verdict and evidence above',
       oninput: (e) => saveSoon(`assess/${a.id}`, { reply_body: e.target.value }) }, replyText(a)),
     !locked ? h('div', { class: 'row' },
       opts.bar ? null : d === 'approved' ? h('button', { class: 'btn good', onclick: () => setReply(a, 'open') }, '✓ In review')
         : h('button', { class: 'btn primary', id: `rep-approve-${a.id}`, disabled: !written(replyText(a)), title: written(replyText(a)) ? null : WRITE_REPLY_FIRST, onclick: () => setReply(a, 'approved') }, 'Add reply to review'),
-      d === 'dropped' ? h('button', { class: 'btn', onclick: () => write(`assess/${a.id}`, { reply_decision: 'open', deleted_on_github_at: null }) }, 'Restore') : h('button', { class: 'btn', onclick: () => setReply(a, 'dropped') }, 'Drop')) : null,
+      d === 'dropped' ? h('button', { class: 'btn', onclick: () => write(`assess/${a.id}`, { reply_decision: 'open', deleted_on_github_at: null }) }, 'Restore') : h('button', { class: 'btn', onclick: () => setReply(a, 'dropped') }, 'Drop')) : null];
+  if (opts.inline) return myMessage(...body);
+  return h('div', { class: 'stack', style: 'gap: 6px' }, ...body,
     h('p', { class: 'muted', style: 'margin: 0; font-size: 12px' }, 'Replies go into your pending review, never on their own; Claude shows them before anything is submitted.'));
 }
 function newReply(f) {
   const n = repliesFor(f).length + 1;
   const aid = `reply-${f.id}-${n}`;
-  return h('div', { class: 'stack', style: 'gap: 6px' },
-    h('label', { class: 'eyebrow', for: `rep-${aid}` }, 'Your reply'),
+  return myMessage(
+    h('label', { class: 'msg-head', for: `rep-${aid}` }, h('strong', {}, 'You'), ' · reply, not posted yet'),
     h('textarea', { class: 'input code', id: `rep-${aid}`, rows: '4', maxlength: '60000', placeholder: 'Reply in this thread…',
       oninput: (e) => saveSoon(`assess/${aid}`, { thread: f.id, reply_body: e.target.value, reply_decision: 'open' }, (p, data) => write(p, data, 'set')) }),
     h('p', { class: 'muted', style: 'margin: 0; font-size: 12px' }, 'Saved as you type. Add it to your review once it reads right.'));
@@ -689,10 +692,13 @@ function humanHue(author) {
   for (const g of Object.values(S.gh)) for (const m of [g, ...(g?.replies || [])]) if (m?.author && !isBot(m.author, m.author_bot)) humans.add(m.author);
   return ([...humans].filter(Boolean).sort().indexOf(author) * 137.508) % 360;
 }
-function threadMessage(author, body, url, pill, bot) {
+const msgRow = (av, ...body) => h('article', { class: 'msg' }, h('div', { class: 'msg-av' }, av), h('div', { class: 'msg-b' }, ...body));
+const myMessage = (...body) => msgRow(avatar(S.snapshot?.viewer || 'you'), ...body);
+function threadMessage(author, body, url, when, bot) {
   const isB = isBot(author, bot);
-  return h('article', { class: `msg ${isB ? 'bot' : 'human'}`, style: isB ? '' : `--hue: ${Math.round(humanHue(author))}` },
-    h('div', { class: 'msg-head' }, h('strong', {}, `@${author || 'unknown'}`), isB ? h('span', { class: 'pill muted' }, 'bot') : null, pill || null,
+  return msgRow(avatar(author || '?', isB),
+    h('div', { class: 'msg-head' }, h('strong', {}, author && author === S.snapshot?.viewer ? 'You' : author || 'unknown'), isB ? h('span', { class: 'pill muted' }, 'bot') : null,
+      when ? h('span', {}, `· ${fmtTime(when)}`) : null,
       url ? h('a', { href: url, target: '_blank', rel: 'noopener' }, 'Open on GitHub ↗') : null),
     mdLite(body));
 }
@@ -704,10 +710,12 @@ function postedThread(f) {
   const open = openReplies(mine);
   return h('section', { class: 'card pad stack', id: 'f-thread', style: 'gap: 14px' },
     h('h2', { style: 'font-size: 15px' }, 'Thread on GitHub'),
-    threadMessage(gh.author || f.author, gh.body_synced ?? f.body, gh.url, null, gh.author_bot),
-    (gh.replies || []).map((r) => threadMessage(r.author, r.body, r.url, null, r.author_bot)),
-    sent.map((a) => threadMessage(S.snapshot?.viewer, replyText(a), S.ghReply[a.id]?.url)),
-    open.length || S.canEdit ? h('div', { class: 'reply-box stack', style: 'gap: 14px' }, open.length ? open.map((a) => replyEditor(a, S.canEdit && a === open.at(-1) ? { bar: true } : {})) : newReply(f)) : null);
+    h('div', { class: 'msgs' },
+      threadMessage(gh.author || f.author, gh.body_synced ?? f.body, gh.url, gh.created_at, gh.author_bot),
+      (gh.replies || []).map((r) => threadMessage(r.author, r.body, r.url, r.created_at, r.author_bot)),
+      sent.map((a) => threadMessage(S.snapshot?.viewer, replyText(a), S.ghReply[a.id]?.url, S.ghReply[a.id]?.created_at)),
+      open.length ? open.map((a) => replyEditor(a, { inline: true, bar: S.canEdit && a === open.at(-1) })) : S.canEdit ? newReply(f) : null),
+    open.length || S.canEdit ? h('p', { class: 'muted', style: 'margin: 0; font-size: 12px' }, 'Nothing reaches GitHub until you post your review.') : null);
 }
 const LABEL_CLS = { issue: 'del', suggestion: 'accent', commit: 'purple', praise: 'ok', question: 'edit' };
 const provenance = (f) => {
