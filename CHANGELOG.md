@@ -3,6 +3,17 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.17.0
+
+- The finding's Diff tab reads like GitHub's diff: removed and added lines, unchanged stretches folded into
+  "⋯ lines a–b unchanged" rows that open in place, and a Changes / Whole file switch. This finding sits as a card at
+  its line ("… raised it too" when a GitHub comment is on the same line), and the other findings on the file are
+  cards linking to them. On phones the finding shows the hunk around its line and "Read the whole diff".
+- The commit page keeps its overview in the centre and shows one file's diff in the side panel (below the overview
+  on tablets), opening the first file with a finding; Files rows and the left column's files pick another, and Next
+  file walks them.
+- On phones the commit page ends with "Read the diff", which opens the diff one file at a time on its own page.
+
 ## 0.16.0
 
 - Lists mark each item with its kind icon (issue, suggestion, nitpick, question, praise, blocking) and GitHub comments

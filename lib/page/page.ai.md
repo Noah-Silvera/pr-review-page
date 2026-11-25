@@ -8,7 +8,7 @@ The review page: one file of vanilla JS. `h()` builds elements, the global `S` h
 
 | Width | Left column | Right panel (finding view) |
 |---|---|---|
-| under 600 (phone) | drawer over the page | none: excerpt and questions stay inline |
+| under 600 (phone) | drawer over the page | none: the hunk around the finding and the questions stay inline |
 | 600–1023 | drawer | inline under the finding, no fold |
 | 1024–1309 | drawer | docked right, 440 px (`--rw`), folds |
 | 1310–1599 | docked 300 px (`--lw`), folds | docked 520 px |
@@ -36,11 +36,11 @@ The send panel holds Summary (`#r-summary`), the Comment / Approve / Block switc
 
 ## Fold state is per viewer
 
-`S.leftFolded` and `S.rightFolded` live in `localStorage` (`review-page:left-folded`, `review-page:right-folded`) through `saveLocal`, read in `boot()`. They never go to the site's docs. `S.rtab` (`diff` | `code` | `repro` | `ask`), `S.codeRef`, `S.composing` and `S.composeView` are per page load and reset on every route change; `S.tab` belongs to the commit view.
+`S.leftFolded` and `S.rightFolded` live in `localStorage` (`review-page:left-folded`, `review-page:right-folded`) through `saveLocal`, read in `boot()`. They never go to the site's docs. `S.rtab` (`diff` | `code` | `repro` | `ask`), `S.codeRef`, `S.composing` and `S.composeView` are per page load and reset on every route change; `S.tab` belongs to the commit view. `S.cfile` (open file per commit), `S.diffOpen` and `S.diffView` last for the page load; a file route seeds `S.cfile` once per hash, so a later pick wins.
 
 ## Why the panel renders each part once
 
-`excerpt(f)` and `findingQuestions(f)` carry ids `render()` uses to restore the caret (`fq-<id>`, the excerpt's selection). `sidePanel()` renders only the active tab's body, and `findingView()` places each part exactly once per mode: on `dock` and `inline` the Reproduction row is a plain button to the Repro tab with no body, so `evidence()` (`f-steps`, `f-behavior`) exists once. A duplicate id loses typing on the phone.
+`findingQuestions(f)` carries ids `render()` uses to restore the caret (`fq-<id>`); line-number buttons are `ln-<key>-<n>`, so focus survives opening a stretch, and `[data-keep-scroll]` bodies keep their scroll through a render (not on a route change). `sidePanel()` renders only the active tab's body, and `findingView()` places each part exactly once per mode: on `dock` and `inline` the Reproduction row is a plain button to the Repro tab with no body, so `evidence()` (`f-steps`, `f-behavior`) exists once. A duplicate id loses typing on the phone.
 
 ## The tile bar
 
@@ -50,12 +50,13 @@ Finalize = lock + add to review: it writes `{finalized: true, finalized_at, deci
 
 ## The finding page
 
-`findingView()` stacks: crumbs, banners, the header (`findingChips(f)`: label with its kind icon, tag, confidence with a check when verified or reproduced, Finalized; the subject as `h1`; "Edit details" holding the label, tag, confidence and subject controls, or provenance for a posted or GitHub finding), the phone's code excerpt, the thread, the comment card, the explanation (`#f-explanation`, left out when the comment already contains it), the rows card, then asks, the inline panel, `fixCard`, and the tile bar. A finding to check adds the proof meta, proof ladder and call card after the thread.
+`findingView()` stacks: crumbs, banners, the header (`findingChips(f)`: label with its kind icon, tag, confidence with a check when verified or reproduced, Finalized; the subject as `h1`; "Edit details" holding the label, tag, confidence and subject controls, or provenance for a posted or GitHub finding), the phone's hunk (`code(true)`), the thread, the comment card, the explanation (`#f-explanation`, left out when the comment already contains it), the rows card, then asks, the inline panel, `fixCard`, and the tile bar. A finding to check adds the proof meta, proof ladder and call card after the thread.
 
 - **Rows.** `findingRows(f, repro, locked, skipped)` is pure (`test/page_finding_test.rb`) and gives the Impact, Reproduction and Root cause one-liners; GitHub findings get none. A row opens in place (`S.rowOpen['<id>:<key>']`), except Reproduction on `dock`/`inline`, which opens the Repro tab.
 - **Comment card.** `commentState(f, st)` gives `posted` / `post_now` / `finalized` / `edited` / `draft` (`test/page_comment_test.rb`). Closed it is a button (`#f-compose`) over the rendered text; open (`S.composing === id`) it is the textarea with Cancel / Save, and GitHub preview / Changes vs Claude's draft swap it via `S.composeView`. Cancel is `cancelComment(path, S.composeOpening, S.composeTyped)`: nothing typed writes nothing, so a body changed meanwhile stays; typed text is put back with `saveSoon` then `saveDraft`, so a queued autosave of it is replaced, not raced. `post_now` shows only when finalized: Unfinalize keeps the decision, and the card opens for editing again. `posted` renders no card: the thread already shows the posted comment. Phones compose in place too (shortcut S18).
 - **Panel tabs.** Diff, Code, Repro, Ask Claude follow the WAI-ARIA tabs pattern: roving `tabindex`, arrows / Home / End, `.rpbody` is the `tabpanel`, and the fold button sits outside the `tablist`. The panel shows when there is a code excerpt, a question, repro content or a stored ref in the finding's text.
 - **Code tab.** `refFor(href)` reads `S.data.refs` (written by `build.rb`, see `code_links.ai.md`), and `codeWindow(text, start, end, around)` gives the rows, 12 lines either side or the whole file. One delegated click handler on `.plain a[href]` opens a stored link with `showCode(href)`; a modifier-key click, the phone layout or an unstored link follows the href. `.plain a[href*="/blob/"]` gets the `<>` chip from CSS.
+- **Diff tab.** `fileDiff({ key, commit, path, items, thisId, hot, only, threads })` draws a file at a commit: `diffRows(patch, text, open)` (pure, `test/page_diff_test.rb`) gives `-` rows with the old number, `+` and context rows with the new one, and a `{ skip: { from, to } }` row for each unchanged stretch before, between and after the hunks (after only when the text is known), or that stretch's lines when `open` holds its start. Stretches holding a card or the hot line start open, plus `S.diffOpen[key]`; Whole file (`S.diffView[key]`) opens all. A file with no patch shows Whole file only. `cardsByLine(items, thisId)` (pure, tested) places the cards: this finding takes the GitHub findings on its line as "raised it too" (same commit only, S24), the rest are links (S23), line-less ones go on top. The finding uses `whereNow(f)` for its commit and line; on dock widths `centerThisCard()` scrolls the This finding card a third of the way down once per route, and again on unfolding the panel or coming back to the Diff tab. On phones `rowsAround(rows, from, to, reach)` (pure, tested) keeps four rows either side of the finding, inside its stretch.
 - **Generated files** are `generated(path)` (see the left column); the rule is page-side only.
 
 ## Subject lines
