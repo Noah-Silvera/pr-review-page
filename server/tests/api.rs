@@ -631,7 +631,8 @@ fn dashboard_lists_other_pages_below_the_reviews() {
     entry_page("team/loose/1", json!({ "title": "No section or group" }));
     put_page(&s, "team/empty/1");
     let body = get(&s, "/").body;
-    assert!(body.contains("<h2>Stacks</h2>") && body.contains("<h2>Other pages</h2>"));
+    assert!(body.contains("<details class=\"entries\"><summary>Stacks · 3</summary>") && body.contains("<details class=\"entries\"><summary>Other pages · 1</summary>"));
+    assert!(!body.contains("<h2>Stacks</h2>") && !body.contains("entries\" open"));
     assert!(!body.contains("href=\"/r/team/empty/1/\""));
     assert!(body.contains("Old &lt;i&gt;one&lt;/i&gt;") && !body.contains("<i>one"));
     assert!(body.contains("commit 1 · +5 -2 · draft saved") && body.contains("commit 2 · +5 -2 · applied"));
@@ -639,7 +640,7 @@ fn dashboard_lists_other_pages_below_the_reviews() {
     assert!(body.contains("href=\"/r/team/loose/1/\"") && body.contains("No section or group"));
     let pos = |needle: &str| body.find(needle).unwrap_or_else(|| panic!("missing {needle}"));
     assert!(pos("<h3>new") < pos("<h3>old") && pos("First") < pos("Second"));
-    assert!(pos("Merged one") < pos("<h2>Stacks</h2>"));
+    assert!(pos("Merged one") < pos("<summary>Stacks"));
     assert_eq!(get(&s, "/?x=1").status, 200);
     assert_eq!(raw(&s, "GET", "/", &[("Host", "evil.test")], "").status, 403);
 }

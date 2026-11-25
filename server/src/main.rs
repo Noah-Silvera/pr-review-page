@@ -942,8 +942,7 @@ h2{margin:0;padding:18px 16px 8px;font-size:12px;font-weight:700;color:var(--mut
 .chip.push{background:var(--write-bg);color:var(--write-ink)}
 .ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .empty{padding:14px 16px;color:var(--muted)}
-details.archived summary{cursor:pointer;padding:18px 16px 8px;font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.03em;text-transform:uppercase}
-.other h2{font-size:15px;text-transform:none;letter-spacing:0;color:var(--fg)}
+details summary{cursor:pointer;padding:18px 16px 8px;font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.03em;text-transform:uppercase}
 .other h3{margin:0;padding:12px 16px 4px;font-size:13px}
 .other ul{list-style:none;margin:0;padding:0;background:var(--surface);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .other li{padding:10px 16px}
@@ -953,7 +952,7 @@ details.archived summary{cursor:pointer;padding:18px 16px 8px;font-size:12px;fon
 .other .m a{text-decoration:underline}
 .foot{padding:16px}
 @media(min-width:600px){
-h2,details.archived summary{padding:22px 24px 8px}
+h2,details summary{padding:22px 24px 8px}
 header{min-height:60px;padding:0 24px;flex-wrap:nowrap}
 form{flex:none;padding:0}
 input[type=search]{flex:none;width:240px;height:36px;font-size:14px}
@@ -1056,7 +1055,7 @@ fn entry_sections(conn: &Connection) -> Result<String, ApiErr> {
     sections.sort_by(|a, b| newest(&|r| &r.section == b, &rows).cmp(&newest(&|r| &r.section == a, &rows)).then_with(|| a.cmp(b)));
     let mut out = String::new();
     for section in &sections {
-        out.push_str(&format!("<h2>{}</h2>", html_escape(section)));
+        out.push_str(&format!("<details class=\"entries\"><summary>{} · {}</summary>", html_escape(section), rows.iter().filter(|r| &r.section == section).count()));
         let mut groups: Vec<String> = rows.iter().filter(|r| &r.section == section).map(|r| r.group.clone()).collect();
         groups.sort();
         groups.dedup();
@@ -1086,6 +1085,7 @@ fn entry_sections(conn: &Connection) -> Result<String, ApiErr> {
             }
             out.push_str("</ul>");
         }
+        out.push_str("</details>");
     }
     Ok(out)
 }
