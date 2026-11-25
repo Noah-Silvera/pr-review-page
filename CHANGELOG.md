@@ -3,6 +3,12 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.26.0
+
+- The dashboard's Ready to review rows end in a teal eye chip with the commits you've read, "3/5", counting only
+  commits with files that aren't generated, the same rule as the PR page. It's outlined while partly read, solid once
+  all are, and grey at none. It comes with the next review page server build, which isn't released yet.
+
 ## 0.25.0
 
 - Picking Approve on Your review warns when commits still have counted files you haven't viewed: "You haven't read 2
