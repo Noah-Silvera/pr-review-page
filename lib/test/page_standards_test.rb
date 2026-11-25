@@ -13,7 +13,7 @@ class PageStandardsTest < Minitest::Test
   end
 
   def test_a_code_table_without_buttons_can_be_scrolled_by_keyboard
-    assert_equal 3, PAGE.scan("h('div', { class: 'code-scroll', tabindex: '0', role: 'region', 'aria-label':").size
+    assert_equal 2, PAGE.scan("h('div', { class: 'code-scroll', tabindex: '0', role: 'region', 'aria-label':").size
     assert_includes PAGE, '.code-scroll:focus-visible {'
   end
 

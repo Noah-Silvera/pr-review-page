@@ -326,6 +326,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .pb-a[aria-disabled="true"]:hover { background: transparent; }
 .tb-ph .tb-t1 { font-size: 14px; }
 .tb-ph .tb-gh { height: 32px; padding: 0 10px; font-size: 12.5px; }
+.rg-part { margin: 0; padding: 8px 14px 4px; font-size: 12px; font-weight: 600; color: var(--fg-2); border-top: 1px solid var(--line); }
 .tb-rvp { width: auto; min-width: 40px; gap: 4px; padding: 0 8px; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .tb-rvp[aria-current] { color: var(--fg); background: var(--chip); }
 .btn.ask { background: var(--purple); border-color: var(--purple); color: var(--on-accent); }
@@ -1191,6 +1192,23 @@ function diffRows(patch, text, open) {
   }
   if (lines) gap(lines.length);
   return rows;
+}
+function rangeDiffRows(patch, text, marked, open, whole) {
+  const every = text != null && whole;
+  const rows = diffRows(patch, text, text == null ? null : { has: () => true })
+    .flatMap((r) => r.skip || (r.type && marked.has(`${r.type}${r.text}`)) ? [r] : r.type === '-' ? [] : [{ type: '', n: r.n, text: r.text }]);
+  const hot = rows.flatMap((r, i) => (r.type ? [i] : []));
+  const kept = (i) => !!rows[i].type || (!rows[i].skip && (every || hot.some((k) => Math.abs(k - i) <= 3)));
+  const out = [];
+  for (let i = 0; i < rows.length; i++) {
+    if (kept(i)) { out.push(rows[i]); continue; }
+    const a = i;
+    while (i + 1 < rows.length && !kept(i + 1)) i++;
+    const ends = [rows[a], rows[i]].map((r) => r.skip || { from: r.n, to: r.n });
+    if (text != null && open?.has(ends[0].from)) out.push(...rows.slice(a, i + 1));
+    else out.push({ skip: { from: ends[0].from, to: ends[1].to } });
+  }
+  return out;
 }
 function rowsAround(rows, from, to, reach, side) {
   const numOf = (r) => side === 'LEFT' ? (r.type === '-' ? r.old : undefined) : r.n;
@@ -3155,18 +3173,33 @@ function copyLink(e, link) {
     navigator.clipboard.writeText(link).then(() => { button.textContent = 'Copied'; setTimeout(() => { button.textContent = label; }, 1500); }, failed);
   } catch { failed(); }
 }
-function interdiffView(oldFiles, newCommit, scope) {
-  if (oldFiles == null || newCommit.files == null) return h('div', { class: 'card pad empty' }, 'One of the two versions of this commit is no longer stored, so there is nothing to compare.');
-  const d = interdiff({ files: oldFiles }, newCommit);
-  const cards = d.files.map((file) => h('section', { class: 'card code-card' },
-    h('div', { class: 'code-head' }, h('span', { class: 'mono', style: 'font-size: 13px; font-weight: 500; overflow-wrap: anywhere; min-width: 0' }, file.path), h('span', { class: 'pill sm chip-gone' }, `changed in ${scope}`)),
-    h('div', { class: 'code-scroll', tabindex: '0', role: 'region', 'aria-label': file.path }, h('table', {}, h('tbody', {}, file.rows.map((r) => h('tr', { class: r.type === '+' ? 'add' : 'rem' },
-      h('td', { class: 'mk' }, r.type === '+' ? '+' : '−'), h('td', { class: 'src' }, r.text))))))));
+function interdiffView(from, to, scope) {
+  const oldFiles = commitFiles(from), newFiles = commitFiles(to);
+  if (oldFiles == null || newFiles == null) return h('div', { class: 'card pad empty' }, 'One of the two versions of this commit is no longer stored, so there is nothing to compare.');
+  const d = interdiff({ files: oldFiles }, { files: newFiles });
+  const part = (sha, files, file, k, side) => {
+    const f = files.find((x) => x.path === file.path);
+    const marked = new Set(file.rows.filter((r) => r.type === (side === 'new' ? '+' : '-')).map((r) => r.text));
+    if (!f || !marked.size) return null;
+    const key = `rg-${side}-${short(to)}-${k}`;
+    const text = f.blob ? S.data.blobs[f.blob] ?? null : null;
+    const rows = rangeDiffRows(f.patch, text, marked, new Set(S.diffOpen[key] || []), S.diffView[`rg-${short(to)}-${k}`] === 'whole');
+    const ctx = { key, path: file.path, commit: sha, text, openSkip: text == null ? null : (at) => { S.diffOpen[key] = [...(S.diffOpen[key] || []), at]; render(); document.getElementById(`ln-${key}-${at}`)?.focus(); } };
+    return [h('p', { class: 'rg-part' }, side === 'new' ? 'New version' : 'Only in the old version'), codeTable(ctx, rows)];
+  };
+  const cards = d.files.map((file, k) => {
+    const view = `rg-${short(to)}-${k}`, whole = S.diffView[view] === 'whole';
+    const pick = (v) => h('button', { type: 'button', id: `dv-${view}-${v}`, 'aria-pressed': String((v === 'whole') === whole), onclick: () => { S.diffView[view] = v; render(); } }, v === 'whole' ? 'Whole file' : 'Changes');
+    return h('section', { class: 'card code-card' },
+      h('div', { class: 'code-head' }, h('span', { class: 'mono', style: 'font-size: 13px; font-weight: 500; overflow-wrap: anywhere; min-width: 0' }, file.path), h('span', { class: 'pill sm chip-gone' }, `changed in ${scope}`),
+        h('div', { class: 'tabs', role: 'group', 'aria-label': 'Diff view' }, pick('changes'), pick('whole'))),
+      part(to, newFiles, file, k, 'new'), part(from, oldFiles, file, k, 'old'));
+  });
   const left = d.unchanged.length ? h('section', { class: 'card pad row', style: 'gap: 8px' },
     h('span', { class: 'pill chip-gone' }, `${d.unchanged.length} ${d.unchanged.length === 1 ? 'file' : 'files'}`),
     h('span', { style: 'font-size: 13px; color: var(--fg-2)' }, `unchanged by ${scope}: `, d.unchanged.map((path, i) => [i ? ', ' : '', h('span', { class: 'mono' }, path.split('/').pop())]))) : null;
   return h('div', { class: 'stack', style: 'gap: 16px' },
-    h('p', { class: 'muted', style: 'margin: 0; font-size: 13px' }, 'Only what differs between the two versions: lines only in the new one are +, lines only in the old one are −.'),
+    h('p', { class: 'muted', style: 'margin: 0; font-size: 13px' }, 'Only what differs between the two versions, in place: the lines of each version’s diff that the other lacks, with the lines around them from that version’s file.'),
     d.files.length ? cards : h('div', { class: 'card pad empty' }, 'The two versions differ in no changed line.'),
     left);
 }
@@ -3190,7 +3223,7 @@ function commitTabs(c, range) {
 }
 function tabBody(tab, c) {
   return h('div', { class: 'stack', style: 'gap: 12px' },
-    tab.from ? interdiffView(commitFiles(tab.from), c, tab.scope) : null);
+    tab.from ? interdiffView(tab.from, c.sha, tab.scope) : null);
 }
 function rowHref(row, a, b) {
   if (row.kind === 'dropped') return rewrittenOf(row.sha) ? `#rewritten-${row.sha}` : null;
@@ -3208,7 +3241,7 @@ function rangeRow(row, a, b) {
   const before = row.kind === 'rewritten' ? commitFiles(row.from) : null;
   if (!before) return h('div', { class: 'pu-grid' }, cells);
   return h('details', { class: 'pu-detail' }, h('summary', { class: 'pu-grid' }, cells),
-    h('div', { class: 'pu-body pad' }, interdiffView(before, { files: commitFiles(row.sha) }, 'this range')));
+    h('div', { class: 'pu-body pad' }, interdiffView(row.from, row.sha, 'this range')));
 }
 function changesView(text) {
   const pushes = pushList();

@@ -16,8 +16,36 @@ class PageDiffTest < Minitest::Test
     JSON.parse(out)
   end
 
+  def range_rows(patch, text, marked, open = [], whole = false)
+    skip 'node is not installed' unless system('command -v node > /dev/null 2>&1')
+    functions = %w[diffRows rangeDiffRows].map { |name| PAGE[/^function #{name}\(.*?^}$/m] or flunk "function #{name}( not found at the start of a line" }
+    script = "#{functions.join("\n")}\nconsole.log(JSON.stringify(rangeDiffRows(#{patch.to_json}, #{text.to_json}, new Set(#{marked.to_json}), new Set(#{open.to_json}), #{whole})));"
+    out, err, status = Open3.capture3('node', '-e', script)
+    assert status.success?, err
+    JSON.parse(out)
+  end
+
   def shape(rows)
     rows.map { it['skip'] ? "#{it['skip']['from']}-#{it['skip']['to']}" : "#{it['type']}#{it['type'] == '-' ? it['old'] : it['n']}" }
+  end
+
+  def test_a_range_keeps_only_the_versions_differing_lines_and_three_lines_around_them
+    rows = range_rows(PATCH, TEXT, ['+new10'])
+    assert_equal %w[1-6 7 8 9 +10 11 12 13 14-14], shape(rows)
+    assert_equal ['new4', 'line 7'], [range_rows(PATCH, TEXT, ['+new10'], [1])[3]['text'], rows[1]['text']]
+  end
+
+  def test_a_line_only_the_old_version_removed_keeps_its_place_and_the_rest_of_the_patch_is_context
+    assert_equal %w[1 2 3 -4 4 5 6 7-14], shape(range_rows(PATCH, TEXT, ['-old4']))
+  end
+
+  def test_an_opened_range_stretch_and_the_whole_file_show_every_line
+    assert_equal %w[1 2 3 -4 4 5 6 7 8 9 10 11 12 13 14], shape(range_rows(PATCH, TEXT, ['-old4'], [7]))
+    assert_equal %w[1 2 3 -4 4 5 6 7 8 9 10 11 12 13 14], shape(range_rows(PATCH, TEXT, ['-old4'], [], true))
+  end
+
+  def test_without_the_files_text_a_range_keeps_the_patch_rows_near_the_change
+    assert_equal %w[1-2 3 -4 4 5 6-11], shape(range_rows(PATCH, nil, ['-old4'], [6], true))
   end
 
   def test_unchanged_stretches_before_between_and_after_the_hunks_become_skips
