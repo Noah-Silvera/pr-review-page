@@ -255,6 +255,7 @@ button.ccard-open .ccard-title { color: var(--accent); }
 .pr-n.done { background: var(--final-ink); border-color: var(--final-ink); color: var(--final-bg); }
 .pr-done { color: var(--muted); }
 .pr-start { font-size: 12px; font-weight: 600; color: var(--accent); }
+.pr-changed { font-size: 12.5px; font-weight: 600; color: var(--you); }
 .pr-row .pr-line2 { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 8px; margin-top: 4px; }
 .pr-row.two { align-items: flex-start; }
 .ychip { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 24px; box-sizing: border-box; padding: 0 9px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -1663,6 +1664,27 @@ function readOf(c) {
   const counted = countedFiles(c);
   return { seen: counted.filter(isViewed).length, total: counted.length };
 }
+let earlierFor = null, earlierMap = new Map();
+function earlierShas(sha) {
+  if (earlierFor !== S.pushes) {
+    earlierFor = S.pushes;
+    earlierMap = new Map(pushList().flatMap((p) => p.changes || []).filter((x) => x.from && x.from !== x.sha).map((x) => [x.sha, x.from]));
+  }
+  const seen = new Set();
+  for (let at = earlierMap.get(sha); at && !seen.has(at); at = earlierMap.get(at)) seen.add(at);
+  return seen;
+}
+let viewedFor = null, viewedPaths = new Map();
+function changedSinceViewed(c) {
+  if (S.viewed == null) return null;
+  if (viewedFor !== S.viewed) {
+    viewedFor = S.viewed;
+    viewedPaths = new Map();
+    for (const v of Object.values(S.viewed)) if (v?.path) (viewedPaths.get(v.path) || viewedPaths.set(v.path, new Set()).get(v.path)).add(v.commit);
+  }
+  const before = earlierShas(c.sha);
+  return before.size ? countedFiles(c).filter((file) => !isViewed(file) && [...(viewedPaths.get(file.path) || [])].some((sha) => before.has(sha))) : [];
+}
 function toggleViewed(file, sha) {
   if (isViewed(file)) write(`viewed/${viewedId(file)}`, null, 'delete');
   else write(`viewed/${viewedId(file)}`, { path: file.path, commit: sha, at: now() }, 'set');
@@ -2994,9 +3016,11 @@ function reviewView() {
       all ? 'Read' : `${read.seen}/${read.total}`, h('span', { class: 'sr' }, all ? ', every file viewed' : ' files viewed')) : null;
     const dots = ds.length ? h('span', { class: 'ov-dots', 'aria-hidden': 'true' }, ds.map(kindMark)) : null;
     const line2 = phone && (dots || chip) ? h('span', { class: 'pr-line2' }, dots, chip) : null;
+    const changed = changedSinceViewed(c)?.length;
+    const since = changed ? h('span', { class: 'pr-changed' }, `${changed} ${changed === 1 ? 'file' : 'files'} changed since you read it`) : null;
     return h('a', { class: `ov-row pr-row${line2 ? ' two' : ''}`, href: `#commit-${i + 1}` },
       done ? h('span', { class: 'pr-n done', 'aria-label': 'All handled' }, svgIcon('check', 14)) : h('span', { class: `pr-n${i === startAt ? ' start' : ''}` }, String(i + 1)),
-      h('span', { class: 'ov-main' }, h('span', { class: `ov-t${done ? ' pr-done' : ''}` }, c.title), i === startAt ? h('span', { class: 'pr-start' }, 'Start here') : null, line2),
+      h('span', { class: 'ov-main' }, h('span', { class: `ov-t${done ? ' pr-done' : ''}` }, c.title), i === startAt ? h('span', { class: 'pr-start' }, 'Start here') : null, since, line2),
       phone ? null : dots, phone ? null : chip, chev());
   });
   const pushes = pushList();
