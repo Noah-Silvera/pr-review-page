@@ -1,0 +1,313 @@
+{
+  "files": [
+    {
+      "name": "plain",
+      "path": "app/models/user.rb",
+      "patch": "@@ -1,3 +1,4 @@ class User\n line\n+added\n",
+      "expect_id": "ul16txnjcg-npmwi0thps"
+    },
+    {
+      "name": "moved header",
+      "path": "app/models/user.rb",
+      "patch": "@@ -10,3 +12,4 @@ class User\n line\n+added\n",
+      "expect_id": "ul16txnjcg-npmwi0thps"
+    },
+    {
+      "name": "header without counts",
+      "path": "app/a.rb",
+      "patch": "@@ -1 +1 @@\n-a\n+b",
+      "expect_id": "qjv7ngwdkr-1zirwc3dtct"
+    },
+    {
+      "name": "header mid-line",
+      "path": "app/b.rb",
+      "patch": "@@ -1 +1 @@\n+x = '@@ -1 +1 @@'\n",
+      "expect_id": "1my40hnh89h-15vfgkrbti0"
+    },
+    {
+      "name": "crlf",
+      "path": "app/c.rb",
+      "patch": "@@ -1,2 +1,2 @@\r\n-a\r\n+b\r\n@@ -5 +5 @@\r\n c",
+      "expect_id": "povo2ki4u5-2gmke23c9ox"
+    },
+    {
+      "name": "line separator",
+      "path": "app/d.rb",
+      "patch": "+a\u2028@@ -3 +3 @@ tail",
+      "expect_id": "1v1x2b29ivk-3kldbl6c88"
+    },
+    {
+      "name": "lone carriage return",
+      "path": "app/e.rb",
+      "patch": "+a\r@@ -3 +3 @@",
+      "expect_id": "1gwlrucy1f6-1bc88f5x3bl"
+    },
+    {
+      "name": "comma without digits",
+      "path": "app/g.rb",
+      "patch": "@@ -1, +1 @@\n+a",
+      "expect_id": "17w8gop4tvs-lejt7tg82q"
+    },
+    {
+      "name": "non-bmp",
+      "path": "docs/\ud83c\udf89.md",
+      "patch": "@@ -1 +1 @@\n+\ud83c\udf89 done \u00fcn\u00efcode",
+      "expect_id": "9u0xxzgopj-2ce6k718331"
+    },
+    {
+      "name": "blob only",
+      "path": "app/new.rb",
+      "patch": null,
+      "blob": "whole file\ncontent",
+      "expect_id": "waqs4dtaim-g9nc1e83o8"
+    },
+    {
+      "name": "neither",
+      "path": "bin/empty",
+      "expect_id": "1zlt65rxom5-wvjl67o803"
+    },
+    {
+      "name": "empty patch beats blob",
+      "path": "app/f.rb",
+      "patch": "",
+      "blob": "x",
+      "expect_id": "zw6uc3k2pp-wvjl67o803"
+    },
+    {
+      "name": "lockfile",
+      "path": "Gemfile.lock",
+      "patch": "@@ -1 +1 @@\n-a\n+b",
+      "expect_id": "1v55ib2zjm3-1zirwc3dtct"
+    },
+    {
+      "name": "yarn lock",
+      "path": "yarn.lock",
+      "patch": "@@ -1 +1 @@\n-a\n+b",
+      "expect_id": "12h2xkg8loc-1zirwc3dtct"
+    }
+  ],
+  "generated": [
+    {
+      "path": "spec/cassettes/foo.yml",
+      "expect": true
+    },
+    {
+      "path": "spec/fixtures/vcr_cassettes/a.yml",
+      "expect": true
+    },
+    {
+      "path": "cassette/x.yml",
+      "expect": true
+    },
+    {
+      "path": "vcr/x.yml",
+      "expect": true
+    },
+    {
+      "path": "spec/vcr_x/y.yml",
+      "expect": true
+    },
+    {
+      "path": "Gemfile.lock",
+      "expect": true
+    },
+    {
+      "path": ".lock",
+      "expect": false
+    },
+    {
+      "path": "a/.lock",
+      "expect": false
+    },
+    {
+      "path": "yarn.lock",
+      "expect": true
+    },
+    {
+      "path": "Gemfile.lock.bak",
+      "expect": false
+    },
+    {
+      "path": "db/schema.rb",
+      "expect": true
+    },
+    {
+      "path": "app/db/schema.rb",
+      "expect": false
+    },
+    {
+      "path": "db/structure.sql",
+      "expect": true
+    },
+    {
+      "path": "db/schema.rbx",
+      "expect": false
+    },
+    {
+      "path": "x.min.js",
+      "expect": true
+    },
+    {
+      "path": "min.js",
+      "expect": false
+    },
+    {
+      "path": "cassettes.yml",
+      "expect": false
+    },
+    {
+      "path": "spec/cassettes",
+      "expect": false
+    },
+    {
+      "path": "app/models/user.rb",
+      "expect": false
+    }
+  ],
+  "prs": [
+    {
+      "name": "mixed",
+      "commits": [
+        {
+          "files": [
+            {
+              "path": "app/models/user.rb",
+              "patch": "@@ -1,3 +1,4 @@ class User\n line\n+added\n"
+            },
+            {
+              "path": "app/a.rb",
+              "patch": "@@ -1 +1 @@\n-a\n+b"
+            }
+          ]
+        },
+        {
+          "files": [
+            {
+              "path": "docs/\ud83c\udf89.md",
+              "patch": "@@ -1 +1 @@\n+\ud83c\udf89 done \u00fcn\u00efcode"
+            },
+            {
+              "path": "Gemfile.lock",
+              "patch": "@@ -1 +1 @@\n-a\n+b"
+            }
+          ]
+        },
+        {
+          "files": [
+            {
+              "path": "yarn.lock",
+              "patch": "@@ -1 +1 @@\n-a\n+b"
+            }
+          ]
+        },
+        {
+          "files": [
+            {
+              "path": "app/c.rb",
+              "patch": "@@ -1,2 +1,2 @@\r\n-a\r\n+b\r\n@@ -5 +5 @@\r\n c"
+            },
+            {
+              "path": "app/new.rb",
+              "patch": null,
+              "blob": "whole file\ncontent"
+            }
+          ]
+        }
+      ],
+      "viewed": [
+        "ul16txnjcg-npmwi0thps",
+        "qjv7ngwdkr-1zirwc3dtct",
+        "9u0xxzgopj-2ce6k718331",
+        "waqs4dtaim-g9nc1e83o8",
+        "zzz-zzz"
+      ],
+      "expect_commits": [
+        {
+          "seen": 2,
+          "total": 2
+        },
+        {
+          "seen": 1,
+          "total": 1
+        },
+        {
+          "seen": 0,
+          "total": 0
+        },
+        {
+          "seen": 1,
+          "total": 2
+        }
+      ],
+      "expect": {
+        "read": 2,
+        "total": 3
+      }
+    },
+    {
+      "name": "header moved after a rebase",
+      "commits": [
+        {
+          "files": [
+            {
+              "path": "app/models/user.rb",
+              "patch": "@@ -10,3 +12,4 @@ class User\n line\n+added\n"
+            }
+          ]
+        }
+      ],
+      "viewed": [
+        "ul16txnjcg-npmwi0thps"
+      ],
+      "expect_commits": [
+        {
+          "seen": 1,
+          "total": 1
+        }
+      ],
+      "expect": {
+        "read": 1,
+        "total": 1
+      }
+    },
+    {
+      "name": "nothing read",
+      "commits": [
+        {
+          "files": [
+            {
+              "path": "app/d.rb",
+              "patch": "+a\u2028@@ -3 +3 @@ tail"
+            },
+            {
+              "path": "bin/empty"
+            }
+          ]
+        }
+      ],
+      "viewed": [],
+      "expect_commits": [
+        {
+          "seen": 0,
+          "total": 2
+        }
+      ],
+      "expect": {
+        "read": 0,
+        "total": 1
+      }
+    },
+    {
+      "name": "no commits",
+      "commits": [],
+      "viewed": [
+        "ul16txnjcg-npmwi0thps"
+      ],
+      "expect_commits": [],
+      "expect": {
+        "read": 0,
+        "total": 0
+      }
+    }
+  ]
+}
