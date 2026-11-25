@@ -352,6 +352,10 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .askans .plain { flex: 1; min-width: 0; }
 .askmark { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 8px; background: var(--ask-bg); color: var(--ask-ink); }
 .asknote { margin: 0; padding: 0 16px 12px; font-size: 12.5px; }
+.askstarts { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 16px 12px; }
+.askstart { min-height: 32px; padding: 6px 12px; border: 1px solid color-mix(in srgb, var(--ask-ink) 40%, transparent); border-radius: 16px; background: var(--surface); font: 500 13px/18px var(--font-ui); color: var(--ask-ink); text-align: left; cursor: pointer; }
+.askstart:hover { background: var(--ask-bg); }
+.askstart:focus-visible { outline: 2px solid var(--ask-ink); outline-offset: 2px; }
 .askconv .asknote { padding: 0; align-self: flex-end; }
 .askacts { justify-content: flex-end; gap: 6px; }
 .askacts:empty { display: none; }
@@ -2451,7 +2455,9 @@ function askView(f) {
       ['sent', 'answered'].includes(current.status) ? h('button', { class: 'btn quiet small', onclick: () => { S.askOpen[f.id] = current.id; askThen(f, write(`threads/${current.id}`, { status: 'resolved' })); } }, 'Resolve') : null,
       current.status === 'resolved' ? h('button', { class: 'btn quiet small', onclick: () => askThen(f, write(`threads/${current.id}`, { status: 'answered' })) }, 'Reopen') : null) : null)
     : S.canEdit ? h('p', { class: 'asknote muted' }, "Claude reads this finding and its code at the finding's commit. Your questions stay with the finding.") : null;
-  return h('section', { class: 'card askcard' }, head, list, conversation,
+  const starters = !current && S.canEdit && f.ask_starters?.length ? h('div', { class: 'askstarts' },
+    f.ask_starters.map((text) => h('button', { class: 'askstart', type: 'button', onclick: () => { S.prefill[f.id] = text; render(); } }, text))) : null;
+  return h('section', { class: 'card askcard' }, head, list, starters, conversation,
     S.canEdit ? h('div', { class: 'askbox' }, h('label', { class: 'sr', for: `fq-${f.id}` }, 'Your question'), q, send) : null,
     S.canEdit && others ? h('p', { class: 'asknote muted' }, `Also sends ${others} other held question${others === 1 ? '' : 's'}`) : null);
 }

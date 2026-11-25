@@ -130,7 +130,7 @@ module GenerateReviewArtifact
       line_text = Anchor.line_at(blob, line)
       raise Refused, "#{finding['id']}: #{finding['file']}:#{line} does not exist at #{commit['sha'][0, 10]}" if line_text.nil?
 
-      finding.slice('id', 'label', 'tag', 'deferred_to', 'confidence', 'subject', 'explanation', 'impact', 'root_cause', 'root_cause_basis', 'behavior_claim', 'reproduction_steps', 'suggestion', 'suggestion_code', 'file', 'line', 'found_by', 'merged_from').merge(
+      finding.slice('id', 'label', 'tag', 'deferred_to', 'confidence', 'subject', 'explanation', 'impact', 'root_cause', 'root_cause_basis', 'behavior_claim', 'reproduction_steps', 'suggestion', 'suggestion_code', 'ask_starters', 'file', 'line', 'found_by', 'merged_from').merge(
         'commit' => commit['sha'], 'line_text' => line_text, 'source' => 'claude', 'author' => nil,
         'decision' => 'open', 'body' => '', 'claude_body' => nil, 'reason' => nil
       ).merge('line' => line).merge(old ? { 'rewritten' => true } : { 'line_basis' => 'commit' })

@@ -206,9 +206,25 @@ class BuildTest < Minitest::Test
     end
   end
 
+  def test_ask_starters_reach_the_finding_doc
+    source = doc('c1')
+    source['findings'][0]['ask_starters'] = ['Does this charge twice?', 'Which test covers it?']
+
+    assert_equal ['Does this charge twice?', 'Which test covers it?'], built(source)['ask_starters']
+  end
+
+  def test_ask_starters_must_be_one_to_three_short_questions
+    [[], ['a', 'b', 'c', 'd'], [''], [7], 'one', ['x' * 141]].each do |starters|
+      source = doc('c1')
+      source['findings'][0]['ask_starters'] = starters
+
+      assert_raises(Build::Refused, starters.inspect) { built(source) }
+    end
+  end
+
   def test_local_terms_in_the_fields_are_refused_and_the_pr_own_text_is_allowed
     {
-      'explanation' => 'secret-box', 'impact' => 'secret-box', 'reproduction_steps' => 'open secret-box', 'root_cause' => 'secret-box'
+      'explanation' => 'secret-box', 'impact' => 'secret-box', 'reproduction_steps' => 'open secret-box', 'root_cause' => 'secret-box', 'ask_starters' => ['Why secret-box?']
     }.each do |field, text|
       source = doc('c1')
       source['findings'][0].merge!('root_cause_basis' => 'traced', field => text)

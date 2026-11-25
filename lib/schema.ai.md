@@ -18,6 +18,7 @@ The findings file schema, the `discussion` alias, and the written-comment rule.
 | `pushes/log` | `sync` (every run) | when the PR head moved since the last recorded push, or on the first sync; display only: `pushes`, oldest first, each `n` (from 1), `head`, `before` (nil for the first), `at`, `kind` (opened\|push\|force_push), `source` (timeline\|seen), `commits` (`sha`, `title`, oldest first), `changes` (`sha`, `title`, `kind` new\|rewritten\|rebased\|unchanged, `from` the old sha or nil, `plus`/`minus` row counts, nil when a commit's files are gone); the rule is `pushes.ai.md` | no |
 | `pcommit/<sha>` | `sync` | the first time a commit version is seen that is in neither a stored `pcommit/` doc nor the page's `commits`/`rewritten_commits`; never rewritten: `sha`, `title`, `author`, `files` (`path`, `patch`) | no |
 | `root_cause`, `root_cause_basis` | the review | after the repros and the walk, `findings edit --root-cause-file --root-cause-basis` | no |
+| `ask_starters` | the review | `findings.json`: one to three questions, at most 140 characters each; build and round copy them, the page shows them as buttons that fill the Ask Claude box while the finding has no open conversation | no |
 | `suggestion`, `suggestion_code` | the review | `findings.json` | only `suggestion_code`, when the reviewer ticks the fix toggle |
 | `body` | the reviewer, on the page | any time | yes: the comment |
 | `reply_body` (assess docs) | the reviewer, on the page | after a round | yes: the reply |

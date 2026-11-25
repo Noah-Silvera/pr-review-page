@@ -7,7 +7,8 @@ module GenerateReviewArtifact
     EVENTS = %w[COMMENT APPROVE REQUEST_CHANGES].freeze
     ROOT_CAUSE_BASES = %w[proven traced hypothesis].freeze
     MARKER_BLOCKS = %w[repro fix].freeze
-    LEAK_FIELDS = %w[subject explanation impact reproduction_steps root_cause suggestion suggestion_code].freeze
+    LEAK_FIELDS = %w[subject explanation impact reproduction_steps root_cause suggestion suggestion_code ask_starters].freeze
+    STARTER_MAX = 140
 
     module_function
 
@@ -34,6 +35,11 @@ module GenerateReviewArtifact
         errors << "#{where}.impact is required" if !draft && finding['label'] != 'praise' && finding['impact'].to_s.strip.empty?
         errors << "#{where}.behavior_claim must be true or false" unless [true, false].include?(finding['behavior_claim'])
         errors << "#{where}.reproduction_steps must be a string" if finding.key?('reproduction_steps') && !finding['reproduction_steps'].is_a?(String)
+        if finding.key?('ask_starters')
+          starters = finding['ask_starters']
+          fine = starters.is_a?(Array) && (1..3).cover?(starters.size) && starters.all? { it.is_a?(String) && !it.strip.empty? && it.size <= STARTER_MAX }
+          errors << "#{where}.ask_starters must be 1 to 3 non-empty questions of at most #{STARTER_MAX} characters" unless fine
+        end
         errors.concat(root_cause_problems(finding, where))
         errors << "#{where}.line must be a positive integer" unless finding['line'].is_a?(Integer) && finding['line'].positive?
       end

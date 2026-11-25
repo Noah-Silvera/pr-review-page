@@ -84,7 +84,7 @@ module GenerateReviewArtifact
       raise Refused, errors.join("\n") if errors.any?
 
       Array(doc['findings']).map do |finding|
-        finding.slice('id', 'label', 'tag', 'deferred_to', 'confidence', 'subject', 'explanation', 'impact', 'root_cause', 'root_cause_basis', 'behavior_claim', 'reproduction_steps', 'suggestion', 'suggestion_code', 'file', 'line', 'commit', 'line_text', 'found_by', 'merged_from').merge(
+        finding.slice('id', 'label', 'tag', 'deferred_to', 'confidence', 'subject', 'explanation', 'impact', 'root_cause', 'root_cause_basis', 'behavior_claim', 'reproduction_steps', 'suggestion', 'suggestion_code', 'ask_starters', 'file', 'line', 'commit', 'line_text', 'found_by', 'merged_from').merge(
           'line_text' => finding['line_text'] || head_line(review, finding['file'], finding['line'])
         ).merge(
           'source' => 'claude', 'author' => nil, 'decision' => 'open', 'body' => '', 'claude_body' => nil, 'reason' => nil, 'round' => number

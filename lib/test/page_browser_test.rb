@@ -39,7 +39,8 @@ class PageBrowserTest < Minitest::Test
   FINDINGS = { 'pr' => { 'repo' => 'acme/shop', 'number' => 7 }, 'commits' => [],
                'findings' => [{ 'id' => 'f1', 'commit' => 'c1', 'label' => 'issue', 'tag' => 'blocking', 'confidence' => 'verified',
                                 'file' => 'app.rb', 'line' => 3, 'subject' => 'charges twice', 'explanation' => 'd', 'impact' => 'charges twice',
-                                'behavior_claim' => true, 'reproduction_steps' => '1. add two items' }] }.freeze
+                                'behavior_claim' => true, 'reproduction_steps' => '1. add two items',
+                                'ask_starters' => ['Does this charge twice?', 'Which test covers it?'] }] }.freeze
 
   def self.fixture
     @fixture ||= begin
@@ -91,6 +92,15 @@ class PageBrowserTest < Minitest::Test
     refute result['afterEscape']
     refute result['afterScrimClick']
     assert_equal({ 'scrim' => false, 'hash' => '#commit-1' }, result['afterRoute'])
+    assert_empty result['errors']
+  end
+
+  def test_a_starter_question_fills_the_ask_box_without_sending
+    result = run_scenario('starters')
+
+    assert_equal ['Does this charge twice?', 'Which test covers it?'], result['chips']
+    assert_equal ['Which test covers it?', 'fq-f1'], result.values_at('box', 'focused')
+    assert_equal 0, result['writes']
     assert_empty result['errors']
   end
 
