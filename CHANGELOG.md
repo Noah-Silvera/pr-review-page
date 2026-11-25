@@ -3,6 +3,21 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.21.0
+
+- Each commit row on the pull request page shows how many of its files you marked Viewed ("1/4"), and a teal "Read"
+  once all of them are. The commit page's Files heading says "You've viewed 1 of 4 counted", and each counted file ends
+  in an eye that turns solid teal once you mark it Viewed. Generated files (cassettes, lock files, `db/schema.rb`,
+  `db/structure.sql`, minified JavaScript) don't count. On a phone a commit row's finding marks and read count sit on a
+  second line under its title.
+- Ask Claude on selected lines sends the question and copies the prompt at once, and its thread reads as a
+  conversation with a box for a follow-up, the same as a question on a finding.
+- A commit whose remaining findings you finalized into your review gets its check and is no longer "Start here".
+- The cards in the diff have Dismiss, Park and Write under your own findings, and Reply, Resolve and Ask under GitHub
+  comments and the bots' findings.
+- The Code tab's header names the method and class around the cited line and which version of the file it shows.
+  "Ask about these lines" under the code starts a question that names the file, the lines and the commit.
+
 ## 0.20.0
 
 - You can comment on and ask Claude about a removed (red) line: its old line number is a button. The comment or question
