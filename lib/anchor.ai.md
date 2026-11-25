@@ -18,4 +18,4 @@ Docs without `line_basis` were built with a head line read in the commit's file,
 
 ## The replace repair
 
-`publish --replace` rewrites a legacy doc's `line`, `line_text` and `line_basis` from the fresh build when the commit is the same. Not repaired: dropped, finalized, GitHub-sourced, `line_set` (edited by `findings edit --line`), rewritten, and pending or posted on GitHub. A doc whose commit changed (reanchored earlier) is left alone.
+`publish --replace` rewrites a legacy doc's `line`, `line_text` and `line_basis` from the fresh build when the commit is the same. Not repaired: dropped, finalized, GitHub-sourced, `line_set` (edited by `findings edit --line`), rewritten, and pending or posted on GitHub. A doc whose commit changed (reanchored earlier) is left alone. A candidate published before build stored head line text (no commit, no `line_text`) gets `line_text` and `line_basis: 'head'` from the build, whether still ruled out or restored, but only when the build's doc at that id has the same file, line and subject, since `dropped-<n>` ids are positional.

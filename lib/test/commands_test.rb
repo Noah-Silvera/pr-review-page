@@ -414,6 +414,26 @@ class CommandsTest < Minitest::Test
     end
   end
 
+  CANDIDATE = { 'commit' => nil, 'line' => 62, 'line_text' => nil, 'decision' => 'dropped' }.freeze
+  FRESH_CANDIDATE = { 'commit' => nil, 'line' => 62, 'line_text' => 'this.pause();', 'line_basis' => 'head', 'decision' => 'dropped' }.freeze
+
+  def test_replace_gives_a_published_candidate_its_head_line_text
+    %w[dropped approved].each do |decision|
+      site, out = repair(existing: CANDIDATE.merge('decision' => decision), fresh: FRESH_CANDIDATE)
+      stored = site.doc(KEY, 'findings', 'f1')['data']
+
+      assert_equal ['this.pause();', 'head', decision], stored.values_at('line_text', 'line_basis', 'decision'), decision
+      assert_equal "f1: took the text of app.rb:62 from the PR head\nhttps://pages.fake/r/acme/shop/7/\n", out, decision
+    end
+  end
+
+  def test_replace_leaves_a_candidate_alone_when_the_build_has_another_one_at_its_id
+    site, out = repair(existing: CANDIDATE, fresh: FRESH_CANDIDATE.merge('line' => 9))
+
+    assert_equal 1, site.doc(KEY, 'findings', 'f1')['version']
+    assert_equal "https://pages.fake/r/acme/shop/7/\n", out
+  end
+
   def test_replace_retries_a_repair_that_hit_a_version_conflict
     site = seeded_site(**LEGACY)
     site.before_write = -> { site.touch(KEY, 'findings/f1', finding(**LEGACY)) }

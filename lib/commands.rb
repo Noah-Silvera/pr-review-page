@@ -132,6 +132,12 @@ module GenerateReviewArtifact
 
         fresh = op['data']
         old = doc['data']
+        if fresh['line_basis'] == 'head'
+          next unless old['commit'].nil? && old['line_text'].nil? && old.values_at('file', 'line', 'subject') == fresh.values_at('file', 'line', 'subject')
+
+          next [{ 'op' => 'update', 'collection' => 'findings', 'id' => op['id'], 'data' => fresh.slice('line_text', 'line_basis'), 'if_version' => doc['version'] },
+                "#{op['id']}: took the text of #{old['file']}:#{old['line']} from the PR head"]
+        end
         next if fresh['line_basis'] != 'commit' || fresh['commit'] != old['commit']
         next if old['decision'] == 'dropped' || old['finalized'] || old['source'] == 'github' || old['line_set']
         next if %w[pending posted].include?(docs["gh/#{op['id']}"]&.dig('data', 'state'))
