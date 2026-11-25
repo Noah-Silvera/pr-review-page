@@ -3,6 +3,14 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.23.0
+
+- On a commit page, the Files heading has a button that marks the rest of the commit's files viewed in one tap ("Mark
+  the other 3 viewed", or "Mark all 7 viewed" when none are). Generated files stay out of it, as they stay out of the count.
+- The commit page ends in a tile bar like a finding's. Its teal Mark read tile marks every counted file viewed; once
+  they are, it reads Read, and tapping it marks them unviewed again. Beside it is Next commit (Your review on the last
+  commit), or Read the diff on a phone.
+
 ## 0.22.0
 
 - Ask Claude offers up to three starter questions the review wrote for each finding. Tapping one fills the box and
