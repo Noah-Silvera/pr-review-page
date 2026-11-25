@@ -7,7 +7,7 @@ class PagePanelTest < Minitest::Test
   REF = 'https://github.com/acme/shop/blob/abc1234/app/x.rb#L10-L12'.freeze
 
   def extract
-    functions = %w[refFor codeWindow].map do |name|
+    functions = %w[refFor codeWindow symbolAt refWhere linesAsk].map do |name|
       PAGE[/^function #{name}\(.*?^}$/m] or flunk "function #{name}( not found at the start of a line"
     end
     functions.join("\n")
@@ -55,5 +55,62 @@ class PagePanelTest < Minitest::Test
   def test_code_links_open_the_code_tab_through_one_delegated_handler
     assert PAGE.include?(".plain a[href*=\"/blob/\"]"), ".plain a[href*=\"/blob/\"]"
     assert PAGE.include?("showCode(a.getAttribute('href'))"), "showCode(a.getAttribute('href'))"
+  end
+
+  RUBY = <<~RUBY.freeze
+    module Shop
+      class ContentService
+        LIMIT = 3
+
+        def cached_document(id)
+          result = build(id)
+
+          result.document
+        end
+
+        def self.clear
+          cache.clear
+        end
+      end
+    end
+  RUBY
+
+  def test_the_symbol_is_the_method_and_its_class_around_the_line
+    assert_equal 'ContentService#cached_document', node("symbolAt(#{RUBY.to_json}, 6)")
+    assert_equal 'ContentService#cached_document', node("symbolAt(#{RUBY.to_json}, 7)")
+    assert_equal 'ContentService#cached_document', node("symbolAt(#{RUBY.to_json}, 5)")
+    assert_equal 'ContentService.clear', node("symbolAt(#{RUBY.to_json}, 12)")
+    assert_equal 'ContentService', node("symbolAt(#{RUBY.to_json}, 3)")
+    assert_equal 'ContentService', node("symbolAt(#{RUBY.to_json}, 2)")
+    assert_equal 'Shop', node("symbolAt(#{RUBY.to_json}, 1)")
+  end
+
+  def test_a_javascript_function_names_itself_and_plain_text_has_no_symbol
+    js = "import x from 'y';\n\nexport function render(a) {\n  return a;\n}\nconst pick = (b) => {\n  return b;\n};\n"
+    assert_equal 'render', node("symbolAt(#{js.to_json}, 4)")
+    assert_equal 'pick', node("symbolAt(#{js.to_json}, 7)")
+    assert_nil node("symbolAt(#{js.to_json}, 1)")
+    assert_nil node("symbolAt('just\\ntext', 2)")
+  end
+
+  def test_the_code_says_where_it_was_read
+    shas = %w[aaaaaaaaaa1111 bbbbbbbbbb2222 cccccccccc3333]
+    assert_equal 'at PR head', node("refWhere('cccccccccc', 'cccccccccc3333', #{shas.to_json})")
+    assert_equal 'at commit 2', node("refWhere('bbbbbbbbbb2222', 'cccccccccc3333', #{shas.to_json})")
+    assert_equal 'at 1234567890', node("refWhere('1234567890abc', 'cccccccccc3333', #{shas.to_json})")
+  end
+
+  def test_asking_about_the_lines_names_the_file_lines_and_commit
+    assert_equal 'About app/x.rb:10–12 at abc1234: ', node("linesAsk({ path: 'app/x.rb', sha: 'abc1234', start: 10, end: 12 })")
+    assert_equal 'About app/x.rb:10 at abc1234: ', node("linesAsk({ path: 'app/x.rb', sha: 'abc1234', start: 10, end: 10 })")
+    assert_equal 'About app/x.rb at abc1234: ', node("linesAsk({ path: 'app/x.rb', sha: 'abc1234', start: null, end: null })")
+  end
+
+  def test_the_code_tab_header_and_ask_button_are_wired
+    view = PAGE[/^function codeView\(.*?^}$/m]
+    assert_includes view, 'symbolAt(text, ref.start)'
+    assert_includes view, "refWhere(ref.sha, pr().head_sha, (S.data.commits || []).map((c) => c.sha))"
+    assert_includes view, "'Ask about these lines'"
+    assert_includes PAGE, 'codeView(S.codeRef, f)'
   end
 end

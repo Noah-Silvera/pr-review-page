@@ -382,6 +382,12 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .code-card { overflow: hidden; }
 .code-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
 .code-head .row > a { display: inline-block; line-height: 24px; }
+.code-id { flex: 1 1 100%; min-width: 0; display: grid; gap: 2px; }
+.code-sym { font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.code-at { display: flex; min-width: 0; font-size: 12px; color: var(--muted); }
+.code-at .pathcut { flex: 0 1 auto; font-size: 12px; font-weight: 400; }
+.code-at > span:last-child { flex: none; white-space: pre; }
+.code-foot { display: flex; padding: 10px 16px; border-top: 1px solid var(--line); }
 .code-scroll { overflow-x: auto; padding: 4px 0; }
 .code-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .code-scroll table { border-collapse: collapse; min-width: 100%; font: 400 13px/24px var(--font-code); }
@@ -1883,24 +1889,60 @@ function codeWindow(text, start, end, around) {
   const from = start == null ? 1 : Math.max(1, start - around), to = start == null ? lines.length : Math.min(lines.length, end + around);
   return lines.slice(from - 1, to).map((t, i) => ({ n: from + i, text: t, mark: start != null && from + i >= start && from + i <= end }));
 }
-function codeView(href) {
+function symbolAt(text, line) {
+  const lines = String(text).split('\n');
+  const indent = (t) => /^\s*/.exec(t)[0].length;
+  let i = Math.min(Math.max(line || 1, 1), lines.length) - 1;
+  while (i < lines.length - 1 && !lines[i].trim()) i += 1;
+  let depth = Infinity, method = null;
+  for (let j = i; j >= 0; j -= 1) {
+    const t = lines[j];
+    if (!t.trim() || (j < i && indent(t) >= depth)) continue;
+    depth = indent(t);
+    const owner = /^\s*(?:class|module)\s+([\w:]+)/.exec(t);
+    if (owner) return method ? `${owner[1]}${method}` : owner[1];
+    if (method) continue;
+    const def = /^\s*def\s+(self\.)?([^\s(;]+)/.exec(t);
+    if (def) { method = `${def[1] ? '.' : '#'}${def[2]}`; continue; }
+    const fn = /^\s*(?:export\s+)?(?:async\s+)?function\s*\*?\s*([\w$]+)/.exec(t) || /^\s*(?:export\s+)?(?:const|let|var)\s+([\w$]+)\s*=\s*(?:async\s+)?(?:\([^)]*\)|[\w$]+)\s*=>/.exec(t);
+    if (fn) return fn[1];
+  }
+  return method ? method.slice(1) : null;
+}
+function refWhere(sha, head, shas) {
+  const same = (a) => !!a && !!sha && (a.startsWith(sha) || sha.startsWith(a));
+  if (same(head)) return 'at PR head';
+  const i = shas.findIndex(same);
+  return i >= 0 ? `at commit ${i + 1}` : `at ${String(sha).slice(0, 10)}`;
+}
+function linesAsk(ref) {
+  const lines = ref.start == null ? '' : `:${ref.start}${ref.end !== ref.start ? `–${ref.end}` : ''}`;
+  return `About ${ref.path}${lines} at ${String(ref.sha).slice(0, 10)}: `;
+}
+function codeView(href, f) {
   const ref = refFor(href), text = ref && S.data.blobs?.[ref.blob];
   if (text == null) return h('p', { class: 'muted pad', style: 'margin: 0' }, 'Open a code link in the finding to read it here.');
   const whole = S.codeWhole || ref.start == null;
   const spot = ref.start == null ? ref.path : `${ref.path} : ${ref.start}${ref.end !== ref.start ? `–${ref.end}` : ''}`;
+  const sym = symbolAt(text, ref.start);
+  const where = refWhere(ref.sha, pr().head_sha, (S.data.commits || []).map((c) => c.sha));
   const size = (on, label) => h('button', { type: 'button', 'aria-pressed': String(whole === on), onclick: () => { S.codeWhole = on; render(); } }, label);
+  const ask = () => { S.prefill = { ...S.prefill, [f.id]: linesAsk(ref) }; S.askOpen[f.id] = 'new'; showAsk(f); };
   return h('section', { class: 'card code-card' },
     h('div', { class: 'code-head' },
-      h('span', { class: 'pathcut mono', title: spot, style: 'flex-basis: 100%' }, h('bdi', {}, spot)),
+      h('div', { class: 'code-id' },
+        sym ? h('span', { class: 'mono code-sym' }, sym) : null,
+        h('span', { class: 'code-at' }, h('span', { class: 'pathcut', title: spot }, h('bdi', {}, ref.path)), h('span', {}, ` · ${where}`))),
       h('div', { class: 'row', style: 'gap: 4px 14px; font-size: 13px' },
         ref.start == null ? null : h('div', { class: 'tabs', role: 'group', 'aria-label': 'How much of the file' }, size(false, 'Around the reference'), size(true, 'Whole file')),
         h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, 'GitHub ↗'))),
     h('div', { class: 'code-scroll', tabindex: '0', role: 'region', 'aria-label': spot }, h('table', {}, h('tbody', {},
       codeWindow(text, ref.start, ref.end, whole ? Infinity : 12).map((r) => h('tr', { class: r.mark ? 'focus' : '' },
         h('td', { class: 'ln' }, h('span', { style: 'padding: 0 10px 0 12px' }, r.n)),
-        h('td', { class: 'src' }, r.text)))))));
+        h('td', { class: 'src' }, r.text)))))),
+    f && S.canEdit ? h('div', { class: 'code-foot' }, h('button', { class: 'btn ask small', type: 'button', onclick: ask }, svgIcon('ask', 14), 'Ask about these lines')) : null);
 }
-function sidePanel(code, ask, repro, mode) {
+function sidePanel(code, ask, repro, mode, f) {
   const tab = PANEL_TABS.includes(S.rtab) ? S.rtab : 'diff';
   const pick = (key) => { S.rtab = key; if (key === 'diff') centered = null; render(); document.getElementById(`ptab-${key}`)?.focus(); };
   const keys = (e) => {
@@ -1912,7 +1954,7 @@ function sidePanel(code, ask, repro, mode) {
   const tabBtn = (key, icon, label) => h('button', { class: 'ptab', type: 'button', role: 'tab', id: `ptab-${key}`, 'aria-selected': String(tab === key), 'aria-controls': 'ptab-panel',
     tabindex: tab === key ? '0' : '-1', onclick: () => pick(key), onkeydown: keys }, svgIcon(icon, 14), label);
   const empty = (text) => h('p', { class: 'muted pad', style: 'margin: 0' }, text);
-  const body = { diff: () => code?.() || empty('This finding is not on a line of code.'), code: () => codeView(S.codeRef),
+  const body = { diff: () => code?.() || empty('This finding is not on a line of code.'), code: () => codeView(S.codeRef, f),
     repro: () => repro || empty('Nothing to reproduce on this finding.'), ask: () => ask || empty('No questions on this finding.') }[tab]();
   return h(mode === 'dock' ? 'div' : 'section', { class: `rpanel${mode === 'dock' ? '' : ' inl'}`, id: 'f-panel' },
     h('div', { class: 'ptabs' },
@@ -2039,7 +2081,7 @@ function findingView(id) {
   const repro = mode === 'phone' || f.source === 'github' ? null : h('div', { class: 'stack pad' }, evidence());
   const linked = [explanation, f.suggestion, f.impact, f.reproduction_steps, f.root_cause].map((t) => String(t || ''));
   const hasRef = Object.keys(S.data?.refs || {}).some((u) => linked.some((t) => t.includes(u)));
-  const docked = mode !== 'phone' && (code || ask || repro || hasRef) ? sidePanel(code, ask, repro, mode) : null;
+  const docked = mode !== 'phone' && (code || ask || repro || hasRef) ? sidePanel(code, ask, repro, mode, f) : null;
   if (mode === 'dock') rightPanel = docked;
   const inline = mode === 'inline' ? docked : null;
   const flowCode = mode === 'phone' && code ? code(true) : null;
