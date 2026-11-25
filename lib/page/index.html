@@ -2148,7 +2148,7 @@ function findingView(id) {
       prev: prev || { label: 'Previous finding' }, next: next || { label: 'Next finding' } }
     : { title: `${ext ? 'External finding' : 'Finding'}${walk ? ` ${walk.n} of ${walk.of}` : ''}`, sub: [homeHref ? (homeIndex >= 0 ? `commit ${homeIndex + 1}` : short(home)) : null, fileAt].filter(Boolean).join(' · '),
       back: homeHref ? { href: homeHref, label: 'the commit' } : REVIEW_BACK, nav: 'Findings in this commit',
-      prev: prev || { label: 'Previous finding' }, next: next || { label: 'Next finding' },
+      ...(ext && mode === 'phone' ? {} : { prev: prev || { label: 'Previous finding' }, next: next || { label: 'Next finding' } }),
       out: ext && (S.gh[f.id]?.url || f.url) ? { href: S.gh[f.id]?.url || f.url, label: 'GitHub' } : null });
   const thread = onGithub ? postedThread(f) : ghReplies(id);
   const asks = onGithub ? [] : [reproAsks(f)];

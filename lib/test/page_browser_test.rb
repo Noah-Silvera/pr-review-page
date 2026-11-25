@@ -50,6 +50,9 @@ class PageBrowserTest < Minitest::Test
       data = JSON.generate(built['review_data'])
       docs = built['docs'].map { |key, doc| { 'collection' => key.split('/', 2)[0], 'id' => key.split('/', 2)[1], 'data' => doc, 'version' => 1 } }
       docs.find { it['id'] == 'f1' }['data']['body'] = 'This charges the card twice.'
+      docs << { 'collection' => 'findings', 'id' => 'gh-9', 'version' => 1,
+                'data' => { 'id' => 'gh-9', 'source' => 'github', 'author' => 'ann', 'label' => 'comment', 'subject' => 'why b?', 'explanation' => '',
+                            'file' => 'app.rb', 'line' => 2, 'commit' => 'c1', 'decision' => 'open', 'body' => 'why b?', 'url' => 'https://github.example/c/9' } }
       File.write(File.join(dir, 'index.html'), GenerateReviewArtifact::Commands.render_page(JSON.parse(data)))
       File.write(File.join(dir, 'review-data.json'), data)
       File.write(File.join(dir, 'docs.json'), JSON.generate(docs))
@@ -120,6 +123,15 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['dock']
     assert_empty result['inline']
     assert_equal ['topbar Previous commit', 'topbar Next commit'], result['phone']
+    assert_empty result['errors']
+  end
+
+  def test_an_external_finding_on_a_phone_shows_github_and_no_arrows
+    result = run_scenario('externalBar')
+
+    assert_equal({ 'arrows' => [], 'out' => 'https://github.example/c/9' }, result['phoneExternal'])
+    assert_equal ['Back to the commit', 'Next finding'], result['phoneOwn']
+    assert_equal ['Previous finding', 'Next finding'], result['wideExternal']
     assert_empty result['errors']
   end
 
