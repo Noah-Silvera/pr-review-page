@@ -326,6 +326,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .pb-a[aria-disabled="true"]:hover { background: transparent; }
 .tb-ph .tb-t1 { font-size: 14px; }
 .tb-ph .tb-gh { height: 32px; padding: 0 10px; font-size: 12.5px; }
+.tb-rvp { width: auto; min-width: 40px; gap: 4px; padding: 0 8px; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tb-rvp[aria-current] { color: var(--fg); background: var(--chip); }
 .btn.ask { background: var(--purple); border-color: var(--purple); color: var(--on-accent); }
 .thread { margin: 6px 16px 10px; padding: 10px 12px; border: 1px solid var(--line); border-left: 3px solid var(--purple); border-radius: 8px; background: var(--surface); display: flex; flex-direction: column; gap: 8px; font: 400 13px/1.5 var(--font-ui); white-space: normal; color: var(--fg); }
 .thread.conv { padding: 0; gap: 0; border-left: 1px solid var(--line); border-radius: 12px; }
@@ -3316,7 +3318,9 @@ function topBar() {
       h('a', { class: 'icbtn', href: ph.back.href, title: `Back to ${ph.back.label}`, 'aria-label': `Back to ${ph.back.label}` }, svgIcon('back', 18)),
       h('div', { class: 'tb-t' }, h('div', { class: 'tb-t1' }, ph.title), ph.sub ? h('div', { class: 'tb-t2' }, ph.sub) : null),
       panelMode() === 'phone' ? barArrows(ph) : null,
-      ph.out ? h('a', { class: 'tb-gh', href: ph.out.href, target: '_blank', rel: 'noopener' }, `${ph.out.label} ↗`) : null));
+      ph.out ? h('a', { class: 'tb-gh', href: ph.out.href, target: '_blank', rel: 'noopener' }, `${ph.out.label} ↗`) : null,
+      h('a', { class: 'icbtn tb-rvp', href: '#review', 'aria-current': review['aria-current'], 'aria-label': mine.length ? `Your review, ${done} of ${mine.length} decided` : 'Your review' },
+        svgIcon('single', 18), mine.length ? h('span', { 'aria-hidden': 'true' }, `${done}/${mine.length}`) : null)));
 }
 
 function render() {

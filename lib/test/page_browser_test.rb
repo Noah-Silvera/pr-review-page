@@ -135,6 +135,15 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_the_phone_bar_links_your_review_with_the_decided_count
+    result = run_scenario('phoneReview')
+
+    assert_equal({ 'label' => 'Your review, 0 of 1 decided', 'text' => '0/1', 'href' => '#review', 'current' => nil, 'tall' => true, 'inside' => true }, result['onFinding'])
+    assert_equal 'Your review, 1 of 1 decided', result['afterDecision']
+    assert_equal 'page', result['onReview']
+    assert_empty result['errors']
+  end
+
   def test_the_tile_bar_writes_each_decision_and_swaps_its_tiles
     result = run_scenario('tiles')
 
