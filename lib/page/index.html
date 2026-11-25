@@ -254,6 +254,8 @@ button.ccard-open .ccard-title { color: var(--accent); }
 .pr-n.done { background: var(--final-ink); border-color: var(--final-ink); color: var(--final-bg); }
 .pr-done { color: var(--muted); }
 .pr-start { font-size: 12px; font-weight: 600; color: var(--accent); }
+.pr-row .pr-line2 { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 8px; margin-top: 4px; }
+.pr-row.two { align-items: flex-start; }
 .ychip { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 24px; box-sizing: border-box; padding: 0 9px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .ychip.part { color: var(--you); border-color: color-mix(in srgb, var(--you) 45%, transparent); }
 .ychip.full { color: var(--on-you); background: var(--you); border-color: var(--you); }
@@ -2920,6 +2922,7 @@ function reviewView() {
   const items = (i) => sideComments().get(i) || [];
   const settled = (x) => x.state === 'done' || x.lock;
   const startAt = S.data.commits.findIndex((c, i) => items(i).some((x) => !settled(x)));
+  const phone = panelMode() === 'phone';
   const commitRows = S.data.commits.map((c, i) => {
     const its = items(i);
     const done = its.length > 0 && its.every(settled);
@@ -2928,11 +2931,12 @@ function reviewView() {
     const all = read && read.seen === read.total;
     const chip = read?.total ? h('span', { class: `ychip${all ? ' full' : read.seen ? ' part' : ''}` }, svgIcon('eye', 13),
       all ? 'Read' : `${read.seen}/${read.total}`, h('span', { class: 'sr' }, all ? ', every file viewed' : ' files viewed')) : null;
-    return h('a', { class: 'ov-row pr-row', href: `#commit-${i + 1}` },
+    const dots = ds.length ? h('span', { class: 'ov-dots', 'aria-hidden': 'true' }, ds.map(kindMark)) : null;
+    const line2 = phone && (dots || chip) ? h('span', { class: 'pr-line2' }, dots, chip) : null;
+    return h('a', { class: `ov-row pr-row${line2 ? ' two' : ''}`, href: `#commit-${i + 1}` },
       done ? h('span', { class: 'pr-n done', 'aria-label': 'All handled' }, svgIcon('check', 14)) : h('span', { class: `pr-n${i === startAt ? ' start' : ''}` }, String(i + 1)),
-      h('span', { class: 'ov-main' }, h('span', { class: `ov-t${done ? ' pr-done' : ''}` }, c.title), i === startAt ? h('span', { class: 'pr-start' }, 'Start here') : null),
-      ds.length ? h('span', { class: 'ov-dots', 'aria-hidden': 'true' }, ds.map(kindMark)) : null,
-      chip, chev());
+      h('span', { class: 'ov-main' }, h('span', { class: `ov-t${done ? ' pr-done' : ''}` }, c.title), i === startAt ? h('span', { class: 'pr-start' }, 'Start here') : null, line2),
+      phone ? null : dots, phone ? null : chip, chev());
   });
   const pushes = pushList();
   const checkCount = toCheckCount();
