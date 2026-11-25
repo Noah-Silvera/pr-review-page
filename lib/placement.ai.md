@@ -4,7 +4,7 @@ Says where the code of an item left on a force-pushed-away commit lives now, as 
 
 ## The rule
 
-Items: findings (not dropped; posted, pending and GitHub-sourced ones too) and threads (not resolved) whose commit is not in `data['commits']`. Their line text is the finding's `line_text`, else the old commit's blob at `line`; a thread's is the old blob at `anchor.start`.
+Items: findings (not dropped; posted, pending and GitHub-sourced ones too) and threads (not resolved) whose commit is not in `data['commits']`, except those on a removed line (`side: LEFT`): their line numbers are lines of the old file, so relocating them by text in a current commit would put them on an unrelated line, and they show as outdated instead. Their line text is the finding's `line_text`, else the old commit's blob at `line`; a thread's is the old blob at `anchor.start`.
 
 1. `Rewritten.pairs` pairs the old commit with a current one.
 2. Paired and the paired commit's file holds the text (`Anchor.relocate`): `how: paired`, that commit and line.

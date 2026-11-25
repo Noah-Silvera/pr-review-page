@@ -207,4 +207,14 @@ class SchemaTest < Minitest::Test
   def test_a_block_with_a_different_id_at_the_end_is_not_removed
     assert written?("<!-- repro:start f1 -->\nx\n<!-- repro:end f2 -->")
   end
+  def test_removed_lines_maps_old_line_numbers_to_their_text
+    patch = "@@ -3,4 +3,3 @@\n c3\n-old4\n-old5\n+new4\n c6\n@@ -20,2 +19,2 @@\n-old20\n+new19\n c21"
+
+    assert_equal({ 4 => 'old4', 5 => 'old5', 20 => 'old20' }, GenerateReviewArtifact::Anchor.removed_lines(patch))
+  end
+
+  def test_removed_lines_of_a_patch_without_removals_is_empty
+    assert_empty GenerateReviewArtifact::Anchor.removed_lines("@@ -1,2 +1,3 @@\n a\n+b\n c")
+  end
+
 end

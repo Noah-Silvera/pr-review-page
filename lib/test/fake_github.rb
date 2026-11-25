@@ -44,7 +44,7 @@ class FakeGitHub
       input = variables[:input]
       id = (@next_id += 1)
       @comments << { 'id' => "N#{id}", 'databaseId' => id, 'path' => input[:path], 'line' => input[:line], 'body' => input[:body],
-                     'review' => input[:pullRequestReviewId], 'state' => 'PENDING', 'author' => @viewer, 'commit' => @head }
+                     'review' => input[:pullRequestReviewId], 'state' => 'PENDING', 'author' => @viewer, 'commit' => @head, 'side' => input[:side] }
       { 'addPullRequestReviewThread' => { 'thread' => { 'comments' => { 'nodes' => [{ 'databaseId' => id }] } } } }
     when 'addPullRequestReviewThreadReply'
       id = (@next_id += 1)
@@ -78,7 +78,7 @@ class FakeGitHub
     @calls << ['rest', method, body]
     id = (@next_id += 1)
     @comments << { 'id' => "N#{id}", 'databaseId' => id, 'path' => body[:path], 'line' => body[:line], 'body' => body[:body],
-                   'review' => "R#{id}", 'state' => 'COMMENTED', 'author' => @viewer, 'commit' => @head }
+                   'review' => "R#{id}", 'state' => 'COMMENTED', 'author' => @viewer, 'commit' => @head, 'side' => body[:side] }
     { 'id' => id }
   end
 
@@ -128,7 +128,7 @@ class FakeGitHub
       reviews << { 'id' => @pending_review, 'state' => 'PENDING', 'author' => { 'login' => @viewer }, 'comments' => { 'nodes' => [] } }
     end
     threads = @comments.reject { it['reply_to'] }.map do |c|
-      { 'id' => "PRRT_#{c['databaseId']}", 'isResolved' => @resolved.include?("PRRT_#{c['databaseId']}"), 'comments' => { 'nodes' => [{ 'databaseId' => c['databaseId'] }] } }
+      { 'id' => "PRRT_#{c['databaseId']}", 'isResolved' => @resolved.include?("PRRT_#{c['databaseId']}"), 'diffSide' => c['side'] || 'RIGHT', 'comments' => { 'nodes' => [{ 'databaseId' => c['databaseId'] }] } }
     end
     { 'viewer' => { 'login' => @viewer },
       'repository' => { 'pullRequest' => { 'id' => 'PR1', 'state' => 'OPEN', 'headRefOid' => @head, 'reviews' => { 'nodes' => reviews },

@@ -291,4 +291,12 @@ class FindingsReanchorTest < Minitest::Test
   def test_key_is_required
     assert_raises(Refused) { Reanchor.run([], site: @site) }
   end
+  def test_a_finding_on_a_removed_line_is_left_where_it_is
+    seed('f1', side: 'LEFT')
+    output = reanchor
+
+    assert_match(/f1.*on a removed line/, output)
+    assert_equal [OLD, 3], stored('f1').values_at('commit', 'line')
+  end
+
 end

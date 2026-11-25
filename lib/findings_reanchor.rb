@@ -111,6 +111,7 @@ module GenerateReviewArtifact
       elsif finding['finalized'] then 'finalized'
       elsif link && (link['state'] == 'pending' || (link['state'] == 'posted' && finding['source'] != 'github')) then "#{link['state']} on GitHub"
       elsif finding['file'].nil? || finding['line'].nil? then 'no file or line'
+      elsif finding['side'] == 'LEFT' then 'on a removed line'
       elsif data['commits'].any? { it['sha'] == finding['commit'] } then 'already on a current commit'
       end
     end

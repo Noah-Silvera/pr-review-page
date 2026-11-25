@@ -38,7 +38,7 @@ module GenerateReviewArtifact
 
     def finding_item(data, doc)
       finding = doc['data']
-      return if finding['decision'] == 'dropped' || finding['file'].nil? || finding['line'].nil?
+      return if finding['decision'] == 'dropped' || finding['file'].nil? || finding['line'].nil? || finding['side'] == 'LEFT'
 
       text = finding['line_text'] || Anchor.line_at(Rewritten.known_text(data, finding['commit'], finding['file']), finding['line'])
       Item.new('findings', doc['id'], finding['commit'], finding['file'], finding['line'], text)
@@ -47,7 +47,7 @@ module GenerateReviewArtifact
     def thread_item(data, doc)
       thread = doc['data']
       anchor = thread['anchor']
-      return if thread['status'] == 'resolved' || anchor.nil? || anchor['path'].nil? || anchor['start'].nil?
+      return if thread['status'] == 'resolved' || anchor.nil? || anchor['path'].nil? || anchor['start'].nil? || anchor['side'] == 'LEFT'
 
       Item.new('threads', doc['id'], anchor['commit'], anchor['path'], anchor['start'], Anchor.line_at(Rewritten.known_text(data, anchor['commit'], anchor['path']), anchor['start']))
     end

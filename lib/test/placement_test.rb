@@ -96,4 +96,17 @@ class PlacementTest < Minitest::Test
 
     assert_equal [C2, 4], placed['place/findings_f1'].values_at('commit', 'line')
   end
+  def test_a_finding_on_a_removed_line_is_not_placed_by_its_text
+    placed, lines = place([finding('f1', line: 3, line_text: 'target', side: 'LEFT')])
+
+    assert_empty placed
+    assert_empty lines
+  end
+
+  def test_a_question_on_a_removed_line_is_not_placed_by_its_text
+    placed, = place([thread('q1', side: 'LEFT')])
+
+    assert_empty placed
+  end
+
 end

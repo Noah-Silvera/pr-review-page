@@ -12,6 +12,10 @@ Only the rules for what reaches GitHub in public and the finalize state sync wri
 
 When sync matches the reviewer's own pending GitHub comment to a finding, it sets `approved` and also `finalized` / `finalized_at`, as the page's Finalize does. When that comment goes away (the review was discarded, or the reviewer deleted it), the finding is unlocked again, so nothing out of the review stays locked. Comments matched before this rule stay linked and are never matched again, so they keep `finalized` unset.
 
+## Removed lines
+
+A finding with `side: LEFT` is on a line the commit removed: its `line` is a line of the commit's parent version and `line_text` is the removed text. GitHub takes a comment on a removed line only as `side: LEFT` with a line of the pull request's base file that its net diff removes, so `anchor_for` finds that line in `state['removed']` (each file's `Anchor.removed_lines`): the finding's own number when that line has the same text, else the one removed line with that text. Several identical removed lines, or none (a later commit restored or changed it), is a problem and no action, never a guess. The action carries `side: 'LEFT'` (so it is part of the confirm hash), `add_to_review` and `post_single` send it, and the preview says "(removed line)". The thread's `diffSide` is read so a pending LEFT comment matches only a LEFT finding; imported GitHub comments are still read as new-file lines.
+
 ## Why
 
 - The reviewer decides whether a finding without a reproduction posts: the page's Post review prompt names those ids and is the reviewer's go. The exact-set rule keeps that decision tied to the findings she saw.

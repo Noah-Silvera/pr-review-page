@@ -22,7 +22,7 @@ module GenerateReviewArtifact
           reviews(first:100){nodes{id databaseId state body url submittedAt author{login}
             comments(first:100){nodes{id databaseId path line originalLine body url subjectType createdAt
               replyTo{databaseId} author{login __typename} commit{oid} originalCommit{oid}}}}}
-          reviewThreads(first:100){nodes{id isResolved comments(first:1){nodes{databaseId}}}}}}}
+          reviewThreads(first:100){nodes{id isResolved diffSide comments(first:1){nodes{databaseId}}}}}}}
     GRAPHQL
 
     def self.default_publisher(store)
@@ -87,10 +87,11 @@ module GenerateReviewArtifact
       data = @github.graphql(READ_QUERY, owner: @github.owner, name: @github.name, number: pr['number'])
       pull = data['repository']['pullRequest']
       viewer = data['viewer']['login']
+      sides = pull['reviewThreads']['nodes'].to_h { [it.dig('comments', 'nodes', 0, 'databaseId'), it['diffSide']] }
       comments = pull['reviews']['nodes'].flat_map do |review|
         review['comments']['nodes'].map do |c|
           {
-            'node_id' => c['id'], 'id' => c['databaseId'], 'path' => c['path'], 'line' => c['line'] || c['originalLine'],
+            'node_id' => c['id'], 'id' => c['databaseId'], 'path' => c['path'], 'line' => c['line'] || c['originalLine'], 'side' => sides[c['databaseId']],
             'outdated' => c['line'].nil?, 'body' => c['body'], 'url' => c['url'], 'subject_type' => c['subjectType'],
             'reply_to' => c.dig('replyTo', 'databaseId'), 'author' => c.dig('author', 'login'), 'author_bot' => c.dig('author', '__typename') == 'Bot',
             'commit' => c.dig('commit', 'oid') || c.dig('originalCommit', 'oid'), 'created_at' => c['createdAt'],
@@ -99,11 +100,13 @@ module GenerateReviewArtifact
         end
       end
       pending = pull['reviews']['nodes'].find { it['state'] == 'PENDING' && it.dig('author', 'login') == viewer }
-      files = @github.rest_all("pulls/#{pr['number']}/files").to_h { [it['filename'], Anchor.right_lines(it['patch'])] }
+      pull_files = @github.rest_all("pulls/#{pr['number']}/files")
+      files = pull_files.to_h { [it['filename'], Anchor.right_lines(it['patch'])] }
+      removed = pull_files.to_h { [it['filename'], Anchor.removed_lines(it['patch'])] }
       {
         'review_ids' => pull['reviews']['nodes'].map { it['id'] },
         'pr_id' => pull['id'], 'pr_state' => pull['state'], 'head_sha' => pull['headRefOid'], 'viewer' => viewer,
-        'comments' => comments, 'files' => files,
+        'comments' => comments, 'files' => files, 'removed' => removed,
         'thread_by_root' => pull['reviewThreads']['nodes'].to_h { [it.dig('comments', 'nodes', 0, 'databaseId'), it['id']] },
         'resolved_threads' => pull['reviewThreads']['nodes'].select { it['isResolved'] }.map { it['id'] },
         'pending_review' => pending && { 'id' => pending['id'], 'comment_count' => pending['comments']['nodes'].size },
@@ -278,6 +281,8 @@ module GenerateReviewArtifact
     end
 
     def same_line?(finding, comment)
+      return false unless (finding['side'] || 'RIGHT') == (comment['side'] || 'RIGHT')
+      return finding['commit'] == comment['commit'] && finding['line'] == comment['line'] if finding['side'] == 'LEFT'
       return finding['line'] == comment['line'] if finding['commit'] == comment['commit']
 
       head = if finding['line_basis'] == 'commit'
@@ -478,6 +483,8 @@ module GenerateReviewArtifact
         @problems << "#{fid}: has no file and line, so it cannot go inline; write it into the review summary instead"
         return nil
       end
+      return left_anchor(fid, finding, state) if finding['side'] == 'LEFT'
+
       head = state['head_sha']
       head_text = text(finding['file'], head)
       line = if finding['line_basis'] == 'commit'
@@ -492,6 +499,20 @@ module GenerateReviewArtifact
       in_diff = state['files'].fetch(finding['file'], Set.new).include?(line)
       body = in_diff ? finding['body'] : "Line #{line}:\n\n#{finding['body']}"
       { 'path' => finding['file'], 'line' => line, 'subject_type' => in_diff ? 'LINE' : 'FILE', 'body' => body, 'commit' => head }
+    end
+
+    def left_anchor(fid, finding, state)
+      removed = state['removed'].fetch(finding['file'], {})
+      wanted = finding['line_text']
+      hits = removed.select { |_, row| row == wanted }.keys
+      line = removed[finding['line']] == wanted ? finding['line'] : (hits.one? ? hits.first : nil)
+      if wanted.nil? || line.nil?
+        @problems << "#{fid}: #{finding['file']}:#{finding['line']} is a removed line, and the pull request as a whole " \
+                     "#{hits.size > 1 ? 'removes several identical lines, so it cannot tell which one this is' : 'does not remove it (a later commit may restore or change it)'}; " \
+                     'comment on a nearby line that is in the diff instead'
+        return nil
+      end
+      { 'path' => finding['file'], 'line' => line, 'side' => 'LEFT', 'subject_type' => 'LINE', 'body' => finding['body'], 'commit' => state['head_sha'] }
     end
 
     def unplaceable(fid, finding, head_text)
@@ -559,7 +580,7 @@ module GenerateReviewArtifact
         review_id = state.dig('pending_review', 'id') || start_review(state)
         state['pending_review'] ||= { 'id' => review_id, 'comment_count' => 0 }
         input = { pullRequestReviewId: review_id, path: action['path'], body: action['body'], subjectType: action['subject_type'] }
-        input.merge!(line: action['line'], side: 'RIGHT') if action['subject_type'] == 'LINE'
+        input.merge!(line: action['line'], side: action['side'] || 'RIGHT') if action['subject_type'] == 'LINE'
         result = @github.graphql('mutation($input:AddPullRequestReviewThreadInput!){addPullRequestReviewThread(input:$input){thread{comments(first:1){nodes{databaseId}}}}}', input:)
         @linked[action['finding']] = result.dig('addPullRequestReviewThread', 'thread', 'comments', 'nodes', 0, 'databaseId')
       when 'update_comment'
@@ -579,7 +600,7 @@ module GenerateReviewArtifact
         @removed_replies << action['assess']
       when 'post_single'
         body = { body: action['body'], commit_id: action['commit'], path: action['path'] }
-        body.merge!(action['subject_type'] == 'LINE' ? { line: action['line'], side: 'RIGHT' } : { subject_type: 'file' })
+        body.merge!(action['subject_type'] == 'LINE' ? { line: action['line'], side: action['side'] || 'RIGHT' } : { subject_type: 'file' })
         @linked[action['finding']] = @github.rest("pulls/#{pr['number']}/comments", method: 'POST', body:)['id']
       when 'submit_review'
         if action['review_id']
@@ -632,7 +653,7 @@ module GenerateReviewArtifact
       return describe_reply(action) if action['assess']
       return describe_publish(action) if action['kind'] == 'publish_repro'
 
-      where = action['path'] ? " #{action['path']}:#{action['line']}#{action['subject_type'] == 'FILE' ? ' (file-level)' : ''}" : ''
+      where = action['path'] ? " #{action['path']}:#{action['line']}#{action['side'] == 'LEFT' ? ' (removed line)' : ''}#{action['subject_type'] == 'FILE' ? ' (file-level)' : ''}" : ''
       head = "#{action['kind']} #{action['finding'] || action['event']}#{where}"
       text = action['body'] ? "#{head}\n    #{action['body'].gsub("\n", "\n    ")}" : head
       action['kind'] == 'submit_review' && parked.any? ? "#{text}\n    leaves out parked: #{parked.join(', ')}" : text

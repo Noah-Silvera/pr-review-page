@@ -32,6 +32,20 @@ module GenerateReviewArtifact
       lines
     end
 
+    def removed_lines(patch)
+      lines = {}
+      line = nil
+      patch.to_s.each_line(chomp: true) do |row|
+        if (hunk = row.match(/\A@@ -(\d+)(?:,\d+)? \+\d+(?:,\d+)? @@/))
+          line = hunk[1].to_i
+        elsif line && !row.start_with?('\\')
+          lines[line] = row[1..] if row.start_with?('-')
+          line += 1 unless row.start_with?('+')
+        end
+      end
+      lines
+    end
+
     def left_line(patch, right_line)
       left = right = nil
       delta = 0

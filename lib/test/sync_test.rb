@@ -67,8 +67,8 @@ class SyncTest < Minitest::Test
       'state' => 'PENDING', 'author' => 'viewer', 'commit' => 'h1' }.merge(overrides)
   end
 
-  def sync(findings:, gh: {}, assess: {}, gh_reply: {}, comments: [], submit: nil, snapshot: nil, texts: { 'app.rb' => FILE }, apply: nil, confirm: nil, terms: [], repro: {}, empty_reviews: [], hidden: [], resolved: [], review_app: { 'url' => "#{APP}/" }, publisher: (@publisher ||= FakePublisher.new), allow_unproven: [])
-    @github = FakeGitHub.new(comments:, texts:, patches: { 'app.rb' => PATCH }, empty_reviews:, hidden:, resolved:)
+  def sync(findings:, gh: {}, assess: {}, gh_reply: {}, comments: [], submit: nil, snapshot: nil, texts: { 'app.rb' => FILE }, apply: nil, confirm: nil, terms: [], repro: {}, empty_reviews: [], hidden: [], resolved: [], review_app: { 'url' => "#{APP}/" }, publisher: (@publisher ||= FakePublisher.new), allow_unproven: [], patch: PATCH)
+    @github = FakeGitHub.new(comments:, texts:, patches: { 'app.rb' => patch }, empty_reviews:, hidden:, resolved:)
     store = GenerateReviewArtifact::Store.new(meta: { 'pr' => { 'number' => 7, 'repo' => 'acme/shop', 'head_sha' => 'h1', 'review_app' => review_app } },
                                        findings: findings.to_h { [it['id'], it] }, gh:, assess:, gh_reply:, submit:, snapshot:, repro:)
     GenerateReviewArtifact::Sync.new(store, @github, clock: -> { 'now' }, terms:, publisher:).run(apply:, confirm:, allow_unproven:)
@@ -1083,4 +1083,81 @@ class SyncTest < Minitest::Test
 
     assert_empty result['plan']['problems']
   end
+  REMOVED_PATCH = "@@ -1,4 +1,3 @@\n a\n-gone\n b\n c".freeze
+  AFTER_REMOVAL = "a\nb\nc\n".freeze
+
+  def removed(**overrides) = finding('decision' => 'approved', 'side' => 'LEFT', 'line' => 2, 'line_text' => 'gone', **overrides)
+
+  def removed_sync(findings: [removed], **options) = sync(findings:, patch: REMOVED_PATCH, texts: { 'app.rb' => AFTER_REMOVAL }, **options)
+
+  def test_a_finding_on_a_removed_line_is_posted_on_the_left_side
+    action = removed_sync['plan']['actions'].first
+
+    assert_equal ['add_to_review', 'LINE', 'LEFT', 2], action.values_at('kind', 'subject_type', 'side', 'line')
+  end
+
+  def test_the_left_side_reaches_github_when_it_joins_the_pending_review
+    removed_sync(apply: 'private')
+
+    assert_equal 'LEFT', @github.comments.last['side']
+  end
+
+  def test_a_new_file_finding_still_carries_no_side
+    refute_includes sync(findings: [finding('decision' => 'approved')])['plan']['actions'].first, 'side'
+  end
+
+  def test_the_base_line_is_found_by_its_text_when_the_commit_numbered_it_differently
+    action = removed_sync(findings: [removed('line' => 9)])['plan']['actions'].first
+
+    assert_equal 2, action['line']
+  end
+
+  def test_identical_removed_lines_with_a_wrong_number_are_a_problem_not_a_guess
+    patch = "@@ -1,5 +1,3 @@\n a\n-gone\n b\n-gone\n c"
+    result = sync(findings: [removed('line' => 9)], patch:, texts: { 'app.rb' => AFTER_REMOVAL })
+
+    assert_empty kinds(result)
+    assert_match(/removes several identical lines/, result['plan']['problems'].first)
+  end
+
+  def test_a_removed_line_the_pull_request_as_a_whole_keeps_is_a_problem_not_an_action
+    result = removed_sync(findings: [removed('line_text' => 'kept')])
+
+    assert_empty kinds(result)
+    assert_match(/is a removed line, and the pull request as a whole does not remove it/, result['plan']['problems'].first)
+  end
+
+  def test_the_preview_says_the_comment_is_on_a_removed_line
+    assert_match(/add_to_review f1 app\.rb:2 \(removed line\)/, removed_sync['report'])
+  end
+
+  def test_the_confirm_hash_changes_with_the_side
+    left = removed_sync(findings: [removed('decision' => 'post_now')])['plan']['public_hash']
+    right = removed_sync(findings: [removed('decision' => 'post_now').except('side')])['plan']['public_hash']
+
+    refute_nil left
+    refute_equal left, right
+  end
+
+  def test_my_pending_comment_on_the_left_side_links_to_the_left_finding
+    result = removed_sync(findings: [removed('decision' => 'open')], comments: [pending_comment('line' => 2, 'side' => 'LEFT')])
+
+    assert_equal 'pending', result['docs']['gh/f1']['state']
+  end
+
+  def test_my_pending_comment_on_the_left_side_does_not_link_to_a_new_file_finding_on_the_same_number
+    result = removed_sync(findings: [finding('line' => 2, 'line_text' => 'b')], comments: [pending_comment('line' => 2, 'side' => 'LEFT')])
+
+    assert_nil result['docs']['gh/f1']
+  end
+
+  def test_a_removed_line_posted_straight_to_github_goes_on_the_left_side
+    finding = removed('decision' => 'post_now')
+    hash = removed_sync(findings: [finding])['plan']['public_hash']
+    removed_sync(findings: [finding], apply: 'public', confirm: hash)
+    posted = @github.comments.last
+
+    assert_equal ['LEFT', 2], posted.values_at('side', 'line')
+  end
+
 end
