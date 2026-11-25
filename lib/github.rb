@@ -41,7 +41,7 @@ module GenerateReviewArtifact
 
     def text_at(path, ref)
       file = rest("contents/#{ERB::Util.url_encode(path).gsub('%2F', '/')}?ref=#{ref}")
-      return nil unless file['encoding'] == 'base64' && file['size'] <= MAX_TEXT_BYTES
+      return nil unless file.is_a?(Hash) && file['encoding'] == 'base64' && file['size'] <= MAX_TEXT_BYTES
 
       text = file['content'].unpack1('m').force_encoding('UTF-8')
       text.valid_encoding? && !text.include?("\0") ? text : nil

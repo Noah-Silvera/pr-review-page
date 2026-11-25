@@ -73,6 +73,75 @@ class BuildTest < Minitest::Test
     Build.new(doc('c1'), PrGitHub.new(sha: 'c1', text: FILE), terms: []).run
   end
 
+  class RefGitHub < PrGitHub
+    attr_reader :fetched
+
+    def text_at(path, ref)
+      return @text if path == 'app.rb'
+
+      (@fetched ||= []) << [path, ref]
+      raise GenerateReviewArtifact::GitHubError, 'HTTP 500' if path == 'lib/boom.rb'
+
+      "x = #{ref}\n" * 30
+    end
+  end
+
+  REF = 'https://github.com/acme/shop/blob/abc1234/app/x.rb#L10-L12'.freeze
+
+  def ref_doc(text)
+    doc('c1').tap { it['findings'][0]['explanation'] = text }
+  end
+
+  def test_a_same_repo_code_link_stores_its_file_and_lines
+    text = "See [x.rb:10-12](#{REF}), [refund](https://github.com/solidusio/solidus/blob/v4.1/core/refund.rb#L5) and [boom](https://github.com/acme/shop/blob/abc1234/lib/boom.rb#L1)."
+    github = RefGitHub.new(sha: 'c1', text: FILE)
+    data = Build.new(ref_doc(text), github, terms: []).run['review_data']
+
+    assert_equal({ REF => { 'path' => 'app/x.rb', 'sha' => 'abc1234', 'blob' => 'abc1234:app/x.rb', 'start' => 10, 'end' => 12 } }, data['refs'])
+    assert_equal "x = abc1234\n" * 30, data['blobs']['abc1234:app/x.rb']
+    assert_equal [['app/x.rb', 'abc1234'], ['lib/boom.rb', 'abc1234']], github.fetched
+  end
+
+  def test_a_rebuild_carries_a_stored_link_forward_without_fetching
+    first = Build.new(ref_doc("See #{REF}."), RefGitHub.new(sha: 'c1', text: FILE), terms: []).run['review_data']
+    github = RefGitHub.new(sha: 'c1', text: FILE)
+    again = Build.new(ref_doc("Still #{REF} and https://github.com/acme/shop/blob/abc1234/app/y.rb#L3."), github, terms: [], previous: first).run['review_data']
+
+    assert_equal first['refs'][REF], again['refs'][REF]
+    assert_equal first['blobs']['abc1234:app/x.rb'], again['blobs']['abc1234:app/x.rb']
+    assert_equal [['app/y.rb', 'abc1234']], github.fetched
+    assert_equal({ 'path' => 'app/y.rb', 'sha' => 'abc1234', 'blob' => 'abc1234:app/y.rb', 'start' => 3, 'end' => 3 },
+                 again['refs']['https://github.com/acme/shop/blob/abc1234/app/y.rb#L3'])
+  end
+
+  def test_referenced_code_is_not_the_prs_own_text_for_the_local_terms_check
+    error = assert_raises(Build::Refused) { Build.new(ref_doc("x = abc1234 at #{REF}"), RefGitHub.new(sha: 'c1', text: FILE), terms: ['abc1234']).run }
+    assert_match(/abc1234/, error.message)
+  end
+
+  def test_a_bad_escape_or_trailing_punctuation_in_a_code_link_does_not_fail_the_build
+    text = "See https://github.com/acme/shop/blob/abc1234/app/x.rb, and [bad](https://github.com/acme/shop/blob/abc1234/a%zz.rb#L1)."
+    github = RefGitHub.new(sha: 'c1', text: FILE)
+    data = Build.new(ref_doc(text), github, terms: []).run['review_data']
+
+    assert_equal ['https://github.com/acme/shop/blob/abc1234/app/x.rb'], data['refs'].keys
+    assert_equal [['app/x.rb', 'abc1234']], github.fetched
+  end
+
+  def test_a_code_link_in_the_root_cause_stores_its_file
+    source = doc('c1')
+    source['findings'][0].merge!('root_cause' => "Set at #{REF}", 'root_cause_basis' => 'traced')
+    data = Build.new(source, RefGitHub.new(sha: 'c1', text: FILE), terms: []).run['review_data']
+
+    assert_equal [REF], data['refs'].keys
+  end
+
+  def test_a_link_to_a_directory_reads_as_no_text
+    github = GenerateReviewArtifact::GitHub.new('acme/shop', runner: ->(_args, _input) { '[{"type":"file","name":"x.rb"}]' })
+
+    assert_nil github.text_at('app', 'abc1234')
+  end
+
   def rebuild(commit, previous: nil)
     Build.new(doc(commit), PrGitHub.new(sha: 'c2', text: NEW_FILE), terms: [], previous:).run
   end

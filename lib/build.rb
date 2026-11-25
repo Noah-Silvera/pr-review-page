@@ -1,5 +1,6 @@
 require 'json'
 require 'time'
+require 'uri'
 require_relative 'schema'
 require_relative 'anchor'
 require_relative 'local_terms'
@@ -8,6 +9,9 @@ require_relative 'review_app'
 module GenerateReviewArtifact
   class Build
     class Refused < StandardError; end
+
+    CODE_LINK = %r{https://github\.com/(?<repo>[\w.-]+/[\w.-]+)/blob/(?<sha>\h{7,40})/(?<path>[^\s)#?`]*[^\s)#?`.,;:])(?:#L(?<start>\d+)(?:-L(?<end>\d+))?)?}
+    LINKED_FIELDS = %w[explanation suggestion impact reproduction_steps root_cause].freeze
 
     def initialize(doc, github, terms: LocalTerms.load, previous: nil)
       @doc = Schema.normalize(doc)
@@ -34,6 +38,7 @@ module GenerateReviewArtifact
       own_text = -> { [pr['title'], pr['body'], *commits.map { it['message'] }, *@blobs.values].join("\n") }
       leaks = LocalTerms.problems(Schema.leak_entries(findings), @terms, own_text)
       raise Refused, leaks.join("\n") if leaks.any?
+      refs = code_refs(findings)
       dropped = Array(@doc['dropped']).each_with_index.map { |entry, index| dropped_doc(entry, index) }
       built_at = Time.now.utc.iso8601
 
@@ -44,6 +49,7 @@ module GenerateReviewArtifact
           'commits' => commits,
           'head' => { 'sha' => pr['head']['sha'], 'files' => head_files },
           'blobs' => @blobs,
+          'refs' => refs,
           'built_at' => built_at
         }.merge(@previous ? { 'rewritten_commits' => rewritten } : {}),
         'docs' => {
@@ -145,6 +151,26 @@ module GenerateReviewArtifact
 
       added = Anchor.added_lines(file && file['patch'])
       added.include?(as_commit) && !added.include?(from_head) ? as_commit : from_head
+    end
+
+    def code_refs(findings)
+      before = @previous&.fetch('refs', nil) || {}
+      links = findings.flat_map { |finding| finding.values_at(*LINKED_FIELDS).compact.flat_map { it.to_enum(:scan, CODE_LINK).map { Regexp.last_match } } }
+      links.select { it[:repo] == @doc['pr']['repo'] }.uniq { it[0] }.each_with_object({}) do |link, refs|
+        old = before[link[0]]
+        if old && @previous['blobs']&.key?(old['blob'])
+          @blobs[old['blob']] ||= @previous['blobs'][old['blob']]
+          refs[link[0]] = old
+          next
+        end
+        blob = begin
+          path = URI.decode_uri_component(link[:path])
+          store_blob("#{link[:sha]}:#{path}", @github.text_at(path, link[:sha]))
+        rescue GitHubError, ArgumentError
+          nil
+        end
+        refs[link[0]] = { 'path' => path, 'sha' => link[:sha], 'blob' => blob, 'start' => link[:start]&.to_i, 'end' => (link[:end] || link[:start])&.to_i } if blob
+      end
     end
 
     def dropped_doc(entry, index)

@@ -58,3 +58,11 @@
 - **Pending findings are linked on purpose.** The next private sync pushes the new `body` to GitHub (`update_comment`).
 - **Writes use `if_version` and never retry.** A conflict is reported and that doc is skipped. Re-reading and overwriting could clobber a reviewer's edit.
 - **`answer` and `round record` link their text through `FindingsLink.linker`.** Any failure prints `not linked: <reason>` and writes the text as it was. Linking must never block an answer or a round. Round links run after the local-terms check, so the terms are checked on the text before linking.
+
+## The code behind a link (`build.rb` refs, the page's Code tab)
+
+- **`review-data.json` carries `refs`**, keyed by the exact link URL: `{ path, sha, blob, start, end }`. The file text sits in `blobs` under `<sha>:<path>`. A link with no `#L` stores `start: null`, and the page shows the whole file.
+- **Only links into the PR's own repo get an entry.** Gem and framework links (another repo) and links whose file fails to fetch open GitHub as plain links. A link that cannot be read (a bad `%` escape, a directory, a GitHub error) gets no entry and never fails the build. Trailing `.,;:` and backticks are not part of the path.
+- **Fields scanned:** `explanation`, `suggestion`, `impact`, `reproduction_steps`, `root_cause`. A link is pinned to a commit, so a rebuild carries a stored ref and its blob forward without fetching.
+- **Referenced code is never checked for local terms.** It is the repo's code, not text the page wrote.
+- **The page opens a ref through one delegated click handler** on `.plain a[href]`: a stored link opens the Code tab, and anything else, a modifier-key click or the phone layout, follows the link as usual.
