@@ -13,7 +13,8 @@ module GenerateReviewArtifact
 
       tokens = JSON.generate(references).scan(SHA_TOKEN).map(&:downcase).uniq
       kept = data['rewritten_commits'].select { |commit| tokens.any? { commit['sha'].start_with?(it) } }
-      data.merge('rewritten_commits' => kept, 'blobs' => data['blobs'].slice(*blob_keys(data['commits'], kept, data['head'])))
+      pinned = data['blobs'].keys.select { |key| key.start_with?(*[*Array(data['commits']), *kept].map { "#{it['sha']}:" }) }
+      data.merge('rewritten_commits' => kept, 'blobs' => data['blobs'].slice(*blob_keys(data['commits'], kept, data['head']), *pinned))
     end
 
     def blob_keys(commits, kept, head)
@@ -24,7 +25,7 @@ module GenerateReviewArtifact
     def known_text(data, sha, path)
       commit = (Array(data['commits']) + Array(data['rewritten_commits'])).find { it['sha'] == sha }
       file = commit && commit['files'].find { it['path'] == path }
-      file && file['blob'] && data['blobs'][file['blob']]
+      file && file['blob'] ? data['blobs'][file['blob']] : Hash(data['blobs'])["#{sha}:#{path}"]
     end
 
     def pairs(rewritten, commits)

@@ -654,6 +654,8 @@ function textAt(sha, path) {
   const commit = commitOf(sha);
   const file = commit?.files.find((f) => f.path === path);
   if (file?.blob) return S.data.blobs[file.blob];
+  const pinned = S.data.blobs?.[`${sha}:${path}`];
+  if (pinned != null) return pinned;
   if (sha === S.data?.head?.sha || !commit) return headText(path);
   if (commitIndex(sha) < 0) return null;
   for (let i = commitIndex(sha); i >= 0; i--) {

@@ -1,4 +1,5 @@
 require 'minitest/autorun'
+require 'json'
 require_relative '../build'
 
 class BuildTest < Minitest::Test
@@ -300,5 +301,51 @@ class BuildTest < Minitest::Test
     refute result['review_data'].key?('rewritten_commits')
     refute result['docs']['review/meta'].key?('rewritten_commits')
     refute result['docs']['findings/f1'].key?('rewritten')
+  end
+
+  class OutdatedCommentGitHub < PrGitHub
+    attr_reader :fetched
+
+    def initialize(comments:, **)
+      super(**)
+      @comments = comments
+    end
+
+    def rest_all(path) = path.end_with?('/comments') ? @comments : super
+
+    def text_at(path, ref)
+      return @text unless ref == 'd1'
+
+      (@fetched ||= []) << [path, ref]
+      raise GenerateReviewArtifact::GitHubError, 'HTTP 500' if path == 'lib/boom.rb'
+
+      "x\ny\nat d1\n"
+    end
+  end
+
+  SAMPLE_ONLY = { 'commits' => [{ 'sha' => 'd1', 'title' => 'Update DB sample', 'message' => 'Update DB sample', 'author' => 'me',
+                                  'files' => [{ 'path' => 'db/sample.sql', 'status' => 'modified', 'patch' => nil, 'blob' => nil }] }],
+                  'blobs' => {}, 'refs' => {} }.freeze
+
+  def outdated(path, commit = 'd1') = { 'path' => path, 'line' => nil, 'original_line' => 3, 'commit_id' => commit, 'original_commit_id' => commit }
+
+  def test_an_outdated_comment_on_a_file_its_commit_did_not_change_keeps_that_files_text
+    github = OutdatedCommentGitHub.new(sha: 'c2', text: NEW_FILE, comments: [outdated('app.rb'), outdated('lib/boom.rb'), outdated('app.rb', 'gone'), outdated('lib/other.rb', 'c2')])
+    data = Build.new(doc('c2'), github, terms: [], previous: JSON.parse(JSON.generate(SAMPLE_ONLY))).run['review_data']
+
+    assert_equal ['d1'], data['rewritten_commits'].map { it['sha'] }
+    assert_equal "x\ny\nat d1\n", data['blobs']['d1:app.rb']
+    refute data['blobs'].key?('d1:lib/boom.rb')
+    refute data['blobs'].keys.any? { it.start_with?('gone:', 'c2:') }
+    assert_equal [%w[app.rb d1], %w[lib/boom.rb d1]], github.fetched
+  end
+
+  def test_a_rebuild_carries_a_comments_file_text_forward_without_fetching
+    first = Build.new(doc('c2'), OutdatedCommentGitHub.new(sha: 'c2', text: NEW_FILE, comments: [outdated('app.rb')]), terms: [], previous: JSON.parse(JSON.generate(SAMPLE_ONLY))).run['review_data']
+    github = OutdatedCommentGitHub.new(sha: 'c3', text: NEW_FILE, comments: [outdated('app.rb')])
+    again = Build.new(doc('c3'), github, terms: [], previous: first).run['review_data']
+
+    assert_equal "x\ny\nat d1\n", again['blobs']['d1:app.rb']
+    assert_nil github.fetched
   end
 end

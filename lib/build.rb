@@ -34,6 +34,7 @@ module GenerateReviewArtifact
         entry.merge('base_blob' => file['status'] == 'added' ? nil : store_blob("base:#{base_path}", @github.text_at(base_path, merge_base)))
       end
       rewritten = carry_rewritten(commits)
+      pin_texts(rewritten)
       findings = Array(@doc['findings']).map { finding_doc(it, commits, rewritten, pr['head']['sha'], head_files) }
       own_text = -> { [pr['title'], pr['body'], *commits.map { it['message'] }, *@blobs.values].join("\n") }
       leaks = LocalTerms.problems(Schema.leak_entries(findings), @terms, own_text)
@@ -83,6 +84,23 @@ module GenerateReviewArtifact
         end
       end
       old
+    end
+
+    def pin_texts(rewritten)
+      comments = Array(@github.rest_all("pulls/#{number}/comments")).flat_map { |c| [[c['path'], c['commit_id']], [c['path'], c['original_commit_id']]] }
+      (comments + Array(@doc['findings']).map { [it['file'], it['commit']] }).uniq.each do |path, sha|
+        commit = path && sha && rewritten.find { it['sha'].start_with?(sha) }
+        next if commit.nil? || commit['files'].any? { it['path'] == path }
+
+        key = "#{commit['sha']}:#{path}"
+        store_blob(key, @previous&.dig('blobs', key) || pinned_text(path, commit['sha']))
+      end
+    end
+
+    def pinned_text(path, sha)
+      @github.text_at(path, sha)
+    rescue GitHubError
+      nil
     end
 
     def meta_doc(pr, merge_base, commits, rewritten, built_at)

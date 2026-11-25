@@ -52,4 +52,18 @@ class RewrittenPairsTest < Minitest::Test
   def test_no_rewritten_commits_pair_nothing
     assert_empty Rewritten.pairs(nil, [commit('n1', 'Other', PATCH)])
   end
+
+  PINNED = { 'commits' => [{ 'sha' => 'c1', 'files' => [] }], 'head' => { 'files' => [] },
+             'rewritten_commits' => [{ 'sha' => 'aaaaaaa1', 'files' => [] }, { 'sha' => 'bbbbbbb2', 'files' => [] }],
+             'blobs' => { 'c1:a.rb' => 'now', 'aaaaaaa1:a.rb' => 'old', 'bbbbbbb2:a.rb' => 'older' } }.freeze
+
+  def test_prune_keeps_a_pinned_file_text_only_for_commits_still_on_the_page
+    pruned = Rewritten.prune(PINNED, [{ 'commit' => 'aaaaaaa1' }])
+
+    assert_equal({ 'c1:a.rb' => 'now', 'aaaaaaa1:a.rb' => 'old' }, pruned['blobs'])
+  end
+
+  def test_known_text_falls_back_to_a_pinned_file_text
+    assert_equal ['old', nil], [Rewritten.known_text(PINNED, 'aaaaaaa1', 'a.rb'), Rewritten.known_text(PINNED, 'aaaaaaa1', 'b.rb')]
+  end
 end

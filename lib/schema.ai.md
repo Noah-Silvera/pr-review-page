@@ -48,3 +48,9 @@ Written by `repro run --on fix` and by `ReproMoved` when a force-pushed repro no
 ```
 
 `ReproJudge.fix(was:, now:)` decides `result` by failure description and class: all was failures pass now is `fixed`; a strict subset still fails is `partly`; the same set is `not_fixed`; a new or differently classed failure, an errored run at the head, or a was run that never failed is `cant_tell`. `was` is refreshed from the record on each check, a second check at the same head replaces that entry, other heads stay. Run output is under `repro/<id>/fix-runs/<head sha>/`.
+
+## Pinned file texts in `review-data.json`
+
+- `build` pins a file's text under `blobs["<sha>:<path>"]` when a GitHub comment (its `commit_id` or `original_commit_id`) or a finding sits on a rewritten commit whose `files` lack that path, e.g. an outdated comment on a commit that only changed `db/sample.sql`. It fetches the text at that commit, carries it from `--previous` without fetching, and pins nothing when the fetch fails.
+- The page's `textAt` and `Rewritten.known_text` fall back to that key; `Rewritten.prune` keeps it while its commit stays on the page. Code-link texts share the key shape (`code_links.ai.md`).
+- Pinning beats re-pointing the comment to another rewritten commit with the same line: it stays on the commit GitHub names, at the cost of one more text per file and comment commit.

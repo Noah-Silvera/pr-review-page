@@ -3,6 +3,12 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.29.0
+
+- A GitHub comment or finding on a file its commit didn't change (an outdated comment whose commit was rewritten
+  into one that only touched other files) shows that file's text again. The build fetches the text at the
+  comment's commit and keeps it across rebuilds.
+
 ## 0.28.0
 
 - Desktop commit pages show Next commit once, in the bottom bar; the row above it keeps only the link back to the
