@@ -38,7 +38,7 @@ class PageWrittenRuleTest < Minitest::Test
   def test_the_page_names_the_reply_it_is_waiting_for
     assert_includes PAGE, 'Your reply'
     assert_includes PAGE, 'Write the reply first'
-    assert_includes PAGE, 'Write the reply from the verdict and evidence above'
+    assert_includes PAGE, 'Write the reply from the verdict and evidence'
   end
 
   def test_the_page_rule_gives_the_same_answers_as_the_ruby_rule

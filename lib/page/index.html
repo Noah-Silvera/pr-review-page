@@ -730,7 +730,7 @@ function replyEditor(a, opts = {}) {
   const body = [opts.inline ? h('label', { class: 'msg-head', for: `rep-${a.id}` }, h('strong', {}, 'You'), ' · ', st.key !== 'open' ? h('span', { class: `pill sm ${st.cls}` }, st.text) : a.draft_reply ? 'draft reply, not posted yet' : 'reply, not posted yet')
     : h('div', { class: 'row', style: 'gap: 6px' }, h('label', { class: 'eyebrow', for: `rep-${a.id}` }, a.draft_reply ? 'Draft reply' : 'Your reply'),
       st.key === 'posted' && g?.url ? h('a', { class: `pill ${st.cls}`, href: g.url, target: '_blank', rel: 'noopener' }, st.text) : h('span', { class: `pill ${st.cls}` }, st.text)),
-    h('textarea', { class: 'input code', id: `rep-${a.id}`, rows: '5', disabled: locked, maxlength: '60000', placeholder: 'Write the reply from the verdict and evidence above',
+    h('textarea', { class: 'input code', id: `rep-${a.id}`, rows: '5', disabled: locked, maxlength: '60000', placeholder: 'Write the reply from the verdict and evidence',
       oninput: (e) => saveSoon(`assess/${a.id}`, { reply_body: e.target.value }) }, replyText(a)),
     !locked ? h('div', { class: 'row' },
       opts.bar ? null : d === 'approved' ? h('button', { class: 'btn good', onclick: () => setReply(a, 'open') }, '✓ In review')
