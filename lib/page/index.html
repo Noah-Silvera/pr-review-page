@@ -262,6 +262,8 @@ button.ccard-open .ccard-title { color: var(--accent); }
 .yeye { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; box-sizing: border-box; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); }
 .yeye.on { background: var(--you); border-color: var(--you); color: var(--on-you); }
 .you-n { color: var(--you); }
+.ov-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.btn.you { border-color: var(--you); color: var(--you); }
 .pr-badge { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; background: var(--park-bg); color: var(--park-ink); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .pr-link { overflow: hidden; }
 .pr-ch { justify-content: flex-start; gap: 8px 10px; }
@@ -1657,13 +1659,15 @@ function viewedId(file) {
 const isViewed = (file) => !!S.viewed?.[viewedId(file)];
 function readOf(c) {
   if (S.viewed == null) return null;
-  const counted = c.files.filter((file) => !generated(file.path));
+  const counted = countedFiles(c);
   return { seen: counted.filter(isViewed).length, total: counted.length };
 }
 function toggleViewed(file, sha) {
   if (isViewed(file)) write(`viewed/${viewedId(file)}`, null, 'delete');
   else write(`viewed/${viewedId(file)}`, { path: file.path, commit: sha, at: now() }, 'set');
 }
+const countedFiles = (c) => c.files.filter((file) => !generated(file.path));
+const markRead = (c) => Promise.all(countedFiles(c).filter((file) => !isViewed(file)).map((file) => write(`viewed/${viewedId(file)}`, { path: file.path, commit: c.sha, at: now() }, 'set')));
 function toggleHandled(slot) {
   const open = handledOpen();
   if (open.has(slot)) open.delete(slot); else open.add(slot);
@@ -2753,8 +2757,14 @@ function commitView(i, sha, range, file = null) {
   const counted = counts.filter(Boolean);
   const total = counted.length ? { a: counted.reduce((x, y) => x + y.a, 0), d: counted.reduce((x, y) => x + y.d, 0) } : null;
   const plusMinus = (x) => [h('span', { class: 'ov-add' }, `+${x.a}`), ' ', h('span', { class: 'ov-del' }, `−${x.d}`)];
-  const block = (title, rows, always, extra) => rows.length || always ? h('section', { class: 'ov' }, h('h2', { class: 'eyebrow' }, `${title} · ${rows.length}`, extra), h('div', { class: 'card ov-list' }, rows)) : null;
+  const block = (title, rows, always, extra, action) => {
+    if (!rows.length && !always) return null;
+    const head = h('h2', { class: 'eyebrow' }, `${title} · ${rows.length}`, extra);
+    return h('section', { class: 'ov' }, action ? h('div', { class: 'ov-head' }, head, action) : head, h('div', { class: 'card ov-list' }, rows));
+  };
   const read = sha ? null : readOf(c);
+  const bulk = S.canEdit && read?.total && read.seen < read.total
+    ? h('button', { class: 'btn small you', type: 'button', onclick: () => markRead(c) }, svgIcon('eye', 14), read.seen ? `Mark the other ${read.total - read.seen} viewed` : `Mark all ${read.total} viewed`) : null;
   const fileRows = c.files.map((file, k) => h(mode === 'phone' ? 'a' : 'button', { class: 'ov-row', id: `cf-${k}`, title: file.path, ...(mode === 'phone' ? { href: `${base}/file-${k + 1}` }
     : { type: 'button', 'aria-current': file.path === open?.path ? 'true' : null, onclick: () => pickFile(c, file.path) }) },
     svgIcon(generated(file.path) ? 'box' : 'file', 16),
@@ -2787,7 +2797,7 @@ function commitView(i, sha, range, file = null) {
         h('summary', { class: 'muted', style: 'font-size: 13px' }, 'Commit message'),
         h('pre', { class: 'mono', style: 'margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; color: var(--fg-2)' }, c.message.split('\n').slice(1).join('\n').trim() || '(no message body)'))),
     verdict ? h('div', { class: 'ov-read' }, svgIcon('ask', 18), h('span', {}, h('strong', {}, 'Claude’s read: '), verdict)) : null,
-    ...(tab.key !== 'whole' ? [tabBody(tab, c)] : [block('Findings', ownRows), block('External findings', extRows), block('Files', fileRows, true, read?.total ? [' · ', h('span', { class: 'you-n' }, `You’ve viewed ${read.seen} of ${read.total} counted`)] : null),
+    ...(tab.key !== 'whole' ? [tabBody(tab, c)] : [block('Findings', ownRows), block('External findings', extRows), block('Files', fileRows, true, read?.total ? [' · ', h('span', { class: 'you-n' }, `You’ve viewed ${read.seen} of ${read.total} counted`)] : null, bulk),
     looseOutdated.map(outdatedCard),
     mode === 'inline' ? panel : null,
     dropped.length ? h('details', { class: 'card pad' },
