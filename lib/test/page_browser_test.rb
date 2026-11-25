@@ -114,6 +114,15 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_only_a_phone_shows_previous_and_next_commit_on_the_commit_page
+    result = run_scenario('commitBar')
+
+    assert_empty result['dock']
+    assert_empty result['inline']
+    assert_equal ['topbar Previous commit', 'topbar Next commit'], result['phone']
+    assert_empty result['errors']
+  end
+
   def test_the_tile_bar_writes_each_decision_and_swaps_its_tiles
     result = run_scenario('tiles')
 

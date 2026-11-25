@@ -2751,7 +2751,7 @@ function commitView(i, sha, range, file = null) {
   const panel = tab.key === 'whole' && open && mode !== 'phone' ? filePanel() : null;
   if (mode === 'dock') rightPanel = panel;
   return [pageBar({ title: sha ? 'Removed commit' : label, sub: `${short(c.sha)} · ${c.files.length} ${c.files.length === 1 ? 'file' : 'files'}`, back: REVIEW_BACK, nav: 'This commit', icons: 'lr',
-    prev: sha ? null : { href: i > 1 ? `#commit-${i - 1}` : null, label: 'Previous commit' }, next: sha ? null : { href: i < n ? `#commit-${i + 1}` : null, label: 'Next commit' } }), ...banners(),
+    prev: sha || mode !== 'phone' ? null : { href: i > 1 ? `#commit-${i - 1}` : null, label: 'Previous commit' }, next: sha || mode !== 'phone' ? null : { href: i < n ? `#commit-${i + 1}` : null, label: 'Next commit' } }), ...banners(),
     sha ? h('div', { class: 'banner info' }, 'A force-push removed this commit from the pull request. It stays here while something on the page still refers to it.') : null,
     h('header', { class: 'stack', style: 'gap: 10px' },
       h('h1', {}, c.title),
