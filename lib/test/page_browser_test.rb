@@ -1,0 +1,112 @@
+require 'minitest/autorun'
+require 'json'
+require 'open3'
+require 'tmpdir'
+require_relative '../build'
+require_relative '../commands'
+
+class PageBrowserTest < Minitest::Test
+  SCRIPT = File.expand_path('browser/shell.cjs', __dir__)
+  FILE = "a\nb\ntarget\nc\n".freeze
+
+  class OnePrGitHub
+    attr_reader :owner, :name
+
+    def initialize
+      @owner = 'acme'
+      @name = 'shop'
+    end
+
+    def graphql(_query, **_variables) = { 'repository' => { 'pullRequest' => { 'headRefOid' => 'c1', 'timelineItems' => { 'nodes' => [] } } } }
+
+    def rest(path)
+      case path
+      when 'pulls/7' then { 'title' => 'Shop fix', 'body' => '', 'html_url' => 'u', 'user' => { 'login' => 'me' }, 'base' => { 'sha' => 'b0', 'ref' => 'main' }, 'head' => { 'sha' => 'c1', 'ref' => 'topic' } }
+      when %r{\Acompare/} then { 'merge_base_commit' => { 'sha' => 'b0' } }
+      when %r{\Acommits/} then { 'files' => [file_json] }
+      end
+    end
+
+    def rest_all(path) = path.end_with?('/commits') ? [{ 'sha' => 'c1', 'commit' => { 'message' => "Charge once\n\nbody" }, 'author' => { 'login' => 'me' } }] : [file_json]
+
+    def text_at(_path, _ref) = FILE
+
+    private
+
+    def file_json = { 'filename' => 'app.rb', 'status' => 'modified', 'patch' => "@@ -1,3 +1,4 @@\n a\n b\n+target\n c", 'sha' => 'blob-c1' }
+  end
+
+  FINDINGS = { 'pr' => { 'repo' => 'acme/shop', 'number' => 7 }, 'commits' => [],
+               'findings' => [{ 'id' => 'f1', 'commit' => 'c1', 'label' => 'issue', 'tag' => 'blocking', 'confidence' => 'verified',
+                                'file' => 'app.rb', 'line' => 3, 'subject' => 'charges twice', 'explanation' => 'd', 'impact' => 'charges twice',
+                                'behavior_claim' => true, 'reproduction_steps' => '1. add two items' }] }.freeze
+
+  def self.fixture
+    @fixture ||= begin
+      dir = Dir.mktmpdir('page-browser')
+      Minitest.after_run { FileUtils.remove_entry(dir) }
+      built = GenerateReviewArtifact::Build.new(FINDINGS, OnePrGitHub.new, terms: []).run
+      data = JSON.generate(built['review_data'])
+      docs = built['docs'].map { |key, doc| { 'collection' => key.split('/', 2)[0], 'id' => key.split('/', 2)[1], 'data' => doc, 'version' => 1 } }
+      docs.find { it['id'] == 'f1' }['data']['body'] = 'This charges the card twice.'
+      File.write(File.join(dir, 'index.html'), GenerateReviewArtifact::Commands.render_page(JSON.parse(data)))
+      File.write(File.join(dir, 'review-data.json'), data)
+      File.write(File.join(dir, 'docs.json'), JSON.generate(docs))
+      dir
+    end
+  end
+
+  def browser
+    chromium = ENV.fetch('CHROMIUM', nil)
+    core = ENV['PLAYWRIGHT_CORE'] || Open3.capture2('node', '-p', "require.resolve('playwright-core')", err: File::NULL).then { |out, status| status.success? ? File.dirname(out.strip) : nil }
+    skip 'browser tests need Chromium and playwright-core: set CHROMIUM and PLAYWRIGHT_CORE' unless chromium && core
+    [chromium, core]
+  rescue Errno::ENOENT
+    skip 'browser tests need node'
+  end
+
+  def run_scenario(name)
+    chromium, core = browser
+    out, err, status = Open3.capture3({ 'CHROMIUM' => chromium, 'PLAYWRIGHT_CORE' => core }, 'node', SCRIPT, self.class.fixture, name)
+    assert status.success?, "#{name}: #{err}"
+    JSON.parse(out)
+  end
+
+  def test_folding_either_column_survives_a_reload_and_unfolding_does_too
+    result = run_scenario('fold')
+
+    assert_equal 'shell', result['start']
+    assert_equal 'shell lfold rfold', result['folded']
+    assert_equal 'shell lfold rfold', result['afterReload']
+    assert_equal 'shell', result['unfolded']
+    assert_equal 'shell', result['unfoldedAfterReload']
+    assert_empty result['errors']
+  end
+
+  def test_the_drawer_closes_on_escape_on_the_scrim_and_on_a_route_change
+    result = run_scenario('drawer')
+
+    refute result['start']
+    assert_equal({ 'scrim' => true, 'expanded' => 'true' }, result['opened'])
+    refute result['afterEscape']
+    refute result['afterScrimClick']
+    assert_equal({ 'scrim' => false, 'hash' => '#commit-1' }, result['afterRoute'])
+    assert_empty result['errors']
+  end
+
+  def test_the_tile_bar_writes_each_decision_and_swaps_its_tiles
+    result = run_scenario('tiles')
+
+    assert_equal %w[Dismiss Park Ask Finalize Edit], result['start']
+    assert result['lastInMain'], 'the tile bar is the last item of the centre'
+    refute result['coversCard'], 'the tile bar covers the last card'
+    assert_equal %w[findings f1 dropped], result['dismiss']['write'].values_at('collection', 'id').push(result['dismiss']['write']['data']['decision'])
+    assert_equal ['Restore', 'Park (disabled)', 'Ask', 'Finalize (disabled)', 'Edit'], result['dismiss']['tiles']
+    assert_equal 'open', result['restore']['write']['data']['decision']
+    assert_equal true, result['park']['write']['data']['parked']
+    assert_equal 'Un-park', result['park']['tiles'][1]
+    assert_equal [true, 'approved'], result['finalize']['write']['data'].values_at('finalized', 'decision')
+    assert_includes result['finalize']['tiles'], 'Unfinalize'
+    assert_empty result['errors']
+  end
+end
