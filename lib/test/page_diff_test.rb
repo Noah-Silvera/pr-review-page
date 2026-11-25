@@ -122,4 +122,33 @@ class PageDiffTest < Minitest::Test
     assert_equal %w[+1 +2], shape(diff_rows("@@ -0,0 +1,2 @@\n+a\n+b", "a\nb"))
     assert_equal %w[-1 -2], shape(diff_rows("@@ -1,2 +0,0 @@\n-a\n-b", nil))
   end
+
+  def card_actions(expression)
+    skip 'node is not installed' unless system('command -v node > /dev/null 2>&1')
+    functions = %w[written cardActions].map { |name| PAGE[/^function #{name}\(.*?^}$/m] or flunk "function #{name}( not found at the start of a line" }
+    out, err, status = Open3.capture3('node', '-e', "#{functions.join("\n")}\nconsole.log(JSON.stringify(#{expression}));")
+    assert status.success?, err
+    JSON.parse(out)
+  end
+
+  def test_my_open_finding_card_offers_dismiss_park_and_write
+    assert_equal %w[dismiss park write], card_actions("cardActions({ id: 'f', decision: 'open' }, 'open', false, false)")
+    assert_equal %w[dismiss park edit], card_actions("cardActions({ id: 'f', decision: 'approved', body: 'Rename it' }, 'queued', false, false)")
+    assert_equal %w[dismiss unpark edit], card_actions("cardActions({ id: 'f', decision: 'approved', parked: true, body: 'x' }, 'parked', false, false)")
+    assert_equal %w[restore], card_actions("cardActions({ id: 'f', decision: 'dropped' }, 'dropped', false, false)")
+  end
+
+  def test_a_github_card_offers_reply_resolve_and_ask
+    assert_equal %w[reply resolve ask], card_actions("cardActions({ id: 'g', source: 'github' }, 'external', false, true)")
+    assert_equal %w[reply ask], card_actions("cardActions({ id: 'g', source: 'github', resolved: true }, 'external', false, true)")
+    assert_equal %w[reply ask], card_actions("cardActions({ id: 'g', source: 'github' }, 'external', true, true)")
+    assert_equal %w[reply ask], card_actions("cardActions({ id: 'p', decision: 'approved' }, 'posted', false, false)")
+  end
+
+  def test_diff_cards_carry_the_actions_and_the_finding_page_finishes_a_write_reply_or_ask
+    card = PAGE[/^function diffCard\(.*?^}$/m]
+    assert_includes card, 'cardActions(x, status(x).key, !!S.gh[x.id]?.resolved, theirs(x))'
+    assert_includes PAGE[/^function cardAct\(.*?^}$/m], 'S.then = { id: x.id, act: k };'
+    assert_match(/addEventListener\('hashchange'.*const then = S\.then; S\.then = null; if \(then\) runThen\(then\);/, PAGE)
+  end
 end

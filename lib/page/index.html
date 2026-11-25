@@ -320,7 +320,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .thread .who { font-size: 12px; font-weight: 600; color: var(--muted); }
 .thread .claude .who { color: var(--purple); }
 .thread .gh { border: 0; padding: 0; font-size: 13px; gap: 6px; }
-.code-scroll .thread, .code-scroll .selbar, .code-scroll .dcard { position: sticky; left: 16px; max-width: min(900px, calc(100vw - 96px)); box-sizing: border-box; }
+.code-scroll .thread, .code-scroll .selbar, .code-scroll .dcard, .code-scroll .dcard-w { position: sticky; left: 16px; max-width: min(900px, calc(100vw - 96px)); box-sizing: border-box; }
 .thread.done { flex-direction: row; flex-wrap: wrap; align-items: center; color: var(--muted); border-left-color: var(--line-strong); }
 .askcard { display: flex; flex-direction: column; }
 .askhd { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
@@ -412,6 +412,13 @@ tr.skip button:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .dcard { display: flex; align-items: center; gap: 10px; margin: 4px 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); color: var(--fg); font: 400 13px/18px var(--font-ui); text-decoration: none; }
 .dcard.this { border: 1.5px solid var(--accent); background: var(--accent-soft); }
 .dcard-t { flex: 1; min-width: 0; }
+.dcard-w { margin: 4px 0; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); overflow: hidden; }
+.dcard-w > .dcard { position: static; max-width: none; margin: 0; border: 0; border-radius: 0; }
+.dcard-acts { display: flex; border-top: 1px solid var(--line); }
+.dcard-acts button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 8px; border: 0; background: transparent; color: var(--fg); font: 600 12.5px/1 var(--font-ui); cursor: pointer; }
+.dcard-acts button + button { border-left: 1px solid var(--line); }
+.dcard-acts button:disabled { color: var(--muted); cursor: not-allowed; }
+.dcard-acts button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 a.dcard:hover { border-color: var(--line-strong); }
 a.dcard:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .selbar { margin: 6px 16px 10px; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); display: flex; flex-direction: column; gap: 10px; font-family: var(--font-ui); white-space: normal; }
@@ -1092,7 +1099,37 @@ function diffCard(x, c) {
       h('span', { class: 'dcard-t' }, h('strong', {}, 'This finding'), c.also.length ? ` · ${c.also.join(', ')} raised it too` : null),
       c.also.map((a) => avatar(a, isBot(a))));
   }
-  return h('a', { class: 'dcard', href: `#finding-${x.id}` }, kindMark(markOf(x)), h('span', { class: 'dcard-t' }, subjectLine(x)), svgIcon('chevron', 16));
+  const link = h('a', { class: 'dcard', href: `#finding-${x.id}` }, kindMark(markOf(x)), h('span', { class: 'dcard-t', id: `dct-${x.id}` }, subjectLine(x)), svgIcon('chevron', 16));
+  const acts = S.canEdit ? cardActions(x, status(x).key, !!S.gh[x.id]?.resolved, theirs(x)) : [];
+  if (!acts.length) return link;
+  return h('div', { class: 'dcard-w' }, link,
+    h('div', { class: 'dcard-acts', role: 'group', 'aria-labelledby': `dct-${x.id}` }, acts.map((k) => h('button', { type: 'button', id: `dca-${x.id}-${k}`,
+      disabled: k === 'unpark' && needsComment(x), title: k === 'unpark' && needsComment(x) ? WRITE_FIRST : null, onclick: () => cardAct(x, k) }, svgIcon(CARD_ACT[k][0], 14), CARD_ACT[k][1]))));
+}
+function cardActions(x, stKey, ghResolved, others) {
+  if (x.source !== 'github' && stKey !== 'posted') {
+    if (x.decision === 'dropped') return ['restore'];
+    return ['dismiss', x.parked ? 'unpark' : 'park', written(x.body) ? 'edit' : 'write'];
+  }
+  return ['reply', others && !x.resolved && !ghResolved ? 'resolve' : null, 'ask'].filter(Boolean);
+}
+const CARD_ACT = { dismiss: ['dropped', 'Dismiss'], restore: ['restore', 'Restore'], park: ['bookmark', 'Park'], unpark: ['bookmark', 'Un-park'], write: ['pen', 'Write'], edit: ['pen', 'Edit'],
+  reply: ['reply', 'Reply'], resolve: ['resolved', 'Resolve'], ask: ['ask', 'Ask'] };
+function cardAct(x, k) {
+  if (k === 'dismiss') return x.parked ? unpark(x, dismissing()) : write(`findings/${x.id}`, dismissing());
+  if (k === 'restore') return restore(x);
+  if (k === 'park') return park(x);
+  if (k === 'unpark') return unpark(x);
+  if (k === 'resolve') return write(`findings/${x.id}`, { resolved: true, resolved_at: now() });
+  S.then = { id: x.id, act: k };
+  if (location.hash === `#finding-${x.id}`) { S.then = null; runThen({ id: x.id, act: k }); } else location.hash = `finding-${x.id}`;
+}
+function runThen(t) {
+  const f = list().find((x) => x.id === t.id);
+  if (!f) return;
+  if (t.act === 'ask') return showAsk(f);
+  if (t.act === 'reply') { const mine = repliesFor(f), a = openReplies(mine).at(-1); return focusReply(a ? `rep-${a.id}` : `rep-reply-${f.id}-${mine.length + 1}`); }
+  focusComment(f);
 }
 function patchRows(patch) {
   const rows = [];
@@ -3300,7 +3337,7 @@ document.addEventListener('click', (e) => {
   e.preventDefault();
   showCode(a.getAttribute('href'));
 });
-window.addEventListener('hashchange', () => { S.sel = null; S.navOpen = false; S.composing = null; S.composeView = 'edit'; S.tab = null; S.rtab = 'diff'; S.codeRef = null; freshRoute = true; centered = null; render(); if (location.hash !== lastHash) window.scrollTo(0, 0); centerThisCard(); lastHash = location.hash; });
+window.addEventListener('hashchange', () => { S.sel = null; S.navOpen = false; S.composing = null; S.composeView = 'edit'; S.tab = null; S.rtab = 'diff'; S.codeRef = null; freshRoute = true; centered = null; render(); if (location.hash !== lastHash) window.scrollTo(0, 0); centerThisCard(); lastHash = location.hash; const then = S.then; S.then = null; if (then) runThen(then); });
 
 let pendingRender = 0;
 function soon() {
