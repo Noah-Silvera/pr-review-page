@@ -170,4 +170,37 @@ class PageBrowserTest < Minitest::Test
     assert_includes result['finalize']['tiles'], 'Unfinalize'
     assert_empty result['errors']
   end
+
+  def test_the_read_mark_counts_files_marks_them_viewed_and_skips_generated_ones
+    result = run_scenario('read')
+
+    assert_equal({ 'chips' => 0, 'eyes' => 0 }, result['beforeDocs'])
+    { 'wide' => false, 'phone' => true }.each do |key, line2|
+      assert_equal [{ 'text' => '0/1', 'cls' => 'ychip', 'line2' => line2 }] * 2, result[key]['chips'].compact, key
+      assert_match(/viewed 0 of 1 counted\z/, result[key]['files'], key)
+      assert_equal ['yeye', 'yeye na'], result[key]['eyes'].map(&:first), key
+      assert_match(/\ALockfile .* not counted\z/, result[key]['eyes'][1][1], key)
+    end
+    assert_equal 'Mark all 1 viewed', result['bulkLabel']
+    assert_equal [%w[set app.rb c1]], result['bulkWrites']
+    assert_equal 'Read', result['tile']
+    assert_match(/viewed 1 of 1 counted\z/, result['files'])
+    assert_equal [{ 'text' => 'Read', 'cls' => 'ychip full', 'line2' => false }, { 'text' => '0/1', 'cls' => 'ychip', 'line2' => false }], result['chipsAfter'].compact
+    assert_equal({ 'write' => [['delete', true]], 'tile' => 'Mark read' }, result['unread'])
+    assert_empty result['errors']
+  end
+
+  def test_approving_with_unread_commits_warns_and_copies_the_same_prompt
+    result = run_scenario('approve')
+
+    assert_match(/read 2 of 2 commits\z/, result['approve']['warn'])
+    assert_equal ['#commit-1', 'Copy prompt: Approve anyway'], result['approve'].values_at('open', 'post')
+    %w[comment block allRead].each do |key|
+      assert_nil result[key]['warn'], key
+      refute_includes result[key]['post'], 'Approve anyway', key
+    end
+    assert_equal result['postPrompt'], result['anywayPrompt']
+    assert_includes result['anywayPrompt'], 'as an approval with 0 comments and 0 replies.'
+    assert_empty result['errors']
+  end
 end
