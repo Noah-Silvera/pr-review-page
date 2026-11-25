@@ -498,71 +498,107 @@ fn static_serving() {
     assert_eq!(get(&s, "/nothing").status, 404);
 }
 
+fn put_page(s: &Srv, key: &str) {
+    let r = send(s, "PUT", &format!("/api/{key}/page"), json!({ "files": { "index.html": "x" } }));
+    assert_eq!(r.status, 201, "{}", r.body);
+}
+
+fn put_doc(s: &Srv, key: &str, collection: &str, id: &str, data: Value) {
+    let r = send(s, "POST", &format!("/api/{key}/write"), json!({ "ops": [{ "op": "set", "collection": collection, "id": id, "data": data }] }));
+    assert_eq!(r.status, 200, "{}", r.body);
+}
+
+fn review(s: &Srv, number: u32, title: &str, author: &str, built: &str, snapshot: Option<(&str, &str)>) -> String {
+    let key = format!("octo/repo/{number}");
+    put_page(s, &key);
+    put_doc(s, &key, "review", "meta", json!({ "built_at": built, "pr": { "title": title, "author": author, "head_sha": "aaa" } }));
+    if let Some((state, head)) = snapshot {
+        put_doc(s, &key, "github", "snapshot", json!({ "viewer": "me", "pr_state": state, "head_sha": head }));
+    }
+    key
+}
+
 #[test]
-fn dashboard_lists_review_pages() {
+fn dashboard_groups_reviews_by_what_they_need_from_me() {
     let s = start();
     let empty = get(&s, "/");
     assert_eq!(empty.status, 200);
     assert!(empty.header("Content-Type").unwrap().starts_with("text/html"));
     assert!(empty.body.contains("No review pages yet."));
 
-    let page = |key: &str| {
-        let r = send(&s, "PUT", &format!("/api/{key}/page"), json!({ "files": { "index.html": "x" } }));
-        assert_eq!(r.status, 201, "{}", r.body);
-    };
-    let doc = |key: &str, collection: &str, id: &str, data: Value| {
-        let r = send(&s, "POST", &format!("/api/{key}/write"), json!({ "ops": [{ "op": "set", "collection": collection, "id": id, "data": data }] }));
-        assert_eq!(r.status, 200, "{}", r.body);
-    };
-    let meta = |title: &str, head: &str, built: &str| {
-        json!({ "built_at": built, "pr": { "title": title, "author": "al", "head_sha": head } })
-    };
-    page("octo/repo/7");
-    doc("octo/repo/7", "review", "meta", meta("<b>Open one</b>", "aaa", "2026-01-02T00:00:00Z"));
-    doc("octo/repo/7", "github", "snapshot", json!({ "head_sha": "bbb", "pr_state": "OPEN", "pending_review": { "comment_count": 3 } }));
-    doc("octo/repo/7", "findings", "f1", json!({ "decision": "keep" }));
-    doc("octo/repo/7", "findings", "f2", json!({ "decision": "dropped" }));
-    page("octo/repo/8");
-    doc("octo/repo/8", "review", "meta", meta("Merged one", "ccc", "2026-02-01T00:00:00Z"));
-    doc("octo/repo/8", "github", "snapshot", json!({ "head_sha": "eee", "pr_state": "MERGED" }));
-    page("octo/repo/9");
-    doc("octo/repo/9", "review", "meta", meta("Newer open", "ddd", "2026-03-01T00:00:00Z"));
-    page("octo/repo/10");
-    page("octo/repo/11");
-    doc("octo/repo/11", "review", "meta", meta("Merged with parked", "fff", "2026-01-01T00:00:00Z"));
-    doc("octo/repo/11", "github", "snapshot", json!({ "head_sha": "ggg", "pr_state": "MERGED" }));
-    doc("octo/repo/11", "findings", "f1", json!({ "decision": "approved", "parked": true }));
-    doc("octo/repo/11", "findings", "f2", json!({ "decision": "approved", "parked": true }));
-    doc("octo/repo/11", "findings", "f3", json!({ "decision": "dropped", "parked": true }));
-    page("octo/repo/12");
-    doc("octo/repo/12", "review", "meta", meta("Merged unparked", "hhh", "2026-01-01T00:00:00Z"));
-    doc("octo/repo/12", "github", "snapshot", json!({ "head_sha": "iii", "pr_state": "CLOSED" }));
-    doc("octo/repo/12", "findings", "f1", json!({ "decision": "approved", "parked": false }));
+    let k = review(&s, 7, "<b>Pushed</b>", "al", "2026-01-03T00:00:00Z", Some(("OPEN", "bbb")));
+    put_doc(&s, &k, "findings", "f1", json!({ "decision": "open", "commit": "c" }));
+    put_doc(&s, &k, "findings", "f2", json!({ "decision": "approved", "commit": "c" }));
+    let k = review(&s, 8, "Merged parked", "al", "2026-01-04T00:00:00Z", Some(("MERGED", "bbb")));
+    put_doc(&s, &k, "findings", "f1", json!({ "decision": "approved", "parked": true, "commit": "c" }));
+    let k = review(&s, 9, "Ready one", "bo", "2026-01-02T00:00:00Z", Some(("OPEN", "aaa")));
+    put_doc(&s, &k, "findings", "f1", json!({ "decision": "approved", "commit": "c" }));
+    put_doc(&s, &k, "findings", "f2", json!({ "decision": "open", "commit": "c" }));
+    put_doc(&s, &k, "findings", "f3", json!({ "decision": "open", "commit": "c" }));
+    put_doc(&s, &k, "gh", "f3", json!({ "state": "posted" }));
+    put_doc(&s, &k, "findings", "f4", json!({ "decision": "dropped", "commit": "c" }));
+    put_doc(&s, &k, "findings", "f5", json!({ "source": "github", "author": "al", "commit": "c" }));
+    put_doc(&s, &k, "findings", "f6", json!({ "decision": "dropped", "reason": "not a bug" }));
+    review(&s, 10, "My open", "me", "2026-01-05T00:00:00Z", Some(("OPEN", "bbb")));
+    let k = review(&s, 11, "My merged parked", "me", "2026-01-01T00:00:00Z", Some(("MERGED", "aaa")));
+    put_doc(&s, &k, "findings", "f1", json!({ "decision": "open", "parked": true, "commit": "c" }));
+    review(&s, 12, "Closed clean", "al", "2026-01-06T00:00:00Z", Some(("CLOSED", "bbb")));
+    review(&s, 13, "My merged clean", "me", "2026-01-06T00:00:00Z", Some(("MERGED", "aaa")));
+    review(&s, 14, "No snapshot", "cy", "not a time", None);
+    put_page(&s, "octo/repo/15");
 
     let body = get(&s, "/").body;
-    assert!(body.contains("&lt;b&gt;Open one&lt;/b&gt;") && !body.contains("<b>Open one"));
-    assert!(body.contains("href=\"/r/octo/repo/7/\"") && body.contains("1 findings") && body.contains("3 pending comments"));
-    assert_eq!(body.matches("head moved since this review").count(), 1);
-    assert!(body.contains("https://github.com/octo/repo/pull/7"));
-    assert!(!body.contains("/r/octo/repo/10/") && !body.contains("Other pages"));
+    assert!(body.contains("<h1>Reviews</h1>"));
+    assert!(body.contains("&lt;b&gt;Pushed&lt;/b&gt;") && !body.contains("<b>Pushed"));
+    assert!(body.contains("href=\"/r/octo/repo/7/\"") && !body.contains("/r/octo/repo/15/"));
+    assert!(!body.contains("github.com") && !body.contains("pending comments"));
     let pos = |needle: &str| body.find(needle).unwrap_or_else(|| panic!("missing {needle}"));
-    assert!(pos("Newer open") < pos("Open one") && pos("Open one") < pos("Merged with parked") && pos("Merged with parked") < pos("Archived (2)"));
-    assert!(pos("Archived (2)") < pos("Merged one") && pos("Archived (2)") < pos("Merged unparked"));
-    assert!(pos("<details class=\"archived\">") < pos("Merged one") && pos("Merged one") < pos("</details>"));
-    assert!(pos("<details class=\"archived\">") < pos("Merged unparked") && pos("Merged unparked") < pos("</details>"));
-    assert!(body.contains("merged · 2 findings"));
-    assert_eq!(body.matches("2 parked comments to look at").count(), 1);
-    assert_eq!(body.matches("to look at").count(), 1);
+    let order = ["Needs you · 3", "Merged parked", "&lt;b&gt;Pushed", "My merged parked", "Ready to review · 2", "Ready one", "No snapshot", "Your PRs · 1", "My open", "Archived · 2", "Closed clean", "My merged clean"];
+    for pair in order.windows(2) {
+        assert!(pos(pair[0]) < pos(pair[1]), "{} before {}", pair[0], pair[1]);
+    }
+    let row = |title: &str| {
+        let start = body[..pos(title)].rfind("<li>").unwrap();
+        body[start..start + body[start..].find("</li>").unwrap()].to_string()
+    };
+    let pushed = row("&lt;b&gt;Pushed");
+    assert!(pushed.contains("<span>2 findings</span>") && pushed.contains("d</span>") && pushed.contains("New push</span>"), "{pushed}");
+    assert!(pushed.contains("<span class=\"sr\"> by al</span>") && pushed.contains("aria-hidden=\"true\">A</span>"));
+    let parked = row("Merged parked");
+    assert!(parked.contains("<span class=\"num\">#8</span><span>merged</span></span>") && parked.contains("1 parked</span>") && !parked.contains("New push"), "{parked}");
+    assert!(row("My merged parked").contains("1 parked</span>"));
+    let ready = row("Ready one");
+    assert!(ready.contains("<span class=\"segs\" aria-hidden=\"true\"><span class=\"review\"></span><span class=\"posted\"></span><span class=\"dropped\"></span><span class=\"open\"></span></span>"), "{ready}");
+    assert!(ready.contains("<span class=\"n\">3/4<span class=\"sr\"> decided</span></span>") && !ready.contains("findings"));
+    let bare = row("No snapshot");
+    assert!(bare.contains("<span class=\"num\">#14</span></span>") && bare.contains("<span class=\"dprog\"></span>"), "{bare}");
+    let mine = row("My open");
+    assert!(mine.contains("<span>0 findings</span>") && !mine.contains("New push") && !mine.contains("class=\"segs\""), "{mine}");
+    assert!(row("Closed clean").contains("<span>closed</span>"));
+    assert!(pos("<details class=\"archived\">") < pos("Closed clean") && pos("My merged clean") < pos("</details>"));
 
+    put_doc(&s, "octo/repo/7", "github", "snapshot", json!({ "viewer": "me", "pr_state": "CLOSED", "head_sha": "bbb" }));
+    for n in [8, 9, 10, 11, 14] {
+        put_doc(&s, &format!("octo/repo/{n}"), "github", "snapshot", json!({ "viewer": "me", "pr_state": "MERGED", "head_sha": "aaa" }));
+        put_doc(&s, &format!("octo/repo/{n}"), "findings", "f1", json!({ "decision": "approved" }));
+    }
+    let body = get(&s, "/").body;
+    assert!(body.contains("No open review pages.") && body.contains("Archived · 8"), "{body}");
+}
+
+#[test]
+fn dashboard_lists_other_pages_below_the_reviews() {
+    let s = start();
+    review(&s, 8, "Merged one", "al", "2026-02-01T00:00:00Z", Some(("MERGED", "eee")));
     let entry_page = |key: &str, entry: Value| {
-        page(key);
-        doc(key, "dashboard", "entry", entry);
+        put_page(&s, key);
+        put_doc(&s, key, "dashboard", "entry", entry);
     };
     entry_page("team/old/1", json!({ "section": "Stacks", "group": "old", "title": "Old <i>one</i>", "subtitle": "commit 1 · +5 -2", "status": "", "link": "" }));
     entry_page("team/new/1", json!({ "section": "Stacks", "group": "new", "title": "First", "subtitle": "commit 1 · +5 -2", "status": "draft saved", "link": "javascript:alert(1)" }));
     entry_page("team/new/2", json!({ "section": "Stacks", "group": "new", "title": "Second", "subtitle": "commit 2 · +5 -2", "status": "applied", "link": "https://github.com/octo/repo/pull/9" }));
     entry_page("team/loose/1", json!({ "title": "No section or group" }));
-    page("team/empty/1");
+    put_page(&s, "team/empty/1");
     let body = get(&s, "/").body;
     assert!(body.contains("<h2>Stacks</h2>") && body.contains("<h2>Other pages</h2>"));
     assert!(!body.contains("href=\"/r/team/empty/1/\""));

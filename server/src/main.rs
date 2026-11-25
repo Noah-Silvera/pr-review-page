@@ -729,17 +729,73 @@ fn html_escape(s: &str) -> String {
     out
 }
 
+const BUCKETS: [&str; 5] = ["review", "posted", "parked", "dropped", "open"];
+
+fn truthy(v: &Option<Value>) -> bool {
+    match v {
+        None | Some(Value::Null) | Some(Value::Bool(false)) => false,
+        Some(Value::Number(n)) => n.as_f64().is_some_and(|f| f != 0.0),
+        Some(Value::String(s)) => !s.is_empty(),
+        Some(_) => true,
+    }
+}
+
+fn is_text(v: &Option<Value>, s: &str) -> bool {
+    v.as_ref().and_then(Value::as_str) == Some(s)
+}
+
+struct Outcome {
+    decision: Option<Value>,
+    parked: bool,
+    github: bool,
+    author: Option<Value>,
+    commit: bool,
+    reason: bool,
+    dropped_at: bool,
+    gh: Option<Value>,
+}
+
+impl Outcome {
+    fn bucket(&self, viewer: &Option<Value>) -> Option<&'static str> {
+        let decision = |s: &str| is_text(&self.decision, s);
+        let theirs = self.github && self.author != *viewer;
+        let ruled_out = decision("dropped") && !self.commit && self.reason && !self.github && !self.dropped_at;
+        if theirs || ruled_out {
+            return None;
+        }
+        Some(match self.gh.as_ref().and_then(Value::as_str).unwrap_or("none") {
+            "posted" => "posted",
+            "pending" if self.parked => "parked",
+            "pending" if decision("open") => "open",
+            "pending" if decision("dropped") => "dropped",
+            "pending" => "review",
+            _ if self.github => "posted",
+            _ if self.parked => "parked",
+            _ if decision("approved") || decision("post_now") => "review",
+            _ if decision("dropped") => "dropped",
+            _ => "open",
+        })
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Group {
+    NeedsYou,
+    Archived,
+    Mine,
+    Ready,
+}
+
 struct DashRow {
     key: String,
     number: String,
     title: String,
     author: String,
     state: String,
-    built_at: String,
-    findings: i64,
-    pending: i64,
-    parked: i64,
+    age: Option<f64>,
+    own: bool,
     head_moved: bool,
+    counts: [i64; 5],
 }
 
 impl DashRow {
@@ -747,73 +803,210 @@ impl DashRow {
         self.state == "MERGED" || self.state == "CLOSED"
     }
 
-    fn archived(&self) -> bool {
-        self.closed() && self.parked == 0
+    fn parked(&self) -> i64 {
+        self.counts[2]
+    }
+
+    fn total(&self) -> i64 {
+        self.counts.iter().sum()
+    }
+
+    fn new_push(&self) -> bool {
+        self.head_moved && !self.closed() && !self.own
+    }
+
+    fn group(&self) -> Group {
+        if (self.closed() && self.parked() > 0) || self.new_push() {
+            Group::NeedsYou
+        } else if self.closed() {
+            Group::Archived
+        } else if self.own {
+            Group::Mine
+        } else {
+            Group::Ready
+        }
     }
 }
 
 fn dash_rows(conn: &Connection) -> Result<Vec<DashRow>, ApiErr> {
+    let json_at = |r: &rusqlite::Row, i: usize| -> rusqlite::Result<Option<Value>> { Ok(r.get::<_, Option<String>>(i)?.map(|s| parse_data(&s))) };
+    let text = |v: Option<Value>| v.as_ref().and_then(Value::as_str).unwrap_or("").to_string();
     let mut st = conn.prepare(
-        "SELECT p.key, m.data, s.data,
-                (SELECT COUNT(*) FROM docs f WHERE f.key=p.key AND f.collection='findings'
-                   AND COALESCE(json_extract(f.data, '$.decision'), '') != 'dropped'),
-                (SELECT COUNT(*) FROM docs f WHERE f.key=p.key AND f.collection='findings'
-                   AND json_extract(f.data, '$.parked') = 1
-                   AND COALESCE(json_extract(f.data, '$.decision'), '') != 'dropped')
+        "SELECT p.key, m.data -> '$.pr.title', m.data -> '$.pr.author', m.data -> '$.pr.head_sha',
+                (julianday('now') - julianday(json_extract(m.data, '$.built_at'))) * 86400,
+                s.data -> '$.viewer', s.data -> '$.pr_state', s.data -> '$.head_sha'
          FROM pages p
          JOIN docs m ON m.key=p.key AND m.collection='review' AND m.id='meta'
          LEFT JOIN docs s ON s.key=p.key AND s.collection='github' AND s.id='snapshot'
          WHERE p.key LIKE '%/%/%'",
     )?;
-    let rows = st.query_map([], |r| {
-        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, i64>(3)?, r.get::<_, i64>(4)?))
-    })?;
     let mut out = Vec::new();
-    for row in rows {
-        let (key, meta, snap, findings, parked) = row?;
-        let meta = parse_data(&meta);
-        let snap = snap.map(|s| parse_data(&s)).unwrap_or(Value::Null);
-        let text = |v: &Value, path: &str| v.pointer(path).and_then(Value::as_str).unwrap_or("").to_string();
-        let built_head = text(&meta, "/pr/head_sha");
-        let snap_head = text(&snap, "/head_sha");
+    let mut viewers = Vec::new();
+    let mut rows = st.query([])?;
+    while let Some(r) = rows.next()? {
+        let key: String = r.get(0)?;
+        let author = text(json_at(r, 2)?);
+        let built_head = text(json_at(r, 3)?);
+        let viewer = json_at(r, 5)?;
+        let snap_head = text(json_at(r, 7)?);
         out.push(DashRow {
             number: key.rsplit('/').next().unwrap_or("").to_string(),
-            title: text(&meta, "/pr/title"),
-            author: text(&meta, "/pr/author"),
-            state: text(&snap, "/pr_state"),
-            built_at: text(&meta, "/built_at"),
-            findings,
-            parked,
-            pending: snap.pointer("/pending_review/comment_count").and_then(Value::as_i64).unwrap_or(0),
+            title: text(json_at(r, 1)?),
+            own: viewer.as_ref().and_then(Value::as_str).is_some_and(|v| v == author),
+            author,
+            state: text(json_at(r, 6)?),
+            age: r.get(4)?,
             head_moved: !built_head.is_empty() && !snap_head.is_empty() && built_head != snap_head,
+            counts: [0; 5],
             key,
         });
+        viewers.push(viewer);
     }
-    out.sort_by(|a, b| {
-        a.archived().cmp(&b.archived()).then_with(|| b.built_at.cmp(&a.built_at))
-    });
+    let index: std::collections::HashMap<String, usize> = out.iter().enumerate().map(|(i, r)| (r.key.clone(), i)).collect();
+    let mut st = conn.prepare(
+        "SELECT p.key, f.data -> '$.decision', f.data -> '$.parked', f.data -> '$.source', f.data -> '$.author',
+                f.data -> '$.commit', f.data -> '$.reason', f.data -> '$.dropped_at', g.data -> '$.state'
+         FROM pages p
+         JOIN docs f ON f.key=p.key AND f.collection='findings'
+         LEFT JOIN docs g ON g.key=p.key AND g.collection='gh' AND g.id=f.id
+         WHERE p.key LIKE '%/%/%'",
+    )?;
+    let mut rows = st.query([])?;
+    while let Some(r) = rows.next()? {
+        let Some(&i) = index.get(&r.get::<_, String>(0)?) else { continue };
+        let outcome = Outcome {
+            decision: json_at(r, 1)?,
+            parked: truthy(&json_at(r, 2)?),
+            github: is_text(&json_at(r, 3)?, "github"),
+            author: json_at(r, 4)?,
+            commit: truthy(&json_at(r, 5)?),
+            reason: truthy(&json_at(r, 6)?),
+            dropped_at: truthy(&json_at(r, 7)?),
+            gh: json_at(r, 8)?,
+        };
+        if let Some(k) = outcome.bucket(&viewers[i]) {
+            out[i].counts[BUCKETS.iter().position(|b| *b == k).unwrap()] += 1;
+        }
+    }
+    out.sort_by(|a, b| a.age.is_none().cmp(&b.age.is_none()).then_with(|| a.age.unwrap_or(0.0).total_cmp(&b.age.unwrap_or(0.0))));
     Ok(out)
 }
 
+fn age_label(secs: Option<f64>) -> String {
+    match secs {
+        None => String::new(),
+        Some(s) if s < 60.0 => "now".to_string(),
+        Some(s) if s < 3600.0 => format!("{}m", (s / 60.0) as i64),
+        Some(s) if s < 86400.0 => format!("{}h", (s / 3600.0) as i64),
+        Some(s) => format!("{}d", (s / 86400.0) as i64),
+    }
+}
+
 const DASH_CSS: &str = "
-:root{--bg:#fff;--fg:#1d2127;--muted:#667085;--line:#e4e7ec;--accent:#175cd3;--warn:#b54708}
-@media(prefers-color-scheme:dark){:root{--bg:#14171c;--fg:#e6e8ec;--muted:#98a2b3;--line:#2a2f37;--accent:#84adff;--warn:#fec84b}}
-body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
-main{max-width:960px;margin:0 auto;padding:24px 16px}
-h1{font-size:20px;margin:0 0 4px}
-p.sub{color:var(--muted);margin:0 0 20px}
-ul{list-style:none;margin:0;padding:0}
-li{padding:12px 0;border-top:1px solid var(--line)}
-details.archived{margin-top:20px;border-top:1px solid var(--line)}
-details.archived summary{cursor:pointer;color:var(--muted);padding:12px 0}
-a{color:var(--accent);text-decoration:none}
-a:hover{text-decoration:underline}
-h2{font-size:17px;margin:32px 0 4px}
-h3{font-size:15px;margin:20px 0 4px}
-.t{font-weight:600}
-.m{color:var(--muted);font-size:13px}
-.w{color:var(--warn)}
+:root{--bg:#F4F5F7;--surface:#FFFFFF;--line:#D9DDE3;--line-soft:#EEF0F3;--fg:#16181D;--muted:#586070;--accent:#1F5FD1;--park-bg:#FFF4E5;--park-ink:#B45309;--write-bg:#EAF0FF;--write-ink:#2357D9;--final-ink:#15803D;--dismiss-ink:#475061;--who-l:28%;--font-ui:Inter,system-ui,-apple-system,\"Segoe UI\",sans-serif;--font-code:\"JetBrains Mono\",ui-monospace,\"SFMono-Regular\",Menlo,monospace}
+@media(prefers-color-scheme:dark){:root:not([data-theme=\"light\"]){--bg:#0F1115;--surface:#171A20;--line:#2A2F38;--line-soft:#22262E;--fg:#E7E9EE;--muted:#9AA2B1;--accent:#6E9BFF;--park-bg:#33240F;--park-ink:#F0A65C;--write-bg:#1A2742;--write-ink:#6E9BFF;--final-ink:#5CC98A;--dismiss-ink:#B6BDCB;--who-l:72%;color-scheme:dark}}
+:root[data-theme=\"dark\"]{--bg:#0F1115;--surface:#171A20;--line:#2A2F38;--line-soft:#22262E;--fg:#E7E9EE;--muted:#9AA2B1;--accent:#6E9BFF;--park-bg:#33240F;--park-ink:#F0A65C;--write-bg:#1A2742;--write-ink:#6E9BFF;--final-ink:#5CC98A;--dismiss-ink:#B6BDCB;--who-l:72%;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--fg);font:400 14px/1.5 var(--font-ui)}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sr{position:absolute;left:-9999px}
+header{display:flex;align-items:center;gap:8px;min-height:56px;padding:0 max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px));background:var(--surface);border-bottom:1px solid var(--line)}
+h1{flex:1;margin:0;font-size:17px;font-weight:700}
+main{max-width:1100px;margin:0 auto;padding:8px 0 32px}
+h2{margin:0;padding:18px 16px 8px;font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.03em;text-transform:uppercase}
+.dlist{list-style:none;margin:0;padding:0;background:var(--surface);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.dlist li+li{border-top:1px solid var(--line-soft)}
+.drow{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:4px 12px;align-items:center;min-height:44px;padding:12px 16px;color:var(--fg);text-decoration:none}
+.drow:focus-visible{outline-offset:-2px}
+.drow:hover .t{text-decoration:underline}
+.av{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:700;color:hsl(var(--hue) 70% calc(var(--who-l) - 12%));background:hsl(var(--hue) 55% var(--who-l) / .15)}
+.dmain{min-width:0}
+.t{display:block;font-size:14.5px;font-weight:600;line-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dmeta{display:flex;gap:8px;margin-top:2px;font-size:12px;color:var(--muted);white-space:nowrap}
+.num{font-family:var(--font-code)}
+.dprog{grid-column:2;display:flex;align-items:center;gap:8px}
+.dprog:empty{display:none}
+.segs{flex:1;display:flex;gap:2px}
+.segs span{flex:1;height:5px;border-radius:2px;background:var(--line)}
+.segs .review{background:var(--final-ink)}
+.segs .posted{background:var(--accent)}
+.segs .parked{background:var(--park-ink)}
+.segs .dropped{background:color-mix(in srgb,var(--dismiss-ink) 45%,var(--surface))}
+.n{font-size:12px;font-weight:600}
+.dright{grid-column:3;grid-row:1;display:flex;justify-content:flex-end;color:var(--muted)}
+.chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:13px;font-size:13px;font-weight:500;white-space:nowrap}
+.chip.parked{background:var(--park-bg);color:var(--park-ink)}
+.chip.push{background:var(--write-bg);color:var(--write-ink)}
+.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.empty{padding:14px 16px;color:var(--muted)}
+details.archived summary{cursor:pointer;padding:18px 16px 8px;font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.03em;text-transform:uppercase}
+.other h2{font-size:15px;text-transform:none;letter-spacing:0;color:var(--fg)}
+.other h3{margin:0;padding:12px 16px 4px;font-size:13px}
+.other ul{list-style:none;margin:0;padding:0;background:var(--surface);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.other li{padding:10px 16px}
+.other li+li{border-top:1px solid var(--line-soft)}
+.other .t{white-space:normal}
+.other .m{color:var(--muted);font-size:13px}
+.other .m a{text-decoration:underline}
+.foot{padding:16px}
+@media(min-width:600px){
+h2,details.archived summary{padding:22px 24px 8px}
+header{min-height:60px;padding:0 24px}
+.dlist,.other ul{margin:0 24px;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.drow{grid-template-columns:32px minmax(0,1fr) 200px 130px;padding:14px 18px}
+.dprog{grid-column:3;grid-row:1}
+.dprog:empty{display:block}
+.dright{grid-column:4}
+.other h3,.foot,.empty{padding-left:24px}
+}
 ";
+
+const ICON_PARKED: &str = "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z\"/></svg>";
+const ICON_PUSH: &str = "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M3 12h6m6 0h6\"/></svg>";
+const ICON_CHEVRON: &str = "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m9 18 6-6-6-6\"/></svg>";
+
+fn dash_item(r: &DashRow, hue: f64) -> String {
+    let group = r.group();
+    let mut meta = vec![format!("<span class=\"num\">#{}</span>", html_escape(&r.number))];
+    if r.closed() {
+        meta.push(format!("<span>{}</span>", html_escape(&r.state.to_lowercase())));
+    } else {
+        if group != Group::Ready {
+            meta.push(format!("<span>{} findings</span>", r.total()));
+        }
+        let age = age_label(r.age);
+        if !age.is_empty() {
+            meta.push(format!("<span>{age}</span>"));
+        }
+    }
+    let meta = meta.concat();
+    let prog = if group == Group::Ready && r.total() > 0 {
+        let mut segs = String::new();
+        for (i, b) in BUCKETS.iter().enumerate() {
+            for _ in 0..r.counts[i] {
+                segs.push_str(&format!("<span class=\"{b}\"></span>"));
+            }
+        }
+        format!("<span class=\"segs\" aria-hidden=\"true\">{segs}</span><span class=\"n\">{}/{}<span class=\"sr\"> decided</span></span>", r.total() - r.counts[4], r.total())
+    } else {
+        String::new()
+    };
+    let right = if r.parked() > 0 {
+        format!("<span class=\"chip parked\">{ICON_PARKED}{} parked</span>", r.parked())
+    } else if r.new_push() {
+        format!("<span class=\"chip push\">{ICON_PUSH}New push</span>")
+    } else {
+        ICON_CHEVRON.to_string()
+    };
+    let title = if r.title.is_empty() { format!("PR {}", html_escape(&r.number)) } else { html_escape(&r.title) };
+    let by = if r.author.is_empty() { String::new() } else { format!("<span class=\"sr\"> by {}</span>", html_escape(&r.author)) };
+    let initial = r.author.chars().find(|c| c.is_ascii_alphanumeric()).map_or('?', |c| c.to_ascii_uppercase());
+    format!(
+        "<li><a class=\"drow\" href=\"/r/{}/\"><span class=\"av\" style=\"--hue: {}\" aria-hidden=\"true\">{initial}</span><span class=\"dmain\"><span class=\"t\">{title}{by}</span><span class=\"dmeta\">{meta}</span></span><span class=\"dprog\">{prog}</span><span class=\"dright\">{right}</span></a></li>",
+        html_escape(&r.key),
+        hue.round(),
+    )
+}
 
 struct EntryRow {
     key: String,
@@ -894,59 +1087,31 @@ fn entry_sections(conn: &Connection) -> Result<String, ApiErr> {
 
 fn dashboard(conn: &Connection) -> Res {
     let rows = dash_rows(conn)?;
-    let mut body = String::new();
-    let mut archived = String::new();
-    let mut archived_count = 0;
-    for r in &rows {
-        let mut meta = vec![format!("#{}", html_escape(&r.number))];
-        if !r.author.is_empty() {
-            meta.push(html_escape(&r.author));
-        }
-        if !r.state.is_empty() {
-            meta.push(html_escape(&r.state.to_lowercase()));
-        }
-        meta.push(format!("{} findings", r.findings));
-        if r.pending > 0 {
-            meta.push(format!("{} pending comments", r.pending));
-        }
-        meta.push(format!("built {}", html_escape(&r.built_at)));
-        let moved = if r.head_moved && !r.closed() { " <span class=\"w\">· head moved since this review</span>" } else { "" };
-        let parked = if r.parked > 0 {
-            format!(" <span class=\"w\">· {} parked {} to look at</span>", r.parked, if r.parked == 1 { "comment" } else { "comments" })
-        } else {
-            String::new()
-        };
-        let title = if r.title.is_empty() { format!("PR {}", html_escape(&r.number)) } else { html_escape(&r.title) };
-        let item = format!(
-            "<li><div class=\"t\"><a href=\"/r/{}/\">{}</a></div><div class=\"m\">{}{}{} · <a href=\"https://github.com/{}/pull/{}\">GitHub</a></div></li>",
-            html_escape(&r.key),
-            title,
-            meta.join(" · "),
-            moved,
-            parked,
-            html_escape(r.key.rsplit_once('/').map_or("", |(repo, _)| repo)),
-            html_escape(&r.number),
-        );
-        if r.archived() {
-            archived.push_str(&item);
-            archived_count += 1;
-        } else {
-            body.push_str(&item);
+    let mut authors: Vec<&str> = rows.iter().map(|r| r.author.as_str()).filter(|a| !a.is_empty()).collect();
+    authors.sort();
+    authors.dedup();
+    let hue = |r: &DashRow| (authors.iter().position(|a| *a == r.author).map_or(-1.0, |i| i as f64) * 137.508).rem_euclid(360.0);
+    let mut lists = String::new();
+    for (group, name) in [(Group::NeedsYou, "Needs you"), (Group::Ready, "Ready to review"), (Group::Mine, "Your PRs")] {
+        let items: Vec<String> = rows.iter().filter(|r| r.group() == group).map(|r| dash_item(r, hue(r))).collect();
+        if !items.is_empty() {
+            lists.push_str(&format!("<section><h2>{name} · {}</h2><ul class=\"dlist\">{}</ul></section>", items.len(), items.concat()));
         }
     }
     if rows.is_empty() {
-        body.push_str("<li class=\"m\">No review pages yet.</li>");
-    } else if body.is_empty() {
-        body.push_str("<li class=\"m\">No open review pages.</li>");
+        lists.push_str("<p class=\"empty\">No review pages yet.</p>");
+    } else if lists.is_empty() {
+        lists.push_str("<p class=\"empty\">No open review pages.</p>");
     }
+    let archived: Vec<String> = rows.iter().filter(|r| r.group() == Group::Archived).map(|r| dash_item(r, hue(r))).collect();
     let archived = if archived.is_empty() {
         String::new()
     } else {
-        format!("<details class=\"archived\"><summary>Archived ({archived_count})</summary><ul>{archived}</ul></details>")
+        format!("<details class=\"archived\"><summary>Archived · {}</summary><ul class=\"dlist\">{}</ul></details>", archived.len(), archived.concat())
     };
     let commits = entry_sections(conn)?;
     let page = format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>PR Reviews</title><style>{DASH_CSS}</style></head><body><main><h1>PR reviews</h1><p class=\"sub\">Latest review page for each pull request. Merged and closed ones are archived below, unless they still have parked comments.</p><ul>{body}</ul>{archived}{commits}<p class=\"sub\"><a href=\"/settings\">Settings</a></p></main></body></html>"
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>PR Reviews</title><link rel=\"preconnect\" href=\"https://fonts.googleapis.com\"><link href=\"https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap\" rel=\"stylesheet\"><style>{DASH_CSS}</style></head><body><header><h1>Reviews</h1></header><main>{lists}{archived}<div class=\"other\">{commits}</div><p class=\"foot\"><a href=\"/settings\">Settings</a></p></main></body></html>"
     );
     Ok(Out { status: 200, body: page.into_bytes(), ctype: "text/html; charset=utf-8".into(), location: None })
 }
@@ -1108,4 +1273,52 @@ fn static_file(conn: &Connection, key: &str, path: &str) -> Res {
     content
         .map(|body| Out { status: 200, body, ctype: ctype.into(), location: None })
         .ok_or_else(not_found)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dashboard_buckets_match_the_page_outcome_fixture() {
+        let fixture: Value = serde_json::from_str(include_str!("../../../lib/review-page/test/fixtures/outcome.json")).unwrap();
+        let viewer = fixture["viewer"].as_str().unwrap();
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(SCHEMA).unwrap();
+        let doc = |key: &str, collection: &str, id: &str, data: &Value| {
+            conn.execute("INSERT INTO docs(key, collection, id, data, version) VALUES (?1, ?2, ?3, ?4, 1)", (key, collection, id, data.to_string())).unwrap();
+        };
+        let cases = fixture["cases"].as_array().unwrap();
+        for (i, c) in cases.iter().enumerate() {
+            let key = format!("o/r/{i}");
+            conn.execute("INSERT INTO pages(key, created) VALUES (?1, 'now')", [&key]).unwrap();
+            doc(&key, "review", "meta", &json!({ "pr": { "title": c["name"] } }));
+            if c["no_viewer"] != json!(true) {
+                doc(&key, "github", "snapshot", &json!({ "viewer": viewer }));
+            }
+            let id = c["finding"]["id"].as_str().unwrap();
+            doc(&key, "findings", id, &c["finding"]);
+            if let Some(gh) = c.get("gh") {
+                doc(&key, "gh", id, gh);
+            }
+        }
+        let Ok(rows) = dash_rows(&conn) else { panic!("dash_rows failed") };
+        let got: Vec<(String, Value)> = cases
+            .iter()
+            .map(|c| {
+                let name = c["name"].as_str().unwrap();
+                let row = rows.iter().find(|r| r.title == name).unwrap();
+                let bucket = row.counts.iter().position(|n| *n > 0).map_or(Value::Null, |i| json!(BUCKETS[i]));
+                (name.to_string(), bucket)
+            })
+            .collect();
+        let want: Vec<(String, Value)> = cases.iter().map(|c| (c["name"].as_str().unwrap().to_string(), c["expect"].clone())).collect();
+        assert_eq!(want, got);
+    }
+
+    #[test]
+    fn ages_read_in_the_largest_whole_unit() {
+        let labels: Vec<String> = [None, Some(-5.0), Some(59.0), Some(60.0), Some(3599.0), Some(3600.0), Some(86399.0), Some(86400.0 * 3.5)].into_iter().map(age_label).collect();
+        assert_eq!(labels, ["", "now", "now", "1m", "59m", "1h", "23h", "3d"]);
+    }
 }
