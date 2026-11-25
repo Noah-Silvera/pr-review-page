@@ -3,6 +3,14 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.38.0
+
+- You can comment on and ask Claude about a removed (red) line: its old line number is a button. The comment or question
+  stays on that line, and a comment you add to your review posts to GitHub on the left side of the diff.
+- A removed line the pull request as a whole does not remove (a later commit puts it back or changes it) cannot take a
+  GitHub comment. Sync says so and leaves it out instead of posting it somewhere else.
+- A GitHub comment someone else left on a removed line is still shown as if it were on the new-file line of the same number.
+
 ## 0.37.0
 
 - A review you are no longer asked to do goes to the dashboard's Archived section: the PR no longer lists you
@@ -177,14 +185,6 @@ updating; entries without one need nothing from you.
   comments and the bots' findings.
 - The Code tab's header names the method and class around the cited line and which version of the file it shows.
   "Ask about these lines" under the code starts a question that names the file, the lines and the commit.
-
-## 0.20.0
-
-- You can comment on and ask Claude about a removed (red) line: its old line number is a button. The comment or question
-  stays on that line, and a comment you add to your review posts to GitHub on the left side of the diff.
-- A removed line the pull request as a whole does not remove (a later commit puts it back or changes it) cannot take a
-  GitHub comment. Sync says so and leaves it out instead of posting it somewhere else.
-- A GitHub comment someone else left on a removed line is still shown as if it were on the new-file line of the same number.
 
 ## 0.19.1
 
