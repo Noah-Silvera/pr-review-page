@@ -203,4 +203,16 @@ class PageBrowserTest < Minitest::Test
     assert_includes result['anywayPrompt'], 'as an approval with 0 comments and 0 replies.'
     assert_empty result['errors']
   end
+
+  def test_a_file_viewed_before_a_push_is_tagged_everywhere_until_viewed_again
+    result = run_scenario('changed')
+
+    assert_equal '1 file changed since you read it', result['review']['row']
+    assert_equal({ 'row' => nil, 'list' => ['Changed since you viewed'], 'head' => 'Changed since you viewed' }, result['commit'])
+    assert_equal({ 'row' => nil, 'list' => [], 'head' => nil, 'write' => [%w[set app.rb c1]] }, result['ticked'])
+    assert_nil result['reviewTicked']['row']
+    assert_equal 'Changed since you viewed', result['phone']['head']
+    assert_nil result['phoneTicked']['head']
+    assert_empty result['errors']
+  end
 end
