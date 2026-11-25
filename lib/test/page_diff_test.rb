@@ -99,6 +99,25 @@ class PageDiffTest < Minitest::Test
     refute PAGE.include?('fileTarget'), 'fileTarget'
   end
 
+  def split_file(route)
+    skip 'node is not installed' unless system('command -v node > /dev/null 2>&1')
+    function = PAGE[/^function splitFile\(.*?^}$/m] or flunk 'function splitFile( not found at the start of a line'
+    out, err, status = Open3.capture3('node', '-e', "#{function}\nconsole.log(JSON.stringify(splitFile(#{route.to_json})));")
+    assert status.success?, err
+    JSON.parse(out)
+  end
+
+  def test_a_file_route_splits_into_its_commit_route_and_a_zero_based_file
+    assert_equal({ 'route' => 'commit-3', 'file' => 1 }, split_file('commit-3/file-2'))
+    assert_equal({ 'route' => 'rewritten-abc123', 'file' => 0 }, split_file('rewritten-abc123/file-1'))
+    assert_equal({ 'route' => 'commit-3', 'file' => nil }, split_file('commit-3'))
+  end
+
+  def test_phones_read_the_diff_from_a_bottom_bar
+    assert PAGE.include?("h('nav', { class: 'abar', 'aria-label': 'Diff' }"), 'Read the diff bar'
+    assert PAGE.include?("'Read the whole diff'"), 'Read the whole diff link'
+  end
+
   def test_a_new_file_has_no_stretch_and_a_removed_file_keeps_its_old_numbers
     assert_equal %w[+1 +2], shape(diff_rows("@@ -0,0 +1,2 @@\n+a\n+b", "a\nb"))
     assert_equal %w[-1 -2], shape(diff_rows("@@ -1,2 +0,0 @@\n-a\n-b", nil))

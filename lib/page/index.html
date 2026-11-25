@@ -83,6 +83,11 @@ a { color: var(--accent); } a:hover { color: var(--accent-ink); }
 .cp-h:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .cp-note { margin: 12px 16px 0; font-size: 13px; }
 .cp-next { margin: 12px 16px 16px; }
+.cp-read { flex: 1; justify-content: center; }
+.fp-head { display: flex; align-items: center; gap: 10px; }
+.fp-t { flex: 1; min-width: 0; }
+.fp-t h1 { margin: 0; font: 600 17px var(--font-code); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fp-t p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
 .plain a[href*="/blob/"]::before { content: "<>" / ""; display: inline-block; margin-right: 4px; padding: 0 4px; border-radius: 4px; background: var(--chip); color: var(--fg-2); font: 500 11px/16px var(--font-code); text-decoration: none; vertical-align: 1px; }
 .rpbody { flex: 1; min-height: 0; overflow: auto; }
 .rpanel .card { border: 0; border-radius: 0; }
@@ -539,6 +544,14 @@ function where(item, collection, places, currentShas) {
 }
 const whereNow = (item, collection) => where(item, collection, S.place, (S.data?.commits || []).map((c) => c.sha));
 const placedCommit = (f) => whereNow(f, 'findings').commit || f.commit;
+function splitFile(route) {
+  const m = route.match(/^(.*)\/file-(\d+)$/);
+  return m ? { route: m[1], file: +m[2] - 1 } : { route, file: null };
+}
+function fileHref(sha, path) {
+  const k = commitOf(sha)?.files.findIndex((x) => x.path === path) ?? -1;
+  return commitHref(sha) && k >= 0 ? `${commitHref(sha)}/file-${k + 1}` : null;
+}
 function commitHref(sha) { const i = commitIndex(sha); return i >= 0 ? `#commit-${i + 1}` : rewrittenOf(sha) ? `#rewritten-${sha}` : null; }
 function textAt(sha, path) {
   const commit = commitOf(sha);
@@ -1564,7 +1577,8 @@ function sidebar(active) {
         isOpen && ext.length ? [h('p', { class: 'side-sec' }, 'External findings'), group(ext, `${slotKey(i)}:ext`)] : null,
         isOpen && files.length ? [h('p', { class: 'side-sec' }, 'Files'), files.map((file, k) => h('button', { class: 'side-file', type: 'button', title: file.path,
           onclick: () => {
-            if (location.hash === `#commit-${i + 1}`) pickFile(c, file.path); else { S.cfile[c.sha] = file.path; location.hash = `#commit-${i + 1}`; }
+            if (panelMode() === 'phone') location.hash = `#commit-${i + 1}/file-${k + 1}`;
+            else if (splitFile(location.hash.slice(1).split('~')[0]).route === `commit-${i + 1}`) pickFile(c, file.path); else { S.cfile[c.sha] = file.path; location.hash = `#commit-${i + 1}`; }
           } },
           svgIcon(generated(file.path) ? 'box' : 'file', 14), h('span', { class: 'pathcut mono', title: file.path }, h('bdi', {}, file.path)), generated(file.path) ? h('span', { class: 'gen' }, '(generated)') : null))] : null,
         h('div', { class: 'side-gap' })];
@@ -1909,7 +1923,7 @@ function findingView(id) {
     return h('section', { class: 'card code-card' },
       h('div', { class: 'code-head' },
         h('span', { class: 'pathcut mono', title: spot }, h('bdi', {}, spot)),
-        h('div', { class: 'row', style: 'gap: 4px 14px; font-size: 13px' }, d.head, prDiffLink(f.file, gh?.line || line, 'GitHub ↗'))),
+        h('div', { class: 'row', style: 'gap: 4px 14px; font-size: 13px' }, d.head, only && fileHref(at, f.file) ? h('a', { href: fileHref(at, f.file) }, 'Read the whole diff') : null, prDiffLink(f.file, gh?.line || line, 'GitHub ↗'))),
       d.body);
   } : null;
   const check = S.check[id] || null;
@@ -2337,7 +2351,7 @@ function actionRow(f, st, next) {
     note ? h('p', { class: 'muted', style: 'margin: 0; font-size: 12px' }, note) : null);
 }
 
-function commitView(i, sha, range) {
+function commitView(i, sha, range, file = null) {
   const c = sha ? rewrittenOf(sha) : S.data.commits[i - 1];
   if (!c) return [crumbs([]), h('div', { class: 'card pad empty' }, 'No such commit in this PR. ', h('a', { href: '#commit-1' }, 'Back to the first commit'))];
   const verdict = (S.meta?.commits || []).find((m) => m.sha === c.sha)?.verdict;
@@ -2374,6 +2388,9 @@ function commitView(i, sha, range) {
   }
   const looseOutdated = [...outdated.entries()].filter(([path]) => !c.files.some((x) => x.path === path)).flatMap(([, v]) => v);
   const mode = panelMode();
+  const base = sha ? `#rewritten-${c.sha}` : `#commit-${i}`;
+  if (file != null && seeded !== location.hash) { seeded = location.hash; if (c.files[file]) S.cfile[c.sha] = c.files[file].path; }
+  if (mode === 'phone' && file != null) return fileView(c, file, base, sha ? short(c.sha) : `commit ${i}`, { cardItems, threadsOn, outdated, onFile });
   const open = c.files.find((x) => x.path === S.cfile[c.sha]) || c.files.find((x) => x.path === commitFileDefault(c, onFile));
   const filePanel = () => {
     const key = `c${c.sha}-${open.path}`;
@@ -2410,7 +2427,8 @@ function commitView(i, sha, range) {
   const total = counted.length ? { a: counted.reduce((x, y) => x + y.a, 0), d: counted.reduce((x, y) => x + y.d, 0) } : null;
   const plusMinus = (x) => [h('span', { class: 'ov-add' }, `+${x.a}`), ' ', h('span', { class: 'ov-del' }, `−${x.d}`)];
   const block = (title, rows, always) => rows.length || always ? h('section', { class: 'ov' }, h('h2', { class: 'eyebrow' }, `${title} · ${rows.length}`), h('div', { class: 'card ov-list' }, rows)) : null;
-  const fileRows = c.files.map((file, k) => h('button', { class: 'ov-row', type: 'button', id: `cf-${k}`, title: file.path, 'aria-current': file.path === open?.path ? 'true' : null, onclick: () => pickFile(c, file.path) },
+  const fileRows = c.files.map((file, k) => h(mode === 'phone' ? 'a' : 'button', { class: 'ov-row', id: `cf-${k}`, title: file.path, ...(mode === 'phone' ? { href: `${base}/file-${k + 1}` }
+    : { type: 'button', 'aria-current': file.path === open?.path ? 'true' : null, onclick: () => pickFile(c, file.path) }) },
     svgIcon(generated(file.path) ? 'box' : 'file', 16),
     h('span', { class: 'pathcut mono', title: file.path }, h('bdi', {}, file.path)),
     generated(file.path) ? h('span', { class: 'gen' }, '(generated)') : null,
@@ -2421,7 +2439,7 @@ function commitView(i, sha, range) {
   const prevC = sha ? null : S.data.commits[i - 2], nextC = sha ? null : S.data.commits[i];
   const tabs = commitTabs(c, range);
   const tab = tabs.find((t) => t.key === S.tab) || tabs.find((t) => t.key === (range ? 'range' : 'whole'));
-  const panel = tab.key === 'whole' && open ? filePanel() : null;
+  const panel = tab.key === 'whole' && open && mode !== 'phone' ? filePanel() : null;
   if (mode === 'dock') rightPanel = panel;
   return [crumbs([label], !sha && i > 1 && `#commit-${i - 1}`, !sha && i < n && `#commit-${i + 1}`), ...banners(),
     sha ? h('div', { class: 'banner info' }, 'A force-push removed this commit from the pull request. It stays here while something on the page still refers to it.') : null,
@@ -2441,14 +2459,41 @@ function commitView(i, sha, range) {
     verdict ? h('div', { class: 'ov-read' }, svgIcon('ask', 18), h('span', {}, h('strong', {}, 'Claude’s read: '), verdict)) : null,
     ...(tab.key !== 'whole' ? [tabBody(tab, c)] : [block('Findings', ownRows), block('External findings', extRows), block('Files', fileRows, true),
     looseOutdated.map(outdatedCard),
-    mode === 'dock' ? null : panel,
+    mode === 'inline' ? panel : null,
     dropped.length ? h('details', { class: 'card pad' },
       h('summary', {}, `${dropped.length} dropped on this commit `, h('span', { class: 'muted', style: 'font-weight: 400' }, 'kept with the reason, so you can bring one back')),
       droppedList(dropped)) : null]),
     h('nav', { class: 'row', style: 'justify-content: space-between', 'aria-label': 'Commits' },
       prevC ? h('a', { class: 'btn', href: `#commit-${i - 1}` }, `← ${prevC.title}`) : h('span'),
       nextC ? h('a', { class: 'btn', href: `#commit-${i + 1}` }, `Next: ${nextC.title} →`) : h('a', { class: 'btn primary', href: '#review' }, 'Your review →')),
-    h('p', { class: 'muted', style: 'margin: 0; font-size: 13px' }, snap ? `GitHub state as of ${fmtTime(snap.synced_at)}` : 'Not synced with GitHub yet: say “sync” to Claude')];
+    h('p', { class: 'muted', style: 'margin: 0; font-size: 13px' }, snap ? `GitHub state as of ${fmtTime(snap.synced_at)}` : 'Not synced with GitHub yet: say “sync” to Claude'),
+    mode === 'phone' && tab.key === 'whole' && open ? h('nav', { class: 'abar', 'aria-label': 'Diff' }, h('a', { class: 'btn primary cp-read', href: `${base}/file-${c.files.indexOf(open) + 1}` }, svgIcon('diff', 16), 'Read the diff')) : null];
+}
+function fileView(c, k, base, where, { cardItems, threadsOn, outdated, onFile }) {
+  const file = c.files[k];
+  if (!file) return [...banners(), h('div', { class: 'card pad empty' }, 'No such file in this commit. ', h('a', { href: base }, 'Back to the commit'))];
+  const key = `c${c.sha}-${file.path}`;
+  const viewed = isViewed(file);
+  const d = fileDiff({ key, commit: c.sha, path: file.path, items: cardItems.get(file.path) || [], thisId: null, threads: threadsOn.get(file.path) || new Map() });
+  const next = c.files[k + 1];
+  const m = onFile.get(file.path)?.length || 0;
+  const name = (x) => x.path.split('/').pop();
+  return [...banners(),
+    h('header', { class: 'fp-head' },
+      h('a', { class: 'icbtn', href: base, title: 'Back to the commit', 'aria-label': 'Back to the commit' }, svgIcon('back', 16)),
+      h('div', { class: 'fp-t' }, h('h1', { title: file.path }, name(file)),
+        h('p', {}, `File ${k + 1} of ${c.files.length} · ${where} · ${m} ${m === 1 ? 'finding' : 'findings'}`)),
+      next ? h('a', { class: 'btn small', href: `${base}/file-${k + 2}` }, 'Next file') : null),
+    h('section', { class: 'card code-card' },
+      h('div', { class: 'code-head', style: viewed ? 'border-bottom: 0' : null },
+        h('span', { class: 'pathcut mono', title: file.path, style: 'flex-basis: 100%; font-size: 12px' }, h('bdi', {}, file.path)),
+        h('div', { class: 'row', style: 'gap: 4px 14px; font-size: 13px' }, viewed ? null : d.head,
+          h('a', { href: fileUrl(c.sha, file.path), target: '_blank', rel: 'noopener' }, 'File at commit ↗'),
+          S.canEdit ? h('label', { style: 'display: flex; gap: 6px; align-items: center; min-height: 32px' },
+            h('input', { type: 'checkbox', checked: viewed, onchange: () => toggleViewed(file, c.sha) }), 'Viewed') : null)),
+      (outdated.get(file.path) || []).map(outdatedCard),
+      viewed ? null : d.body),
+    next ? h('a', { class: 'btn', href: `${base}/file-${k + 2}` }, `Next file: ${name(next)}`) : h('a', { class: 'btn', href: base }, 'Back to the commit')];
 }
 
 function commitFileDefault(c, onFile) {
@@ -2959,7 +3004,8 @@ function render() {
   }
   frame = {};
   const hash = location.hash.slice(1);
-  const [route, rangeText] = hash.split('~');
+  const [whole, rangeText] = hash.split('~');
+  const { route, file } = splitFile(whole);
   const scroll = window.scrollY;
   const active = document.activeElement;
   const focusId = active?.id;
@@ -2977,13 +3023,13 @@ function render() {
     else if (at && rewrittenOf(at)) nav.rewritten = at;
   } else if (hash.startsWith('rewritten-')) {
     nav.rewritten = route.slice(10);
-    view = commitView(null, nav.rewritten, parseRange(rangeText));
+    view = commitView(null, nav.rewritten, parseRange(rangeText), file);
   } else if (hash.startsWith('changes-')) view = changesView(hash.slice(8));
   else if (hash.startsWith('round-')) view = roundView(parseInt(hash.slice(6), 10));
   else if (hash === 'to-check') view = toCheckView();
   else if (hash.startsWith('commit-')) {
     nav.commit = parseInt(hash.slice(7), 10);
-    view = commitView(nav.commit, null, parseRange(rangeText));
+    view = commitView(nav.commit, null, parseRange(rangeText), file);
   } else view = reviewView();
   const sideScroll = document.getElementById('side')?.scrollTop || 0;
   const kept = freshRoute ? [] : [...document.querySelectorAll('[data-keep-scroll]')].map((x) => [x.dataset.keepScroll, x.scrollTop]);
@@ -3012,7 +3058,7 @@ function render() {
 }
 for (const query of ['(min-width: 600px)', '(min-width: 1024px)']) window.matchMedia(query).addEventListener('change', render);
 let lastHash = location.hash;
-let freshRoute = false;
+let freshRoute = false, seeded = null;
 let centered = null;
 function centerThisCard() {
   const c = centered !== location.hash && panelMode() === 'dock' && document.getElementById('dcard-this'), pb = c && c.closest('.rpbody');
