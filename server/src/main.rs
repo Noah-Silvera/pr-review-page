@@ -778,6 +778,94 @@ impl Outcome {
     }
 }
 
+fn hash53(s: &str) -> String {
+    let (mut a, mut b): (u32, u32) = (0xdeadbeef, 0x41c6ce57);
+    for c in s.encode_utf16() {
+        a = (a ^ c as u32).wrapping_mul(2654435761);
+        b = (b ^ c as u32).wrapping_mul(1597334677);
+    }
+    a = (a ^ (a >> 16)).wrapping_mul(2246822507) ^ (b ^ (b >> 13)).wrapping_mul(3266489909);
+    b = (b ^ (b >> 16)).wrapping_mul(2246822507) ^ (a ^ (a >> 13)).wrapping_mul(3266489909);
+    let mut n = 4294967296 * (2097151 & b) as u64 + a as u64;
+    let mut digits = Vec::new();
+    loop {
+        digits.push(b"0123456789abcdefghijklmnopqrstuvwxyz"[(n % 36) as usize]);
+        n /= 36;
+        if n == 0 {
+            break;
+        }
+    }
+    digits.iter().rev().map(|&d| d as char).collect()
+}
+
+fn hunk_header_len(s: &str) -> Option<usize> {
+    let b = s.as_bytes();
+    let mut i = 0;
+    let lit = |i: &mut usize, t: &str| b[*i..].starts_with(t.as_bytes()).then(|| *i += t.len());
+    let digits = |i: &mut usize| {
+        let start = *i;
+        while b.get(*i).is_some_and(u8::is_ascii_digit) {
+            *i += 1;
+        }
+        (*i > start).then_some(())
+    };
+    let range = |i: &mut usize| {
+        digits(i)?;
+        let back = *i;
+        if lit(i, ",").is_some() && digits(i).is_none() {
+            *i = back;
+        }
+        Some(())
+    };
+    lit(&mut i, "@@ -")?;
+    range(&mut i)?;
+    lit(&mut i, " +")?;
+    range(&mut i)?;
+    lit(&mut i, " @@")?;
+    Some(i)
+}
+
+fn viewed_id(file: &Value) -> String {
+    let path = file.get("path").and_then(Value::as_str).unwrap_or("");
+    let body = [file.get("patch"), file.get("blob")].into_iter().flatten().find(|v| !v.is_null()).and_then(Value::as_str).unwrap_or("");
+    let mut out = String::with_capacity(body.len());
+    let (mut rest, mut line_start) = (body, true);
+    while let Some(c) = rest.chars().next() {
+        if let Some(n) = hunk_header_len(rest).filter(|_| line_start) {
+            out.push_str("@@");
+            rest = &rest[n..];
+            line_start = false;
+            continue;
+        }
+        out.push(c);
+        rest = &rest[c.len_utf8()..];
+        line_start = matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}');
+    }
+    format!("{}-{}", hash53(path), hash53(&out))
+}
+
+fn generated(path: &str) -> bool {
+    let segments: Vec<&str> = path.split('/').collect();
+    let (dirs, base) = segments.split_at(segments.len() - 1);
+    dirs.iter().any(|d| *d == "cassette" || *d == "cassettes" || d.starts_with("vcr"))
+        || (base[0].len() > ".lock".len() && base[0].ends_with(".lock"))
+        || path == "db/schema.rb"
+        || path == "db/structure.sql"
+        || path.ends_with(".min.js")
+}
+
+fn commit_read(commit: &Value, viewed: &std::collections::HashSet<String>) -> (usize, usize) {
+    let files = commit.get("files").and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
+    let counted: Vec<&Value> = files.iter().filter(|f| !generated(f.get("path").and_then(Value::as_str).unwrap_or(""))).collect();
+    (counted.iter().filter(|f| viewed.contains(&viewed_id(f))).count(), counted.len())
+}
+
+fn commits_read(data: &Value, viewed: &std::collections::HashSet<String>) -> (usize, usize) {
+    let commits = data.get("commits").and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
+    let counted: Vec<(usize, usize)> = commits.iter().map(|c| commit_read(c, viewed)).filter(|&(_, total)| total > 0).collect();
+    (counted.iter().filter(|&&(seen, total)| seen == total).count(), counted.len())
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Group {
     NeedsYou,
@@ -798,6 +886,7 @@ struct DashRow {
     counts: [i64; 5],
     pending: i64,
     url: String,
+    read: (usize, usize),
 }
 
 impl DashRow {
@@ -863,6 +952,7 @@ fn dash_rows(conn: &Connection) -> Result<Vec<DashRow>, ApiErr> {
             counts: [0; 5],
             pending: json_at(r, 8)?.as_ref().and_then(Value::as_i64).unwrap_or(0),
             url: if url.starts_with("https://") || url.starts_with("http://") { url } else { String::new() },
+            read: (0, 0),
             key,
         });
         viewers.push(viewer);
@@ -893,6 +983,18 @@ fn dash_rows(conn: &Connection) -> Result<Vec<DashRow>, ApiErr> {
             out[i].counts[BUCKETS.iter().position(|b| *b == k).unwrap()] += 1;
         }
     }
+    let mut viewed: std::collections::HashMap<String, std::collections::HashSet<String>> = std::collections::HashMap::new();
+    let mut st = conn.prepare("SELECT key, id FROM docs WHERE collection='viewed' AND key LIKE '%/%/%'")?;
+    let mut rows = st.query([])?;
+    while let Some(r) = rows.next()? {
+        viewed.entry(r.get(0)?).or_default().insert(r.get(1)?);
+    }
+    let mut st = conn.prepare("SELECT content FROM page_files WHERE key=?1 AND path='review-data.json'")?;
+    for row in out.iter_mut().filter(|r| r.group() == Group::Ready) {
+        let Some(content) = st.query_row([&row.key], |r| r.get::<_, Vec<u8>>(0)).optional()? else { continue };
+        let Ok(data) = serde_json::from_slice::<Value>(&content) else { continue };
+        row.read = commits_read(&data, viewed.get(&row.key).unwrap_or(&std::collections::HashSet::new()));
+    }
     out.sort_by(|a, b| a.age.is_none().cmp(&b.age.is_none()).then_with(|| a.age.unwrap_or(0.0).total_cmp(&b.age.unwrap_or(0.0))));
     Ok(out)
 }
@@ -908,9 +1010,9 @@ fn age_label(secs: Option<f64>) -> String {
 }
 
 const DASH_CSS: &str = "
-:root{--bg:#F4F5F7;--surface:#FFFFFF;--line:#D9DDE3;--line-strong:#8A919C;--line-soft:#EEF0F3;--fg:#16181D;--muted:#586070;--accent:#1F5FD1;--park-bg:#FFF4E5;--park-ink:#B45309;--write-bg:#EAF0FF;--write-ink:#2357D9;--final-ink:#15803D;--dismiss-ink:#475061;--who-l:28%;--font-ui:Inter,system-ui,-apple-system,\"Segoe UI\",sans-serif;--font-code:\"JetBrains Mono\",ui-monospace,\"SFMono-Regular\",Menlo,monospace}
-@media(prefers-color-scheme:dark){:root:not([data-theme=\"light\"]){--bg:#0F1115;--surface:#171A20;--line:#2A2F38;--line-strong:#6B7380;--line-soft:#22262E;--fg:#E7E9EE;--muted:#9AA2B1;--accent:#6E9BFF;--park-bg:#33240F;--park-ink:#F0A65C;--write-bg:#1A2742;--write-ink:#6E9BFF;--final-ink:#5CC98A;--dismiss-ink:#B6BDCB;--who-l:72%;color-scheme:dark}}
-:root[data-theme=\"dark\"]{--bg:#0F1115;--surface:#171A20;--line:#2A2F38;--line-strong:#6B7380;--line-soft:#22262E;--fg:#E7E9EE;--muted:#9AA2B1;--accent:#6E9BFF;--park-bg:#33240F;--park-ink:#F0A65C;--write-bg:#1A2742;--write-ink:#6E9BFF;--final-ink:#5CC98A;--dismiss-ink:#B6BDCB;--who-l:72%;color-scheme:dark}
+:root{--bg:#F4F5F7;--surface:#FFFFFF;--line:#D9DDE3;--line-strong:#8A919C;--line-soft:#EEF0F3;--fg:#16181D;--muted:#586070;--accent:#1F5FD1;--park-bg:#FFF4E5;--park-ink:#B45309;--write-bg:#EAF0FF;--write-ink:#2357D9;--final-ink:#15803D;--dismiss-ink:#475061;--who-l:28%;--you:#0E7490;--on-you:#FFFFFF;--font-ui:Inter,system-ui,-apple-system,\"Segoe UI\",sans-serif;--font-code:\"JetBrains Mono\",ui-monospace,\"SFMono-Regular\",Menlo,monospace}
+@media(prefers-color-scheme:dark){:root:not([data-theme=\"light\"]){--bg:#0F1115;--surface:#171A20;--line:#2A2F38;--line-strong:#6B7380;--line-soft:#22262E;--fg:#E7E9EE;--muted:#9AA2B1;--accent:#6E9BFF;--park-bg:#33240F;--park-ink:#F0A65C;--write-bg:#1A2742;--write-ink:#6E9BFF;--final-ink:#5CC98A;--dismiss-ink:#B6BDCB;--who-l:72%;--you:#4FC3D9;--on-you:#0F1115;color-scheme:dark}}
+:root[data-theme=\"dark\"]{--bg:#0F1115;--surface:#171A20;--line:#2A2F38;--line-strong:#6B7380;--line-soft:#22262E;--fg:#E7E9EE;--muted:#9AA2B1;--accent:#6E9BFF;--park-bg:#33240F;--park-ink:#F0A65C;--write-bg:#1A2742;--write-ink:#6E9BFF;--final-ink:#5CC98A;--dismiss-ink:#B6BDCB;--who-l:72%;--you:#4FC3D9;--on-you:#0F1115;color-scheme:dark}
 body{margin:0;background:var(--bg);color:var(--fg);font:400 14px/1.5 var(--font-ui)}
 a{color:var(--accent)}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -945,6 +1047,10 @@ h2{margin:0;padding:18px 16px 8px;font-size:12px;font-weight:700;color:var(--mut
 .segs .parked{background:var(--park-ink)}
 .segs .dropped{background:color-mix(in srgb,var(--dismiss-ink) 45%,var(--surface))}
 .n{font-size:12px;font-weight:600}
+.ychip{flex:none;display:inline-flex;align-items:center;gap:5px;height:24px;box-sizing:border-box;padding:0 9px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--muted);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.ychip .ic{width:13px;height:13px;stroke-width:1.6}
+.ychip.part{color:var(--you);border-color:color-mix(in srgb,var(--you) 45%,transparent)}
+.ychip.full{color:var(--on-you);background:var(--you);border-color:var(--you)}
 .dright{grid-column:3;grid-row:1;display:flex;justify-content:flex-end;color:var(--muted)}
 .chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:13px;font-size:13px;font-weight:500;white-space:nowrap}
 .chip.parked{background:var(--park-bg);color:var(--park-ink)}
@@ -977,6 +1083,7 @@ input[type=search]{flex:none;width:240px;height:36px;font-size:14px}
 const ICON_PARKED: &str = "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z\"/></svg>";
 const ICON_PUSH: &str = "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M3 12h6m6 0h6\"/></svg>";
 const ICON_OUT: &str = "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5\"/></svg>";
+const ICON_EYE: &str = "<svg class=\"ic\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path d=\"M1.5 8s2.4-4.7 6.5-4.7 6.5 4.7 6.5 4.7-2.4 4.7-6.5 4.7S1.5 8 1.5 8z\"/><circle cx=\"8\" cy=\"8\" r=\"2\"/></svg>";
 const ICON_CHEVRON: &str = "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m9 18 6-6-6-6\"/></svg>";
 
 fn dash_item(r: &DashRow, hue: f64) -> String {
@@ -1007,6 +1114,13 @@ fn dash_item(r: &DashRow, hue: f64) -> String {
         format!("<span class=\"segs\" aria-hidden=\"true\">{segs}</span><span class=\"n\">{}/{}<span class=\"sr\"> decided</span></span>", r.total() - r.counts[4], r.total())
     } else {
         String::new()
+    };
+    let (read, commits) = r.read;
+    let prog = if group == Group::Ready && commits > 0 {
+        let state = if read == commits { " full" } else if read > 0 { " part" } else { "" };
+        format!("{prog}<span class=\"ychip{state}\">{ICON_EYE}{read}/{commits}<span class=\"sr\"> commits read</span></span>")
+    } else {
+        prog
     };
     let right = if r.parked() > 0 {
         format!("<span class=\"chip parked\">{ICON_PARKED}{} parked</span>", r.parked())
@@ -1366,6 +1480,53 @@ mod tests {
             .collect();
         let want: Vec<(String, Value)> = cases.iter().map(|c| (c["name"].as_str().unwrap().to_string(), c["expect"].clone())).collect();
         assert_eq!(want, got);
+    }
+
+    #[test]
+    fn dashboard_read_counts_match_the_page_read_fixture() {
+        let fixture: Value = serde_json::from_str(include_str!("../../../lib/review-page/test/fixtures/read.json")).unwrap();
+        let name = |c: &Value| c["name"].as_str().unwrap().to_string();
+        let files = fixture["files"].as_array().unwrap();
+        assert_eq!(files.iter().map(|f| (name(f), f["expect_id"].as_str().unwrap().to_string())).collect::<Vec<_>>(), files.iter().map(|f| (name(f), viewed_id(f))).collect::<Vec<_>>());
+        let paths = fixture["generated"].as_array().unwrap();
+        let path = |g: &Value| g["path"].as_str().unwrap().to_string();
+        assert_eq!(paths.iter().map(|g| (path(g), g["expect"].as_bool().unwrap())).collect::<Vec<_>>(), paths.iter().map(|g| (path(g), generated(&path(g)))).collect::<Vec<_>>());
+        for pr in fixture["prs"].as_array().unwrap() {
+            let viewed = pr["viewed"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect();
+            let per: Vec<Value> = pr["commits"].as_array().unwrap().iter().map(|c| commit_read(c, &viewed)).map(|(seen, total)| json!({ "seen": seen, "total": total })).collect();
+            let (read, total) = commits_read(pr, &viewed);
+            assert_eq!((name(pr), pr["expect_commits"].clone(), pr["expect"].clone()), (name(pr), json!(per), json!({ "read": read, "total": total })));
+        }
+    }
+
+    #[test]
+    fn ready_rows_show_commits_read_and_own_rows_do_not() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(SCHEMA).unwrap();
+        let file = |path: &str| json!({ "path": path, "patch": format!("@@ -1 +1 @@\n+{path}") });
+        let data = json!({ "commits": [
+            { "files": [file("app/a.rb"), file("Gemfile.lock")] },
+            { "files": [file("app/b.rb")] },
+            { "files": [file("app/c.rb")] },
+            { "files": [file("yarn.lock")] },
+        ] });
+        for (key, author) in [("o/r/1", "someone"), ("o/r/2", "me")] {
+            conn.execute("INSERT INTO pages(key, created) VALUES (?1, 'now')", [key]).unwrap();
+            conn.execute("INSERT INTO page_files(key, path, content) VALUES (?1, 'review-data.json', ?2)", (key, data.to_string().into_bytes())).unwrap();
+            let doc = |collection: &str, id: &str, data: Value| {
+                conn.execute("INSERT INTO docs(key, collection, id, data, version) VALUES (?1, ?2, ?3, ?4, 1)", (key, collection, id, data.to_string())).unwrap();
+            };
+            doc("review", "meta", json!({ "pr": { "title": key, "author": author } }));
+            doc("github", "snapshot", json!({ "viewer": "me", "pr_state": "OPEN" }));
+            for path in ["app/a.rb", "app/b.rb"] {
+                doc("viewed", &viewed_id(&file(path)), json!({ "path": path }));
+            }
+        }
+        let Ok(rows) = dash_rows(&conn) else { panic!("dash_rows failed") };
+        let html = |key: &str| dash_item(rows.iter().find(|r| r.key == key).unwrap(), 0.0);
+        assert!(html("o/r/1").contains("<span class=\"ychip part\">"), "{}", html("o/r/1"));
+        assert!(html("o/r/1").contains("2/3<span class=\"sr\"> commits read</span>"), "{}", html("o/r/1"));
+        assert!(!html("o/r/2").contains("ychip"), "{}", html("o/r/2"));
     }
 
     #[test]
