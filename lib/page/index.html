@@ -2698,6 +2698,12 @@ function progressSegments(buckets) {
 function ownOutcomes(findings) {
   return findings.filter((f) => !theirs(f) && !ruledOut(f));
 }
+function outcomeSummary(findings) {
+  const own = ownOutcomes(findings);
+  const buckets = { review: [], posted: [], parked: [], dropped: [], open: [] };
+  own.forEach((f) => buckets[outcomeBucket(f)].push(f));
+  return { own, buckets, decided: own.length - buckets.open.length };
+}
 function outcomeBucket(f) {
   const k = status(f).key;
   if (['pending', 'queued', 'post_now'].includes(k)) return 'review';
@@ -2779,7 +2785,8 @@ function reviewView() {
     submitDisabled ? h('p', { class: 'note muted' }, 'Add a comment, a reply or a summary first.') : null,
     h('button', { class: 'sbtn', type: 'button', onclick: pendIt }, svgIcon(copiedPend ? 'check' : 'copy', 16), copiedPend ? 'Copied: Sync as pending' : 'Copy prompt: Sync as pending')] : [];
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-  const toDecide = all.filter((f) => !theirs(f) && outcomeBucket(f) === 'open').length;
+  const { own, buckets, decided } = outcomeSummary(all);
+  const toDecide = buckets.open.length;
   const countLine = h('p', { class: 'pr-count' }, [
     `Posts ${plural(inReview.length, 'comment', 'comments')} and ${plural(replies.length, 'reply', 'replies')}.`,
     postNow.length ? `${postNow.length} ${postNow.length === 1 ? 'posts on its own' : 'post on their own'}.` : null,
@@ -2793,16 +2800,13 @@ function reviewView() {
   const ticket = /^\[([A-Z][A-Z0-9]*-\d+)\]\s*/.exec(p.title || '');
   const title = ticket ? p.title.slice(ticket[0].length) : p.title;
   const meta = [p.author ? `@${p.author}` : null, ticket?.[1], `${S.data.commits.length} ${S.data.commits.length === 1 ? 'commit' : 'commits'}`].filter(Boolean).join(' · ');
-  const own = ownOutcomes(all);
   const ruled = all.filter(ruledOut);
-  const buckets = { review: [], posted: [], parked: [], dropped: [], open: [] };
-  own.forEach((f) => buckets[outcomeBucket(f)].push(f));
   const BUCKET_TEXT = [['review', 'in your review'], ['posted', 'posted'], ['parked', 'parked'], ['dropped', 'dismissed'], ['open', 'to decide']];
   const outcome = own.length ? h('div', { class: 'stack', style: 'gap: 8px' },
     h('div', { class: 'pr-bar-row' },
       h('div', { class: 'pr-bar', role: 'img', 'aria-label': BUCKET_TEXT.map(([k, t]) => `${buckets[k].length} ${t}`).join(', ') },
         BUCKET_TEXT.filter(([k]) => buckets[k].length).map(([k]) => h('span', { class: `pr-seg ${k}`, style: `flex: ${buckets[k].length}` }))),
-      h('span', { class: 'pr-bar-n' }, `${own.length - buckets.open.length}/${own.length}`)),
+      h('span', { class: 'pr-bar-n' }, `${decided}/${own.length}`)),
     h('div', { class: 'pr-legend' },
       BUCKET_TEXT.filter(([k]) => k === 'open' || buckets[k].length).map(([k, t]) => h('span', {}, h('span', { class: `pr-sq ${k}`, 'aria-hidden': 'true' }), `${buckets[k].length} ${t}`)))) : null;
   const chev = () => h('span', { class: 'ov-chev', 'aria-hidden': 'true' }, svgIcon('chevron', 14));
@@ -3152,8 +3156,7 @@ function topBar() {
   const p = pr();
   const ticket = /^\[([A-Z][A-Z0-9]*-\d+)\]\s*/.exec(p.title || '');
   const title = ticket ? p.title.slice(ticket[0].length) : p.title;
-  const mine = ownOutcomes(list());
-  const done = mine.filter((f) => outcomeBucket(f) !== 'open').length;
+  const { own: mine, decided: done } = outcomeSummary(list());
   const n = reviewCount();
   const sub = [p.author ? `@${p.author}` : null, ticket?.[1]].filter(Boolean).join(' · ');
   const badge = n ? h('span', { class: 'tb-badge', 'aria-hidden': 'true' }, String(n)) : null;
