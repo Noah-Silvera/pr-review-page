@@ -2045,11 +2045,17 @@ function showCode(href) {
   showTab('code');
 }
 function showAsk(f) {
+  if (panelMode() === 'phone') {
+    if (location.hash === `#finding-${f.id}/ask`) return document.getElementById(`fq-${f.id}`)?.focus();
+    S.then = { id: f.id, act: 'ask' };
+    location.hash = `finding-${f.id}/ask`;
+    return;
+  }
   S.rtab = 'ask';
   if (S.rightFolded) foldRight(false); else render();
   const mode = panelMode();
   document.getElementById(`fq-${f.id}`)?.focus({ preventScroll: mode !== 'dock' });
-  if (mode !== 'dock') document.getElementById(mode === 'inline' ? 'f-panel' : 'f-ask')?.scrollIntoView({ block: 'start' });
+  if (mode !== 'dock') document.getElementById('f-panel')?.scrollIntoView({ block: 'start' });
 }
 function findingView(id) {
   const f = S.findings[id] ? list().find((x) => x.id === id) : null;
@@ -2146,8 +2152,7 @@ function findingView(id) {
       out: ext && (S.gh[f.id]?.url || f.url) ? { href: S.gh[f.id]?.url || f.url, label: 'GitHub' } : null });
   const thread = onGithub ? postedThread(f) : ghReplies(id);
   const asks = onGithub ? [] : [reproAsks(f)];
-  const ask = askView(f);
-  ask?.setAttribute('id', 'f-ask');
+  const ask = mode === 'phone' ? null : askView(f);
   const repro = mode === 'phone' || f.source === 'github' ? null : h('div', { class: 'stack pad' }, evidence());
   const linked = [explanation, f.suggestion, f.impact, f.reproduction_steps, f.root_cause].map((t) => String(t || ''));
   const hasRef = Object.keys(S.data?.refs || {}).some((u) => linked.some((t) => t.includes(u)));
@@ -2155,7 +2160,7 @@ function findingView(id) {
   if (mode === 'dock') rightPanel = docked;
   const inline = mode === 'inline' ? docked : null;
   const flowCode = mode === 'phone' && code ? code(true) : null;
-  const tail = () => [...asks, inline, fixCard(f, locked), mode === 'phone' ? ask : null, actionRow(f, st, next)];
+  const tail = () => [...asks, inline, fixCard(f, locked), actionRow(f, st, next)];
   const comment = onGithub ? null : commentCard(f, st, locked);
   if (!check) {
     return [bar,
@@ -2421,6 +2426,12 @@ function askedLabel(n) {
 function askedRow(f) {
   const n = findingThreads(f).length;
   return n ? h('button', { class: 'asked', type: 'button', onclick: () => showAsk(f) }, h('span', { class: 'askmark' }, svgIcon('ask', 14)), h('span', {}, askedLabel(n)), svgIcon('chevron', 14, 'chev')) : null;
+}
+function askScreen(id) {
+  const f = S.findings[id] ? list().find((x) => x.id === id) : null;
+  if (!f) return findingView(id);
+  return [pageBar({ title: 'Ask Claude', sub: subjectLine(f), back: { href: `#finding-${id}`, label: 'the finding' } }), ...banners(),
+    askView(f) || h('div', { class: 'card pad empty' }, 'No questions about this finding yet.')];
 }
 function askView(f) {
   const mine = findingThreads(f);
@@ -3330,8 +3341,11 @@ function render() {
   pageHead = null;
   const nav = { commit: null, finding: null, rewritten: null };
   if (hash.startsWith('finding-')) {
-    view = findingView(hash.slice(8));
-    nav.finding = hash.slice(8);
+    const [fid, sub] = hash.slice(8).split('/');
+    const asking = sub === 'ask' && panelMode() === 'phone';
+    if (sub === 'ask' && !asking) { history.replaceState(null, '', `#finding-${fid}`); lastHash = location.hash; S.rtab = 'ask'; }
+    view = asking ? askScreen(fid) : findingView(fid);
+    nav.finding = fid;
     const f = S.findings[nav.finding] && { id: nav.finding, ...S.findings[nav.finding] };
     const at = f && placedCommit(f);
     if (at && commitIndex(at) >= 0) nav.commit = commitIndex(at) + 1;

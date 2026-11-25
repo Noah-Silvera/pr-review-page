@@ -104,6 +104,16 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_ask_claude_has_its_own_screen_on_a_phone_and_the_panel_tab_elsewhere
+    result = run_scenario('phoneAsk')
+
+    refute result['inlineBox'], 'a phone finding still has the Ask box inline'
+    assert_equal({ 'hash' => '#finding-f1/ask', 'title' => 'Ask Claude', 'back' => '#finding-f1', 'tiles' => false }, result['screen'])
+    assert_equal '#finding-f1', result['backTo']
+    assert_equal({ 'hash' => '#finding-f1', 'inPanel' => true }, result['wide'])
+    assert_empty result['errors']
+  end
+
   def test_the_tile_bar_writes_each_decision_and_swaps_its_tiles
     result = run_scenario('tiles')
 
