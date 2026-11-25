@@ -7,7 +7,7 @@ class PageReadRuleTest < Minitest::Test
   FIXTURE = JSON.parse(File.read(File.expand_path('fixtures/read.json', __dir__)))
 
   def extract
-    functions = %w[hash53 viewedId generated readOf].map do |name|
+    functions = %w[hash53 viewedId generated generatedReason readOf].map do |name|
       PAGE[/^function #{name}\(.*?^}$/m] or flunk "function #{name}( not found at the start of a line"
     end
     consts = %w[viewedIds isViewed countedFiles GENERATED].map do |name|
@@ -31,6 +31,14 @@ class PageReadRuleTest < Minitest::Test
   def test_every_path_is_generated_or_not_as_expected
     flags = run_node('d.generated.map((g) => generated(g.path))')
     assert_equal FIXTURE['generated'].map { [it['path'], it['expect']] }, FIXTURE['generated'].map { it['path'] }.zip(flags)
+  end
+
+  def test_every_generated_path_names_why_and_no_other_path_does
+    reasons = FIXTURE['generated'].map { it['path'] }.zip(run_node('d.generated.map((g) => generatedReason(g.path))')).to_h
+    assert_equal(FIXTURE['generated'].reject { it['expect'] }.map { it['path'] }, reasons.select { |_, r| r.nil? }.keys)
+    assert_equal({ 'spec/fixtures/vcr_cassettes/a.yml' => 'VCR cassette', 'spec/vcr_x/y.yml' => 'VCR cassette', 'Gemfile.lock' => 'Lockfile',
+                   'web/package-lock.json' => 'Lockfile', 'db/schema.rb' => 'Schema dump', 'db/structure.sql' => 'Schema dump', 'x.min.js' => 'Minified' },
+                 reasons.slice('spec/fixtures/vcr_cassettes/a.yml', 'spec/vcr_x/y.yml', 'Gemfile.lock', 'web/package-lock.json', 'db/schema.rb', 'db/structure.sql', 'x.min.js'))
   end
 
   def test_every_pull_request_counts_its_commits_read_as_expected
