@@ -55,7 +55,8 @@ class PageDiffTest < Minitest::Test
   def cards(findings, this_id)
     skip 'node is not installed' unless system('command -v node > /dev/null 2>&1')
     function = PAGE[/^function cardsByLine\(.*?^}$/m] or flunk 'function cardsByLine( not found at the start of a line'
-    out, err, status = Open3.capture3('node', '-e', "#{function}\nconsole.log(JSON.stringify([...cardsByLine(#{findings.to_json}, #{this_id.to_json})]));")
+    line_key = PAGE[/^const lineKey = [^\n]*$/] or flunk 'const lineKey not found at the start of a line'
+    out, err, status = Open3.capture3('node', '-e', "#{line_key}\n#{function}\nconsole.log(JSON.stringify([...cardsByLine(#{findings.to_json}, #{this_id.to_json})]));")
     assert status.success?, err
     JSON.parse(out).to_h
   end

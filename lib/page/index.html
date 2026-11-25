@@ -920,16 +920,19 @@ function lineDiff(a, b) {
 }
 
 /* ---------- code views ---------- */
-function selectLine(ctx, n, shift) {
-  const same = S.sel && S.sel.key === ctx.key;
-  if (shift && same) S.sel = { ...S.sel, start: Math.min(S.sel.anchor, n), end: Math.max(S.sel.anchor, n) };
+const lineKey = (side, n) => (side === 'LEFT' ? `L${n}` : n);
+function selectLine(ctx, n, shift, side = 'RIGHT') {
+  const same = S.sel && S.sel.key === ctx.key && (S.sel.side || 'RIGHT') === side;
+  const textOf = (m) => side === 'LEFT' ? ctx.removed?.get(m) ?? '' : String(ctx.text || '').split('\n')[m - 1] ?? '';
+  if (shift && same) { const end = Math.max(S.sel.anchor, n); S.sel = { ...S.sel, start: Math.min(S.sel.anchor, n), end, endText: textOf(end) }; }
   else if (same && S.sel.start === n && S.sel.end === n) S.sel = null;
-  else S.sel = { key: ctx.key, path: ctx.path, commit: ctx.commit, anchor: n, start: n, end: n, text: ctx.text };
+  else S.sel = { key: ctx.key, path: ctx.path, commit: ctx.commit, side, anchor: n, start: n, end: n, text: ctx.text, endText: textOf(n) };
   render();
 }
 function selectionBar(ctx) {
   const sel = S.sel;
-  const range = sel.start === sel.end ? `line ${sel.start}` : `lines ${sel.start}–${sel.end}`;
+  const gone = sel.side === 'LEFT' ? 'removed ' : '';
+  const range = sel.start === sel.end ? `${gone}line ${sel.start}` : `${gone}lines ${sel.start}–${sel.end}`;
   const q = h('textarea', { class: 'input', rows: '3', id: `ask-${ctx.key}`, placeholder: 'Write a comment, or ask Claude about these lines…', maxlength: '3500' });
   const kind = h('select', { class: 'input', id: `kind-${ctx.key}`, style: 'width: auto; min-height: 32px; padding: 4px 8px; font-size: 13px' },
     LABELS.map((l) => h('option', { value: l, selected: l === 'suggestion' }, l)));
@@ -941,7 +944,7 @@ function selectionBar(ctx) {
     h('div', { class: 'row', style: 'justify-content: flex-end' },
       S.canEdit ? [h('label', { class: 'sr', for: `kind-${ctx.key}` }, 'Label'), kind,
         h('button', { class: 'btn primary small', onclick: () => newFindingFromSelection(q.value, kind.value) }, 'Add comment')] : null,
-      S.canEdit ? h('button', { class: 'btn ask small', onclick: () => (q.value.trim() ? sendQuestion(null, { kind: 'line', commit: sel.commit, path: sel.path, start: sel.start, end: sel.end, line_text: String(sel.text || '').split('\n')[sel.end - 1] ?? '' }, q.value, () => { S.sel = null; }) : flash('Write the question first.')) }, 'Ask Claude') : null));
+      S.canEdit ? h('button', { class: 'btn ask small', onclick: () => (q.value.trim() ? sendQuestion(null, { kind: 'line', commit: sel.commit, path: sel.path, start: sel.start, end: sel.end, line_text: sel.endText ?? '', ...(sel.side === 'LEFT' ? { side: 'LEFT' } : {}) }, q.value, () => { S.sel = null; }) : flash('Write the question first.')) }, 'Ask Claude') : null));
   return box;
 }
 const threadList = () => Object.entries(S.threads).map(([id, t]) => ({ id, ...t })).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
@@ -956,7 +959,8 @@ function startThread(anchor, text) {
 function questionLine(t) {
   const a = t.anchor || {};
   const lines = a.start && a.end && a.start !== a.end ? `${a.start}-${a.end}` : (a.end || a.start);
-  const where = `${a.path}${lines ? `:${lines}` : ''} at ${short(a.commit)}${a.finding_id ? ` (finding ${a.finding_id})` : ''}`;
+  const gone = a.side === 'LEFT' ? ` (removed line${lines && String(lines).includes('-') ? 's' : ''} of the file before this commit)` : '';
+  const where = `${a.path}${lines ? `:${lines}` : ''}${gone} at ${short(a.commit)}${a.finding_id ? ` (finding ${a.finding_id})` : ''}`;
   const asked = [...(t.messages || [])].reverse().find((m) => m.who === 'reviewer')?.text || '';
   return `- ${t.id}, ${where}:\n${asked.trim().split('\n').map((l) => `    ${l}`).join('\n')}`;
 }
@@ -1011,21 +1015,21 @@ function threadView(t, inline = true) {
         ['sent', 'answered'].includes(t.status) ? h('button', { class: 'btn quiet small', onclick: () => write(`threads/${t.id}`, { status: 'resolved' }) }, 'Resolve') : null) : null),
     S.canEdit ? h('div', { class: 'askbox' }, h('label', { class: 'sr', for: `rep-${t.id}` }, 'Your question'), reply, send) : null);
 }
-function threadsAt(commit, path, line) {
-  return threadList().filter((t) => t.anchor?.kind === 'line' && t.anchor.commit === commit && t.anchor.path === path && t.anchor.end === line);
+function threadsAt(commit, path, key) {
+  return threadList().filter((t) => t.anchor?.kind === 'line' && t.anchor.commit === commit && t.anchor.path === path && lineKey(t.anchor.side, t.anchor.end) === key);
 }
 function newFindingFromSelection(note, label = 'suggestion') {
   if (!note.trim()) return flash('Write the comment first.');
   const sel = S.sel;
-  const lines = String(sel.text || '').split('\n');
   const id = 'n-' + Date.now().toString(36);
   const doc = {
     id, label, tag: 'non-blocking', confidence: 'verified', source: 'reviewer', author: null,
     subject: note.trim().split('\n')[0].slice(0, 120) || 'New comment', discussion: '',
     commit: sel.commit, file: sel.path, start_line: sel.start === sel.end ? null : sel.start, line: sel.end,
-    line_text: lines[sel.end - 1] ?? '', decision: 'open', body: note.trim(), claude_body: null, reason: null,
+    line_text: sel.endText ?? '', decision: 'open', body: note.trim(), claude_body: null, reason: null,
     created_at: new Date().toISOString(),
   };
+  if (sel.side === 'LEFT') doc.side = 'LEFT';
   const onCommit = !location.hash || location.hash.startsWith('#commit-');
   write(`findings/${id}`, doc, 'set').then(() => {
     S.sel = null;
@@ -1034,6 +1038,7 @@ function newFindingFromSelection(note, label = 'suggestion') {
 }
 
 function codeTable(ctx, rows) {
+  ctx.removed = new Map(rows.filter((r) => r.type === '-').map((r) => [r.old, r.text]));
   const table = h('table');
   const body = h('tbody');
   for (const r of rows) {
@@ -1046,14 +1051,16 @@ function codeTable(ctx, rows) {
       continue;
     }
     const n = r.n;
-    const selected = n && S.sel && S.sel.key === ctx.key && n >= S.sel.start && n <= S.sel.end;
-    const cls = [r.type === '+' ? 'add' : r.type === '-' ? 'rem' : '', r.focus ? 'focus' : '', selected ? 'sel' : ''].join(' ');
+    const gone = r.type === '-';
+    const num = gone ? r.old : n;
+    const selected = num && S.sel && S.sel.key === ctx.key && (S.sel.side || 'RIGHT') === (gone ? 'LEFT' : 'RIGHT') && num >= S.sel.start && num <= S.sel.end;
+    const cls = [r.type === '+' ? 'add' : gone ? 'rem' : '', r.focus ? 'focus' : '', selected ? 'sel' : ''].join(' ');
     body.append(h('tr', { class: cls, 'data-line': n || '' },
-      h('td', { class: 'ln' }, r.old != null && r.type === '-' ? h('span', { style: 'padding: 0 10px 0 12px' }, r.old) : ''),
+      h('td', { class: 'ln' }, gone ? h('button', { id: `lo-${ctx.key}-${r.old}`, 'aria-label': `Select removed line ${r.old}`, title: 'Select to ask or comment on the removed line; shift-click for a range', onclick: (e) => selectLine(ctx, r.old, e.shiftKey, 'LEFT') }, r.old) : ''),
       h('td', { class: 'ln' }, n ? h('button', { id: `ln-${ctx.key}-${n}`, 'aria-label': `Select line ${n}`, title: 'Select to ask or comment; shift-click for a range', onclick: (e) => selectLine(ctx, n, e.shiftKey) }, n) : ''),
       h('td', { class: 'mk' }, r.type === '+' ? '+' : r.type === '-' ? '−' : ''),
       h('td', { class: 'src' }, r.text)));
-    if (selected && n === S.sel.end) body.append(h('tr', {}, h('td', { colspan: '4', style: 'white-space: normal' }, selectionBar(ctx))));
+    if (selected && num === S.sel.end) body.append(h('tr', {}, h('td', { colspan: '4', style: 'white-space: normal' }, selectionBar(ctx))));
   }
   table.append(body);
   return h('div', { class: 'code-scroll' }, table);
@@ -1069,18 +1076,21 @@ function fileDiff({ key, commit, path, items, thisId, hot, only, threads }) {
   const byId = new Map(items.map((x) => [x.id, x]));
   const whole = text != null && (!patch || S.diffView[key] === 'whole');
   const closed = diffRows(patch, text, new Set());
-  const marked = (only ? [] : [...cards.keys()].filter((n) => n != null)).concat(hot ? [hot[0]] : []);
+  const marked = (only ? [] : [...cards.keys()].filter((n) => typeof n === 'number')).concat(hot && hot[2] !== 'LEFT' ? [hot[0]] : []);
   const open = new Set(closed.filter((r) => r.skip && (whole || marked.some((n) => n >= r.skip.from && n <= r.skip.to))).map((r) => r.skip.from));
   for (const from of S.diffOpen[key] || []) open.add(from);
   let rows = diffRows(patch, text, open);
-  if (only && hot) rows = rowsAround(rows, hot[0], hot[1], 4);
+  if (only && hot) rows = rowsAround(rows, hot[0], hot[1], 4, hot[2]);
   const card = (c) => ({ note: diffCard(byId.get(c.id), c) });
   const out = only ? [] : (cards.get(null) || []).map(card);
   for (const r of rows) {
-    out.push(r.n && hot ? { ...r, focus: r.n >= hot[0] && r.n <= hot[1] } : r);
-    if (!r.n) continue;
-    for (const t of threads ? threads.get(r.n) || [] : threadsAt(commit, path, r.n)) out.push({ note: threadView(t) });
-    for (const c of only ? [] : cards.get(r.n) || []) out.push(card(c));
+    const gone = r.type === '-';
+    const at = gone ? lineKey('LEFT', r.old) : r.n;
+    const inHot = hot && (hot[2] === 'LEFT') === gone && (gone ? r.old : r.n) >= hot[0] && (gone ? r.old : r.n) <= hot[1];
+    out.push(at && hot ? { ...r, focus: !!inHot } : r);
+    if (!at) continue;
+    for (const t of threads ? threads.get(at) || [] : threadsAt(commit, path, at)) out.push({ note: threadView(t) });
+    for (const c of only ? [] : cards.get(at) || []) out.push(card(c));
   }
   const pick = (v) => h('button', { type: 'button', id: `dv-${key}-${v}`, 'aria-pressed': String((v === 'whole') === whole), onclick: () => { S.diffView[key] = v; render(); } }, v === 'whole' ? 'Whole file' : 'Changes');
   const head = only ? null : patch && text != null ? h('div', { class: 'tabs', role: 'group', 'aria-label': 'Diff view' }, pick('changes'), pick('whole'))
@@ -1164,8 +1174,9 @@ function diffRows(patch, text, open) {
   if (lines) gap(lines.length);
   return rows;
 }
-function rowsAround(rows, from, to, reach) {
-  const a = rows.findIndex((r) => r.n === from), b = Math.max(a, rows.findLastIndex((r) => r.n === to));
+function rowsAround(rows, from, to, reach, side) {
+  const numOf = (r) => side === 'LEFT' ? (r.type === '-' ? r.old : undefined) : r.n;
+  const a = rows.findIndex((r) => numOf(r) === from), b = Math.max(a, rows.findLastIndex((r) => numOf(r) === to));
   if (a < 0) return rows;
   let lo = a, hi = b;
   while (lo > 0 && !rows[lo - 1].skip && a - lo < reach) lo--;
@@ -1176,9 +1187,10 @@ function cardsByLine(fs, thisId) {
   const at = new Map();
   const add = (line, card) => { if (!at.has(line)) at.set(line, []); at.get(line).push(card); };
   const me = fs.find((x) => x.id === thisId);
-  const folded = (x) => me && x.id !== me.id && x.source === 'github' && x.line === me.line;
-  if (me) add(me.line, { id: me.id, kind: 'this', also: fs.filter(folded).map((x) => x.author) });
-  for (const x of fs) if (x !== me && !folded(x)) add(x.line, { id: x.id, kind: x.source === 'github' ? 'ext' : 'own' });
+  const slot = (x) => lineKey(x.side, x.line);
+  const folded = (x) => me && x.id !== me.id && x.source === 'github' && slot(x) === slot(me);
+  if (me) add(slot(me), { id: me.id, kind: 'this', also: fs.filter(folded).map((x) => x.author) });
+  for (const x of fs) if (x !== me && !folded(x)) add(slot(x), { id: x.id, kind: x.source === 'github' ? 'ext' : 'own' });
   return at;
 }
 const itemSubject = (item, collection) => collection === 'threads' ? String(item.messages?.[0]?.text || '').split('\n')[0].slice(0, 120) : item.subject;
@@ -2070,17 +2082,17 @@ function findingView(id) {
   const moved = placed.commit && placed.line != null;
   const at = moved ? placed.commit : f.commit, line = moved ? placed.line : f.line;
   const span = f.start_line ? f.line - f.start_line : 0;
-  const spot = `${f.file} : ${span ? `${line - span}–` : ''}${line}`;
+  const spot = `${f.file} : ${span ? `${line - span}–` : ''}${line}${f.side === 'LEFT' ? ' (removed)' : ''}`;
   const onFile = () => [f, ...list().filter((x) => x.id !== id && x.file === f.file && x.decision !== 'dropped')].flatMap((x) => {
     const w = x === f ? { commit: at, line } : whereNow(x, 'findings');
     return w.commit === at && !w.outdated ? [{ ...x, line: w.line ?? null }] : [];
   });
   const code = f.file ? (only) => {
-    const d = fileDiff({ key: `d-${id}`, commit: at, path: f.file, items: onFile(), thisId: id, hot: line ? [line - span, line] : null, only });
+    const d = fileDiff({ key: `d-${id}`, commit: at, path: f.file, items: onFile(), thisId: id, hot: line ? [line - span, line, f.side] : null, only });
     return h('section', { class: 'card code-card' },
       h('div', { class: 'code-head' },
         h('span', { class: 'pathcut mono', title: spot }, h('bdi', {}, spot)),
-        h('div', { class: 'row', style: 'gap: 4px 14px; font-size: 13px' }, d.head, only && fileHref(at, f.file) ? h('a', { href: fileHref(at, f.file) }, 'Read the whole diff') : null, prDiffLink(f.file, gh?.line || line, 'GitHub ↗'))),
+        h('div', { class: 'row', style: 'gap: 4px 14px; font-size: 13px' }, d.head, only && fileHref(at, f.file) ? h('a', { href: fileHref(at, f.file) }, 'Read the whole diff') : null, prDiffLink(f.file, f.side === 'LEFT' ? null : gh?.line || line, 'GitHub ↗'))),
       d.body);
   } : null;
   const check = S.check[id] || null;
@@ -2621,7 +2633,7 @@ function commitView(i, sha, range, file = null) {
   const ownRows = [], extRows = [], onFile = new Map(), cardItems = new Map();
   const findRow = (f, w) => {
     const ext = f.source === 'github';
-    const spot = `${f.file}:${w.line ?? f.line}`;
+    const spot = `${f.file}:${w.line ?? f.line}${f.side === 'LEFT' ? ' (removed)' : ''}`;
     const end = f.resolved ? 'Resolved here' : S.gh[f.id]?.resolved ? 'Resolved on GitHub' : f.done_at ? 'handled' : null;
     return h('a', { class: 'ov-row', href: `#finding-${f.id}` }, kindMark(markOf(f)),
       h('span', { class: 'ov-main' }, h('span', { class: 'ov-t' }, subjectLine(f)),
@@ -2640,7 +2652,7 @@ function commitView(i, sha, range, file = null) {
   for (const t of threadList()) if (t.anchor?.kind === 'line') {
     const w = placedHere(t, 'threads');
     if (w?.outdated) push(outdated, t.anchor.path, { item: t, collection: 'threads', w });
-    else if (w) { if (!threadsOn.has(t.anchor.path)) threadsOn.set(t.anchor.path, new Map()); push(threadsOn.get(t.anchor.path), w.line, t); }
+    else if (w) { if (!threadsOn.has(t.anchor.path)) threadsOn.set(t.anchor.path, new Map()); push(threadsOn.get(t.anchor.path), lineKey(t.anchor.side, w.line), t); }
   }
   const looseOutdated = [...outdated.entries()].filter(([path]) => !c.files.some((x) => x.path === path)).flatMap(([, v]) => v);
   const mode = panelMode();
