@@ -3,6 +3,12 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.24.0
+
+- After a push rewrites a commit, its row on the PR page says "1 file changed since you read it" when a file you had
+  viewed lost its mark because its diff changed. On the commit page that file carries an amber "Changed since you
+  viewed" tag ("Changed" on a phone) until you tick Viewed again. It needs a sync after the push, which records it.
+
 ## 0.23.0
 
 - On a commit page, the Files heading has a button that marks the rest of the commit's files viewed in one tap ("Mark
