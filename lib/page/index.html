@@ -2890,11 +2890,12 @@ function reviewView() {
   const chev = () => h('span', { class: 'ov-chev', 'aria-hidden': 'true' }, svgIcon('chevron', 14));
   const noRepro = () => h('span', { class: 'pr-badge', title: INCOMPLETE_TIP }, svgIcon('warn', 12), 'No reproduction');
   const items = (i) => sideComments().get(i) || [];
-  const startAt = S.data.commits.findIndex((c, i) => items(i).some((x) => x.state !== 'done'));
+  const settled = (x) => x.state === 'done' || x.lock;
+  const startAt = S.data.commits.findIndex((c, i) => items(i).some((x) => !settled(x)));
   const commitRows = S.data.commits.map((c, i) => {
     const its = items(i);
-    const done = its.length > 0 && its.every((x) => x.state === 'done');
-    const ds = firstDots(i);
+    const done = its.length > 0 && its.every(settled);
+    const ds = done ? [] : firstDots(i);
     return h('a', { class: 'ov-row pr-row', href: `#commit-${i + 1}` },
       done ? h('span', { class: 'pr-n done', 'aria-label': 'All handled' }, svgIcon('check', 14)) : h('span', { class: `pr-n${i === startAt ? ' start' : ''}` }, String(i + 1)),
       h('span', { class: 'ov-main' }, h('span', { class: `ov-t${done ? ' pr-done' : ''}` }, c.title), i === startAt ? h('span', { class: 'pr-start' }, 'Start here') : null),
