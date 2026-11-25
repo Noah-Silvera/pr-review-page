@@ -348,6 +348,10 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .askbox .input { flex: 1; min-width: 0; border-radius: 20px; padding: 9px 14px; resize: vertical; }
 .send { display: inline-grid; place-items: center; flex: none; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--ask-ink); color: var(--surface); cursor: pointer; }
 .send:hover { filter: brightness(1.1); }
+.asked { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 0; border: 0; background: transparent; font: 600 13.5px var(--font-ui); color: var(--ask-ink); text-align: left; cursor: pointer; }
+.asked > span:nth-child(2) { flex: 1; }
+.asked .chev { color: var(--muted); }
+.asked:hover > span:nth-child(2) { text-decoration: underline; }
 .actions { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; }
 @media (max-width: 760px) { .actions { position: sticky; bottom: 0; z-index: 4; padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)); box-shadow: 0 -6px 16px color-mix(in srgb, var(--fg) 10%, transparent); } }
 .pr-send { position: sticky; top: var(--top); display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; width: var(--rw); height: calc(100vh - var(--top)); height: calc(100dvh - var(--top)); padding: 20px; overflow-y: auto; overscroll-behavior: contain; background: var(--surface); border-left: 1px solid var(--line); }
@@ -1883,8 +1887,8 @@ function showAsk(f) {
   S.rtab = 'ask';
   if (S.rightFolded) foldRight(false); else render();
   const mode = panelMode();
-  if (mode === 'dock') document.getElementById(`fq-${f.id}`)?.focus();
-  else document.getElementById(mode === 'inline' ? 'f-panel' : 'f-ask')?.scrollIntoView({ block: 'start' });
+  document.getElementById(`fq-${f.id}`)?.focus({ preventScroll: mode !== 'dock' });
+  if (mode !== 'dock') document.getElementById(mode === 'inline' ? 'f-panel' : 'f-ask')?.scrollIntoView({ block: 'start' });
 }
 function findingView(id) {
   const f = S.findings[id] ? list().find((x) => x.id === id) : null;
@@ -1986,12 +1990,12 @@ function findingView(id) {
   const comment = onGithub ? null : commentCard(f, st, locked);
   if (!check) {
     return [crumbs(trail, prev && `#finding-${prev.id}`, next && `#finding-${next.id}`),
-      ...banners(), head, flowCode, thread, comment, prose, rowsCard, ...tail()];
+      ...banners(), head, flowCode, thread, comment, askedRow(f), prose, rowsCard, ...tail()];
   }
   const m = proofModel(f, check, pushList(), S.canEdit, !!S.repro[id]);
   return [crumbs(trail, prev && `#finding-${prev.id}`, next && `#finding-${next.id}`),
     ...banners(), head, proofMeta(m.meta), flowCode, thread, ...proofSection(f, check, m), callCard(f, m),
-    comment, prose, rowsCard, ...tail()];
+    comment, askedRow(f), prose, rowsCard, ...tail()];
 }
 function commentState(f, st) {
   return st.key === 'posted' ? 'posted' : f.decision === 'post_now' && f.finalized ? 'post_now' : f.finalized ? 'finalized' : f.claude_body && f.body !== f.claude_body ? 'edited' : 'draft';
@@ -2241,8 +2245,16 @@ function askLine(t) {
   if (t.status === 'sent') return 'Waiting for Claude';
   return `${t.status === 'resolved' ? 'Resolved · ' : ''}Claude: ${first(answer)}`;
 }
+const findingThreads = (f) => threadList().filter((t) => t.anchor?.kind === 'finding' && t.anchor.finding_id === f.id);
+function askedLabel(n) {
+  return `Asked Claude · ${n} question${n === 1 ? '' : 's'}`;
+}
+function askedRow(f) {
+  const n = findingThreads(f).length;
+  return n ? h('button', { class: 'asked', type: 'button', onclick: () => showAsk(f) }, h('span', { class: 'askmark' }, svgIcon('ask', 14)), h('span', {}, askedLabel(n)), svgIcon('chevron', 14, 'chev')) : null;
+}
 function askView(f) {
-  const mine = threadList().filter((t) => t.anchor?.kind === 'finding' && t.anchor.finding_id === f.id);
+  const mine = findingThreads(f);
   if (!mine.length && !S.canEdit) return null;
   const { current, before } = askModel(mine, S.askOpen[f.id]);
   const held = byStatus('held'), others = held.filter((t) => t.id !== current?.id).length;

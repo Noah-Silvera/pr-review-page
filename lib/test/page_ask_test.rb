@@ -89,4 +89,8 @@ class PageAskTest < Minitest::Test
     refute PAGE.include?('function findingQuestions('), 'findingQuestions is replaced by askView'
   end
 
+  def test_the_finding_counts_its_questions_to_claude
+    assert_equal ['Asked Claude · 1 question', 'Asked Claude · 3 questions'], run_page(%w[askedLabel], '[askedLabel(1), askedLabel(3)]')
+    assert PAGE.include?('comment, askedRow(f), prose, rowsCard'), 'the row sits under the comment'
+  end
 end
