@@ -60,8 +60,8 @@ a { color: var(--accent); } a:hover { color: var(--accent-ink); }
 .tb-t1 .n { color: var(--muted); margin-right: 8px; }
 .tb-t2 { font-size: 12px; line-height: 1.3; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tb-prog { display: flex; align-items: center; gap: 10px; width: 200px; flex: none; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.tb-prog .bar { flex: 1; height: 6px; border-radius: 3px; background: var(--chip); overflow: hidden; }
-.tb-prog .bar > span { display: block; height: 100%; background: var(--ok); }
+.tb-prog .bar { flex: 1; min-width: 0; display: flex; gap: 2px; height: 6px; overflow: hidden; }
+.tb-prog .pr-seg { flex: 1; min-width: 0; }
 .tb-gh { flex: none; display: inline-flex; align-items: center; height: 36px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 18px; font-size: 13px; font-weight: 600; color: var(--fg-2); text-decoration: none; }
 .tb-gh:hover { background: var(--chip); color: var(--fg); }
 .tb-rv { position: relative; flex: none; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border: 1px solid var(--fg); border-radius: 12px; background: var(--fg); color: var(--bg); font-size: 14px; font-weight: 600; text-decoration: none; }
@@ -977,8 +977,8 @@ async function sendBatch() {
 function sendButton(big) {
   const held = byStatus('held').length, sent = byStatus('sent').length;
   const cls = `btn ask${big ? '' : ' small'}`;
-  if (held && S.canEdit) return h('button', { class: cls, onclick: sendBatch }, `Copy prompt for ${held} question${held === 1 ? '' : 's'}`);
-  if (sent) return h('button', { class: cls, onclick: sendBatch, title: 'Copies the prompt again; nothing is re-sent' }, `${sent} waiting for Claude · Copy prompt`);
+  if (held && S.canEdit) return h('button', { class: cls, onclick: sendBatch }, svgIcon('copy', 14), `Copy prompt for ${held} question${held === 1 ? '' : 's'}`);
+  if (sent) return h('button', { class: cls, onclick: sendBatch, title: 'Copies the prompt again; nothing is re-sent' }, svgIcon('copy', 14), `${sent} waiting for Claude · Copy prompt`);
   return null;
 }
 function lineReply(fresh, text, at) {
@@ -1398,6 +1398,7 @@ const ICON = {
   restore: '<path d="M3 8a5 5 0 1 0 1.6-3.7L3 6M3 2.7V6h3.3"/>',
   warn: '<path d="M8 2.5 14.2 13H1.8z"/><path d="M8 6.8v2.9M8 11.5v.1"/>',
   check: '<path d="M3.8 8.4 6.6 11.2 12.2 5"/>',
+  copy: '<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5V3A1.5 1.5 0 0 0 9 1.5H3A1.5 1.5 0 0 0 1.5 3v6A1.5 1.5 0 0 0 3 10.5h.5"/>',
   file: '<path d="M9.5 2H4.5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V5.5z"/><path d="M9.5 2v3.5H13"/>',
   bulb: '<path d="M6.2 12.2h3.6M6.7 14.2h2.6"/><path d="M8 1.8a4.2 4.2 0 0 0-2.4 7.7c.4.3.6.7.6 1.2v.5h3.6v-.5c0-.5.2-.9.6-1.2A4.2 4.2 0 0 0 8 1.8z"/>',
   praise: '<path d="M5 7.2v6.8H2.5V7.2zM5 7.2 7.6 2c1 0 1.9.8 1.9 1.9v2.3h3.1c.9 0 1.5.8 1.3 1.7l-1 5c-.2.7-.8 1.1-1.5 1.1H5"/>',
@@ -2690,6 +2691,10 @@ const droppedList = (items) => h('ul', { style: 'margin: 12px 0 0; padding-left:
 function ruledOut(f) {
   return f.decision === 'dropped' && !f.commit && !!f.reason && f.source !== 'github' && !f.dropped_at;
 }
+function progressSegments(buckets) {
+  const order = ['review', 'posted', 'parked', 'dropped', 'open'];
+  return [...buckets].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+}
 function ownOutcomes(findings) {
   return findings.filter((f) => !theirs(f) && !ruledOut(f));
 }
@@ -2770,9 +2775,9 @@ function reviewView() {
     [['COMMENT', 'Comment', 'ask'], ['APPROVE', 'Approve', 'check'], ['REQUEST_CHANGES', 'Block', 'warn']].map(([value, text, icon]) =>
       h('button', { class: 'send-seg-b', type: 'button', 'aria-pressed': String(ev === value), disabled: !S.canEdit, onclick: () => writeSubmit('review/submit', { event: value }) }, svgIcon(icon, 15), text)));
   const sendButtons = S.canEdit ? [
-    h('button', { class: `sbtn post${copiedPost ? ' copied' : ''}`, type: 'button', disabled: submitDisabled, onclick: postIt }, copiedPost ? svgIcon('check', 16) : null, copiedPost ? 'Copied: Post review' : 'Copy prompt: Post review'),
+    h('button', { class: `sbtn post${copiedPost ? ' copied' : ''}`, type: 'button', disabled: submitDisabled, onclick: postIt }, svgIcon(copiedPost ? 'check' : 'copy', 16), copiedPost ? 'Copied: Post review' : 'Copy prompt: Post review'),
     submitDisabled ? h('p', { class: 'note muted' }, 'Add a comment, a reply or a summary first.') : null,
-    h('button', { class: 'sbtn', type: 'button', onclick: pendIt }, copiedPend ? 'Copied: Sync as pending' : 'Copy prompt: Sync as pending')] : [];
+    h('button', { class: 'sbtn', type: 'button', onclick: pendIt }, svgIcon(copiedPend ? 'check' : 'copy', 16), copiedPend ? 'Copied: Sync as pending' : 'Copy prompt: Sync as pending')] : [];
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const toDecide = all.filter((f) => !theirs(f) && outcomeBucket(f) === 'open').length;
   const countLine = h('p', { class: 'pr-count' }, [
@@ -3160,7 +3165,7 @@ function topBar() {
       h('div', { class: 'tb-t' }, h('a', { class: 'tb-t1', href: '#', title: `#${p.number} ${title}` }, h('span', { class: 'n' }, `#${p.number}`), title),
         sub ? h('div', { class: 'tb-t2' }, sub) : null),
       mine.length ? h('div', { class: 'tb-prog', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(mine.length), 'aria-valuenow': String(done), 'aria-label': `${done} of ${mine.length} decided` },
-        h('div', { class: 'bar' }, h('span', { style: `width: ${Math.round(100 * done / mine.length)}%` })), `${done}/${mine.length}`) : null,
+        h('div', { class: 'bar', 'aria-hidden': 'true' }, progressSegments(mine.map((f) => outcomeBucket(f))).map((k) => h('span', { class: `pr-seg ${k}` }))), `${done}/${mine.length}`) : null,
       h('a', { class: 'tb-gh', href: p.url, target: '_blank', rel: 'noopener' }, 'GitHub ↗'),
       h('a', { class: 'tb-rv', ...review }, svgIcon('single', 14), 'Your review', badge)),
     h('div', { class: 'tb-ph' },

@@ -68,4 +68,16 @@ class PageNavTest < Minitest::Test
     assert_includes PAGE[/^function findingView\(.*?^}$/m], "`${ext ? 'External finding' : 'Finding'}${walk ? ` ${walk.n} of ${walk.of}` : ''}`"
     refute PAGE.include?('function pushesLink('), 'only the crumb row used it'
   end
+
+  def test_the_top_bar_progress_draws_a_segment_per_finding_with_decided_ones_first
+    assert_equal %w[review review posted parked dropped open open],
+                 run_page(%w[progressSegments], "progressSegments(['open', 'dropped', 'review', 'open', 'parked', 'posted', 'review'])")
+    assert_includes PAGE[/^function topBar\(.*?^}$/m], "progressSegments(mine.map((f) => outcomeBucket(f))).map((k) => h('span', { class: `pr-seg ${k}` }))"
+  end
+
+  def test_every_copy_prompt_button_shows_the_copy_icon_until_it_shows_the_check
+    assert_equal 2, PAGE[/^function sendButton\(.*?^}$/m].scan("svgIcon('copy', 14)").size
+    assert_includes PAGE, "svgIcon(copiedPost ? 'check' : 'copy', 16)"
+    assert_includes PAGE, "svgIcon(copiedPend ? 'check' : 'copy', 16)"
+  end
 end
