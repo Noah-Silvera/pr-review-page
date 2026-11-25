@@ -3,6 +3,17 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.18.0
+
+- Ask Claude shows one conversation at a time: your questions as bubbles, Claude's answers beside the Claude mark,
+  "Waiting for Claude" until it answers, and a box with a round Send at the bottom. Earlier conversations fold under
+  "Asked before · n", next to New question. Send saves the question and copies the prompt for it and every held
+  question in one click; a follow-up on an answered conversation sends it again.
+- The finding shows "Asked Claude · n questions" under the comment, opening the conversation.
+- A GitHub thread reads as messages: each author's avatar in a column, "author · time" over the text, and your reply
+  as the last message, "You · reply, not posted yet".
+- A reply or follow-up sent while Claude's answer arrived no longer drops that answer.
+
 ## 0.17.0
 
 - The finding's Diff tab reads like GitHub's diff: removed and added lines, unchanged stretches folded into
