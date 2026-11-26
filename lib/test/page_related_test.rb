@@ -1,0 +1,62 @@
+require 'minitest/autorun'
+require 'open3'
+require 'json'
+
+class PageRelatedTest < Minitest::Test
+  PAGE = File.read(File.expand_path('../page/index.html', __dir__))
+  COMMITS = [{ 'sha' => 'a', 'files' => [{ 'path' => 'app/a.rb' }, { 'path' => 'app/b.rb' }] },
+             { 'sha' => 'b', 'files' => [{ 'path' => 'app/b.rb' }, { 'path' => 'app/c.rb' }] }].freeze
+
+  def edge(from, to, kind, sure: true, count: 1, from_line: 1, to_line: 2, why: 'w')
+    { 'from' => { 'path' => from, 'line' => from_line }, 'to' => { 'path' => to, 'line' => to_line }, 'kind' => kind, 'why' => why, 'sure' => sure, 'count' => count }
+  end
+
+  def rows(relations, path, commits = COMMITS)
+    skip 'node is not installed' unless system('command -v node > /dev/null 2>&1')
+    function = PAGE[/^function relatedRows\(.*?^}$/m] or flunk 'function relatedRows( not found at the start of a line'
+    script = "#{function}\nconsole.log(JSON.stringify(relatedRows(#{relations.to_json}, #{path.to_json}, #{commits.to_json})));"
+    out, err, status = Open3.capture3('node', '-e', script)
+    assert status.success?, err
+    JSON.parse(out)
+  end
+
+  def test_an_outgoing_edge_opens_the_target_line_and_an_incoming_one_the_source_line
+    out = rows([edge('app/a.rb', 'app/b.rb', 'constant', from_line: 3, to_line: 9, count: 2, why: 'Order')], 'app/a.rb')
+    assert_equal [{ 'dir' => 'out', 'other' => 'app/b.rb', 'line' => 9, 'label' => 'Uses', 'why' => 'Order', 'fromLine' => 3, 'sure' => true, 'count' => 2, 'commit' => 2 }], out
+    inc = rows([edge('app/a.rb', 'app/b.rb', 'constant', from_line: 3, to_line: 9)], 'app/b.rb')
+    assert_equal ['in', 'app/a.rb', 3, 'Used by', 9, 1], inc.first.values_at('dir', 'other', 'line', 'label', 'fromLine', 'commit')
+  end
+
+  def test_every_kind_has_both_labels
+    pairs = { 'constant' => %w[Uses Used\ by], 'association' => ['Association', 'Associated from'], 'factory' => ['Builds', 'Built by'], 'method' => ['Calls', 'Called from'],
+              'renders' => ['Renders', 'Rendered by'], 'partial' => ['Partial', 'Partial of'], 'template' => %w[Template Component], 'stimulus' => ['Stimulus', 'Stimulus in'],
+              'route' => ['Routes to', 'Routed from'], 'i18n' => ['Text', 'Text used by'], 'tests' => ['Tests', 'Tested by'], 'import' => ['Imports', 'Imported by'] }
+    pairs.each do |kind, (out, inc)|
+      assert_equal out, rows([edge('app/a.rb', 'app/b.rb', kind)], 'app/a.rb').first['label'], kind
+      assert_equal inc, rows([edge('app/a.rb', 'app/b.rb', kind)], 'app/b.rb').first['label'], kind
+    end
+  end
+
+  def test_sure_rows_come_first_then_outgoing_then_label_then_path
+    relations = [edge('app/a.rb', 'app/z.rb', 'method', sure: false),
+                 edge('app/q.rb', 'app/a.rb', 'tests'),
+                 edge('app/a.rb', 'app/c.rb', 'method'),
+                 edge('app/a.rb', 'app/b.rb', 'method'),
+                 edge('app/a.rb', 'app/b.rb', 'constant')]
+    out = rows(relations, 'app/a.rb')
+    assert_equal [['out', 'Calls', 'app/b.rb', true], ['out', 'Calls', 'app/c.rb', true], ['out', 'Uses', 'app/b.rb', true], ['in', 'Tested by', 'app/q.rb', true], ['out', 'Calls', 'app/z.rb', false]],
+                 out.map { [it['dir'], it['label'], it['other'], it['sure']] }
+  end
+
+  def test_the_last_commit_holding_the_other_file_wins_and_a_missing_one_is_null
+    assert_equal 2, rows([edge('app/a.rb', 'app/b.rb', 'method')], 'app/a.rb').first['commit']
+    assert_equal 1, rows([edge('app/b.rb', 'app/a.rb', 'method')], 'app/b.rb').first['commit']
+    assert_equal 2, rows([edge('app/a.rb', 'app/c.rb', 'method')], 'app/a.rb').first['commit']
+    assert_nil rows([edge('app/a.rb', 'app/elsewhere.rb', 'method')], 'app/a.rb').first['commit']
+  end
+
+  def test_missing_relations_and_unrelated_files_give_nothing
+    assert_empty rows(nil, 'app/a.rb')
+    assert_empty rows([edge('app/x.rb', 'app/y.rb', 'method')], 'app/a.rb')
+  end
+end

@@ -3,6 +3,14 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.47.0
+
+- Every file on a commit page lists the PR's files it relates to, in a "Related" fold above the code: the
+  constants and methods it uses, the views a controller renders, partials, component templates, Stimulus
+  controllers, routes, translation keys, specs and factories, in both directions. A row opens the other file at
+  the line. Method matches are marked with a "?", because they match by name only. Pages get it on their next
+  build or `publish --replace --page-only`.
+
 ## 0.46.0
 
 - A comment from someone else (a coworker or a bot) stays in To check until you have replied after their latest

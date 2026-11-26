@@ -436,6 +436,39 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_the_related_fold_lists_the_files_around_this_one_and_a_row_opens_the_other_file_at_its_line
+    result = run_scenario('related')
+
+    assert_equal 'Related · 4 in this PR', result['summary']
+    assert_equal false, result['closed']
+    assert_equal ['Routes to', 'Uses', 'Tested by', 'Calls'], result['rows'].map { it['text'][/\A(Routes to|Uses|Tested by|Calls)/] }
+    assert_equal %w[DIV BUTTON BUTTON BUTTON], result['rows'].map { it['tag'] }
+    assert_match(/\AUses ×2 commit 2 log.rb:3 lib\/ a very long/, result['rows'][1]['text'])
+    assert_equal 'Matched by name only', result['rows'].last['title']
+    assert_match(/\ACalls \? Gemfile.lock:2 charge\z/, result['rows'].last['text'])
+    assert result['rows'].all? { it['tall'] }, 'a related row is shorter than 44px'
+    assert_equal({ 'panel' => 'Gemfile.lock', 'focused' => 'ln-cc1-Gemfile.lock-2', 'hash' => '#commit-1', 'open' => false }, result['sameCommit'])
+    assert_equal({ 'panel' => 'lib/log.rb', 'focused' => 'ln-cc2-lib/log.rb-3', 'hash' => '#commit-2' }, result['otherCommit'])
+    refute result['rewritten'], 'a rewritten commit page shows the fold'
+    assert_equal ['fp-h1', 'card code-card'], result['phoneBetween']
+    assert_equal 4, result['phoneRows'].size
+    assert_operator result['phoneWidth'][0], :<=, result['phoneWidth'][1]
+    assert_equal({ 'hash' => '#commit-2/file-1', 'focused' => 'ln-cc2-lib/log.rb-3', 'title' => 'lib/log.rb' }, result['phoneRoute'])
+    assert_empty result['errors']
+  end
+
+  def test_a_related_target_far_outside_the_patch_is_drawn_and_on_screen_after_the_click
+    result = run_scenario('relatedFar')
+
+    assert_equal 'ln-cc2-lib/log.rb-150', result['wide']['focused']
+    assert_operator result['wide']['top'], :>=, 0
+    assert_operator result['wide']['top'], :<, result['wide']['height']
+    assert_equal 'ln-cc2-lib/log.rb-150', result['phone']['focused']
+    assert_operator result['phone']['top'], :>=, 0
+    assert_operator result['phone']['top'], :<, result['phone']['height']
+    assert_empty result['errors']
+  end
+
   def test_a_phone_lays_the_page_out_at_its_own_width_and_text_size_in_standards_mode
     result = run_scenario('phoneDevice')
 

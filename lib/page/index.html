@@ -272,6 +272,16 @@ body.resizing { cursor: col-resize; user-select: none; }
 .ov-chev { flex: none; display: inline-flex; color: var(--muted); }
 .ov-dots { flex: none; display: inline-flex; gap: 4px; }
 .ov-n { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rel-sum { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; box-sizing: border-box; }
+.rel-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.rel-list li + li > .ov-row { border-top: 1px solid var(--line); }
+.rel-row { min-height: 44px; }
+.rel-row .pathcut { flex: none; font-size: 12px; font-weight: 400; }
+.rel-row.plain { cursor: default; }
+.rel-row.plain:hover { background: none; }
+.rel-top { display: flex; gap: 8px; align-items: baseline; font-size: 12px; color: var(--muted); }
+.rel-top .rel-label { font-weight: 600; color: var(--fg); }
+.rel-why { font-size: 12px; color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ov-add { color: var(--ok); } .ov-del { color: var(--del); }
 .ov-read { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; background: var(--ask-bg); color: var(--fg); border: 1px solid color-mix(in srgb, var(--ask-ink) 22%, transparent); }
 .ov-read > svg { flex: none; margin-top: 3px; color: var(--ask-ink); }
@@ -615,7 +625,7 @@ const S = {
   data: null, meta: null, findings: {}, gh: {}, snapshot: null, submit: null,
   db: null, user: null, canEdit: false, threads: {}, rounds: {}, assess: {}, ghReply: {},
   sel: null, navOpen: false, leftFolded: false, rightFolded: false, rtab: 'diff', msgOpen: false, ruledOpen: false, detailsOpen: false,
-  diffOpen: {}, diffView: {}, composing: null, composeOpening: '', composeTyped: false, composeView: 'edit', replyView: {}, composeShut: null, composeFor: null, cfile: {}, fileQuery: {}, widths: {}, flash: '', errors: [],
+  diffOpen: {}, diffView: {}, relOpen: {}, focusLine: null, composing: null, composeOpening: '', composeTyped: false, composeView: 'edit', replyView: {}, composeShut: null, composeFor: null, cfile: {}, fileQuery: {}, widths: {}, flash: '', errors: [],
   repro: {}, place: {}, reproOpen: false, handledOpen: null, walk: {}, walkOpen: {}, check: {}, rowOpen: {}, prefill: {},
   pushes: {}, pcommit: {}, hideMain: true, tab: null, askOpen: {}, askList: {}, askDraft: {},
 };
@@ -3024,7 +3034,7 @@ function commitView(i, sha, range, file = null) {
   const base = sha ? `#rewritten-${c.sha}` : `#commit-${i}`;
   if (file != null && seeded !== location.hash) { seeded = location.hash; if (c.files[file]) S.cfile[c.sha] = c.files[file].path; }
   const changedHere = new Set((!sha && changedSinceViewed(c) || []).map((file) => file.path));
-  if (mode === 'phone' && file != null) return fileView(c, file, base, sha ? short(c.sha) : `commit ${i}`, { cardItems, threadsOn, outdated, onFile, changedHere });
+  if (mode === 'phone' && file != null) return fileView(c, file, base, sha ? short(c.sha) : `commit ${i}`, { cardItems, threadsOn, outdated, onFile, changedHere, relIndex: sha ? null : i });
   const open = c.files.find((x) => x.path === S.cfile[c.sha]) || c.files.find((x) => x.path === commitFileDefault(c, onFile));
   const filePanel = () => {
     const key = `c${c.sha}-${open.path}`;
@@ -3038,6 +3048,7 @@ function commitView(i, sha, range, file = null) {
           pathView(open.path), h('span', { class: 'pill' }, open.status)),
         dock ? h('button', { class: 'icbtn pfold', type: 'button', title: 'Fold the panel', 'aria-label': 'Fold the side panel', onclick: () => foldRight(true) }, svgIcon('next', 16)) : null),
       h('div', { class: 'rpbody', role: 'region', 'aria-labelledby': 'c-panel-h', tabindex: '0', 'data-keep-scroll': key },
+        sha ? null : relatedFold(c, open.path, i),
         h('section', { class: 'card code-card' },
           h('div', { class: 'code-head' },
             h('div', { class: 'row', style: 'gap: 4px 14px; font-size: 13px' }, d.head,
@@ -3130,7 +3141,7 @@ function commitView(i, sha, range, file = null) {
     readTile || diffLink ? h('nav', { class: 'abar', 'aria-label': 'Commit actions' }, readTile,
       mode === 'phone' ? diffLink : h('a', { class: 'primary', href: nextC ? `#commit-${i + 1}` : '#review' }, nextC ? 'Next commit' : 'Your review', svgIcon('next', 18))) : null];
 }
-function fileView(c, k, base, where, { cardItems, threadsOn, outdated, onFile, changedHere }) {
+function fileView(c, k, base, where, { cardItems, threadsOn, outdated, onFile, changedHere, relIndex }) {
   const file = c.files[k];
   if (!file) return [pageBar({ title: 'File', sub: where, back: { href: base, label: 'the commit' } }), ...banners(), h('div', { class: 'card pad empty' }, 'No such file in this commit. ', h('a', { href: base }, 'Back to the commit'))];
   const key = `c${c.sha}-${file.path}`;
@@ -3142,6 +3153,7 @@ function fileView(c, k, base, where, { cardItems, threadsOn, outdated, onFile, c
   return [pageBar({ title: name(file), sub: `File ${at + 1} of ${c.files.length} · ${where} · ${m} ${m === 1 ? 'finding' : 'findings'}`, back: { href: base, label: 'the commit' }, nav: 'Files in this commit', icons: 'lr',
     prev: { href: prevK != null ? `${base}/file-${prevK + 1}` : null, label: 'Previous file' }, next: { href: next ? `${base}/file-${nextK + 1}` : null, label: 'Next file' } }), ...banners(),
     h('h1', { class: 'fp-h1', title: file.path }, name(file)),
+    relIndex ? relatedFold(c, file.path, relIndex) : null,
     h('section', { class: `card code-card${S.wrap ? ' wrap-lines' : ''}` },
       h('div', { class: 'code-head', style: viewed ? 'border-bottom: 0' : null },
         pathView(file.path, { folderOnly: true, class: 'fp-dir' }),
@@ -3167,6 +3179,71 @@ function pickFile(c, path) {
   if (panelMode() === 'dock') { if (document.activeElement === document.body) document.getElementById('c-panel-h')?.focus({ preventScroll: true }); return; }
   document.getElementById('c-panel')?.scrollIntoView({ block: 'start' });
   document.getElementById('c-panel-h')?.focus({ preventScroll: true });
+}
+
+function relatedRows(relations, path, commits) {
+  const labels = { constant: ['Uses', 'Used by'], association: ['Association', 'Associated from'], factory: ['Builds', 'Built by'], method: ['Calls', 'Called from'],
+    renders: ['Renders', 'Rendered by'], partial: ['Partial', 'Partial of'], template: ['Template', 'Component'], stimulus: ['Stimulus', 'Stimulus in'],
+    route: ['Routes to', 'Routed from'], i18n: ['Text', 'Text used by'], tests: ['Tests', 'Tested by'], import: ['Imports', 'Imported by'] };
+  const commitOf = (p) => { let k = null; (commits || []).forEach((c, n) => { if ((c.files || []).some((f) => f.path === p)) k = n + 1; }); return k; };
+  const rows = [];
+  for (const e of relations || []) {
+    const out = e.from.path === path, inc = e.to.path === path;
+    if (!out && !inc) continue;
+    const pair = labels[e.kind] || [e.kind, e.kind];
+    for (const dir of [out ? 'out' : null, inc && !(out && e.from.path === e.to.path) ? 'in' : null].filter(Boolean)) {
+      const o = dir === 'out';
+      const other = o ? e.to : e.from, mine = o ? e.from : e.to;
+      rows.push({ dir, other: other.path, line: other.line ?? null, label: pair[o ? 0 : 1], why: e.why, fromLine: mine.line ?? null, sure: e.sure !== false, count: e.count, commit: commitOf(other.path) });
+    }
+  }
+  const order = (r) => [r.sure ? 0 : 1, r.dir === 'out' ? 0 : 1];
+  return rows.sort((a, b) => order(a)[0] - order(b)[0] || order(a)[1] - order(b)[1] || a.label.localeCompare(b.label) || a.other.localeCompare(b.other));
+}
+function focusLineNow(id) {
+  const el = id && document.getElementById(id);
+  if (!el) return;
+  el.focus({ preventScroll: true });
+  el.scrollIntoView({ block: 'center' });
+}
+function openRelated(c, i, row) {
+  const target = S.data.commits[row.commit - 1];
+  const key = `c${target.sha}-${row.other}`;
+  S.focusLine = null;
+  if (row.line) {
+    const skip = diffRows(fileAt(target.sha, row.other)?.patch || null, textAt(target.sha, row.other) ?? headText(row.other), new Set()).find((r) => r.skip && row.line >= r.skip.from && row.line <= r.skip.to);
+    if (skip) S.diffOpen[key] = [...(S.diffOpen[key] || []), skip.skip.from];
+    S.focusLine = `ln-${key}-${row.line}`;
+  }
+  const focus = S.focusLine;
+  if (panelMode() === 'phone') {
+    const href = fileHref(target.sha, row.other);
+    if (location.hash === href) render(); else location.hash = href;
+  } else if (row.commit === i) {
+    pickFile(c, row.other);
+    focusLineNow(focus);
+  } else {
+    S.cfile[target.sha] = row.other;
+    location.hash = `#commit-${row.commit}`;
+  }
+}
+function relatedFold(c, path, i) {
+  const rows = relatedRows(S.data.relations, path, S.data.commits);
+  if (!rows.length) return null;
+  const item = (r) => {
+    const spot = r.line ? `${r.other}:${r.line}` : r.other;
+    const body = [h('span', { class: 'ov-main' },
+      h('span', { class: 'rel-top' }, h('span', { class: 'rel-label' }, r.label), r.sure ? null : h('span', { 'aria-label': 'matched by name only' }, '?'),
+        r.count > 1 ? h('span', {}, `×${r.count}`) : null, r.commit != null && r.commit !== i ? h('span', {}, `commit ${r.commit}`) : null),
+      pathView(r.other, { line: r.line, title: spot }),
+      r.why ? h('span', { class: 'rel-why mono' }, r.why) : null)];
+    const attrs = { class: 'ov-row rel-row', title: r.sure ? null : 'Matched by name only' };
+    if (r.commit == null) return h('li', {}, h('div', { ...attrs, class: 'ov-row rel-row plain' }, body));
+    return h('li', {}, h('button', { ...attrs, type: 'button', onclick: () => openRelated(c, i, r) }, body, h('span', { class: 'ov-chev', 'aria-hidden': 'true' }, svgIcon('chevron', 16))));
+  };
+  return h('details', { class: 'card rel', open: !!S.relOpen[path], ontoggle: (e) => { S.relOpen[path] = e.target.open; } },
+    h('summary', { class: 'rel-sum' }, `Related · ${rows.length}`, ' ', h('span', { class: 'muted', style: 'font-weight: 400' }, 'in this PR')),
+    h('ul', { class: 'rel-list' }, rows.map(item)));
 }
 
 const droppedList = (items) => h('ul', { style: 'margin: 12px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px' },
@@ -3845,6 +3922,7 @@ function render() {
   applyWidths();
   window.scrollTo(0, scroll);
   centerThisCard();
+  if (S.focusLine) { const id = S.focusLine; S.focusLine = null; focusLineNow(id); }
   frame = null;
 }
 for (const query of ['(min-width: 600px)', '(min-width: 1024px)']) window.matchMedia(query).addEventListener('change', render);
@@ -3865,7 +3943,7 @@ document.addEventListener('click', (e) => {
   e.preventDefault();
   showCode(a.getAttribute('href'));
 });
-window.addEventListener('hashchange', () => { S.sel = null; S.navOpen = false; S.composing = null; S.composeView = 'edit'; S.replyView = {}; S.composeShut = null; S.composeFor = null; S.tab = null; S.rtab = 'diff'; S.codeRef = null; freshRoute = true; centered = null; render(); if (location.hash !== lastHash) window.scrollTo(0, 0); centerThisCard(); lastHash = location.hash; const then = S.then; S.then = null; if (then) runThen(then); const st = S.showThread; S.showThread = null; if (st) showThread(st); });
+window.addEventListener('hashchange', () => { S.sel = null; S.navOpen = false; S.composing = null; S.composeView = 'edit'; S.replyView = {}; S.composeShut = null; S.composeFor = null; S.tab = null; S.rtab = 'diff'; S.codeRef = null; freshRoute = true; centered = null; const pending = S.focusLine; render(); if (location.hash !== lastHash && !pending) window.scrollTo(0, 0); centerThisCard(); lastHash = location.hash; const then = S.then; S.then = null; if (then) runThen(then); const st = S.showThread; S.showThread = null; if (st) showThread(st); });
 
 let pendingRender = 0;
 function soon() {
