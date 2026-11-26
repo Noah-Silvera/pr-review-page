@@ -15,7 +15,7 @@ class CommandsTest < Minitest::Test
 
   def finding(**overrides)
     { 'id' => 'f1', 'source' => 'claude', 'file' => 'app.rb', 'line' => 3, 'line_text' => 'target', 'commit' => 'h1',
-      'decision' => 'open', 'body' => 'claude text', 'claude_body' => 'claude text', 'label' => 'issue', 'subject' => 's' }.merge(overrides)
+      'decision' => 'open', 'body' => 'claude text', 'claude_body' => 'claude text', 'label' => 'issue', 'subject' => 's' }.merge(overrides.transform_keys(&:to_s))
   end
 
   def github
