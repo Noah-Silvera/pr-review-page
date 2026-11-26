@@ -279,6 +279,17 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_folding_the_left_column_gives_its_space_to_the_other_two_in_proportion
+    result = run_scenario('foldShare')
+
+    start, folded = result.values_at('start', 'folded')
+    freed = start['left'] - 36
+    assert_in_delta start['right'] + (freed * start['right'].to_f / (start['right'] + start['main'])), folded['right'], 2
+    assert_in_delta start['main'] + (freed * start['main'].to_f / (start['right'] + start['main'])), folded['main'], 2
+    assert_equal start.slice('right', 'main'), result['unfolded'].slice('right', 'main')
+    assert_empty result['errors']
+  end
+
   def test_dragging_a_grip_resizes_its_column_keeps_it_on_reload_and_resets_on_double_click
     result = run_scenario('resize')
 

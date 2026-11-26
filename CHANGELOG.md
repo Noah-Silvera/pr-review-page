@@ -3,6 +3,12 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.41.0
+
+- Folding the commits and findings column on a wide screen hands its freed space to the middle column and the
+  side panel in proportion to the widths they have now, instead of giving all of it to the middle column.
+  Opening the column again puts the side panel back to the width it had.
+
 ## 0.40.1
 
 - A commit with no findings to decide, or only ones Claude ruled out, shows the check on the review page
