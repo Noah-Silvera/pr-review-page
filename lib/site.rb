@@ -61,7 +61,7 @@ module GenerateReviewArtifact
     def file(key, path)
       uri = URI("#{base}/r/#{key}/#{path}")
       res = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == 'https', open_timeout: 10, read_timeout: 60) { it.get(uri) }
-      return res.body if res.is_a?(Net::HTTPSuccess)
+      return res.body.force_encoding(Encoding::UTF_8) if res.is_a?(Net::HTTPSuccess)
       return nil if res.code == '404'
 
       raise Error.new("http_#{res.code}", "HTTP #{res.code} for #{uri.path}", status: res.code.to_i)

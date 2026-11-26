@@ -10,6 +10,8 @@ updating; entries without one need nothing from you.
   rebuilt.
 - Dashboard rows on a phone show up to three lines of the PR title, and a row's chip moves under the details,
   so it no longer squeezes the title. The server needs a rebuild or a new release for this to show.
+- `publish --replace --page-only` no longer crashes on a page whose text has non-ASCII characters, such as curly
+  quotes.
 
 ## 0.30.0
 
