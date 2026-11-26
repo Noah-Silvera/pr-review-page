@@ -1098,6 +1098,27 @@ mod watching {
     }
 
     #[test]
+    fn the_reviewers_asked_for_are_recorded_and_unknown_when_a_team_is_asked() {
+        let s = start_watch(&[]);
+        for (n, body) in [
+            (7, json!({ "requested_reviewers": [{ "login": "me" }, { "login": "bob" }], "requested_teams": [] })),
+            (8, json!({ "requested_reviewers": [], "requested_teams": [{ "slug": "core" }] })),
+            (9, json!({})),
+        ] {
+            let mut pull = json!({ "updated_at": "t1", "head": { "sha": "aaa" }, "state": "open" });
+            pull.as_object_mut().unwrap().extend(body.as_object().unwrap().clone());
+            std::fs::write(s.dir.join(format!("pull-{n}.json")), pull.to_string()).unwrap();
+            page(&s, n);
+        }
+        let c = rusqlite::Connection::open(s.dir.join("t.sqlite3")).unwrap();
+        let asked = |n: u32| c.query_row("SELECT requested FROM watch_seen WHERE key=?1", [format!("acme/shop/{n}")], |r| r.get::<_, Option<String>>(0));
+        assert!(until(5, || asked(9).is_ok()));
+        assert_eq!(asked(7).unwrap().as_deref(), Some(r#"["me","bob"]"#));
+        assert_eq!(asked(8).unwrap(), None);
+        assert_eq!(asked(9).unwrap(), None);
+    }
+
+    #[test]
     fn a_closed_pull_request_is_polled_once_and_an_open_one_every_tick() {
         let s = start_watch(&[]);
         pull(&s, 7, "t1", "aaa", "open");

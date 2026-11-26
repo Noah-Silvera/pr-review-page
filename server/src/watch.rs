@@ -1,6 +1,6 @@
 use super::{html_escape, open_db, repo_part_ok, setting_bool, setting_int, utc_now, ISO, STAMP};
 use rusqlite::{params, Connection, OptionalExtension};
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::collections::VecDeque;
 use std::fs::{self, OpenOptions};
 use std::io::Read;
@@ -211,6 +211,9 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
     if !columns.iter().any(|c| c == "round_pending_at") {
         conn.execute("ALTER TABLE watch_seen ADD COLUMN round_pending_at INTEGER", [])?;
     }
+    if !columns.iter().any(|c| c == "requested") {
+        conn.execute("ALTER TABLE watch_seen ADD COLUMN requested TEXT", [])?;
+    }
     Ok(())
 }
 
@@ -306,6 +309,14 @@ fn gh_json(sh: &Shared, args: &[&str]) -> R<Value> {
     Ok(serde_json::from_slice(&out)?)
 }
 
+fn requested_reviewers(pull: &Value) -> Option<String> {
+    let people = pull["requested_reviewers"].as_array()?;
+    if pull["requested_teams"].as_array().is_some_and(|t| !t.is_empty()) {
+        return None;
+    }
+    Some(json!(people.iter().filter_map(|p| p["login"].as_str()).collect::<Vec<_>>()).to_string())
+}
+
 fn check_page(sh: &Shared, conn: &Connection, disp: &Dispatcher, key: &str) -> R<()> {
     let parts: Vec<&str> = key.split('/').collect();
     let [owner, repo, number] = parts[..] else {
@@ -334,8 +345,8 @@ fn check_page(sh: &Shared, conn: &Connection, disp: &Dispatcher, key: &str) -> R
         .optional()?;
     let changed = seen.is_some_and(|(u, h)| u != updated || h != head);
     conn.execute(
-        "INSERT INTO watch_seen(key, updated_at, head_sha, state, last_checked_at) VALUES(?1, ?2, ?3, ?4, ?5) ON CONFLICT(key) DO UPDATE SET updated_at=?2, head_sha=?3, state=?4, last_checked_at=?5",
-        params![key, updated, head, pull["state"].as_str().unwrap_or("open"), utc_now(conn, ISO)],
+        "INSERT INTO watch_seen(key, updated_at, head_sha, state, last_checked_at, requested) VALUES(?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(key) DO UPDATE SET updated_at=?2, head_sha=?3, state=?4, last_checked_at=?5, requested=?6",
+        params![key, updated, head, pull["state"].as_str().unwrap_or("open"), utc_now(conn, ISO), requested_reviewers(&pull)],
     )?;
     let mut problem = None;
     if changed && sh.sync.enabled() {

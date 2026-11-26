@@ -3,6 +3,14 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.37.0
+
+- A review you are no longer asked to do goes to the dashboard's Archived section: the PR no longer lists you
+  as a reviewer, it is not your own, and you have not submitted a review or left pending comments on it.
+- A PR that merged or closed now archives as soon as the watch sees it, not only after a sync refreshed the
+  page's saved state, so merged PRs stop showing as open.
+- Action needed: rebuild the server (`cargo build --release` in `servers/review-page`) and restart it.
+
 ## 0.36.1
 
 - A thread on GitHub no longer shows one reply box per round. A round that wrote no reply, dropped or not,

@@ -888,11 +888,20 @@ struct DashRow {
     pending: i64,
     url: String,
     read: (usize, usize),
+    viewer: Option<String>,
+    reviewed: bool,
+    pr_closed: bool,
+    requested: Option<Vec<String>>,
 }
 
 impl DashRow {
     fn closed(&self) -> bool {
-        self.state == "MERGED" || self.state == "CLOSED"
+        self.pr_closed || self.state == "MERGED" || self.state == "CLOSED"
+    }
+
+    fn released(&self) -> bool {
+        let (Some(viewer), Some(requested)) = (&self.viewer, &self.requested) else { return false };
+        !self.own && !self.reviewed && self.pending == 0 && !requested.contains(viewer)
     }
 
     fn parked(&self) -> i64 {
@@ -908,7 +917,7 @@ impl DashRow {
     }
 
     fn group(&self) -> Group {
-        if self.closed() {
+        if self.closed() || self.released() {
             Group::Archived
         } else if self.new_push() {
             Group::NeedsYou
@@ -920,18 +929,37 @@ impl DashRow {
     }
 }
 
+fn watch_info(conn: &Connection) -> rusqlite::Result<std::collections::HashMap<String, (bool, Option<Vec<String>>)>> {
+    let columns: Vec<String> = conn.prepare("SELECT name FROM pragma_table_info('watch_seen')")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    let has = |c: &str| columns.iter().any(|n| n == c);
+    if !has("state") {
+        return Ok(Default::default());
+    }
+    let requested = if has("requested") { "requested" } else { "NULL" };
+    let mut st = conn.prepare(&format!("SELECT key, state, {requested} FROM watch_seen"))?;
+    let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, Option<String>>(2)?)))?;
+    let mut out = std::collections::HashMap::new();
+    for row in rows {
+        let (key, state, requested) = row?;
+        let requested = requested.and_then(|t| serde_json::from_str::<Vec<String>>(&t).ok());
+        out.insert(key, (state.as_deref() == Some("closed"), requested));
+    }
+    Ok(out)
+}
+
 fn dash_rows(conn: &Connection) -> Result<Vec<DashRow>, ApiErr> {
     let json_at = |r: &rusqlite::Row, i: usize| -> rusqlite::Result<Option<Value>> { Ok(r.get::<_, Option<String>>(i)?.map(|s| parse_data(&s))) };
     let text = |v: Option<Value>| v.as_ref().and_then(Value::as_str).unwrap_or("").to_string();
     let mut st = conn.prepare(
         "SELECT p.key, m.data -> '$.pr.title', m.data -> '$.pr.author', m.data -> '$.pr.head_sha',
                 (julianday('now') - julianday(json_extract(m.data, '$.built_at'))) * 86400,
-                s.data -> '$.viewer', s.data -> '$.pr_state', s.data -> '$.head_sha', s.data -> '$.pending_review.comment_count', m.data -> '$.pr.url'
+                s.data -> '$.viewer', s.data -> '$.pr_state', s.data -> '$.head_sha', s.data -> '$.pending_review.comment_count', m.data -> '$.pr.url', s.data -> '$.reviews'
          FROM pages p
          JOIN docs m ON m.key=p.key AND m.collection='review' AND m.id='meta'
          LEFT JOIN docs s ON s.key=p.key AND s.collection='github' AND s.id='snapshot'
          WHERE p.key LIKE '%/%/%'",
     )?;
+    let watched = watch_info(conn)?;
     let mut out = Vec::new();
     let mut viewers = Vec::new();
     let mut rows = st.query([])?;
@@ -942,6 +970,12 @@ fn dash_rows(conn: &Connection) -> Result<Vec<DashRow>, ApiErr> {
         let viewer = json_at(r, 5)?;
         let snap_head = text(json_at(r, 7)?);
         let url = text(json_at(r, 9)?);
+        let viewer_name = viewer.as_ref().and_then(Value::as_str).map(str::to_string);
+        let reviewed = json_at(r, 10)?
+            .as_ref()
+            .and_then(Value::as_array)
+            .is_some_and(|reviews| reviews.iter().any(|v| v["author"].as_str().is_some_and(|a| Some(a) == viewer_name.as_deref())));
+        let (pr_closed, requested) = watched.get(&key).cloned().unwrap_or((false, None));
         out.push(DashRow {
             number: key.rsplit('/').next().unwrap_or("").to_string(),
             title: text(json_at(r, 1)?),
@@ -954,6 +988,10 @@ fn dash_rows(conn: &Connection) -> Result<Vec<DashRow>, ApiErr> {
             pending: json_at(r, 8)?.as_ref().and_then(Value::as_i64).unwrap_or(0),
             url: if url.starts_with("https://") || url.starts_with("http://") { url } else { String::new() },
             read: (0, 0),
+            viewer: viewer_name,
+            reviewed,
+            pr_closed,
+            requested,
             key,
         });
         viewers.push(viewer);
@@ -1447,6 +1485,37 @@ fn static_file(conn: &Connection, key: &str, path: &str) -> Res {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_page_is_archived_when_its_pull_request_closed_or_the_viewer_is_no_longer_asked() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(SCHEMA).unwrap();
+        conn.execute_batch("ALTER TABLE watch_seen ADD COLUMN state TEXT; ALTER TABLE watch_seen ADD COLUMN requested TEXT;").unwrap();
+        let cases = [
+            ("merged_but_snapshot_open", "bob", json!({}), "closed", Some(r#"["me"]"#), Group::Archived),
+            ("still_asked", "bob", json!({}), "open", Some(r#"["me"]"#), Group::Ready),
+            ("no_longer_asked", "bob", json!({}), "open", Some(r#"["alice"]"#), Group::Archived),
+            ("reviewed_then_dropped", "bob", json!({ "reviews": [{ "author": "me", "state": "COMMENTED" }] }), "open", Some(r#"[]"#), Group::Ready),
+            ("pending_comments", "bob", json!({ "pending_review": { "comment_count": 2 } }), "open", Some(r#"[]"#), Group::Ready),
+            ("unknown_assignment", "bob", json!({}), "open", None, Group::Ready),
+            ("my_own_pull_request", "me", json!({}), "open", Some(r#"[]"#), Group::Mine),
+        ];
+        for (name, author, extra, state, requested, _) in &cases {
+            let key = format!("o/r/{name}");
+            conn.execute("INSERT INTO pages(key, created) VALUES (?1, 'now')", [&key]).unwrap();
+            let mut snap = json!({ "viewer": "me", "pr_state": "OPEN" });
+            snap.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            for (id, data) in [("meta", json!({ "pr": { "title": name, "author": author } })), ("snapshot", snap)] {
+                let collection = if id == "meta" { "review" } else { "github" };
+                conn.execute("INSERT INTO docs(key, collection, id, data, version) VALUES (?1, ?2, ?3, ?4, 1)", (&key, collection, id, data.to_string())).unwrap();
+            }
+            conn.execute("INSERT INTO watch_seen(key, updated_at, head_sha, state, requested) VALUES (?1, 't', 'h', ?2, ?3)", (&key, state, requested)).unwrap();
+        }
+        let Ok(rows) = dash_rows(&conn) else { panic!("dash_rows failed") };
+        for (name, _, _, _, _, want) in cases {
+            assert!(rows.iter().find(|r| r.title == name).unwrap().group() == want, "{name}");
+        }
+    }
 
     #[test]
     fn dashboard_buckets_match_the_page_outcome_fixture() {
