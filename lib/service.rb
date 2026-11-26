@@ -71,6 +71,7 @@ module GenerateReviewArtifact
     end
 
     def refresh
+      return false if @env['REVIEW_PAGE_UNATTENDED'] == '1'
       return false unless installed? && !current? && takes_over?
 
       @env = @env.merge(installed_environment.slice(*KEPT))
@@ -243,9 +244,7 @@ module GenerateReviewArtifact
     def restart
       case @platform
       when :linux
-        sh('systemctl', '--user', 'stop', "#{NAME}.service")
-        sh('systemctl', '--user', 'restart', "#{NAME}.socket")
-        sh('systemctl', '--user', 'enable', '--now', "#{NAME}.service")
+        sh('systemctl', '--user', 'restart', "#{NAME}.socket", "#{NAME}.service")
       when :macos
         sh('launchctl', 'bootout', "gui/#{@uid}/#{LABEL}")
         sh('launchctl', 'bootstrap', "gui/#{@uid}", files.keys.first)

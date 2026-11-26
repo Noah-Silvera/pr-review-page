@@ -12,6 +12,10 @@ updating; entries without one need nothing from you.
   so it no longer squeezes the title. The server needs a rebuild or a new release for this to show.
 - `publish --replace --page-only` no longer crashes on a page whose text has non-ASCII characters, such as curly
   quotes.
+- A plugin update no longer leaves the review page server stopped. The server's own sync job used to restart
+  the service from inside it, and stopping the service killed that job before it could start it again. Jobs the
+  server runs now leave the service alone, and the restart is one systemd job that finishes even if its caller
+  dies.
 
 ## 0.30.0
 

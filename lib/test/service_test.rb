@@ -101,9 +101,17 @@ class ServiceTest < Minitest::Test
     assert newer.refresh
     assert newer.current?
     assert_includes unit('framework-review-page.service'), "#{@home}/new.rb"
-    assert_includes @calls, %w[systemctl --user restart framework-review-page.socket]
-    assert_includes @calls, %w[systemctl --user enable --now framework-review-page.service]
+    assert_includes @calls, %w[systemctl --user restart framework-review-page.socket framework-review-page.service]
     refute newer.refresh
+  end
+
+  def test_an_unattended_process_leaves_an_older_service_alone
+    service.install
+    @calls.clear
+
+    refute service(command: copy('new.rb'), version: '0.10.0', env: { 'PATH' => '/usr/bin:/bin', 'REVIEW_PAGE_UNATTENDED' => '1' }).refresh
+    assert_includes unit('framework-review-page.service'), @main
+    assert_empty @calls
   end
 
   def test_another_copy_of_the_same_version_leaves_the_units_alone
@@ -199,13 +207,12 @@ class ServiceTest < Minitest::Test
     assert_includes plist, '<key>PATH</key><string>/home/me/bin:/usr/bin</string>'
   end
 
-  def test_restart_restarts_the_socket_and_starts_the_service
+  def test_restart_restarts_the_socket_and_the_service_as_one_job
     service.install
     @calls.clear
 
     assert service.restart
-    assert_equal [%w[systemctl --user stop framework-review-page.service], %w[systemctl --user restart framework-review-page.socket],
-                  %w[systemctl --user enable --now framework-review-page.service]], @calls
+    assert_equal [%w[systemctl --user restart framework-review-page.socket framework-review-page.service]], @calls
   end
 
   def test_outdated_is_true_only_for_an_installed_unit_stamped_with_an_older_version
