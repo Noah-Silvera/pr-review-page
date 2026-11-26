@@ -84,7 +84,11 @@ Action colours are token pairs on `:root`, redefined in both dark blocks: `--dis
 
 ## Long file paths
 
-`.pathcut` wraps a `<bdi>` in an rtl span with an ellipsis, so a path is cut from the start and the file name and line stay visible; the full path is in `title`.
+`pathView(path, opts)` draws every file path: the file name first (bold, with `:line` after it when `opts.line` is given), the folder on a dimmed line below. `pathParts(path, line)` splits it into `{ name, head, tail }`: `tail` is the last folder segment with its slash, `head` the folders before it (a root file has neither, a one-segment folder has no head). The folder is cut in the middle in CSS alone: `.pv-head` shrinks with an ellipsis, `.pv-tail` never does, so the first and last parts stay and a resize or rotation re-flows with no measuring. The full path is in `title` (`opts.title` overrides it for a line range). `opts.folderOnly` draws only the folder line (the phone file page, under its h1, and nothing for a root file); `opts.class` adds a class to the wrapper.
+
+Three labels stay name-only because each sits next to a full path view: the selection bar, the "Next file" button and a finding's compact `fileAt`. Paths inside code text, comments and prompts are content, not references, and stay as written.
+
+`longPaths` in `test/browser/shell.cjs` is the guard. It renders a PR with long and root paths and, in the overview, commit, file and finding pages at 1440 and 390, fails on any visible text node outside `.pathv` or the code that contains a full PR path or a folder prefix of one, and on any page that scrolls sideways. A new site that draws a path as plain text fails it.
 
 ## Tests
 

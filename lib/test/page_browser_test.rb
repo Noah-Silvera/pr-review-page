@@ -242,4 +242,13 @@ class PageBrowserTest < Minitest::Test
     assert_equal({ 'mode' => 'CSS1Compat', 'width' => 390, 'drawer' => 'fixed', 'textSize' => '100%' }, result.slice('mode', 'width', 'drawer', 'textSize'))
     assert_empty result['errors']
   end
+
+  def test_no_path_is_drawn_outside_the_path_view_and_no_page_overflows_sideways
+    result = run_scenario('longPaths')
+
+    assert_equal 14, result['views'].size
+    assert_empty result['views'].transform_values { it['leaks'].map { |l| l['text'] } }.reject { |_, texts| texts.empty? }
+    assert_empty result['views'].reject { |_, found| found['fits'] }.keys
+    assert_empty result['errors']
+  end
 end

@@ -3,6 +3,12 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.33.0
+
+- File paths on a review page show the file name first with the folder below it, and a long folder is cut in the
+  middle so its first and last parts stay. This holds everywhere a file is named, on a phone and on a wide screen.
+  Pages built before this keep the old paths until they are rebuilt.
+
 ## 0.32.0
 
 - Code on a review page keeps its size on an iPhone. Safari enlarged the text in code wider than the screen; the

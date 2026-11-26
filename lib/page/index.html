@@ -100,7 +100,12 @@ a { color: var(--accent); } a:hover { color: var(--accent-ink); }
 .rpanel.inl { position: static; width: auto; height: auto; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; scroll-margin-top: calc(var(--top) + 56px); }
 .rpanel.inl .rpbody { overflow: visible; }
 .rpanel.inl .code-scroll .thread, .rpanel.inl .code-scroll .selbar { max-width: min(900px, calc(100vw - 96px)); }
-.pathcut { flex: 1 1 14ch; min-width: 0; direction: rtl; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; font-weight: 500; }
+.pathv { display: inline-flex; flex-direction: column; flex: 1 1 14ch; min-width: 0; font-size: 13px; }
+.pv-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
+.pv-dir { display: flex; min-width: 0; font-size: 11.5px; color: var(--muted); }
+.pv-head { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pv-tail { flex: none; white-space: nowrap; }
+.fp-dir { flex-basis: 100%; }
 .abar { position: sticky; bottom: 0; z-index: 4; display: flex; align-items: center; gap: 4px; margin: auto -16px 0; padding: 8px 16px max(14px, env(safe-area-inset-bottom, 0px)); background: var(--surface); border-top: 1px solid var(--line); }
 .abar .bb { flex: 0 1 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 48px; height: 56px; padding: 0; border: 0; border-radius: 12px; background: none; font: 500 11px var(--font-ui); cursor: pointer; }
 .abar .bb:disabled { opacity: .5; cursor: not-allowed; }
@@ -214,7 +219,8 @@ button.ccard-open .ccard-title { color: var(--accent); }
 .side-sec { margin: 8px 0 2px; padding: 0 8px; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
 .side-file { display: flex; gap: 8px; align-items: center; width: 100%; margin: 0; padding: 3px 8px; box-sizing: border-box; border: 0; border-radius: 6px; background: transparent; font: inherit; font-size: 12px; line-height: 1.4; color: var(--fg-2); text-align: left; cursor: pointer; }
 .side-file svg { flex: none; }
-.side-file .pathcut { font-size: 12px; font-weight: 400; }
+.side-file .pathv { font-size: 12px; }
+.side-file .pv-name { font-weight: 400; }
 .side-file:hover { background: var(--chip); color: var(--fg); }
 .side-find { display: block; width: calc(100% - 16px); margin: 2px 8px 4px; padding: 4px 8px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; font-size: 12px; }
 .side-none { margin: 2px 0; padding: 0 8px; font-size: 12px; color: var(--muted); }
@@ -236,7 +242,8 @@ button.ccard-open .ccard-title { color: var(--accent); }
 .ov-main { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .ov-t { font-size: 14px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 .ov-p { display: flex; gap: 8px; min-width: 0; font-size: 12px; color: var(--muted); }
-.ov-p .pathcut { font-size: 12px; font-weight: 400; }
+.ov-p .pathv { font-size: 12px; }
+.ov-p .pv-name { font-weight: 400; }
 .ov-end { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--ok); }
 .ov-chev { flex: none; display: inline-flex; color: var(--muted); }
 .ov-dots { flex: none; display: inline-flex; gap: 4px; }
@@ -421,7 +428,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .code-id { flex: 1 1 100%; min-width: 0; display: grid; gap: 2px; }
 .code-sym { font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
 .code-at { display: flex; min-width: 0; font-size: 12px; color: var(--muted); }
-.code-at .pathcut { flex: 0 1 auto; font-size: 12px; font-weight: 400; }
+.code-at .pathv { flex: 0 1 auto; font-size: 12px; }
+.code-at .pv-name { font-weight: 400; }
 .code-at > span:last-child { flex: none; white-space: pre; }
 .code-foot { display: flex; padding: 10px 16px; border-top: 1px solid var(--line); }
 .code-scroll { overflow-x: auto; padding: 4px 0; }
@@ -595,6 +603,18 @@ function h(tag, attrs, ...kids) {
   return el;
 }
 const short = (sha) => (sha || '').slice(0, 10);
+function pathParts(path, line) {
+  const dirs = path.split('/');
+  const base = dirs.pop();
+  const tail = dirs.length ? `${dirs.pop()}/` : '';
+  return { name: line == null || line === '' ? base : `${base}:${line}`, head: dirs.length ? `${dirs.join('/')}/` : '', tail };
+}
+function pathView(path, opts = {}) {
+  const { name, head, tail } = pathParts(path, opts.line);
+  const dir = tail ? h('span', { class: 'pv-dir mono' }, head ? h('span', { class: 'pv-head' }, head) : null, h('span', { class: 'pv-tail' }, tail)) : null;
+  if (opts.folderOnly && !dir) return null;
+  return h('span', { class: `pathv${opts.class ? ` ${opts.class}` : ''}`, title: opts.title ?? path }, opts.folderOnly ? null : h('span', { class: 'pv-name mono' }, name), dir);
+}
 function written(text) {
   const blocks = [
     /<!-- repro:start ([a-z0-9-]+) -->[\s\S]*?<!-- repro:end \1 -->/g,
@@ -1832,7 +1852,7 @@ function sidebar(active) {
             else if (route === `commit-${i + 1}`) pickFile(c, file.path);
             else if (route.startsWith('finding-')) showFile(c, file.path); else { S.cfile[c.sha] = file.path; location.hash = `#commit-${i + 1}`; }
           } },
-          svgIcon(generated(file.path) ? 'box' : 'file', 14), h('span', { class: 'pathcut mono', title: file.path }, h('bdi', {}, file.path)), generated(file.path) ? h('span', { class: 'gen' }, '(generated)') : null) : null),
+          svgIcon(generated(file.path) ? 'box' : 'file', 14), pathView(file.path), generated(file.path) ? h('span', { class: 'gen' }, '(generated)') : null) : null),
           files.some((file) => fuzzyMatch(file.path, S.fileQuery[c.sha])) ? null : h('p', { class: 'side-none' }, 'No file matches.')] : null,
         h('div', { class: 'side-gap' })];
     }),
@@ -2102,7 +2122,7 @@ function codeView(href, f) {
     h('div', { class: 'code-head' },
       h('div', { class: 'code-id' },
         sym ? h('span', { class: 'mono code-sym' }, sym) : null,
-        h('span', { class: 'code-at' }, h('span', { class: 'pathcut', title: spot }, h('bdi', {}, ref.path)), h('span', {}, ` · ${where}`))),
+        h('span', { class: 'code-at' }, pathView(ref.path, { title: spot }), h('span', {}, ` · ${where}`))),
       h('div', { class: 'row', style: 'gap: 4px 14px; font-size: 13px' },
         ref.start == null ? null : h('div', { class: 'tabs', role: 'group', 'aria-label': 'How much of the file' }, size(false, 'Around the reference'), size(true, 'Whole file')),
         h('a', { href: ref.url || href, target: '_blank', rel: 'noopener noreferrer' }, 'GitHub ↗'))),
@@ -2219,7 +2239,7 @@ function findingView(id) {
   const moved = placed.commit && placed.line != null;
   const at = moved ? placed.commit : f.commit, line = moved ? placed.line : f.line;
   const span = f.start_line ? f.line - f.start_line : 0;
-  const spot = `${f.file} : ${span ? `${line - span}–` : ''}${line}${f.side === 'LEFT' ? ' (removed)' : ''}`;
+  const lines = `${span ? `${line - span}–` : ''}${line}${f.side === 'LEFT' ? ' (removed)' : ''}`;
   const onFile = () => [f, ...list().filter((x) => x.id !== id && x.file === f.file && x.decision !== 'dropped')].flatMap((x) => {
     const w = x === f ? { commit: at, line } : whereNow(x, 'findings');
     return w.commit === at && !w.outdated ? [{ ...x, line: w.line ?? null }] : [];
@@ -2228,7 +2248,7 @@ function findingView(id) {
     const d = fileDiff({ key: `d-${id}`, commit: at, path: f.file, items: onFile(), thisId: id, hot: line ? [line - span, line, f.side] : null, only });
     return h('section', { class: 'card code-card' },
       h('div', { class: 'code-head' },
-        h('span', { class: 'pathcut mono', title: spot }, h('bdi', {}, spot)),
+        pathView(f.file, { line: lines, title: `${f.file}:${lines}` }),
         h('div', { class: 'row', style: 'gap: 4px 14px; font-size: 13px' }, d.head, only && fileHref(at, f.file) ? h('a', { href: fileHref(at, f.file) }, 'Read the whole diff') : null, prDiffLink(f.file, f.side === 'LEFT' ? null : gh?.line || line, 'GitHub ↗'))),
       d.body);
   } : null;
@@ -2777,11 +2797,11 @@ function commitView(i, sha, range, file = null) {
   const ownRows = [], extRows = [], onFile = new Map(), cardItems = new Map();
   const findRow = (f, w) => {
     const ext = f.source === 'github';
-    const spot = `${f.file}:${w.line ?? f.line}${f.side === 'LEFT' ? ' (removed)' : ''}`;
+    const lines = `${w.line ?? f.line}${f.side === 'LEFT' ? ' (removed)' : ''}`;
     const end = f.resolved ? 'Resolved here' : S.gh[f.id]?.resolved ? 'Resolved on GitHub' : f.done_at ? 'handled' : null;
     return h('a', { class: 'ov-row', href: `#finding-${f.id}` }, kindMark(markOf(f)),
       h('span', { class: 'ov-main' }, h('span', { class: 'ov-t' }, subjectLine(f)),
-        h('span', { class: 'ov-p' }, ext ? h('span', { style: 'flex: none' }, `@${f.author}`) : null, h('span', { class: 'pathcut mono', title: spot }, h('bdi', {}, spot)))),
+        h('span', { class: 'ov-p' }, ext ? h('span', { style: 'flex: none' }, `@${f.author}`) : null, pathView(f.file, { line: lines, title: `${f.file}:${lines}` }))),
       ext && end ? h('span', { class: 'ov-end' }, end) : h('span', { class: 'ov-chev', 'aria-hidden': 'true' }, svgIcon('chevron', 16)));
   };
   for (const f of list()) if (f.file && f.decision !== 'dropped') {
@@ -2814,7 +2834,7 @@ function commitView(i, sha, range, file = null) {
     return h(dock ? 'div' : 'section', { class: `rpanel${dock ? '' : ' inl'}`, id: 'c-panel' },
       h('div', { class: 'ptabs' },
         h('h2', { class: 'cp-h', id: 'c-panel-h', tabindex: '-1' }, svgIcon(generated(open.path) ? 'box' : 'file', 14),
-          h('span', { class: 'pathcut mono', title: open.path }, h('bdi', {}, open.path)), h('span', { class: 'pill' }, open.status)),
+          pathView(open.path), h('span', { class: 'pill' }, open.status)),
         dock ? h('button', { class: 'icbtn pfold', type: 'button', title: 'Fold the panel', 'aria-label': 'Fold the side panel', onclick: () => foldRight(true) }, svgIcon('next', 16)) : null),
       h('div', { class: 'rpbody', role: 'region', 'aria-labelledby': 'c-panel-h', tabindex: '0', 'data-keep-scroll': key },
         h('section', { class: 'card code-card' },
@@ -2851,7 +2871,7 @@ function commitView(i, sha, range, file = null) {
   const fileRows = c.files.map((file, k) => h(mode === 'phone' ? 'a' : 'button', { class: 'ov-row', id: `cf-${k}`, title: file.path, ...(mode === 'phone' ? { href: `${base}/file-${k + 1}` }
     : { type: 'button', 'aria-current': file.path === open?.path ? 'true' : null, onclick: () => pickFile(c, file.path) }) },
     svgIcon(generated(file.path) ? 'box' : 'file', 16),
-    h('span', { class: 'pathcut mono', title: file.path }, h('bdi', {}, file.path)),
+    pathView(file.path),
     generated(file.path) ? h('span', { class: 'ygen' }, mode === 'phone' ? [generatedReason(file.path), h('span', { class: 'sr' }, ' · not counted')] : `${generatedReason(file.path)} · not counted`) : null,
     onFile.has(file.path) ? h('span', { class: 'ov-dots', 'aria-hidden': 'true' }, onFile.get(file.path).map((f) => kindMark(markOf(f)))) : null,
     changedHere.has(file.path) ? changedTag(mode === 'phone') : null,
@@ -2912,7 +2932,7 @@ function fileView(c, k, base, where, { cardItems, threadsOn, outdated, onFile, c
     h('h1', { class: 'fp-h1', title: file.path }, name(file)),
     h('section', { class: `card code-card${S.wrap ? ' wrap-lines' : ''}` },
       h('div', { class: 'code-head', style: viewed ? 'border-bottom: 0' : null },
-        h('span', { class: 'pathcut mono', title: file.path, style: 'flex-basis: 100%; font-size: 12px' }, h('bdi', {}, file.path)),
+        pathView(file.path, { folderOnly: true, class: 'fp-dir' }),
         h('div', { class: 'row', style: 'gap: 4px 14px; font-size: 13px' }, viewed ? null : d.head,
           h('a', { href: fileUrl(c.sha, file.path), target: '_blank', rel: 'noopener' }, 'File at commit ↗'),
           S.canEdit ? h('label', { style: 'display: flex; gap: 6px; align-items: center; min-height: 32px' },
@@ -3124,7 +3144,7 @@ function reviewView() {
     block('To decide', buckets.open, rowsOf(buckets.open)),
     block('In your review', inReview, inReview.map((f) => h('article', { class: 'card' },
       h('div', { class: 'code-head pr-ch' }, kindMark(markOf(f)),
-        h('span', { class: 'pathcut mono', title: `${f.file}:${S.gh[f.id]?.line || f.line}` }, h('bdi', {}, `${f.file}:${S.gh[f.id]?.line || f.line}`)),
+        pathView(f.file, { line: S.gh[f.id]?.line || f.line }),
         h('div', { class: 'row', style: 'margin-left: auto' }, incomplete(f) ? noRepro() : null, f.finalized ? h('span', { class: 'ov-chev', title: 'Finalized' }, svgIcon('finalized', 12)) : null,
           h('span', { class: `pill ${status(f).cls}` }, status(f).text), h('a', { href: `#finding-${f.id}`, style: 'font-size: 13px' }, 'Edit'),
           S.canEdit ? h('button', { class: 'btn small', onclick: () => write(`findings/${f.id}`, { decision: 'open', finalized: false, finalized_at: null }) }, 'Remove') : null)),
@@ -3191,7 +3211,7 @@ function toCheckWhere(f) {
   const w = whereNow(f, 'findings');
   const i = commitIndex(w.commit);
   const at = i >= 0 ? `commit ${i + 1}` : w.outdated ? 'outdated' : null;
-  const file = f.file ? h('span', { class: 'mono', title: f.file }, `${f.file.split('/').pop()}${w.line ? `:${w.line}` : ''}`) : null;
+  const file = f.file ? pathView(f.file, { line: w.line }) : null;
   return at || file ? h('span', {}, at, at && file ? ' ' : null, file) : null;
 }
 function toCheckRow(f, other) {
@@ -3321,13 +3341,13 @@ function interdiffView(from, to, scope) {
     const view = `rg-${short(to)}-${k}`, whole = S.diffView[view] === 'whole';
     const pick = (v) => h('button', { type: 'button', id: `dv-${view}-${v}`, 'aria-pressed': String((v === 'whole') === whole), onclick: () => { S.diffView[view] = v; render(); } }, v === 'whole' ? 'Whole file' : 'Changes');
     return h('section', { class: 'card code-card' },
-      h('div', { class: 'code-head' }, h('span', { class: 'mono', style: 'font-size: 13px; font-weight: 500; overflow-wrap: anywhere; min-width: 0' }, file.path), h('span', { class: 'pill sm chip-gone' }, `changed in ${scope}`),
+      h('div', { class: 'code-head' }, pathView(file.path), h('span', { class: 'pill sm chip-gone' }, `changed in ${scope}`),
         h('div', { class: 'tabs', role: 'group', 'aria-label': 'Diff view' }, pick('changes'), pick('whole'))),
       part(to, newFiles, file, k, 'new'), part(from, oldFiles, file, k, 'old'));
   });
   const left = d.unchanged.length ? h('section', { class: 'card pad row', style: 'gap: 8px' },
     h('span', { class: 'pill chip-gone' }, `${d.unchanged.length} ${d.unchanged.length === 1 ? 'file' : 'files'}`),
-    h('span', { style: 'font-size: 13px; color: var(--fg-2)' }, `unchanged by ${scope}: `, d.unchanged.map((path, i) => [i ? ', ' : '', h('span', { class: 'mono' }, path.split('/').pop())]))) : null;
+    h('span', { style: 'font-size: 13px; color: var(--fg-2)' }, `unchanged by ${scope}:`, h('span', { class: 'stack', style: 'gap: 6px' }, d.unchanged.map((path) => pathView(path))))) : null;
   return h('div', { class: 'stack', style: 'gap: 16px' },
     h('p', { class: 'muted', style: 'margin: 0; font-size: 13px' }, 'Only what differs between the two versions, in place: the lines of each version’s diff that the other lacks, with the lines around them from that version’s file.'),
     d.files.length ? cards : h('div', { class: 'card pad empty' }, 'The two versions differ in no changed line.'),
