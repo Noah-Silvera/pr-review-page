@@ -70,6 +70,28 @@ class BuildTest < Minitest::Test
     assert_equal 1, github.graphql_calls.size
   end
 
+  class RelatedGitHub < PrGitHub
+    def rest_all(path)
+      return super if path.end_with?('/commits')
+
+      [file_for('app/models/a_thing.rb', 'a'), file_for('app/models/b_thing.rb', 'b')]
+    end
+
+    def rest(path) = path.start_with?('commits/') ? { 'files' => [] } : super
+
+    def text_at(path, _ref) = path.include?('a_thing') ? "class AThing\nend\n" : "class BThing\n  AThing\nend\n"
+
+    def file_for(name, sha) = { 'filename' => name, 'status' => 'added', 'patch' => '@@', 'sha' => sha }
+  end
+
+  def test_related_files_are_recorded_as_relations
+    result = Build.new(doc('c1'), RelatedGitHub.new(sha: 'c1', text: FILE), terms: []).run
+    edge = result['review_data']['relations'].first
+
+    assert_equal 1, result['review_data']['relations'].size
+    assert_equal [%w[app/models/b_thing.rb app/models/a_thing.rb constant], 2], [[edge['from']['path'], edge['to']['path'], edge['kind']], edge['from']['line']]
+  end
+
   def previous
     Build.new(doc('c1'), PrGitHub.new(sha: 'c1', text: FILE), terms: []).run
   end

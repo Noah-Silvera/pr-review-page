@@ -13,6 +13,7 @@ require_relative 'rewritten'
 require_relative 'findings_place'
 require_relative 'dismissed'
 require_relative 'finding_identity'
+require_relative 'relations'
 
 module GenerateReviewArtifact
   module Commands
@@ -86,8 +87,9 @@ module GenerateReviewArtifact
     end
 
     def publish_page(site, key)
-      data = site.file(key, 'review-data.json') || raise(Refused, "no review-data.json on #{key}; publish the page first")
-      site.put_page(key, { 'index.html' => render_page(JSON.parse(data)), 'review-data.json' => data }, replace: true)
+      stored = site.file(key, 'review-data.json') || raise(Refused, "no review-data.json on #{key}; publish the page first")
+      data = JSON.parse(stored).then { it.merge('relations' => Relations.edges(it)) }
+      site.put_page(key, { 'index.html' => render_page(data), 'review-data.json' => JSON.generate(data) }, replace: true)
       puts "#{site.page_base}/r/#{key}/"
     end
 

@@ -350,9 +350,27 @@ class CommandsTest < Minitest::Test
     out, = capture_io { Commands.publish_page(site, KEY) }
 
     assert_equal "https://pages.fake/r/acme/shop/7/\n", out
-    assert_equal live, site.pages[KEY]['review-data.json']
+    assert_equal JSON.parse(live).merge('relations' => []), JSON.parse(site.pages[KEY]['review-data.json'])
     assert_includes site.pages[KEY]['index.html'], '<title>PR #7 Review</title>'
     assert_empty site.writes
+  end
+
+  def test_page_only_regenerates_the_relations_and_keeps_every_other_key
+    stored = META.merge(
+      'built_at' => 'live', 'relations' => ['stale'],
+      'head' => { 'sha' => 'h1', 'files' => [
+        { 'path' => 'app/models/a_thing.rb', 'status' => 'added', 'patch' => '', 'blob' => 'k1' },
+        { 'path' => 'app/models/b_thing.rb', 'status' => 'added', 'patch' => '', 'blob' => 'k2' }
+      ] },
+      'blobs' => { 'k1' => "class AThing\nend\n", 'k2' => "class BThing\n  AThing\nend\n" }
+    )
+    site = FakeSite.new
+    site.put_page(KEY, { 'index.html' => '<html>old</html>', 'review-data.json' => JSON.generate(stored) }, replace: true)
+    capture_io { Commands.publish_page(site, KEY) }
+    put = JSON.parse(site.pages[KEY]['review-data.json'])
+
+    assert_equal [%w[app/models/b_thing.rb app/models/a_thing.rb constant]], put['relations'].map { [it['from']['path'], it['to']['path'], it['kind']] }
+    assert_equal stored.except('relations'), put.except('relations')
   end
 
   def test_page_only_refuses_without_the_live_review_data

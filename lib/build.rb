@@ -6,6 +6,7 @@ require_relative 'anchor'
 require_relative 'local_terms'
 require_relative 'review_app'
 require_relative 'finding_identity'
+require_relative 'relations'
 
 module GenerateReviewArtifact
   class Build
@@ -53,7 +54,7 @@ module GenerateReviewArtifact
           'blobs' => @blobs,
           'refs' => refs,
           'built_at' => built_at
-        }.merge(@previous ? { 'rewritten_commits' => rewritten } : {}),
+        }.merge(@previous ? { 'rewritten_commits' => rewritten } : {}).then { it.merge('relations' => Relations.edges(it)) },
         'docs' => {
           'review/meta' => meta_doc(pr, merge_base, commits, rewritten, built_at),
           **(findings + dropped).to_h { ["findings/#{it['id']}", it] }
