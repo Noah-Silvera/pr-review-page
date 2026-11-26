@@ -3,6 +3,11 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.35.2
+
+- On the review overview, the row with your questions for Claude and its Copy prompt button now comes before
+  To check, right under the commits.
+
 ## 0.35.1
 
 - A finding in the left list now shows a speech-bubble icon while a question you asked Claude about it is
