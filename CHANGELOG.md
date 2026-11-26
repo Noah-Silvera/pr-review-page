@@ -3,6 +3,14 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.31.0
+
+- Review pages lay out at the phone's own width again. The page had no doctype or viewport tag, so phones drew
+  it in quirks mode at desktop width, scaled down. Pages built before this keep the old layout until they are
+  rebuilt.
+- Dashboard rows on a phone show up to three lines of the PR title, and a row's chip moves under the details,
+  so it no longer squeezes the title. The server needs a rebuild or a new release for this to show.
+
 ## 0.30.0
 
 - Pins the review page server 0.3.0 release. The dashboard archives merged and closed reviews even with parked

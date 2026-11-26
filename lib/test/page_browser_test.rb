@@ -235,4 +235,11 @@ class PageBrowserTest < Minitest::Test
     refute result['fewFiles'], 'a commit with one file shows no search box'
     assert_empty result['errors']
   end
+
+  def test_a_phone_lays_the_page_out_at_its_own_width_in_standards_mode
+    result = run_scenario('phoneDevice')
+
+    assert_equal({ 'mode' => 'CSS1Compat', 'width' => 390, 'drawer' => 'fixed' }, result.slice('mode', 'width', 'drawer'))
+    assert_empty result['errors']
+  end
 end
