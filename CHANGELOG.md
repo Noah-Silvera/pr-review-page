@@ -3,6 +3,11 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.35.1
+
+- A finding in the left list now shows a speech-bubble icon while a question you asked Claude about it is
+  waiting: not sent yet, or sent and not answered. The icon goes away once Claude answers.
+
 ## 0.35.0
 
 - Every message to Claude is now an Ask or a Change. Ask and Change buttons replace the round send arrow

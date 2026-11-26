@@ -195,7 +195,9 @@ body.resizing { cursor: col-resize; user-select: none; }
 .side-c[aria-current] .n { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .side-f { display: flex; gap: 8px; align-items: center; padding: 3px 8px; border-radius: 6px; font-size: 12px; line-height: 1.4; color: var(--fg-2); text-decoration: none; }
 .side-f > .side-g { width: 24px; flex: none; }
-.side-f > .kind, .side-f > .av, .side-f > .pill { flex: none; }
+.side-f > .kind, .side-f > .av, .side-f > .pill, .side-f > .side-ask { flex: none; }
+.side-ask { display: inline-flex; align-items: center; color: var(--ask-ink); }
+.side-ask svg { display: block; }
 .side-g { display: inline-flex; justify-content: flex-end; align-items: center; gap: 1px; color: var(--muted); }
 .side-g.amber, .side-tog .amber { color: var(--edit); }
 .side-g svg, .side-tog svg, .legend svg { display: block; flex: none; }
@@ -1721,10 +1723,12 @@ function sideComments() {
   if (frame?.side) return frame.side;
   const by = new Map();
   const add = (w, item) => { if (w.outdated && !w.commit) return; const i = commitIndex(w.commit); const slot = i >= 0 ? i : -1; if (!by.has(slot)) by.set(slot, []); by.get(slot).push({ ...item, outdated: w.outdated }); };
+  const pending = new Map();
+  for (const t of threadList()) if (t.anchor?.kind === 'finding' && (t.status === 'held' || t.status === 'sent') && (pending.get(t.anchor.finding_id) || 'held') !== 'sent') pending.set(t.anchor.finding_id, t.status);
   for (const f of list()) {
     if (ruledOut(f)) continue;
     const m = mark(f);
-    add(whereNow(f, 'findings'), { href: `#finding-${f.id}`, id: f.id, kind: f.label, blocking: f.tag === 'blocking', parked: !!f.parked && ghState(f) !== 'posted', ...m, who: f.source === 'github' ? f.author : null, bot: isBot(f.author, S.gh[f.id]?.author_bot), text: subjectLine(f), title: `${f.label || 'comment'} · ${m.tip}` });
+    add(whereNow(f, 'findings'), { href: `#finding-${f.id}`, id: f.id, asking: pending.get(f.id) || null, kind: f.label, blocking: f.tag === 'blocking', parked: !!f.parked && ghState(f) !== 'posted', ...m, who: f.source === 'github' ? f.author : null, bot: isBot(f.author, S.gh[f.id]?.author_bot), text: subjectLine(f), title: `${f.label || 'comment'} · ${m.tip}` });
   }
   for (const t of threadList()) if (t.status !== 'resolved' && (t.anchor?.kind === 'line' || t.anchor?.kind === 'finding')) {
     const w = whereNow(t, 'threads');
@@ -1862,6 +1866,7 @@ function sidebar(active) {
     h('span', { class: `side-g${x.amber ? ' amber' : ''}`, 'aria-hidden': 'true' }, x.lock ? svgIcon('finalized', 11) : null, x.icon ? svgIcon(x.icon) : null),
     kindMark(x),
     h('span', { class: 's' }, x.lacking ? h('span', { style: 'color: var(--edit); font-weight: 700', 'aria-hidden': 'true' }, '! ') : null, x.who ? [h('span', { class: x.bot ? 'who-bot' : 'who-human', style: x.bot ? '' : `--hue: ${Math.round(humanHue(x.who))}` }, `@${x.who}`), `: ${x.text}`] : x.text),
+    x.asking ? h('span', { class: 'side-ask', title: `Your question: ${ASK_STATE[x.asking].title}` }, svgIcon('ask', 13), h('span', { class: 'sr' }, `Question ${ASK_STATE[x.asking].title}`)) : null,
     x.ask && ASK_STATE[x.ask] ? h('span', { class: `pill sm ${ASK_STATE[x.ask].cls}` }, ASK_STATE[x.ask].pill) : null,
     x.pill ? h('span', { class: `pill sm ${x.pill.cls}` }, x.pill.text) : null,
     x.needs ? h('span', { class: 'pill sm chip-partly' }, NEEDS_COMMENT) : null,

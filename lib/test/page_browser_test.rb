@@ -290,6 +290,15 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_finding_row_in_the_side_list_shows_an_icon_while_a_question_waits_for_claude
+    result = run_scenario('sideAsk')
+
+    assert_empty result['before'], 'no icon before a question is asked'
+    assert_equal ['Your question: waiting for Claude'], result['after']
+    assert_equal 0, result['others'], 'other findings stay unmarked'
+    assert_empty result['errors']
+  end
+
   def test_change_and_ask_buttons_replace_the_round_arrow_and_mark_the_message
     result = run_scenario('askChange')
     dock, phone = result.values_at('dock', 'phone')
