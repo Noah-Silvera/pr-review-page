@@ -3,6 +3,13 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.40.0
+
+- A commit's Files list puts files that are not counted (VCR cassettes, lockfiles, schema dumps, minified files)
+  at the bottom, in their original order. Next and Previous file follow that order too.
+- The selected file row is shaded all the way across, eye button included, and the keyboard focus ring stays
+  inside the row instead of spilling over the eye button.
+
 ## 0.39.0
 
 - A finding to check now reads: title, its explanation in its own box with the Impact field under it, your

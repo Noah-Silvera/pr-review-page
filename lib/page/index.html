@@ -248,7 +248,9 @@ body.resizing { cursor: col-resize; user-select: none; }
 .ov-row { display: flex; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; padding: 12px 14px; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; color: var(--fg); text-align: left; text-decoration: none; cursor: pointer; }
 .ov-row:first-child { border-top: 0; }
 .ov-row:hover { background: var(--chip); }
-.ov-row[aria-current="true"] { background: var(--chip); box-shadow: inset 3px 0 0 var(--accent); }
+.ov-row[aria-current="true"], .ov-frow:has(> .ov-row[aria-current="true"]) { background: var(--chip); }
+.ov-row[aria-current="true"] { box-shadow: inset 3px 0 0 var(--accent); }
+.ov-row:focus-visible { outline-offset: -2px; }
 .ov-row > .av, .ov-row > svg { flex: none; }
 .ov-main { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .ov-t { font-size: 14px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
@@ -1785,6 +1787,7 @@ function toggleViewed(file, sha) {
   if (isViewed(file)) write(`viewed/${viewedId(file)}`, null, 'delete');
   else write(`viewed/${viewedId(file)}`, { path: file.path, commit: sha, at: now() }, 'set');
 }
+const listOrder = (c) => c.files.map((_, k) => k).sort((x, y) => generated(c.files[x].path) - generated(c.files[y].path));
 const countedFiles = (c) => c.files.filter((file) => !generated(file.path));
 const markRead = (c) => Promise.all(countedFiles(c).filter((file) => !isViewed(file)).map((file) => write(`viewed/${viewedId(file)}`, { path: file.path, commit: c.sha, at: now() }, 'set')));
 const markUnread = (c) => Promise.all(countedFiles(c).filter(isViewed).map((file) => write(`viewed/${viewedId(file)}`, null, 'delete')));
@@ -2907,7 +2910,7 @@ function commitView(i, sha, range, file = null) {
     const key = `c${c.sha}-${open.path}`;
     const viewed = isViewed(open);
     const d = fileDiff({ key, commit: c.sha, path: open.path, items: cardItems.get(open.path) || [], thisId: null, threads: threadsOn.get(open.path) || new Map() });
-    const next = c.files[c.files.indexOf(open) + 1];
+    const ord = listOrder(c), next = c.files[ord[ord.indexOf(c.files.indexOf(open)) + 1]];
     const dock = mode === 'dock';
     return h(dock ? 'div' : 'section', { class: `rpanel${dock ? '' : ' inl'}`, id: 'c-panel' },
       h('div', { class: 'ptabs' },
@@ -2947,7 +2950,8 @@ function commitView(i, sha, range, file = null) {
   const read = sha ? null : readOf(c);
   const bulk = S.canEdit && read?.total && read.seen < read.total
     ? h('button', { class: 'btn small you', type: 'button', onclick: () => markRead(c) }, svgIcon('eye', 14), read.seen ? `Mark the other ${read.total - read.seen} viewed` : `Mark all ${read.total} viewed`) : null;
-  const rowsOf = c.files.map((file, k) => h(mode === 'phone' ? 'a' : 'button', { class: 'ov-row', id: `cf-${k}`, title: file.path, ...(mode === 'phone' ? { href: `${base}/file-${k + 1}` }
+  const order = listOrder(c);
+  const rowsOf = order.map((k) => { const file = c.files[k]; return h(mode === 'phone' ? 'a' : 'button', { class: 'ov-row', id: `cf-${k}`, title: file.path, ...(mode === 'phone' ? { href: `${base}/file-${k + 1}` }
     : { type: 'button', 'aria-current': file.path === open?.path ? 'true' : null, onclick: () => pickFile(c, file.path) }) },
     svgIcon(generated(file.path) ? 'box' : 'file', 16),
     pathView(file.path),
@@ -2956,14 +2960,14 @@ function commitView(i, sha, range, file = null) {
     changedHere.has(file.path) ? changedTag(mode === 'phone') : null,
     h('span', { class: 'ov-n' }, counts[k] ? plusMinus(counts[k]) : '—'),
     !read || S.canEdit ? null : generated(file.path) ? h('span', { class: 'yeye na' }, svgIcon('eye', 14), h('span', { class: 'sr' }, ', not counted'))
-      : h('span', { class: `yeye${isViewed(file) ? ' on' : ''}` }, svgIcon('eye', 14), h('span', { class: 'sr' }, isViewed(file) ? ', viewed' : ', not viewed'))));
+      : h('span', { class: `yeye${isViewed(file) ? ' on' : ''}` }, svgIcon('eye', 14), h('span', { class: 'sr' }, isViewed(file) ? ', viewed' : ', not viewed'))); });
   const eyeButton = (file) => {
     const on = isViewed(file), name = file.path.split('/').pop();
     return h('button', { class: `yeye${on ? ' on' : ''}`, type: 'button', 'aria-pressed': String(on), 'aria-label': `Viewed ${name}`, title: on ? 'Viewed: mark it unviewed' : 'Mark it viewed', onclick: () => toggleViewed(file, c.sha) }, svgIcon('eye', 14));
   };
   const query = S.fileQuery[c.sha];
-  const fileRows = (read && S.canEdit ? rowsOf.map((row, k) => h('div', { class: 'ov-frow' }, row, generated(c.files[k].path) ? h('span', { class: 'yeye na' }, svgIcon('eye', 14), h('span', { class: 'sr' }, `${c.files[k].path.split('/').pop()}, not counted`)) : eyeButton(c.files[k]))) : rowsOf)
-    .filter((_, k) => fuzzyMatch(c.files[k].path, query));
+  const fileRows = (read && S.canEdit ? rowsOf.map((row, j) => { const k = order[j]; return h('div', { class: 'ov-frow' }, row, generated(c.files[k].path) ? h('span', { class: 'yeye na' }, svgIcon('eye', 14), h('span', { class: 'sr' }, `${c.files[k].path.split('/').pop()}, not counted`)) : eyeButton(c.files[k])); }) : rowsOf)
+    .filter((_, j) => fuzzyMatch(c.files[order[j]].path, query));
   const findFile = c.files.length > 5 ? h('input', { class: 'ov-find', id: `ov-find-${c.sha}`, type: 'search', placeholder: 'Find a file', autocomplete: 'off', spellcheck: 'false',
     'aria-label': 'Find a file in this commit', value: query || null, oninput: (e) => { S.fileQuery[c.sha] = e.target.value; render(); } }) : null;
   const dropped = list().filter((f) => placedHere(f, 'findings') && isDropped(f));
@@ -3012,11 +3016,11 @@ function fileView(c, k, base, where, { cardItems, threadsOn, outdated, onFile, c
   const key = `c${c.sha}-${file.path}`;
   const viewed = isViewed(file);
   const d = fileDiff({ key, commit: c.sha, path: file.path, items: cardItems.get(file.path) || [], thisId: null, threads: threadsOn.get(file.path) || new Map() });
-  const next = c.files[k + 1];
+  const ord = listOrder(c), at = ord.indexOf(k), prevK = ord[at - 1], nextK = ord[at + 1], next = c.files[nextK];
   const m = onFile.get(file.path)?.length || 0;
   const name = (x) => x.path.split('/').pop();
-  return [pageBar({ title: name(file), sub: `File ${k + 1} of ${c.files.length} · ${where} · ${m} ${m === 1 ? 'finding' : 'findings'}`, back: { href: base, label: 'the commit' }, nav: 'Files in this commit', icons: 'lr',
-    prev: { href: k > 0 ? `${base}/file-${k}` : null, label: 'Previous file' }, next: { href: next ? `${base}/file-${k + 2}` : null, label: 'Next file' } }), ...banners(),
+  return [pageBar({ title: name(file), sub: `File ${at + 1} of ${c.files.length} · ${where} · ${m} ${m === 1 ? 'finding' : 'findings'}`, back: { href: base, label: 'the commit' }, nav: 'Files in this commit', icons: 'lr',
+    prev: { href: prevK != null ? `${base}/file-${prevK + 1}` : null, label: 'Previous file' }, next: { href: next ? `${base}/file-${nextK + 1}` : null, label: 'Next file' } }), ...banners(),
     h('h1', { class: 'fp-h1', title: file.path }, name(file)),
     h('section', { class: `card code-card${S.wrap ? ' wrap-lines' : ''}` },
       h('div', { class: 'code-head', style: viewed ? 'border-bottom: 0' : null },
@@ -3029,7 +3033,7 @@ function fileView(c, k, base, where, { cardItems, threadsOn, outdated, onFile, c
           wrapToggle())),
       (outdated.get(file.path) || []).map(outdatedCard),
       d.body),
-    next ? h('a', { class: 'btn', href: `${base}/file-${k + 2}` }, `Next file: ${name(next)}`) : h('a', { class: 'btn', href: base }, 'Back to the commit')];
+    next ? h('a', { class: 'btn', href: `${base}/file-${nextK + 1}` }, `Next file: ${name(next)}`) : h('a', { class: 'btn', href: base }, 'Back to the commit')];
 }
 
 function commitFileDefault(c, onFile) {

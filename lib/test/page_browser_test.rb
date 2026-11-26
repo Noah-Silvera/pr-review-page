@@ -190,6 +190,15 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_files_that_are_not_counted_list_last_and_next_file_follows_the_list
+    result = run_scenario('fileOrder')
+
+    assert_equal ['app.rb', result['cassette'], 'Gemfile.lock'], result['list']
+    assert_equal 'Next file: charges_once.yml', result['nextAfterFirst']
+    assert_nil result['nextAfterLast']
+    assert_empty result['errors']
+  end
+
   def test_approving_with_unread_commits_warns_and_copies_the_same_prompt
     result = run_scenario('approve')
 
