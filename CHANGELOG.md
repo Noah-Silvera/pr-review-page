@@ -9,6 +9,18 @@ updating; entries without one need nothing from you.
   middle so its first and last parts stay. This holds everywhere a file is named, on a phone and on a wide screen.
   Pages built before this keep the old paths until they are rebuilt.
 
+## 0.34.0
+
+- On wide screens you can drag the edge of the left column and of the side panel to resize them; double-click
+  the edge to reset. Widths are kept per browser.
+- The eye on each file of a commit marks it viewed, and replaces the Viewed box in the side panel. A viewed file
+  keeps its diff on screen.
+- The side panel has a Wrap long lines box, and a commit's file list has a Find a file filter when it has more
+  than five files.
+- A question in the left column opens its answer: a question on a finding opens the Ask Claude tab, and a
+  question on a line opens its file and scrolls to it. Pages built before this keep the old behaviour until
+  they are rebuilt.
+
 ## 0.32.0
 
 - Code on a review page keeps its size on an iPhone. Safari enlarged the text in code wider than the screen; the

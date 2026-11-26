@@ -280,6 +280,16 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_a_question_row_in_the_left_column_opens_its_answer
+    result = run_scenario('askRows')
+
+    assert_equal({ 'hash' => '#commit-1', 'inPanel' => true, 'visible' => true, 'text' => true }, result['line'])
+    assert_equal '#finding-f1', result['finding']['hash']
+    assert_match(/Ask Claude/, result['finding']['tab'])
+    assert result['finding']['answer'], 'the Ask Claude tab shows the answer'
+    assert_empty result['errors']
+  end
+
   def test_a_phone_lays_the_page_out_at_its_own_width_and_text_size_in_standards_mode
     result = run_scenario('phoneDevice')
 

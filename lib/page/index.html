@@ -369,6 +369,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .btn.ask { background: var(--purple); border-color: var(--purple); color: var(--on-accent); }
 .thread { margin: 6px 16px 10px; padding: 10px 12px; border: 1px solid var(--line); border-left: 3px solid var(--purple); border-radius: 8px; background: var(--surface); display: flex; flex-direction: column; gap: 8px; font: 400 13px/1.5 var(--font-ui); white-space: normal; color: var(--fg); }
 .thread.conv { padding: 0; gap: 0; border-left: 1px solid var(--line); border-radius: 12px; }
+.thread.conv { scroll-margin: 80px; }
+.thread.flash { box-shadow: 0 0 0 3px var(--accent); }
 .code-scroll .thread, .code-scroll .selbar, .code-scroll .dcard, .code-scroll .dcard-w { position: sticky; left: 16px; max-width: min(900px, calc(100vw - 96px)); box-sizing: border-box; }
 .thread.done { flex-direction: row; flex-wrap: wrap; align-items: center; color: var(--muted); border-left-color: var(--line-strong); }
 .askcard { display: flex; flex-direction: column; }
@@ -1096,7 +1098,7 @@ function threadView(t, inline = true) {
   const reply = h('textarea', { class: 'input', rows: '1', id: `rep-${t.id}`, placeholder: 'Ask a follow-up', maxlength: '3500',
     oninput: () => send.setAttribute('aria-label', sendLabel(reply.value, held.length)) });
   const last = t.messages?.at(-1);
-  return h('div', { class: 'thread conv', style },
+  return h('div', { class: 'thread conv', id: `thread-${t.id}`, style },
     h('div', { class: 'askconv' }, (t.messages || []).map((m) => askMessage(m)),
       last?.who !== 'claude' && ['held', 'sent'].includes(t.status) ? h('p', { class: 'asknote muted' }, askLine(t)) : null,
       S.canEdit ? h('div', { class: 'row askacts' },
@@ -1695,7 +1697,7 @@ function sideComments() {
   }
   for (const t of threadList()) if (t.status !== 'resolved' && (t.anchor?.kind === 'line' || t.anchor?.kind === 'finding')) {
     const w = whereNow(t, 'threads');
-    add(w, { href: t.anchor.kind === 'finding' ? `#finding-${t.anchor.finding_id}` : commitHref(w.commit) || '#', kind: 'ask', ask: t.status, text: String(t.messages?.[0]?.text || '').split('\n')[0].slice(0, 120), title: `Your question · ${ASK_STATE[t.status]?.title || t.status}` });
+    add(w, { href: t.anchor.kind === 'finding' ? `#finding-${t.anchor.finding_id}/ask` : threadHref(t, w) || '#', thread: t, kind: 'ask', ask: t.status, text: String(t.messages?.[0]?.text || '').split('\n')[0].slice(0, 120), title: `Your question · ${ASK_STATE[t.status]?.title || t.status}` });
   }
   if (frame) frame.side = by;
   return by;
@@ -1801,9 +1803,31 @@ function firstDots(slot) {
   for (const x of (sideComments().get(slot) || []).filter((y) => y.state !== 'done')) { const k = x.who ? `who:${x.who}` : kindIcon(x.kind, x.blocking); if (!seen.has(k)) seen.set(k, x); }
   return [...seen.values()].slice(0, 3);
 }
+function threadHref(t, w) {
+  const base = commitHref(w.commit), k = commitOf(w.commit)?.files.findIndex((file) => file.path === t.anchor.path) ?? -1;
+  return base && panelMode() === 'phone' && k >= 0 ? `${base}/file-${k + 1}` : base;
+}
+function openThread(e, t) {
+  if (t.anchor.kind === 'finding') { S.askOpen[t.anchor.finding_id] = t.id; return; }
+  e.preventDefault();
+  const w = whereNow(t, 'threads'), href = threadHref(t, w);
+  if (!href) return;
+  S.cfile[w.commit] = t.anchor.path;
+  S.navOpen = false;
+  if (location.hash === href) { render(); showThread(t.id); return; }
+  S.showThread = t.id;
+  location.hash = href;
+}
+function showThread(id) {
+  const el = document.getElementById(`thread-${id}`);
+  if (!el) return;
+  el.scrollIntoView({ block: 'center' });
+  el.classList.add('flash');
+  setTimeout(() => el.classList.remove('flash'), 1600);
+}
 function sidebar(active) {
   const by = sideComments();
-  const item = (x) => h('a', { class: `side-f${x.blocking ? ' blk' : ''}${x.parked ? ' parked' : ''}${x.dropped ? ' dropped' : ''}${x.outdated ? ' outdated' : ''}`, href: x.href, title: `${x.title}: ${x.who ? `@${x.who}: ` : ''}${x.text}`, 'aria-current': x.id && x.id === active.finding ? 'true' : null },
+  const item = (x) => h('a', { class: `side-f${x.blocking ? ' blk' : ''}${x.parked ? ' parked' : ''}${x.dropped ? ' dropped' : ''}${x.outdated ? ' outdated' : ''}`, href: x.href, onclick: x.thread ? (e) => openThread(e, x.thread) : null, title: `${x.title}: ${x.who ? `@${x.who}: ` : ''}${x.text}`, 'aria-current': x.id && x.id === active.finding ? 'true' : null },
     h('span', { class: `side-g${x.amber ? ' amber' : ''}`, 'aria-hidden': 'true' }, x.lock ? svgIcon('finalized', 11) : null, x.icon ? svgIcon(x.icon) : null),
     kindMark(x),
     h('span', { class: 's' }, x.lacking ? h('span', { style: 'color: var(--edit); font-weight: 700', 'aria-hidden': 'true' }, '! ') : null, x.who ? [h('span', { class: x.bot ? 'who-bot' : 'who-human', style: x.bot ? '' : `--hue: ${Math.round(humanHue(x.who))}` }, `@${x.who}`), `: ${x.text}`] : x.text),
@@ -3676,7 +3700,7 @@ document.addEventListener('click', (e) => {
   e.preventDefault();
   showCode(a.getAttribute('href'));
 });
-window.addEventListener('hashchange', () => { S.sel = null; S.navOpen = false; S.composing = null; S.composeView = 'edit'; S.tab = null; S.rtab = 'diff'; S.codeRef = null; freshRoute = true; centered = null; render(); if (location.hash !== lastHash) window.scrollTo(0, 0); centerThisCard(); lastHash = location.hash; const then = S.then; S.then = null; if (then) runThen(then); });
+window.addEventListener('hashchange', () => { S.sel = null; S.navOpen = false; S.composing = null; S.composeView = 'edit'; S.tab = null; S.rtab = 'diff'; S.codeRef = null; freshRoute = true; centered = null; render(); if (location.hash !== lastHash) window.scrollTo(0, 0); centerThisCard(); lastHash = location.hash; const then = S.then; S.then = null; if (then) runThen(then); const st = S.showThread; S.showThread = null; if (st) showThread(st); });
 
 let pendingRender = 0;
 function soon() {
