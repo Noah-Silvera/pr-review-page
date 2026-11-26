@@ -3,6 +3,14 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.30.0
+
+- Pins the review page server 0.3.0 release. The dashboard archives merged and closed reviews even with parked
+  findings, and Ready rows show how many commits you've read. A running server keeps its old version until it
+  restarts.
+- Action needed on a Mac: 0.3.0 has Linux builds only, so a fresh fetch there refuses. Build the server with
+  `cargo build --release` in `servers/review-page` and set `server_bin` to it, as the error message says.
+
 ## 0.29.0
 
 - A GitHub comment or finding on a file its commit didn't change (an outdated comment whose commit was rewritten
