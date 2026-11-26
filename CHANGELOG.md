@@ -3,6 +3,12 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.36.1
+
+- A thread on GitHub no longer shows one reply box per round. A round that wrote no reply, dropped or not,
+  disappears once a later round exists, so you see a single box. A reply you typed stays until a later
+  round has one too.
+
 ## 0.36.0
 
 - Agreeing with a "fixed" or "looks fixed" check now also dismisses the finding, and the button says so

@@ -319,6 +319,14 @@ class PageBrowserTest < Minitest::Test
     assert_empty dock['errors'] + phone['errors']
   end
 
+  def test_rounds_that_wrote_no_reply_leave_one_reply_box_on_a_thread
+    result = run_scenario('roundReplies')
+
+    assert_equal %w[rep-r3-0], result['empty']
+    assert_equal %w[rep-r2-0 rep-r3-0], result['drafted']
+    assert_empty result['errors']
+  end
+
   def test_a_phone_lays_the_page_out_at_its_own_width_and_text_size_in_standards_mode
     result = run_scenario('phoneDevice')
 

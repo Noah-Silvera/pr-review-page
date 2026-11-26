@@ -775,7 +775,7 @@ const repliesFor = (f) => Object.entries(S.assess).filter(([, a]) => a && findin
   .map(([id, a]) => ({ id, ...a })).sort((x, y) => (Number(x.round) || Infinity) - (Number(y.round) || Infinity) || x.id.localeCompare(y.id));
 const supersededDraft = (a, mine) => a.round != null && (S.ghReply[a.id]?.state || 'none') === 'none' && a.reply_decision !== 'approved'
   && (a.reply_decision === 'dropped' || a.reply_body == null || a.reply_body === a.draft_reply)
-  && mine.some((b) => Number(b.round) > Number(a.round) && replyText(b));
+  && mine.some((b) => Number(b.round) > Number(a.round) && (replyText(b) || !replyText(a)));
 const setReply = (a, reply_decision) => {
   const cur = S.assess[a.id] || a;
   write(`assess/${a.id}`, reply_decision === 'approved' && cur.reply_body == null && cur.draft_reply ? { reply_decision, reply_body: cur.draft_reply } : { reply_decision });
