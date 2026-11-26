@@ -3,6 +3,11 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.36.0
+
+- Agreeing with a "fixed" or "looks fixed" check now also dismisses the finding, and the button says so
+  ("Agree: Looks fixed · not proven. Dismissed finding."). Other verdicts only record your call.
+
 ## 0.35.2
 
 - On the review overview, the row with your questions for Claude and its Copy prompt button now comes before

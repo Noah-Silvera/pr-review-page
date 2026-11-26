@@ -2485,7 +2485,7 @@ function proofModel(f, check, pushes, canEdit, hasRepro) {
   return {
     verdict: { label: v.label, cls: v.cls }, decidedBy: v.decidedBy, meta, rungs,
     headers: { was: meta.foundPush && meta.nowPush ? `Push ${meta.foundPush} · where found` : 'Was', now: meta.foundPush && meta.nowPush ? `Push ${meta.nowPush} · now` : 'Now' },
-    agreeLabel: `Agree: ${v.label}`,
+    agreeLabel: dismissesOnAgree(check) ? `Agree: ${v.label}. Dismissed finding.` : `Agree: ${v.label}`,
   };
 }
 const EXAMPLE_CLS = { fails: 'chip-notfixed', passes: 'chip-fixed' };
@@ -2552,9 +2552,10 @@ function callCard(f, m) {
 }
 const markDone = (f) => write(`findings/${f.id}`, { done_at: now() });
 const reopen = (f) => write(`findings/${f.id}`, { reopened_at: now(), call: null });
+const dismissesOnAgree = (check) => ['fixed', 'looks_fixed'].includes(check.verdict);
 function agree(f, check) {
   const t = now();
-  return write(`findings/${f.id}`, { call: { verdict: 'agree', at: t, head: check.head }, done_at: t });
+  return write(`findings/${f.id}`, { call: { verdict: 'agree', at: t, head: check.head }, done_at: t, ...(dismissesOnAgree(check) ? dismissing() : {}) });
 }
 async function disagree(f, check) {
   await write(`findings/${f.id}`, { call: { verdict: 'disagree', at: now(), head: check.head } });
@@ -3317,7 +3318,7 @@ function toCheckRow(f, other) {
   const back = other ? null : reopened(f);
   const chips = evidenceChips(c);
   const call = !S.canEdit ? null : c
-    ? [h('button', { class: 'btn small', onclick: () => agree(f, c) }, 'Agree'), h('button', { class: 'btn small', onclick: () => disagree(f, c) }, 'Disagree')]
+    ? [h('button', { class: 'btn small', onclick: () => agree(f, c) }, dismissesOnAgree(c) ? 'Agree · dismiss' : 'Agree'), h('button', { class: 'btn small', onclick: () => disagree(f, c) }, 'Disagree')]
     : h('button', { class: 'btn small', onclick: () => markDone(f) }, 'Mark done');
   return h('div', { class: 'tc-grid', id: `tc-${f.id}` },
     h('div', { class: 'stack', style: 'gap: 4px; min-width: 0' },

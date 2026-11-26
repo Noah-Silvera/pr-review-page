@@ -16,7 +16,8 @@ class PageProofLadderTest < Minitest::Test
     functions = %w[proofView proofModel pushIndex].map { |name| PAGE[/^function #{name}\(.*?^}$/m] or flunk "function #{name}( not found at the start of a line" }
     short = PAGE[/^const short = .*$/] or flunk 'const short not found'
     rungs = PAGE[/^const PROOF_RUNGS = \[.*?^\];$/m] or flunk 'const PROOF_RUNGS not found'
-    [short, rungs, *functions].join("\n")
+    dismisses = PAGE[/^const dismissesOnAgree = .*$/] or flunk 'const dismissesOnAgree not found'
+    [short, rungs, dismisses, *functions].join("\n")
   end
 
   def model(finding, check, pushes: PUSHES, can_edit: true, repro: false)
@@ -51,6 +52,13 @@ class PageProofLadderTest < Minitest::Test
     assert_nil rung(m, 'spec')['ask']
     assert_nil rung(m, 'reading')['ask']
     assert_equal 'Agree: Partly fixed', m['agreeLabel']
+  end
+
+  def test_agreeing_with_a_fixed_verdict_says_it_dismisses_the_finding
+    %w[fixed looks_fixed].each do |verdict|
+      check = { 'head' => NOW, 'verdict' => verdict, 'decided_by' => ['reading'], 'rungs' => { 'reading' => { 'status' => verdict } } }
+      assert_match(/\AAgree: .*\. Dismissed finding\.\z/, model(finding, check)['agreeLabel'])
+    end
   end
 
   def test_a_conflict_decided_by_spec_and_walk_marks_both
