@@ -3,6 +3,11 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.32.0
+
+- Code on a review page keeps its size on an iPhone. Safari enlarged the text in code wider than the screen; the
+  page now turns that off. Pages built before this keep the old behaviour until they are rebuilt.
+
 ## 0.31.0
 
 - Review pages lay out at the phone's own width again. The page had no doctype or viewport tag, so phones drew

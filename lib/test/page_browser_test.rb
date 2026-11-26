@@ -236,10 +236,10 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
-  def test_a_phone_lays_the_page_out_at_its_own_width_in_standards_mode
+  def test_a_phone_lays_the_page_out_at_its_own_width_and_text_size_in_standards_mode
     result = run_scenario('phoneDevice')
 
-    assert_equal({ 'mode' => 'CSS1Compat', 'width' => 390, 'drawer' => 'fixed' }, result.slice('mode', 'width', 'drawer'))
+    assert_equal({ 'mode' => 'CSS1Compat', 'width' => 390, 'drawer' => 'fixed', 'textSize' => '100%' }, result.slice('mode', 'width', 'drawer', 'textSize'))
     assert_empty result['errors']
   end
 end
