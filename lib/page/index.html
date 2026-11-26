@@ -607,7 +607,7 @@ const S = {
   data: null, meta: null, findings: {}, gh: {}, snapshot: null, submit: null,
   db: null, user: null, canEdit: false, threads: {}, rounds: {}, assess: {}, ghReply: {},
   sel: null, navOpen: false, leftFolded: false, rightFolded: false, rtab: 'diff', msgOpen: false, ruledOpen: false, detailsOpen: false,
-  diffOpen: {}, diffView: {}, composing: null, composeOpening: '', composeTyped: false, composeView: 'edit', cfile: {}, fileQuery: {}, widths: {}, flash: '', errors: [],
+  diffOpen: {}, diffView: {}, composing: null, composeOpening: '', composeTyped: false, composeView: 'edit', composeShut: null, composeFor: null, cfile: {}, fileQuery: {}, widths: {}, flash: '', errors: [],
   repro: {}, place: {}, reproOpen: false, handledOpen: null, walk: {}, walkOpen: {}, check: {}, rowOpen: {}, prefill: {},
   pushes: {}, pcommit: {}, hideMain: true, tab: null, askOpen: {}, askList: {}, askDraft: {},
 };
@@ -995,20 +995,6 @@ function inline(p, tag = 'p') {
   });
   return el;
 }
-function lineDiff(a, b) {
-  const x = String(a || '').split('\n'), y = String(b || '').split('\n');
-  const dp = Array.from({ length: x.length + 1 }, () => new Array(y.length + 1).fill(0));
-  for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--)
-    dp[i][j] = x[i] === y[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
-  const rows = []; let i = 0, j = 0;
-  while (i < x.length || j < y.length) {
-    if (i < x.length && j < y.length && x[i] === y[j]) { rows.push(['', x[i]]); i++; j++; }
-    else if (j < y.length && (i >= x.length || dp[i][j + 1] >= dp[i + 1][j])) { rows.push(['a', y[j]]); j++; }
-    else { rows.push(['r', x[i]]); i++; }
-  }
-  return h('div', { class: 'gh', style: 'gap: 0; padding: 8px 0' }, rows.map(([c, t]) => h('div', { class: `diffline ${c}` }, t || ' ')));
-}
-
 /* ---------- code views ---------- */
 const lineKey = (side, n) => (side === 'LEFT' ? `L${n}` : n);
 function selectLine(ctx, n, shift, side = 'RIGHT') {
@@ -1548,9 +1534,9 @@ function firstSentence(text) {
   const line = plainLine(String(text || '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1'));
   return line.match(/^.*?[.!?](?=\s|$)/)?.[0] || line;
 }
-function findingRows(f, r, locked, skipped) {
+function findingRows(f, r, skipped) {
   if (f.source === 'github') return [];
-  const impact = String(f.impact || '').trim(), cause = String(f.root_cause || '').trim(), basis = f.root_cause_basis, w = f.steps_walk;
+  const cause = String(f.root_cause || '').trim(), basis = f.root_cause_basis, w = f.steps_walk;
   const spec = r?.verdict === 'reproduced' || r?.verdict === 'not_reproduced';
   const repro = spec && isRemoval(r) ? `${r.verdict === 'reproduced' ? 'Passes' : 'Fails'} without the code · ${r.level} spec`
     : spec ? `${r.verdict === 'reproduced' ? 'Reproduced' : 'Not reproduced'} · ${r.level} spec`
@@ -1562,7 +1548,6 @@ function findingRows(f, r, locked, skipped) {
   const unproven = basis === 'proven' && r?.verdict !== 'reproduced' && w?.result !== 'seen';
   const lead = unproven ? 'Proven, no evidence here' : basis ? `${basis[0].toUpperCase()}${basis.slice(1)}` : null;
   return [
-    impact || !(locked || f.label === 'praise') ? { key: 'impact', label: 'Impact', text: impact ? firstSentence(impact) : 'Not recorded' } : null,
     { key: 'repro', label: 'Reproduction', text: repro },
     cause ? { key: 'cause', label: 'Root cause', text: [lead, firstSentence(cause)].filter(Boolean).join(' · ') } : null,
   ].filter(Boolean);
@@ -2267,9 +2252,10 @@ function findingView(id) {
   const walk = walkOf(id);
   const explanation = f.explanation ?? f.discussion;
   const restated = !explanation || (f.claude_body && String(f.body || '').includes(explanation.trim()));
-  const details = h('details', { class: 'fdetails', open: S.detailsOpen, ontoggle: (e) => { S.detailsOpen = e.target.open; } },
+  const details = (lead) => h('details', { class: 'fdetails', open: S.detailsOpen, ontoggle: (e) => { S.detailsOpen = e.target.open; } },
     h('summary', {}, locked ? 'Details' : 'Edit details'),
     h('div', { class: 'stack', style: 'margin-top: 12px' },
+      lead,
       h('div', { class: 'row', style: 'align-items: flex-end' },
         select('Label', 'f-label', LABELS, f.label, locked, (v) => write(`findings/${id}`, { label: v })),
         select('Tag', 'f-tag', TAGS, f.tag, locked, (v) => write(`findings/${id}`, { tag: v })),
@@ -2278,11 +2264,14 @@ function findingView(id) {
         h('input', { class: 'input', id: 'f-subject', value: f.subject || '', disabled: locked,
           oninput: (e) => saveSoon(`findings/${id}`, { subject: e.target.value }) })),
       provenance(f)));
-  const prose = restated ? null : h('div', { class: 'plain', id: 'f-explanation' }, mdLite(explanation));
+  const impactShown = String(f.impact || '').trim() || !(locked || f.label === 'praise');
   const impactField = () => [
-    h('label', { class: 'sr', for: 'f-impact' }, 'Impact'),
-    h('textarea', { class: 'input', id: 'f-impact', rows: '3', disabled: locked, placeholder: 'Not recorded', oninput: (e) => saveSoon(`findings/${id}`, { impact: e.target.value }) }, f.impact || ''),
+    h('label', { for: 'f-impact', style: 'font-size: 13px; font-weight: 600' }, 'Impact'),
+    h('textarea', { class: 'input', id: 'f-impact', rows: '2', disabled: locked, placeholder: 'Not recorded', oninput: (e) => saveSoon(`findings/${id}`, { impact: e.target.value }) }, f.impact || ''),
     /\]\(/.test(f.impact || '') ? h('div', { class: 'plain' }, mdLite(f.impact)) : null];
+  const prose = restated && !impactShown ? null : h('section', { class: 'card pad stack', id: 'f-explanation', style: 'gap: 12px' },
+    restated ? null : h('div', { class: 'plain' }, mdLite(explanation)),
+    impactShown ? h('div', { class: 'stack', style: 'gap: 6px' }, impactField()) : null);
   const evidence = () => [
     h('span', { class: 'muted', style: 'font-size: 12px' }, 'Only on this page; never posted to GitHub.'),
     h('label', { style: 'display: flex; gap: 10px; align-items: center; min-height: 32px' },
@@ -2298,8 +2287,8 @@ function findingView(id) {
     reproCard(f, locked)];
   const mode = panelMode();
   const skipped = S.meta?.repro && ['issue', 'suggestion'].includes(f.label) ? (Object.keys(S.repro).length ? 'no reason recorded' : 'static review') : null;
-  const fields = { impact: impactField, repro: evidence, cause: () => rootCauseField(f, locked) };
-  const rows = findingRows(f, S.repro[id], locked, skipped);
+  const fields = { repro: evidence, cause: () => rootCauseField(f, locked) };
+  const rows = findingRows(f, S.repro[id], skipped);
   const rowsCard = rows.length ? h('section', { class: 'card frows', id: 'f-rows' }, rows.map(({ key, label, text }) => {
     if (key === 'repro' && mode !== 'phone') return h('div', { class: 'frow' },
       h('button', { class: 'frow-tog', type: 'button', onclick: () => showTab('repro') }, h('span', { class: 'frow-l' }, label), h('span', { class: 'frow-t' }, text), svgIcon('chevron', 14, 'chev')));
@@ -2334,13 +2323,16 @@ function findingView(id) {
   const step = (x, label) => x && { href: `#finding-${x.id}`, label };
   const prev = qpos >= 0 ? step(queue[qpos - 1], 'Previous finding') : walk?.prev, next = qpos >= 0 ? step(queue[qpos + 1], 'Next finding') : walk?.next;
   const onGithub = st.key === 'posted' || st.key === 'external';
-  const head = h('header', { class: 'stack', style: 'gap: 12px' },
-    h('div', { class: 'row fchips' }, findingChips(f).map(chip), reproBadge(f),
+  const m = check ? proofModel(f, check, pushList(), S.canEdit, !!S.repro[id]) : null;
+  const chips = h('div', { class: 'row fchips' }, findingChips(f).map(chip), reproBadge(f),
       st.key !== 'posted' && incomplete(f) ? h('span', { class: 'pill edit', title: INCOMPLETE_TIP }, 'Incomplete') : null,
       st.key !== 'posted' && stepsProblem(f) ? h('span', { class: 'pill edit', title: stepsProblem(f).reason }, 'Steps') : null,
-      st.key !== 'posted' && needsComment(f) ? h('span', { class: 'pill edit', title: WRITE_FIRST }, NEEDS_COMMENT) : null),
+      st.key !== 'posted' && needsComment(f) ? h('span', { class: 'pill edit', title: WRITE_FIRST }, NEEDS_COMMENT) : null);
+  const metaLine = check ? proofMeta(m.meta) : null;
+  const head = h('header', { class: 'stack', style: 'gap: 12px' },
+    onGithub ? chips : null,
     h('h1', {}, subjectLine(f)),
-    onGithub ? provenance(f) : details);
+    onGithub ? [provenance(f), metaLine] : details([chips, metaLine]));
   const home = placedCommit(f), homeHref = commitHref(home), homeIndex = commitIndex(home);
   const fileAt = f.file ? `${f.file.split('/').pop()}${line ? `:${line}` : ''}` : null;
   const ext = f.source === 'github';
@@ -2365,12 +2357,11 @@ function findingView(id) {
   const comment = onGithub ? null : commentCard(f, st, locked);
   if (!check) {
     return [bar,
-      ...banners(), head, flowCode, thread, comment, askedRow(f), prose, rowsCard, ...tail()];
+      ...banners(), head, flowCode, thread, prose, comment, askedRow(f), rowsCard, ...tail()];
   }
-  const m = proofModel(f, check, pushList(), S.canEdit, !!S.repro[id]);
   return [bar,
-    ...banners(), head, proofMeta(m.meta), flowCode, thread, ...proofSection(f, check, m), callCard(f, m),
-    comment, askedRow(f), prose, rowsCard, ...tail()];
+    ...banners(), head, flowCode, thread, prose, comment, askedRow(f), ...proofSection(f, check, m), callCard(f, m),
+    rowsCard, ...tail()];
 }
 function commentState(f, st) {
   return st.key === 'posted' ? 'posted' : f.decision === 'post_now' && f.finalized ? 'post_now' : f.finalized ? 'finalized' : f.claude_body && f.body !== f.claude_body ? 'edited' : 'draft';
@@ -2387,23 +2378,23 @@ function commentCard(f, st, locked) {
       !S.canEdit ? null : now ? h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: () => write(path, { decision: f.finalized ? 'approved' : 'open' }) }, 'Cancel posting now'))
         : st.key !== 'pending' ? h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', disabled: incomplete(f), title: incomplete(f) ? INCOMPLETE_TIP : null, onclick: () => write(path, { decision: 'post_now' }) }, 'Post on its own instead')) : null);
   }
-  if (S.composing === f.id && !locked) {
-    const view = f.claude_body || S.composeView !== 'changes' ? S.composeView : 'edit';
+  if (!locked && (S.composing === f.id || S.composeShut !== f.id)) {
+    if (S.composing !== f.id && S.composeFor !== f.id) { S.composeOpening = f.body || ''; S.composeTyped = false; S.composeFor = f.id; }
+    const view = S.composeView;
     const close = (save) => () => {
       if (save) saveDraft(path); else cancelComment(path, S.composeOpening, S.composeTyped);
-      S.composing = null; S.composeView = 'edit'; render();
+      S.composing = null; S.composeView = 'edit'; S.composeShut = f.id; render();
       document.getElementById('f-compose')?.focus();
     };
-    const swap = (k, label) => h('button', { class: 'btn quiet small', type: 'button', 'aria-pressed': String(view === k), onclick: () => { saveDrafts(); S.composeView = view === k ? 'edit' : k; render(); } }, label);
+    const preview = h('button', { class: 'btn quiet small', type: 'button', 'aria-pressed': String(view === 'preview'), onclick: () => { saveDrafts(); S.composeView = view === 'preview' ? 'edit' : 'preview'; render(); } }, 'GitHub preview');
     return h('section', { class: 'card pad stack ccard open', id: 'f-bodycard' },
-      h('h2', { class: 'ccard-h' }, 'Your comment', h('span', { style: 'font-weight: 400' }, view === 'edit' ? '· editing' : view === 'preview' ? '· GitHub preview' : '· changes vs Claude’s draft')),
+      h('h2', { class: 'ccard-h' }, 'Your comment', h('span', { style: 'font-weight: 400' }, view === 'edit' ? '· editing' : '· GitHub preview')),
       view === 'preview' ? h('div', { class: 'ctext' }, mdLite(f.body, f))
-        : view === 'changes' ? lineDiff(f.claude_body, f.body)
         : [h('label', { class: 'sr', for: 'f-body' }, 'Comment body'),
-          h('textarea', { class: 'input code', id: 'f-body', rows: '10', maxlength: '60000', placeholder: 'Write the comment from what is above', oninput: (e) => { S.composeTyped = true; saveSoon(path, { body: e.target.value }); } }, f.body || '')],
-      h('div', { class: 'row', style: 'gap: 4px' }, swap('preview', 'GitHub preview'), f.claude_body ? swap('changes', 'Changes vs Claude’s draft') : null),
+          h('textarea', { class: 'input code', id: 'f-body', rows: '6', maxlength: '60000', placeholder: 'Write the comment from what is above', oninput: (e) => { S.composeTyped = true; saveSoon(path, { body: e.target.value }); } }, f.body || '')],
       h('div', { class: 'row ccard-foot' },
-        h('span', { class: 'muted', style: 'flex: 1 1 16em; font-size: 12px' }, 'Saving keeps it as a draft. Nothing is locked or posted until you finalize.'),
+        preview,
+        h('span', { style: 'flex: 1' }),
         h('button', { class: 'btn quiet small', type: 'button', onclick: close(false) }, 'Cancel'),
         h('button', { class: 'btn primary small', type: 'button', onclick: close(true) }, svgIcon('check', 14), 'Save')));
   }
@@ -2534,8 +2525,7 @@ function proofSection(f, c, m) {
     r.ask ? h('div', { class: 'row', style: 'gap: 8px' }, h('button', { class: 'btn ask small', title: 'Holds a question for Claude; it goes with your next “Copy prompt”', onclick: () => startThread(findingAnchor(f), RUNG_ASK_TEXT[r.key]) }, r.ask)) : null);
   return [verdict,
     h('section', { class: 'stack', style: 'gap: 10px' },
-      h('div', { class: 'row', style: 'align-items: baseline; gap: 6px 14px' }, h('h2', { style: 'font-size: 16px' }, 'Proof'),
-        h('span', { class: 'muted', style: 'font-size: 13px' }, "Checked strongest first. A weaker proof runs only when the stronger one is missing or can't tell; Claude's reading always runs, to catch a conflict.")),
+      h('h2', { style: 'font-size: 16px' }, 'Proof'),
       m.rungs.map(rung))];
 }
 function callCard(f, m) {
@@ -3748,7 +3738,7 @@ document.addEventListener('click', (e) => {
   e.preventDefault();
   showCode(a.getAttribute('href'));
 });
-window.addEventListener('hashchange', () => { S.sel = null; S.navOpen = false; S.composing = null; S.composeView = 'edit'; S.tab = null; S.rtab = 'diff'; S.codeRef = null; freshRoute = true; centered = null; render(); if (location.hash !== lastHash) window.scrollTo(0, 0); centerThisCard(); lastHash = location.hash; const then = S.then; S.then = null; if (then) runThen(then); const st = S.showThread; S.showThread = null; if (st) showThread(st); });
+window.addEventListener('hashchange', () => { S.sel = null; S.navOpen = false; S.composing = null; S.composeView = 'edit'; S.composeShut = null; S.composeFor = null; S.tab = null; S.rtab = 'diff'; S.codeRef = null; freshRoute = true; centered = null; render(); if (location.hash !== lastHash) window.scrollTo(0, 0); centerThisCard(); lastHash = location.hash; const then = S.then; S.then = null; if (then) runThen(then); const st = S.showThread; S.showThread = null; if (st) showThread(st); });
 
 let pendingRender = 0;
 function soon() {

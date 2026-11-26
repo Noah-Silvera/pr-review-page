@@ -342,4 +342,19 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['views'].reject { |_, found| found['fits'] }.keys
     assert_empty result['errors']
   end
+
+  def test_a_finding_to_check_reads_explanation_then_an_open_comment_then_the_verdict
+    result = run_scenario('commentFirst')
+
+    assert_equal %w[f-explanation f-bodycard f-proof f-call f-rows], result['order']
+    assert result['open'], 'the comment box is not open'
+    refute_equal 'f-body', result['focused']
+    assert result['chipsInDetails'], 'the pills and found-at line are not in Edit details'
+    assert result['impactInBox'], 'Impact is not editable in the explanation box'
+    refute result['explainer']
+    assert_equal 0, result['writesAfterLoad'], 'merely opening a finding wrote something'
+    assert result['impactWrite'], 'editing Impact did not save'
+    assert result['closed'], 'Cancel did not close the box'
+    assert_empty result['errors']
+  end
 end

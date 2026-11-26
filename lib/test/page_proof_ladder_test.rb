@@ -115,4 +115,10 @@ class PageProofLadderTest < Minitest::Test
     refute_includes PAGE, 'function proofCard('
     refute_includes PAGE, 'S.writtenOpen'
   end
+
+  def test_the_comment_card_sits_above_the_verdict_and_the_explainer_line_is_gone
+    branch = PAGE[/^function findingView\(.*?^}$/m]
+    assert_operator branch.index('prose, comment, askedRow(f), ...proofSection'), :<, branch.index('callCard(f, m)')
+    refute_includes PAGE, 'Checked strongest first'
+  end
 end

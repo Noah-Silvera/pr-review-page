@@ -3,6 +3,18 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.39.0
+
+- A finding to check now reads: title, its explanation in its own box with the Impact field under it, your
+  comment box already open, then the verdict, the proof and your call. The Reproduction and Root cause rows
+  follow. The comment box does not take focus or scroll when the page loads, and opening a finding writes
+  nothing.
+- The pills (kind, tag, confidence, and the Steps / Incomplete / Needs your comment warnings) and the "found at"
+  line moved into Edit details, so those warnings are hidden until you open it.
+- The comment box is smaller: six lines, GitHub preview, Cancel and Save on one line. The "Saving keeps it as a
+  draft" line and the "Changes vs Claude's draft" view are gone.
+- The "Checked strongest first…" line under Proof is gone.
+
 ## 0.38.0
 
 - You can comment on and ask Claude about a removed (red) line: its old line number is a button. The comment or question

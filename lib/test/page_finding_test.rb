@@ -38,23 +38,22 @@ class PageFindingTest < Minitest::Test
     assert_equal [['Comment', '', 'nit']], chips('source' => 'github')
   end
 
-  def rows(finding, repro: nil, locked: false, skipped: nil)
-    node("findingRows(#{JSON.generate(finding)}, #{JSON.generate(repro)}, #{locked}, #{JSON.generate(skipped)}).map((r) => [r.key, r.label, r.text])")
+  def rows(finding, repro: nil, skipped: nil)
+    node("findingRows(#{JSON.generate(finding)}, #{JSON.generate(repro)}, #{JSON.generate(skipped)}).map((r) => [r.key, r.label, r.text])")
   end
 
-  def test_the_rows_read_impact_reproduction_then_root_cause_in_one_sentence_each
+  def test_the_rows_read_reproduction_then_root_cause_in_one_sentence_each
     finding = { 'label' => 'issue', 'impact' => "Shoppers see the old price. The cache keeps it for an hour.",
                 'root_cause' => "The [touch chain](https://github.com/o/r/blob/abc/a.rb) stops at Variant. Nothing touches Product.",
                 'root_cause_basis' => 'traced', 'reproduction_steps' => '1. Visit the product page' }
     got = rows(finding, repro: { 'verdict' => 'reproduced', 'level' => 'system' })
-    assert_equal [['impact', 'Impact', 'Shoppers see the old price.'], ['repro', 'Reproduction', 'Reproduced · system spec'],
+    assert_equal [['repro', 'Reproduction', 'Reproduced · system spec'],
                   ['cause', 'Root cause', 'Traced · The touch chain stops at Variant.']], got
   end
 
   def test_an_empty_field_leaves_its_row_out
-    assert_equal [['repro', 'Reproduction', 'Not recorded']], rows({ 'label' => 'issue' }, locked: true)
+    assert_equal [['repro', 'Reproduction', 'Not recorded']], rows({ 'label' => 'issue' })
     assert_equal [['repro', 'Reproduction', 'Not recorded']], rows({ 'label' => 'praise' })
-    assert_equal [['impact', 'Impact', 'Not recorded'], ['repro', 'Reproduction', 'Not recorded']], rows({ 'label' => 'issue' })
     assert_empty rows({ 'source' => 'github', 'impact' => 'x', 'root_cause' => 'y' })
   end
 

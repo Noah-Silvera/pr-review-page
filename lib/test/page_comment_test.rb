@@ -63,12 +63,16 @@ class PageCommentTest < Minitest::Test
   end
 
   def test_the_card_carries_the_mocks_words
-    ['Edit your comment', 'Post on its own instead', 'Saving keeps it as a draft', 'Your comment · finalized, in your review', "'Next finding'"].each do |text|
+    ['Edit your comment', 'Post on its own instead', 'Your comment · finalized, in your review', "'Next finding'"].each do |text|
       assert PAGE.include?(text), text
     end
   end
 
   def test_the_old_comment_tabs_are_gone
     refute PAGE.include?('bodyTab'), 'bodyTab'
+  end
+
+  def test_the_changes_view_and_the_draft_line_are_gone
+    ['lineDiff', 'Changes vs Claude', 'Saving keeps it as a draft'].each { |text| refute PAGE.include?(text), text }
   end
 end
