@@ -290,6 +290,26 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_change_and_ask_buttons_replace_the_round_arrow_and_mark_the_message
+    result = run_scenario('askChange')
+    dock, phone = result.values_at('dock', 'phone')
+
+    refute dock['send'], 'the round arrow is gone'
+    assert_equal %w[held:true ask:false change:false], dock['filledButtons'], 'a draft shows Ask and Change'
+    assert_equal 'Change', dock['chip']
+    assert_equal 'Waiting for Claude to make the change', dock['note']
+    assert_equal 'change', dock['changeWrite']['data']['messages'].last['mode']
+    assert_includes dock['changePrompt'], 'Make these changes:'
+    refute_includes dock['changePrompt'], 'Answer these'
+    refute dock['askWrite']['data']['messages'].last.key?('mode')
+    assert_includes dock['mixedPrompt'], 'Answer these (do not change code):'
+    assert_includes dock['mixedPrompt'], 'Make these changes:'
+    assert_equal 0, dock['sideways']
+    assert_equal 0, phone['sideways']
+    assert_equal %w[held:true ask:false change:false], phone['filledButtons']
+    assert_empty dock['errors'] + phone['errors']
+  end
+
   def test_a_phone_lays_the_page_out_at_its_own_width_and_text_size_in_standards_mode
     result = run_scenario('phoneDevice')
 

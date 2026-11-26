@@ -51,7 +51,8 @@ class PageNavTest < Minitest::Test
     review = PAGE[/^function reviewView\(.*?^}$/m]
     assert_operator review.index('roundList().map((r) => linkRow('), :>, review.index("`Pushes · ${"), 'round rows sit after Pushes'
     assert_includes review, 'sendButton(false)'
-    assert_includes PAGE[/^function threadView\(.*?^}$/m], "sendLabel(reply.value, held.length)"
+    assert_includes PAGE[/^function threadView\(.*?^}$/m], 'askButtons(`rep-send-${t.id}`, reply, held.length'
+
   end
 
   def test_every_page_draws_one_bar_whose_arrows_sit_in_the_phone_top_bar_or_the_page_bar

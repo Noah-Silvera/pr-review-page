@@ -401,11 +401,14 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .askconv .asknote { padding: 0; align-self: flex-end; }
 .askacts { justify-content: flex-end; gap: 6px; }
 .askacts:empty { display: none; }
-.askbox { display: flex; gap: 8px; align-items: flex-end; padding: 10px 12px 12px; border-top: 1px solid var(--line); border-radius: 0 0 12px 12px; background: var(--surface); }
+.askbox { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; padding: 10px 12px 12px; border-top: 1px solid var(--line); border-radius: 0 0 12px 12px; background: var(--surface); }
 .rpanel:not(.inl) .askbox { position: sticky; bottom: 0; }
-.askbox .input { flex: 1; min-width: 0; border-radius: 20px; padding: 9px 14px; resize: vertical; }
-.send { display: inline-grid; place-items: center; flex: none; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--ask-ink); color: var(--surface); cursor: pointer; }
-.send:hover { filter: brightness(1.1); }
+.askbox .input { flex: 1 1 100%; min-width: 0; border-radius: 20px; padding: 9px 14px; resize: vertical; }
+.askbtns { display: flex; gap: 8px; flex: 1 1 100%; justify-content: flex-end; }
+.askbtns[hidden], .askbtns > [hidden] { display: none; }
+.askbtns .btn { gap: 6px; }
+.askchange { margin-right: 6px; gap: 4px; vertical-align: 1px; background: var(--chip); color: var(--fg); }
+@media (max-width: 599px) { .askbtns .btn { flex: 1 1 0; } }
 .asked { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 0; border: 0; background: transparent; font: 600 13.5px var(--font-ui); color: var(--ask-ink); text-align: left; cursor: pointer; }
 .asked > span:nth-child(2) { flex: 1; }
 .asked .chev { color: var(--muted); }
@@ -1029,7 +1032,10 @@ function selectionBar(ctx) {
     h('div', { class: 'row', style: 'justify-content: flex-end' },
       S.canEdit ? [h('label', { class: 'sr', for: `kind-${ctx.key}` }, 'Label'), kind,
         h('button', { class: 'btn primary small', onclick: () => newFindingFromSelection(q.value, kind.value) }, 'Add comment')] : null,
-      S.canEdit ? h('button', { class: 'btn ask small', onclick: () => (q.value.trim() ? sendQuestion(null, { kind: 'line', commit: sel.commit, path: sel.path, start: sel.start, end: sel.end, line_text: sel.endText ?? '', ...(sel.side === 'LEFT' ? { side: 'LEFT' } : {}) }, q.value, () => { S.sel = null; }) : flash('Write the question first.')) }, 'Ask Claude') : null));
+      S.canEdit ? ['Ask', 'Change'].map((label) => h('button', { class: label === 'Ask' ? 'btn ask small' : 'btn primary small', type: 'button', id: `ask-${ctx.key}-${label.toLowerCase()}`,
+        title: label === 'Ask' ? 'Claude answers; no code changes' : "Claude makes this change on the PR's branch",
+        onclick: () => (q.value.trim() ? sendQuestion(null, { kind: 'line', commit: sel.commit, path: sel.path, start: sel.start, end: sel.end, line_text: sel.endText ?? '', ...(sel.side === 'LEFT' ? { side: 'LEFT' } : {}) }, q.value, () => { S.sel = null; }, label.toLowerCase()) : flash('Write the question first.')) },
+        label === 'Change' ? svgIcon('pen', 14) : null, label)) : null));
   return box;
 }
 const threadList = () => Object.entries(S.threads).map(([id, t]) => ({ id, ...t })).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
@@ -1049,20 +1055,46 @@ function questionLine(t) {
   const asked = [...(t.messages || [])].reverse().find((m) => m.who === 'reviewer')?.text || '';
   return `- ${t.id}, ${where}:\n${asked.trim().split('\n').map((l) => `    ${l}`).join('\n')}`;
 }
+function threadMode(t) {
+  return [...(t.messages || [])].reverse().find((m) => m.who === 'reviewer')?.mode === 'change' ? 'change' : 'ask';
+}
 function questionsPrompt({ repo, number, url }, threads, override) {
   const key = `${repo}/${number}`;
   const waiting = (override ? [...threads.filter((t) => t.id !== override.id), override] : threads).filter((t) => t.status === 'held' || t.status === 'sent');
+  const changes = waiting.filter((t) => threadMode(t) === 'change');
+  const asks = waiting.filter((t) => threadMode(t) !== 'change');
+  const on = `on the review page built by the framework-review-page Claude Code plugin (Noah-Silvera/pr-review-page) for ${repo} PR #${number}${url ? ` (${url})` : ''}.`;
+  if (!changes.length) {
+    return [
+      `Answer the questions the user asked ${on}`,
+      '',
+      'The questions:',
+      ...asks.map(questionLine),
+      '',
+      'Load the plugin\'s review-page skill and follow its "Questions" section:',
+      `1. List the questions: review-page threads --key ${key}`,
+      '   Answer every "sent" thread and ignore "held" ones.',
+      '2. Answer each from the code at the commit its anchor names, citing file:line.',
+      `3. Post each answer: review-page answer --key ${key} --thread <id> --text-file <file>`,
+    ].join('\n');
+  }
+  const intro = asks.length ? `Answer the questions and make the changes the user asked for ${on}` : `Make the changes the user asked for ${on}`;
+  const steps = [
+    `1. List the threads: review-page threads --key ${key}`,
+    '   Handle every "sent" thread and ignore "held" ones. A thread is a change request only when its last reviewer message has mode "change".',
+  ];
+  if (asks.length) steps.push('2. Answer each ask thread from the code at the commit its anchor names, citing file:line. Do not change code for these.');
+  steps.push(`${steps.length === 2 ? 2 : 3}. Make each change the way this session normally develops PRs, then say what changed in your reply.`);
+  steps.push(`${steps.length === 3 ? 3 : 4}. Post each reply: review-page answer --key ${key} --thread <id> --text-file <file>`);
   return [
-    `Answer the questions the user asked on the review page built by the framework-review-page Claude Code plugin (Noah-Silvera/pr-review-page) for ${repo} PR #${number}${url ? ` (${url})` : ''}.`,
+    intro,
     '',
-    'The questions:',
-    ...waiting.map(questionLine),
+    ...(asks.length ? ['Answer these (do not change code):', ...asks.map(questionLine), ''] : []),
+    'Make these changes:',
+    ...changes.map(questionLine),
     '',
     'Load the plugin\'s review-page skill and follow its "Questions" section:',
-    `1. List the questions: review-page threads --key ${key}`,
-    '   Answer every "sent" thread and ignore "held" ones.',
-    '2. Answer each from the code at the commit its anchor names, citing file:line.',
-    `3. Post each answer: review-page answer --key ${key} --thread <id> --text-file <file>`,
+    ...steps,
   ].join('\n');
 }
 async function sendBatch() {
@@ -1094,9 +1126,8 @@ function threadView(t, inline = true) {
       S.canEdit ? h('button', { class: 'btn quiet small', onclick: () => write(`threads/${t.id}`, { status: 'answered' }) }, 'Reopen') : null);
   }
   const held = byStatus('held');
-  const send = h('button', { class: 'send', id: `rep-send-${t.id}`, 'aria-label': sendLabel('', held.length), onclick: () => sendQuestion(t, t.anchor, reply.value, () => {}) }, svgIcon('next', 16));
-  const reply = h('textarea', { class: 'input', rows: '1', id: `rep-${t.id}`, placeholder: 'Ask a follow-up', maxlength: '3500',
-    oninput: () => send.setAttribute('aria-label', sendLabel(reply.value, held.length)) });
+  const reply = h('textarea', { class: 'input', rows: '1', id: `rep-${t.id}`, placeholder: 'Ask a follow-up', maxlength: '3500' });
+  const send = askButtons(`rep-send-${t.id}`, reply, held.length, (mode) => sendQuestion(t, t.anchor, reply.value, () => {}, mode));
   const last = t.messages?.at(-1);
   return h('div', { class: 'thread conv', id: `thread-${t.id}`, style },
     h('div', { class: 'askconv' }, (t.messages || []).map((m) => askMessage(m)),
@@ -2567,8 +2598,18 @@ function askModel(threads, openId) {
   const current = openId === 'new' ? null : threads.find((t) => t.id === openId) || newest.find((t) => t.status !== 'resolved') || null;
   return { current, before: newest.filter((t) => t !== current) };
 }
-function sendLabel(text, held) {
-  return !text.trim() && held ? 'Send held questions to Claude' : 'Send to Claude';
+function askButtons(id, area, held, onSend) {
+  const only = h('button', { class: 'btn ask small', type: 'button', id: `${id}-held`, onclick: () => onSend('ask') }, 'Send held questions');
+  const ask = h('button', { class: 'btn ask small', type: 'button', id: `${id}-ask`, title: 'Claude answers; no code changes', onclick: () => onSend('ask') }, 'Ask');
+  const change = h('button', { class: 'btn primary small', type: 'button', id: `${id}-change`, title: "Claude makes this change on the PR's branch", onclick: () => onSend('change') }, svgIcon('pen', 14), 'Change');
+  const sync = () => {
+    const bare = held > 0 && !area.value.trim();
+    only.hidden = !bare;
+    ask.hidden = change.hidden = bare;
+  };
+  area.addEventListener('input', sync);
+  sync();
+  return h('div', { class: 'askbtns' }, only, ask, change);
 }
 function openAsk(f, id) {
   S.askOpen[f.id] = id;
@@ -2580,8 +2621,8 @@ const askThen = (f, saving) => saving.then(() => document.getElementById(`fq-${f
 function askLine(t) {
   const answer = [...(t.messages || [])].reverse().find((m) => m.who === 'claude');
   const first = (m) => String(m?.text || '').trim().split('\n')[0].replace(/\*\*|`|^[#>\s]+/g, '');
-  if (t.status === 'held') return 'Goes with your next Send';
-  if (t.status === 'sent') return 'Waiting for Claude';
+  if (t.status === 'held') return threadMode(t) === 'change' ? 'Change goes with your next Send' : 'Goes with your next Send';
+  if (t.status === 'sent') return threadMode(t) === 'change' ? 'Waiting for Claude to make the change' : 'Waiting for Claude';
   return `${t.status === 'resolved' ? 'Resolved · ' : ''}Claude: ${first(answer)}`;
 }
 const findingThreads = (f) => threadList().filter((t) => t.anchor?.kind === 'finding' && t.anchor.finding_id === f.id);
@@ -2609,10 +2650,10 @@ function askView(f) {
     setTimeout(() => { const q = document.getElementById(`fq-${f.id}`); q?.focus(); q?.setSelectionRange(q.value.length, q.value.length); }, 0);
   }
   const draft = S.askDraft[f.id] ?? '';
-  const send = h('button', { class: 'send', id: `fq-send-${f.id}`, 'aria-label': sendLabel(draft, held.length), onclick: () => askSend(f, current, q.value) }, svgIcon('next', 16));
   const q = h('textarea', { class: 'input', rows: '1', id: `fq-${f.id}`, placeholder: current ? 'Ask a follow-up' : 'Ask Claude about this finding', maxlength: '3500',
-    oninput: () => { S.askDraft[f.id] = q.value; send.setAttribute('aria-label', sendLabel(q.value, held.length)); } });
+    oninput: () => { S.askDraft[f.id] = q.value; } });
   q.value = draft;
+  const send = askButtons(`fq-send-${f.id}`, q, held.length, (mode) => askSend(f, current, q.value, mode));
   const listOpen = !!S.askList[f.id];
   const you = S.snapshot?.viewer || 'you';
   const head = before.length || (current && S.canEdit) ? h('div', { class: 'askhd' },
@@ -2637,25 +2678,26 @@ function askView(f) {
     S.canEdit ? h('div', { class: 'askbox' }, h('label', { class: 'sr', for: `fq-${f.id}` }, 'Your question'), q, send) : null,
     S.canEdit && others ? h('p', { class: 'asknote muted' }, `Also sends ${others} other held question${others === 1 ? '' : 's'}`) : null);
 }
-function askNext(fresh, anchor, text, at, id) {
-  const message = { who: 'reviewer', text, at };
+function askNext(fresh, anchor, text, at, id, mode) {
+  const message = { who: 'reviewer', text, at, ...(mode === 'change' ? { mode: 'change' } : {}) };
   return fresh ? { ...fresh, status: 'sent', sent_at: at, messages: [...(fresh.messages || []), message] }
     : { id, anchor, status: 'sent', sent_at: at, created_at: at, messages: [message] };
 }
 const askMessage = (m, f) => m.who === 'claude'
   ? h('div', { class: 'askans' }, h('span', { class: 'askmark' }, svgIcon('ask', 14)), h('div', { class: 'plain' }, h('span', { class: 'sr' }, 'Claude: '), mdLite(m.text, f)))
-  : h('div', { class: 'askme' }, h('span', { class: 'sr' }, 'You: '), mdLite(m.text, f));
+  : h('div', { class: 'askme' }, h('span', { class: 'sr' }, 'You: '),
+    m.mode === 'change' ? h('span', { class: 'pill askchange' }, svgIcon('pen', 11), 'Change') : null, mdLite(m.text, f));
 let asking = false;
-async function askSend(f, current, text) {
-  const sent = await sendQuestion(current, findingAnchor(f), text, (next) => { S.askOpen[f.id] = next.id; delete S.askDraft[f.id]; });
+async function askSend(f, current, text, mode) {
+  const sent = await sendQuestion(current, findingAnchor(f), text, (next) => { S.askOpen[f.id] = next.id; delete S.askDraft[f.id]; }, mode);
   if (sent) document.getElementById(`fq-${f.id}`)?.focus();
 }
-async function sendQuestion(current, anchor, text, onSaved) {
+async function sendQuestion(current, anchor, text, onSaved, mode = 'ask') {
   const body = text.trim(), held = byStatus('held'), at = now();
   if (asking) return false;
   if (!body && !held.length) { flash('Write the question first.'); return false; }
   const fresh = current && (threadList().find((t) => t.id === current.id) || current);
-  const next = body ? askNext(fresh, anchor, body, at, 'q-' + Date.now().toString(36)) : null;
+  const next = body ? askNext(fresh, anchor, body, at, 'q-' + Date.now().toString(36), mode) : null;
   const prompt = questionsPrompt(pr(), threadList(), next);
   const copied = navigator.clipboard?.writeText(prompt).then(() => true, () => false);
   if (next) {

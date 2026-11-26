@@ -3,11 +3,17 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
-## 0.33.0
+## 0.35.0
 
-- File paths on a review page show the file name first with the folder below it, and a long folder is cut in the
-  middle so its first and last parts stay. This holds everywhere a file is named, on a phone and on a wide screen.
-  Pages built before this keep the old paths until they are rebuilt.
+- Every message to Claude is now an Ask or a Change. Ask and Change buttons replace the round send arrow
+  under the finding's Ask Claude box, the line-thread reply box and the selected-lines box. Ask works as
+  before; Change asks Claude to make the change instead of only answering. A reply in an answered thread can
+  go either way.
+- A message sent as Change shows a "Change" tag, and its thread says "Waiting for Claude to make the change".
+- The copied prompt has two sections when any held question is a Change: "Answer these (do not change code)"
+  and "Make these changes". With no Change in it, the prompt reads as before.
+- A Change run makes the change the way the Claude session normally develops PRs. The prompt does not say
+  whether to commit or push, so a session that pushes by default will push the change.
 
 ## 0.34.0
 
@@ -20,6 +26,12 @@ updating; entries without one need nothing from you.
 - A question in the left column opens its answer: a question on a finding opens the Ask Claude tab, and a
   question on a line opens its file and scrolls to it. Pages built before this keep the old behaviour until
   they are rebuilt.
+
+## 0.33.0
+
+- File paths on a review page show the file name first with the folder below it, and a long folder is cut in the
+  middle so its first and last parts stay. This holds everywhere a file is named, on a phone and on a wide screen.
+  Pages built before this keep the old paths until they are rebuilt.
 
 ## 0.32.0
 
