@@ -3,6 +3,11 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.40.1
+
+- A commit with no findings to decide, or only ones Claude ruled out, shows the check on the review page
+  instead of its number, and "Start here" no longer lands on it.
+
 ## 0.40.0
 
 - A commit's Files list puts files that are not counted (VCR cassettes, lockfiles, schema dumps, minified files)

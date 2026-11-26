@@ -3209,7 +3209,7 @@ function reviewView() {
   const phone = panelMode() === 'phone';
   const commitRows = S.data.commits.map((c, i) => {
     const its = items(i);
-    const done = its.length > 0 && its.every(settled);
+    const done = its.every(settled);
     const ds = done ? [] : firstDots(i);
     const read = readOf(c);
     const all = read && read.seen === read.total;
@@ -3610,7 +3610,22 @@ function grip(side) {
       saveWidths();
     } });
 }
+let rightBeforeFold;
+function shareFreedSpace(on) {
+  if (!window.matchMedia('(min-width: 1310px)').matches) return;
+  if (!on) {
+    if ('r' in (rightBeforeFold || {})) { if (rightBeforeFold.r) S.widths.r = rightBeforeFold.r; else delete S.widths.r; }
+    rightBeforeFold = undefined;
+    return;
+  }
+  const side = document.querySelector('.side'), main = document.querySelector('.main'), rp = document.querySelector('.rpanel');
+  if (!side || !main || !rp || rp.offsetParent === null || rp.classList.contains('inl')) return;
+  const m = main.offsetWidth, r = rp.offsetWidth, freed = side.offsetWidth - 36;
+  rightBeforeFold = { r: S.widths.r };
+  S.widths.r = Math.round(r + freed * r / (r + m));
+}
 function foldLeft(on) {
+  shareFreedSpace(on);
   S.leftFolded = on;
   saveLocal(LEFT_FOLDED_KEY, on ? '1' : '0');
   render();

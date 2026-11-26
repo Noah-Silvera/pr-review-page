@@ -190,6 +190,14 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_a_commit_with_no_findings_shows_the_check_on_the_review_page
+    result = run_scenario('emptyCommitRow')
+
+    assert_equal 'pr-n', result['marks'][0][0].sub(/ start\z/, '')
+    assert_equal 'pr-n done', result['marks'][1][0]
+    assert_empty result['errors']
+  end
+
   def test_files_that_are_not_counted_list_last_and_next_file_follows_the_list
     result = run_scenario('fileOrder')
 
