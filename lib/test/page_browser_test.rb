@@ -209,6 +209,7 @@ class PageBrowserTest < Minitest::Test
 
     assert_equal '1 file changed since you read it', result['review']['row']
     assert_equal({ 'row' => nil, 'list' => ['Changed since you viewed'], 'head' => 'Changed since you viewed' }, result['commit'])
+    refute result['panelViewed'], 'the docked panel has no Viewed box: the eye in the file list is the control'
     assert_equal({ 'row' => nil, 'list' => [], 'head' => nil, 'write' => [%w[set app.rb c1]] }, result['ticked'])
     assert_nil result['reviewTicked']['row']
     assert_equal 'Changed since you viewed', result['phone']['head']
@@ -233,6 +234,49 @@ class PageBrowserTest < Minitest::Test
     assert_equal({ 'files' => [], 'note' => 'No file matches.' }, result['none'])
     assert_equal 8, result['cleared']
     refute result['fewFiles'], 'a commit with one file shows no search box'
+    assert_empty result['errors']
+  end
+
+  def test_the_eye_on_a_file_row_marks_it_viewed_and_unviewed_without_opening_it
+    result = run_scenario('eye')
+
+    assert_equal({ 'pressed' => 'false', 'label' => 'Viewed app.rb', 'cls' => 'yeye' }, result['start'])
+    assert_equal({ 'pressed' => 'true', 'label' => 'Viewed app.rb', 'cls' => 'yeye on', 'current' => 'true' }, result['on'])
+    assert_operator result['codeWhileViewed'], :>, 0, 'a viewed file keeps its diff in the panel'
+    assert_equal 'false', result['off']['pressed']
+    assert_equal [['set', 'app.rb'], ['delete', nil]], result['writes']
+    assert_empty result['errors']
+  end
+
+  def test_the_commit_file_list_filters_by_a_fuzzy_match_on_the_path
+    result = run_scenario('commitFind')
+
+    assert_equal 8, result['start']
+    assert_equal ['app/views/orders/show.html.erb'], result['typed']['files']
+    assert_equal ['cf-4'], result['typed']['ids']
+    assert_equal 'ov-find', result['typed']['focused']
+    assert_match(/\AFiles · 8/, result['typed']['heading'])
+    assert_equal({ 'files' => [], 'note' => 'No file matches.' }, result['none'])
+    assert_equal 8, result['cleared']
+    refute result['fewFiles'], 'a commit with one file shows no search box'
+    assert_empty result['errors']
+  end
+
+  def test_dragging_a_grip_resizes_its_column_keeps_it_on_reload_and_resets_on_double_click
+    result = run_scenario('resize')
+
+    start = result['start']
+    assert_equal [['grip lgrip', 'separator', start['left'].to_s], ['grip rgrip', 'separator', start['right'].to_s]], result['grips']
+    assert_in_delta start['left'] + 100, result['dragged']['left'], 2
+    assert_in_delta start['right'] + 150, result['dragged']['right'], 2
+    assert_equal result['dragged'], result['reloaded']
+    assert_operator result['clamped']['main'], :>=, 359
+    assert_equal result['clamped']['left'] - 16, result['key']['left']
+    assert_equal start.slice('left', 'right'), result['reset'].slice('left', 'right')
+    assert result['wrap'], 'the docked panel has a Wrap long lines box'
+    assert result['wrapped']
+    assert_equal ['grip rgrip'], result['mid']
+    assert_empty result['narrow']
     assert_empty result['errors']
   end
 

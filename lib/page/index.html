@@ -141,6 +141,13 @@ button.ccard-open .ccard-title { color: var(--accent); }
 .abar-note { margin: 0 0 -8px; font-size: 12px; }
 .body > .main:has(> .abar) { padding-bottom: 0; min-height: calc(100vh - var(--top)); min-height: calc(100dvh - var(--top)); }
 .lslim { position: sticky; top: var(--top); flex: none; width: 36px; height: calc(100vh - var(--top)); height: calc(100dvh - var(--top)); box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 14px 0 0; border: 0; border-right: 1px solid var(--line); background: var(--surface); color: var(--fg-2); font: 600 12.5px var(--font-ui); cursor: pointer; }
+.grip { display: none; position: sticky; top: var(--top); z-index: 5; flex: none; width: 0; height: calc(100vh - var(--top)); height: calc(100dvh - var(--top)); outline: none; touch-action: none; }
+.grip::before { content: ""; position: absolute; inset: 0 -5px; cursor: col-resize; }
+.grip::after { content: ""; position: absolute; top: 50%; left: -3px; width: 6px; height: 36px; margin-top: -18px; border-radius: 3px; background: var(--line-strong); pointer-events: none; }
+.grip:hover::after, .grip:focus-visible::after, .grip.drag::after { top: 0; height: 100%; margin-top: 0; left: -2px; width: 4px; border-radius: 0; background: var(--accent); }
+body.resizing { cursor: col-resize; user-select: none; }
+@media (min-width: 1310px) { .shell:not(.lfold) .lgrip { display: block; } }
+@media (min-width: 1024px) { .rgrip { display: block; } }
 .lslim:hover { background: var(--chip); color: var(--fg); }
 .lslim span { writing-mode: vertical-rl; transform: rotate(180deg); letter-spacing: .02em; }
 .side { display: none; flex-direction: column; gap: 4px; width: min(320px, 88vw); box-sizing: border-box; padding: 0 8px 18px; overflow-y: auto; overscroll-behavior: contain; background: var(--surface); border-right: 1px solid var(--line); position: fixed; top: var(--top); bottom: 0; left: 0; z-index: 7; box-shadow: 8px 0 24px color-mix(in srgb, var(--fg) 18%, transparent); }
@@ -223,6 +230,8 @@ button.ccard-open .ccard-title { color: var(--accent); }
 .side-file .pv-name { font-weight: 400; }
 .side-file:hover { background: var(--chip); color: var(--fg); }
 .side-find { display: block; width: calc(100% - 16px); margin: 2px 8px 4px; padding: 4px 8px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; font-size: 12px; }
+.ov-find { display: block; width: 100%; box-sizing: border-box; margin: 0 0 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--fg); font: inherit; font-size: 14px; }
+.ov-none { margin: 0; padding: 12px 14px; font-size: 13px; color: var(--muted); }
 .side-none { margin: 2px 0; padding: 0 8px; font-size: 12px; color: var(--muted); }
 .kind { display: block; flex: none; color: var(--muted); }
 .kind.blocking { color: var(--del); } .kind.issue { color: var(--edit); } .kind.bulb { color: var(--accent); } .kind.question, .kind.ask { color: var(--purple); } .kind.praise { color: var(--ok); }
@@ -279,6 +288,13 @@ button.ccard-open .ccard-title { color: var(--accent); }
 .yeye { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; box-sizing: border-box; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); }
 .yeye.on { background: var(--you); border-color: var(--you); color: var(--on-you); }
 .yeye.na { border-style: dashed; border-color: var(--line-strong); }
+button.yeye { width: 32px; height: 32px; margin: -5px -5px -5px 0; padding: 0; background: transparent; font: inherit; cursor: pointer; }
+button.yeye:hover { border-color: var(--you); color: var(--you); }
+button.yeye.on:hover { color: var(--on-you); opacity: .9; }
+.ov-frow { display: flex; align-items: center; gap: 0; border-top: 1px solid var(--line); }
+.ov-frow:first-child { border-top: 0; }
+.ov-frow > .ov-row { flex: 1; min-width: 0; border-top: 0; }
+.ov-frow > .yeye { width: 32px; height: 32px; margin: 0 14px 0 -4px; }
 .ygen { flex: none; padding: 1px 7px; border-radius: 9px; background: var(--chip); color: var(--fg-2); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
 .you-n { color: var(--you); }
 .ov-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
@@ -442,7 +458,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .ln button:hover, .code-scroll tr:hover .ln button { color: var(--accent-ink); background: var(--accent-soft); border-radius: 4px; }
 .mk { width: 18px; text-align: center; color: var(--muted); user-select: none; }
 .src { padding-right: 16px; }
-.code-card.wrap-lines .code-scroll td.src { white-space: pre-wrap; word-break: break-all; }
+.wrap-lines .code-card .code-scroll td.src { white-space: pre-wrap; word-break: break-all; }
 tr.add { background: var(--ok-soft); } tr.add .mk { color: var(--ok); }
 tr.rem { background: var(--del-soft); } tr.rem .mk { color: var(--del); }
 tr.focus td { box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--accent) 10%, transparent); }
@@ -584,7 +600,7 @@ const S = {
   data: null, meta: null, findings: {}, gh: {}, snapshot: null, submit: null,
   db: null, user: null, canEdit: false, threads: {}, rounds: {}, assess: {}, ghReply: {},
   sel: null, navOpen: false, leftFolded: false, rightFolded: false, rtab: 'diff', msgOpen: false, ruledOpen: false, detailsOpen: false,
-  diffOpen: {}, diffView: {}, composing: null, composeOpening: '', composeTyped: false, composeView: 'edit', cfile: {}, fileQuery: {}, flash: '', errors: [],
+  diffOpen: {}, diffView: {}, composing: null, composeOpening: '', composeTyped: false, composeView: 'edit', cfile: {}, fileQuery: {}, widths: {}, flash: '', errors: [],
   repro: {}, place: {}, reproOpen: false, handledOpen: null, walk: {}, walkOpen: {}, check: {}, rowOpen: {}, prefill: {},
   pushes: {}, pcommit: {}, hideMain: true, tab: null, askOpen: {}, askList: {}, askDraft: {},
 };
@@ -2838,15 +2854,16 @@ function commitView(i, sha, range, file = null) {
         dock ? h('button', { class: 'icbtn pfold', type: 'button', title: 'Fold the panel', 'aria-label': 'Fold the side panel', onclick: () => foldRight(true) }, svgIcon('next', 16)) : null),
       h('div', { class: 'rpbody', role: 'region', 'aria-labelledby': 'c-panel-h', tabindex: '0', 'data-keep-scroll': key },
         h('section', { class: 'card code-card' },
-          h('div', { class: 'code-head', style: viewed ? 'border-bottom: 0' : null },
-            h('div', { class: 'row', style: 'gap: 4px 14px; font-size: 13px' }, viewed ? null : d.head,
+          h('div', { class: 'code-head' },
+            h('div', { class: 'row', style: 'gap: 4px 14px; font-size: 13px' }, d.head,
               h('a', { href: fileUrl(c.sha, open.path), target: '_blank', rel: 'noopener' }, 'File at commit ↗'),
-              S.canEdit ? h('label', { style: 'display: flex; gap: 6px; align-items: center; min-height: 32px' },
+              S.canEdit && !dock ? h('label', { style: 'display: flex; gap: 6px; align-items: center; min-height: 32px' },
                 h('input', { type: 'checkbox', checked: viewed, onchange: () => toggleViewed(open, c.sha) }), 'Viewed') : null,
-              changedHere.has(open.path) ? changedTag(dock) : null)),
+              changedHere.has(open.path) ? changedTag(dock) : null,
+              wrapToggle())),
           (outdated.get(open.path) || []).map(outdatedCard),
-          viewed ? null : d.body),
-        S.canEdit && !viewed ? h('p', { class: 'muted cp-note' }, 'Click a line number to comment on it or ask Claude; shift-click another to cover a range.') : null,
+          d.body),
+        S.canEdit ? h('p', { class: 'muted cp-note' }, 'Click a line number to comment on it or ask Claude; shift-click another to cover a range.') : null,
         next ? h('button', { class: 'btn cp-next', type: 'button', id: 'c-next', onclick: () => pickFile(c, next.path) }, `Next file: ${next.path.split('/').pop()}`) : null));
   };
   const n = S.data.commits.length;
@@ -2860,15 +2877,15 @@ function commitView(i, sha, range, file = null) {
   const counted = counts.filter(Boolean);
   const total = counted.length ? { a: counted.reduce((x, y) => x + y.a, 0), d: counted.reduce((x, y) => x + y.d, 0) } : null;
   const plusMinus = (x) => [h('span', { class: 'ov-add' }, `+${x.a}`), ' ', h('span', { class: 'ov-del' }, `−${x.d}`)];
-  const block = (title, rows, always, extra, action) => {
+  const block = (title, rows, always, extra, action, { count, tools } = {}) => {
     if (!rows.length && !always) return null;
-    const head = h('h2', { class: 'eyebrow' }, `${title} · ${rows.length}`, extra);
-    return h('section', { class: 'ov' }, action ? h('div', { class: 'ov-head' }, head, action) : head, h('div', { class: 'card ov-list' }, rows));
+    const head = h('h2', { class: 'eyebrow' }, `${title} · ${count ?? rows.length}`, extra);
+    return h('section', { class: 'ov' }, action ? h('div', { class: 'ov-head' }, head, action) : head, tools, h('div', { class: 'card ov-list' }, rows));
   };
   const read = sha ? null : readOf(c);
   const bulk = S.canEdit && read?.total && read.seen < read.total
     ? h('button', { class: 'btn small you', type: 'button', onclick: () => markRead(c) }, svgIcon('eye', 14), read.seen ? `Mark the other ${read.total - read.seen} viewed` : `Mark all ${read.total} viewed`) : null;
-  const fileRows = c.files.map((file, k) => h(mode === 'phone' ? 'a' : 'button', { class: 'ov-row', id: `cf-${k}`, title: file.path, ...(mode === 'phone' ? { href: `${base}/file-${k + 1}` }
+  const rowsOf = c.files.map((file, k) => h(mode === 'phone' ? 'a' : 'button', { class: 'ov-row', id: `cf-${k}`, title: file.path, ...(mode === 'phone' ? { href: `${base}/file-${k + 1}` }
     : { type: 'button', 'aria-current': file.path === open?.path ? 'true' : null, onclick: () => pickFile(c, file.path) }) },
     svgIcon(generated(file.path) ? 'box' : 'file', 16),
     pathView(file.path),
@@ -2876,8 +2893,17 @@ function commitView(i, sha, range, file = null) {
     onFile.has(file.path) ? h('span', { class: 'ov-dots', 'aria-hidden': 'true' }, onFile.get(file.path).map((f) => kindMark(markOf(f)))) : null,
     changedHere.has(file.path) ? changedTag(mode === 'phone') : null,
     h('span', { class: 'ov-n' }, counts[k] ? plusMinus(counts[k]) : '—'),
-    !read ? null : generated(file.path) ? h('span', { class: 'yeye na' }, svgIcon('eye', 14), h('span', { class: 'sr' }, ', not counted'))
+    !read || S.canEdit ? null : generated(file.path) ? h('span', { class: 'yeye na' }, svgIcon('eye', 14), h('span', { class: 'sr' }, ', not counted'))
       : h('span', { class: `yeye${isViewed(file) ? ' on' : ''}` }, svgIcon('eye', 14), h('span', { class: 'sr' }, isViewed(file) ? ', viewed' : ', not viewed'))));
+  const eyeButton = (file) => {
+    const on = isViewed(file), name = file.path.split('/').pop();
+    return h('button', { class: `yeye${on ? ' on' : ''}`, type: 'button', 'aria-pressed': String(on), 'aria-label': `Viewed ${name}`, title: on ? 'Viewed: mark it unviewed' : 'Mark it viewed', onclick: () => toggleViewed(file, c.sha) }, svgIcon('eye', 14));
+  };
+  const query = S.fileQuery[c.sha];
+  const fileRows = (read && S.canEdit ? rowsOf.map((row, k) => h('div', { class: 'ov-frow' }, row, generated(c.files[k].path) ? h('span', { class: 'yeye na' }, svgIcon('eye', 14), h('span', { class: 'sr' }, `${c.files[k].path.split('/').pop()}, not counted`)) : eyeButton(c.files[k]))) : rowsOf)
+    .filter((_, k) => fuzzyMatch(c.files[k].path, query));
+  const findFile = c.files.length > 5 ? h('input', { class: 'ov-find', id: `ov-find-${c.sha}`, type: 'search', placeholder: 'Find a file', autocomplete: 'off', spellcheck: 'false',
+    'aria-label': 'Find a file in this commit', value: query || null, oninput: (e) => { S.fileQuery[c.sha] = e.target.value; render(); } }) : null;
   const dropped = list().filter((f) => placedHere(f, 'findings') && isDropped(f));
   const readTile = !S.canEdit || !read?.total ? null : read.seen < read.total ? actionTile('you', 'eye', 'Mark read', () => markRead(c))
     : h('button', { class: 'bb you on', type: 'button', 'aria-label': 'Read, mark unread', title: 'Mark this commit unread', onclick: () => markUnread(c) }, h('span', { class: 'tile' }, svgIcon('eye', 18)), 'Read');
@@ -2905,7 +2931,7 @@ function commitView(i, sha, range, file = null) {
         h('summary', { class: 'muted', style: 'font-size: 13px' }, 'Commit message'),
         h('pre', { class: 'mono', style: 'margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; color: var(--fg-2)' }, c.message.split('\n').slice(1).join('\n').trim() || '(no message body)'))),
     verdict ? h('div', { class: 'ov-read' }, svgIcon('ask', 18), h('span', {}, h('strong', {}, 'Claude’s read: '), verdict)) : null,
-    ...(tab.key !== 'whole' ? [tabBody(tab, c)] : [block('Findings', ownRows), block('External findings', extRows), block('Files', fileRows, true, read?.total ? [' · ', h('span', { class: 'you-n' }, `You’ve viewed ${read.seen} of ${read.total} counted`)] : null, bulk),
+    ...(tab.key !== 'whole' ? [tabBody(tab, c)] : [block('Findings', ownRows), block('External findings', extRows), block('Files', fileRows.length ? fileRows : [h('p', { class: 'ov-none' }, 'No file matches.')], true, read?.total ? [' · ', h('span', { class: 'you-n' }, `You’ve viewed ${read.seen} of ${read.total} counted`)] : null, bulk, { count: c.files.length, tools: findFile }),
     looseOutdated.map(outdatedCard),
     mode === 'inline' ? panel : null,
     dropped.length ? h('details', { class: 'card pad' },
@@ -2938,10 +2964,9 @@ function fileView(c, k, base, where, { cardItems, threadsOn, outdated, onFile, c
           S.canEdit ? h('label', { style: 'display: flex; gap: 6px; align-items: center; min-height: 32px' },
             h('input', { type: 'checkbox', checked: viewed, onchange: () => toggleViewed(file, c.sha) }), 'Viewed') : null,
           changedHere.has(file.path) ? changedTag(true) : null,
-          viewed ? null : h('label', { style: 'display: flex; gap: 6px; align-items: center; min-height: 32px' },
-            h('input', { type: 'checkbox', checked: !!S.wrap, onchange: (e) => { S.wrap = e.target.checked; saveLocal(WRAP_KEY, S.wrap ? '1' : '0'); render(); } }), 'Wrap long lines'))),
+          wrapToggle())),
       (outdated.get(file.path) || []).map(outdatedCard),
-      viewed ? null : d.body),
+      d.body),
     next ? h('a', { class: 'btn', href: `${base}/file-${k + 2}` }, `Next file: ${name(next)}`) : h('a', { class: 'btn', href: base }, 'Back to the commit')];
 }
 
@@ -3462,6 +3487,63 @@ function changesView(text) {
 
 const LEFT_FOLDED_KEY = 'review-page:left-folded';
 const WRAP_KEY = 'review-page:wrap';
+const wrapToggle = () => h('label', { style: 'display: flex; gap: 6px; align-items: center; min-height: 32px' },
+  h('input', { type: 'checkbox', checked: !!S.wrap, onchange: (e) => { S.wrap = e.target.checked; saveLocal(WRAP_KEY, S.wrap ? '1' : '0'); render(); } }), 'Wrap long lines');
+const WIDTHS_KEY = 'review-page:widths';
+const MIN_W = { l: 200, r: 320, main: 360 };
+function applyWidths() {
+  const st = document.documentElement.style;
+  st.removeProperty('--lw'); st.removeProperty('--rw');
+  const lg = document.querySelector('.lgrip'), rg = document.querySelector('.rgrip');
+  if (S.widths.l || S.widths.r) {
+    const cs = getComputedStyle(document.documentElement), vw = document.documentElement.clientWidth;
+    const lw = S.widths.l || parseFloat(cs.getPropertyValue('--lw')), rw = S.widths.r || parseFloat(cs.getPropertyValue('--rw'));
+    const leftOn = lg && lg.offsetParent !== null, rightOn = rg && rg.offsetParent !== null;
+    const r = Math.round(Math.max(MIN_W.r, Math.min(rw, vw - (leftOn ? lw : 36) - MIN_W.main)));
+    const l = Math.round(Math.max(MIN_W.l, Math.min(lw, vw - (rightOn ? r : 36) - MIN_W.main)));
+    if (S.widths.l) st.setProperty('--lw', `${l}px`);
+    if (S.widths.r) st.setProperty('--rw', `${r}px`);
+  }
+  const cs = getComputedStyle(document.documentElement);
+  for (const [g, side] of [[lg, 'l'], [rg, 'r']]) if (g) g.setAttribute('aria-valuenow', String(Math.round(parseFloat(cs.getPropertyValue(`--${side}w`)))));
+}
+function setWidth(side, px) {
+  S.widths[side] = px;
+  applyWidths();
+  S.widths[side] = Math.round(parseFloat(getComputedStyle(document.documentElement).getPropertyValue(`--${side}w`)));
+}
+function saveWidths() { saveLocal(WIDTHS_KEY, JSON.stringify(S.widths)); }
+function grip(side) {
+  const left = side === 'l';
+  const now = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(`--${side}w`));
+  const edge = () => left ? document.getElementById('side')?.getBoundingClientRect().left || 0 : document.querySelector('.rslot')?.getBoundingClientRect().right || document.documentElement.clientWidth;
+  return h('div', { class: `grip ${side}grip`, role: 'separator', tabindex: '0', 'aria-orientation': 'vertical', 'aria-controls': left ? 'side' : null,
+    'aria-label': left ? 'Resize the commits and findings column' : 'Resize the side panel', 'aria-valuemin': String(left ? MIN_W.l : MIN_W.r),
+    title: 'Drag to resize, double-click to reset',
+    onpointerdown: (e) => {
+      if (e.button) return;
+      e.preventDefault();
+      const g = e.currentTarget;
+      g.setPointerCapture(e.pointerId);
+      g.classList.add('drag');
+      document.body.classList.add('resizing');
+      const move = (ev) => setWidth(side, left ? ev.clientX - edge() : edge() - ev.clientX);
+      const end = () => { g.removeEventListener('pointermove', move); g.classList.remove('drag'); document.body.classList.remove('resizing'); saveWidths(); };
+      g.addEventListener('pointermove', move);
+      g.addEventListener('pointerup', end, { once: true });
+      g.addEventListener('pointercancel', end, { once: true });
+    },
+    ondblclick: () => { delete S.widths[side]; applyWidths(); saveWidths(); },
+    onkeydown: (e) => {
+      const step = e.shiftKey ? 64 : 16;
+      const d = { ArrowLeft: left ? -step : step, ArrowRight: left ? step : -step }[e.key];
+      if (e.key === 'Home' || e.key === 'Enter') { e.preventDefault(); delete S.widths[side]; applyWidths(); saveWidths(); return; }
+      if (!d) return;
+      e.preventDefault();
+      setWidth(side, now() + d);
+      saveWidths();
+    } });
+}
 function foldLeft(on) {
   S.leftFolded = on;
   saveLocal(LEFT_FOLDED_KEY, on ? '1' : '0');
@@ -3552,12 +3634,15 @@ function render() {
   freshRoute = false;
   const closeNav = () => { S.navOpen = false; render(); };
   app.classList.add('full');
-  app.replaceChildren(h('div', { class: `shell${S.leftFolded ? ' lfold' : ''}${S.rightFolded ? ' rfold' : ''}` }, topBar(),
+  const docked = rightPanel && !rightPanel.classList.contains('inl') && !S.rightFolded;
+  app.replaceChildren(h('div', { class: `shell${S.leftFolded ? ' lfold' : ''}${S.rightFolded ? ' rfold' : ''}${S.wrap ? ' wrap-lines' : ''}` }, topBar(),
     h('div', { class: 'body' },
       h('button', { class: 'lslim', type: 'button', title: 'Show commits and findings', 'aria-label': 'Show commits and findings', 'aria-expanded': String(S.navOpen), 'aria-controls': 'side', onclick: openLeft }, svgIcon('next', 16), h('span', {}, 'Commits and findings')),
       sidebar(nav),
+      grip('l'),
       S.navOpen ? h('button', { class: 'scrim open', type: 'button', tabindex: '-1', 'aria-label': 'Close commits and findings', onclick: closeNav }) : null,
       h('div', { class: 'main' }, ...view.flat().filter(Boolean)),
+      docked ? grip('r') : null,
       h('aside', { class: 'rslot' }, rightPanel,
         rightPanel && !rightPanel.classList.contains('pr-send') ? h('button', { class: 'rslim', type: 'button', title: 'Show the side panel', 'aria-label': 'Show the side panel', onclick: () => foldRight(false) }, svgIcon('back', 16), h('span', {}, 'Side panel')) : null))));
   const side = document.getElementById('side');
@@ -3568,11 +3653,13 @@ function render() {
     el.focus({ preventScroll: true });
     if (typed && !el.disabled) { el.value = typed.value; try { el.setSelectionRange(typed.start, typed.end); } catch { /* not a text field */ } }
   }
+  applyWidths();
   window.scrollTo(0, scroll);
   centerThisCard();
   frame = null;
 }
 for (const query of ['(min-width: 600px)', '(min-width: 1024px)']) window.matchMedia(query).addEventListener('change', render);
+window.addEventListener('resize', applyWidths);
 let lastHash = location.hash;
 let freshRoute = false, seeded = null;
 let centered = null;
@@ -3611,6 +3698,7 @@ async function boot() {
   try { S.leftFolded = localStorage.getItem(LEFT_FOLDED_KEY) === '1'; } catch { S.leftFolded = false; }
   try { S.wrap = localStorage.getItem(WRAP_KEY) === '1'; } catch { S.wrap = false; }
   try { S.rightFolded = localStorage.getItem(RIGHT_FOLDED_KEY) === '1'; } catch { S.rightFolded = false; }
+  try { const w = JSON.parse(localStorage.getItem(WIDTHS_KEY) || '{}'); S.widths = { l: +w.l || undefined, r: +w.r || undefined }; } catch { S.widths = {}; }
   render();
   const claude = window.claude;
   if (!claude?.use) return;
