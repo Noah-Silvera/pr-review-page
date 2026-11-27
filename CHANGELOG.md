@@ -8,6 +8,9 @@ updating; entries without one need nothing from you.
 - A finding you dismissed stays dismissed: when a rebuild or a round raises the same issue again (same file, same
   title apart from case and punctuation), it is not added back to the page. Restore on the dismissed finding
   still works, and a finding dropped because its comment was deleted on GitHub is not treated as dismissed.
+- Replacing a page refuses when a rebuilt finding reuses the id of a different finding already on the page (a fresh
+  review run numbers findings from f1 again), instead of skipping it silently. It names both findings and changes
+  nothing. Pages published before this version are not checked.
 
 ## 0.41.0
 

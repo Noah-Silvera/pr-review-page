@@ -5,6 +5,7 @@ require_relative 'schema'
 require_relative 'anchor'
 require_relative 'local_terms'
 require_relative 'review_app'
+require_relative 'finding_identity'
 
 module GenerateReviewArtifact
   class Build
@@ -150,7 +151,7 @@ module GenerateReviewArtifact
 
       finding.slice('id', 'label', 'tag', 'deferred_to', 'confidence', 'subject', 'explanation', 'impact', 'root_cause', 'root_cause_basis', 'behavior_claim', 'reproduction_steps', 'suggestion', 'suggestion_code', 'ask_starters', 'file', 'line', 'found_by', 'merged_from').merge(
         'commit' => commit['sha'], 'line_text' => line_text, 'source' => 'claude', 'author' => nil,
-        'decision' => 'open', 'body' => '', 'claude_body' => nil, 'reason' => nil
+        'decision' => 'open', 'body' => '', 'claude_body' => nil, 'reason' => nil, 'fingerprint' => FindingIdentity.fingerprint(finding)
       ).merge('line' => line).merge(old ? { 'rewritten' => true } : { 'line_basis' => 'commit' })
     end
 

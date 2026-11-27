@@ -262,6 +262,41 @@ class CommandsTest < Minitest::Test
     Commands.write_docs(File.join(dir, 'build'), { 'review/meta' => META.merge('built_at' => 'new') }.merge(docs))
   end
 
+  def test_replace_refuses_a_finding_that_reuses_the_id_of_a_different_one_and_changes_nothing
+    site = seeded_site(fingerprint: 'aaaa', subject: 'Missing nil check')
+    Dir.mktmpdir do |dir|
+      raised_dir(dir, finding(id: 'f1', fingerprint: 'bbbb', subject: 'Unused argument'))
+      error = assert_raises(Commands::Refused) { Commands.publish(site, dir, github:, replace: true, sync: false) }
+
+      assert_includes error.message, 'f1'
+      assert_includes error.message, 'Missing nil check'
+      assert_includes error.message, 'Unused argument'
+      assert_equal 'Missing nil check', site.doc(KEY, 'findings', 'f1')['data']['subject']
+      assert_nil site.pages[KEY]['index.html']
+      assert_empty site.writes
+    end
+  end
+
+  def test_replace_keeps_a_finding_whose_subject_the_reviewer_edited
+    site = seeded_site(fingerprint: 'aaaa', subject: 'her edit')
+    Dir.mktmpdir do |dir|
+      raised_dir(dir, finding(id: 'f1', fingerprint: 'aaaa', subject: 'Missing nil check'))
+      capture_io { Commands.publish(site, dir, github:, replace: true, sync: false) }
+
+      assert_equal 'her edit', site.doc(KEY, 'findings', 'f1')['data']['subject']
+    end
+  end
+
+  def test_replace_does_not_check_a_finding_published_before_fingerprints
+    site = seeded_site(subject: 'Missing nil check')
+    Dir.mktmpdir do |dir|
+      raised_dir(dir, finding(id: 'f1', fingerprint: 'bbbb', subject: 'Unused argument'))
+      capture_io { Commands.publish(site, dir, github:, replace: true, sync: false) }
+
+      assert_equal 'Missing nil check', site.doc(KEY, 'findings', 'f1')['data']['subject']
+    end
+  end
+
   def test_replace_does_not_bring_back_a_finding_the_reviewer_dismissed
     site = dismissed_site
     Dir.mktmpdir do |dir|

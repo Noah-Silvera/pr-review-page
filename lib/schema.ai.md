@@ -58,3 +58,7 @@ Written by `repro run --on fix` and by `ReproMoved` when a force-pushed repro no
 ## Dismissed findings
 
 A dismissal is a `findings` doc with `decision: 'dropped'` and `dropped_at`, not from GitHub, and no `deleted_on_github_at`; `dismissed.ai.md` has the rule that keeps one from coming back.
+
+## `fingerprint`
+
+`Build` stamps each Claude finding doc with `fingerprint`, 16 hex characters of its file and its subject normalized (`FindingIdentity`), taken from the findings file, never from the live doc, so a subject the reviewer edits on the page does not change it. `publish --replace` refuses before it touches the page when an incoming finding reuses the id of a page finding with a different fingerprint (`FindingIdentity.collisions`): `findings merge` renumbers ids by position, so a fresh review run lands new findings on old ids and `replace_ops` would otherwise skip them silently. A page finding without a fingerprint (published before 0.42.0) is not checked. The explanation is left out on purpose: `findings link` rewrites it with permalinks between builds.

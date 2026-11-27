@@ -168,6 +168,18 @@ class BuildTest < Minitest::Test
     assert_nil finding['claude_body']
   end
 
+  def test_the_finding_doc_carries_a_fingerprint_of_its_file_and_subject_only
+    first = built(doc('c1'))
+    reworded = doc('c1')
+    reworded['findings'][0].merge!('explanation' => 'worded differently', 'subject' => first['subject'].upcase + '.')
+    other = doc('c1')
+    other['findings'][0].merge!('subject' => 'a different issue')
+
+    assert_match(/\A\h{16}\z/, first['fingerprint'])
+    assert_equal first['fingerprint'], built(reworded)['fingerprint']
+    refute_equal first['fingerprint'], built(other)['fingerprint']
+  end
+
   def test_a_findings_file_written_with_discussion_builds_the_same_doc
     old = doc('c1')
     old['findings'][0]['discussion'] = old['findings'][0].delete('explanation')

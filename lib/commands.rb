@@ -12,6 +12,7 @@ require_relative 'state'
 require_relative 'rewritten'
 require_relative 'findings_place'
 require_relative 'dismissed'
+require_relative 'finding_identity'
 
 module GenerateReviewArtifact
   module Commands
@@ -64,6 +65,11 @@ module GenerateReviewArtifact
         { 'op' => 'create', 'collection' => entry['collection'], 'id' => entry['doc_id'], 'data' => data }
       end
       existing = replace ? site.docs(key) : []
+      clashes = replace ? FindingIdentity.collisions(ops, existing) : []
+      unless clashes.empty?
+        found = clashes.map { |id, old, new| "#{id} is #{old['subject'].inspect} in #{old['file']} on the page but #{new['subject'].inspect} in #{new['file']} in the rebuild" }
+        raise Refused, "#{found.join("\n")}\nRebuild from the findings.json the page was published from, or give the new findings ids the page does not use. Nothing was changed."
+      end
       ops = carry_referenced(build, files, existing, ops) if replace
       site.put_page(key, files, replace:)
       ops = replace_ops(site, key, ops, existing) if replace
