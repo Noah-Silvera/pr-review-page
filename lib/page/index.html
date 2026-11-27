@@ -195,7 +195,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .side-c .cs svg { display: block; }
 .cbar { display: none; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--fg); font: 600 14px var(--font-ui); text-align: left; cursor: pointer; }
 .cbar-t { flex: 1 1 auto; min-width: 0; }
-.cbar-dots { display: inline-flex; flex-wrap: wrap; gap: 5px; flex: none; }
+.cbar-dots { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; flex: 0 1 auto; min-width: 0; }
 .cdot { width: 10px; height: 10px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid var(--line-strong); background: var(--surface); }
 .cdot.start { background: var(--accent); border-color: var(--accent); }
 .cdot.done { background: var(--final-ink); border-color: var(--final-ink); }
@@ -1765,6 +1765,10 @@ function commitStatus(items, read) {
   if (read?.total && read.seen < read.total) return 'unread';
   return items.some((x) => x.ask) ? 'question' : 'done';
 }
+function commitStatuses() {
+  const by = sideComments();
+  return S.data.commits.map((c, i) => commitStatus(by.get(i) || [], readOf(c)));
+}
 function startIndex(statuses) {
   return statuses.indexOf('open');
 }
@@ -1892,7 +1896,7 @@ function sidebar(active) {
       open ? done.map(item) : null];
   };
   const all = [...by.values()].flat();
-  const statuses = S.data.commits.map((c, i) => commitStatus(by.get(i) || [], readOf(c)));
+  const statuses = commitStatuses();
   const start = startIndex(statuses);
   const BADGE = {
     done: { cls: 'done', icon: 'check', label: 'All handled' },
@@ -1901,7 +1905,7 @@ function sidebar(active) {
   };
   const badge = (i) => {
     const b = BADGE[statuses[i]];
-    return b ? h('span', { class: `cs ${b.cls}`, role: 'img', 'aria-label': b.label }, svgIcon(b.icon, b.icon === 'eye' ? 13 : 14))
+    return b ? h('span', { class: `cs ${b.cls}`, role: 'img', 'aria-label': `Commit ${i + 1}: ${b.label.charAt(0).toLowerCase()}${b.label.slice(1)}` }, svgIcon(b.icon, b.icon === 'eye' ? 13 : 14))
       : h('span', { class: `cs${i === start ? ' start' : ''}` }, String(i + 1));
   };
   const changedChip = (c) => {
@@ -3230,13 +3234,12 @@ function reviewView() {
       BUCKET_TEXT.filter(([k]) => k === 'open' || buckets[k].length).map(([k, t]) => h('span', {}, h('span', { class: `pr-sq ${k}`, 'aria-hidden': 'true' }), `${buckets[k].length} ${t}`)))) : null;
   const chev = () => h('span', { class: 'ov-chev', 'aria-hidden': 'true' }, svgIcon('chevron', 14));
   const noRepro = () => h('span', { class: 'pr-badge', title: INCOMPLETE_TIP }, svgIcon('warn', 12), 'No reproduction');
-  const items = (i) => sideComments().get(i) || [];
-  const statuses = S.data.commits.map((c, i) => commitStatus(items(i), readOf(c)));
+  const statuses = commitStatuses();
   const doneN = statuses.filter((x) => x === 'done').length, startN = startIndex(statuses);
-  const commitsBar = h('button', { class: 'cbar', type: 'button', 'aria-controls': 'side', 'aria-expanded': String(S.navOpen), title: 'Show commits and findings', onclick: openLeft },
+  const commitsBar = statuses.length ? h('button', { class: 'cbar', type: 'button', 'aria-controls': 'side', 'aria-expanded': String(S.navOpen), title: 'Show commits and findings', onclick: openLeft },
     svgIcon('menu', 16), h('span', { class: 'cbar-t' }, `Commits · ${doneN} of ${statuses.length} done`),
     h('span', { class: 'cbar-dots', 'aria-hidden': 'true' }, statuses.map((x, i) => h('span', { class: `cdot ${x === 'open' ? (i === startN ? 'start' : '') : x}`.trim() }))),
-    h('span', { class: 'ov-chev', 'aria-hidden': 'true' }, svgIcon('chevron', 14)));
+    h('span', { class: 'ov-chev', 'aria-hidden': 'true' }, svgIcon('chevron', 14))) : null;
   const pushes = pushList();
   const checkCount = toCheckCount();
   const linkRow = (href, text) => h('a', { class: 'card ov-row pr-row pr-link', href }, h('span', { class: 'ov-main' }, h('span', { class: 'ov-t' }, text)), chev());
