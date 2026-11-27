@@ -187,12 +187,16 @@ body.resizing { cursor: col-resize; user-select: none; }
   .shell.rfold .rslim { display: flex; }
 }
 .side .eyebrow { padding: 0 8px 6px; }
-.side-c { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 8px; border-radius: 8px; color: var(--fg); text-decoration: none; }
-.side-c .n { font: 600 12px/20px var(--font-ui); color: var(--fg); text-align: center; border: 1px solid var(--line-strong); border-radius: 6px; height: 22px; box-sizing: border-box; }
+.side-c { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; align-items: start; padding: 8px; border-radius: 8px; color: var(--fg); text-decoration: none; }
+.side-c .cs { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid var(--line-strong); background: var(--surface); color: var(--fg); font: 600 12px/1 var(--font-ui); }
+.side-c .cs.start { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.side-c .cs.done { background: var(--final-ink); border-color: var(--final-ink); color: var(--final-bg); }
+.side-c .cs.ring { border-color: var(--final-ink); color: var(--final-ink); }
+.side-c .cs svg { display: block; }
+.side-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-weight: 400; }
+.side-changed { padding: 1px 7px; border-radius: 9px; background: var(--park-bg); color: var(--park-ink); font-size: 11.5px; font-weight: 600; }
 .side-c .tt { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-weight: 600; font-size: 13px; line-height: 1.35; min-width: 0; overflow-wrap: anywhere; }
-.side-c .ct { font-size: 12px; line-height: 20px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .side-c[aria-current] { background: var(--sel); }
-.side-c[aria-current] .n { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .side-f { display: flex; gap: 8px; align-items: center; padding: 3px 8px; border-radius: 6px; font-size: 12px; line-height: 1.4; color: var(--fg-2); text-decoration: none; }
 .side-f > .side-g { width: 24px; flex: none; }
 .side-f > .kind, .side-f > .av, .side-f > .pill, .side-f > .side-ask { flex: none; }
@@ -205,7 +209,6 @@ body.resizing { cursor: col-resize; user-select: none; }
 .side-f .who-bot { color: var(--muted); font-style: italic; }
 .side-f .s { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-f.blk .s { font-weight: 600; color: var(--fg); }
-.side-asks { display: flex; align-items: center; gap: 6px; margin: 0 10px 8px; font-size: 12px; color: var(--fg-2); }
 .side-f.parked { opacity: .6; }
 .side-f.dropped .s { text-decoration: line-through; opacity: .55; }
 .side-f.dropped .kind, .side-f.dropped .av { opacity: .45; }
@@ -223,7 +226,6 @@ body.resizing { cursor: col-resize; user-select: none; }
 .side-f[aria-current] { background: var(--accent-soft); color: var(--accent-ink); }
 .side-c:hover, .side-f:hover { background: var(--chip); color: var(--fg); }
 .side-gap { height: 2px; flex: none; }
-.side-c.has-dots { grid-template-columns: 22px minmax(0, 1fr) auto auto; }
 .side-dots { display: flex; gap: 4px; flex: none; align-items: center; height: 20px; }
 .side-sec { margin: 8px 0 2px; padding: 0 8px; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
 .side-file { display: flex; gap: 8px; align-items: center; width: 100%; margin: 0; padding: 3px 8px; box-sizing: border-box; border: 0; border-radius: 6px; background: transparent; font: inherit; font-size: 12px; line-height: 1.4; color: var(--fg-2); text-align: left; cursor: pointer; }
@@ -1765,6 +1767,13 @@ function commitStatus(items, read) {
 function startIndex(statuses) {
   return statuses.indexOf('open');
 }
+function readChip(c) {
+  const read = readOf(c);
+  if (!read?.total) return null;
+  const all = read.seen === read.total;
+  return h('span', { class: `ychip${all ? ' full' : read.seen ? ' part' : ''}` }, svgIcon('eye', 13),
+    all ? 'Read' : `${read.seen}/${read.total}`, h('span', { class: 'sr' }, all ? ', every file viewed' : ' files viewed'));
+}
 function unreadCommits() {
   if (S.viewed == null) return null;
   return S.data.commits.map((c, k) => ({ i: k + 1, c, read: readOf(c) })).filter(({ read }) => read.total && read.seen < read.total);
@@ -1831,7 +1840,7 @@ const kindMark = (x) => (x.who ? avatar(x.who, x.bot) : glyph(kindIcon(x.kind, x
 const markOf = (f) => ({ kind: f.label, blocking: f.tag === 'blocking', who: f.source === 'github' ? f.author : null, bot: isBot(f.author, S.gh[f.id]?.author_bot) });
 function firstDots(slot) {
   const seen = new Map();
-  for (const x of (sideComments().get(slot) || []).filter((y) => y.state !== 'done')) { const k = x.who ? `who:${x.who}` : kindIcon(x.kind, x.blocking); if (!seen.has(k)) seen.set(k, x); }
+  for (const x of (sideComments().get(slot) || []).filter((y) => y.state !== 'done' && !y.lock)) { const k = x.who ? `who:${x.who}` : kindIcon(x.kind, x.blocking); if (!seen.has(k)) seen.set(k, x); }
   return [...seen.values()].slice(0, 3);
 }
 function threadHref(t, w) {
@@ -1881,14 +1890,23 @@ function sidebar(active) {
           done.some((x) => x.amber) ? h('span', { class: 'sync-dot', title: 'Changes on the next sync' }) : null)),
       open ? done.map(item) : null];
   };
-  const count = (slot) => {
-    const items = by.get(slot) || [];
-    const left = items.filter((x) => x.state !== 'done').length;
-    return h('span', { class: 'ct', title: `${left} need you · ${items.length} in total` }, String(left));
-  };
   const all = [...by.values()].flat();
-  const asks = all.filter((x) => x.ask);
-  const askCounts = Object.entries(ASK_STATE).map(([k, v]) => [asks.filter((x) => x.ask === k).length, v.pill]).filter(([n]) => n);
+  const statuses = S.data.commits.map((c, i) => commitStatus(by.get(i) || [], readOf(c)));
+  const start = startIndex(statuses);
+  const BADGE = {
+    done: { cls: 'done', icon: 'check', label: 'All handled' },
+    unread: { cls: 'ring unread', icon: 'eye', label: 'Findings handled, some files not read' },
+    question: { cls: 'ring question', icon: 'check', label: 'Findings handled, a question is still open' },
+  };
+  const badge = (i) => {
+    const b = BADGE[statuses[i]];
+    return b ? h('span', { class: `cs ${b.cls}`, role: 'img', 'aria-label': b.label }, svgIcon(b.icon, b.icon === 'eye' ? 13 : 14))
+      : h('span', { class: `cs${i === start ? ' start' : ''}` }, String(i + 1));
+  };
+  const changedChip = (c) => {
+    const n = changedSinceViewed(c)?.length;
+    return n ? h('span', { class: 'side-changed' }, `${n} ${n === 1 ? 'file' : 'files'} changed since you read it`) : null;
+  };
   const kinds = new Set(all.filter((x) => !x.who).map((x) => kindIcon(x.kind, x.blocking)));
   const pushes = pushList();
   const since = sincePush(pushes);
@@ -1903,15 +1921,15 @@ function sidebar(active) {
     h('div', { class: 'side-hd' }, h('a', { href: '#review' }, `#${pr().number} · ${S.data.commits.length} ${S.data.commits.length === 1 ? 'commit' : 'commits'}`),
       h('button', { class: 'icbtn side-fold', type: 'button', title: 'Fold the column', 'aria-label': 'Fold commits and findings', onclick: () => foldLeft(true) }, svgIcon('back', 16)),
       h('button', { class: 'icbtn side-close', type: 'button', title: 'Close', 'aria-label': 'Close commits and findings', onclick: () => { S.navOpen = false; render(); } }, svgIcon('close', 16))),
-    askCounts.length ? h('p', { class: 'side-asks', title: 'Your open questions to Claude, by state' }, glyph('ask', 12), `${asks.length} open ${asks.length === 1 ? 'question' : 'questions'}: `, askCounts.map(([n, label]) => `${n} ${label}`).join(' · ')) : null,
     S.data.commits.map((c, i) => {
       const isOpen = active.commit === i + 1;
       const items = by.get(i) || [];
       const own = items.filter((x) => !x.who), ext = items.filter((x) => x.who), files = c.files || [];
       const ds = isOpen ? [] : firstDots(i);
       return [
-        h('a', { class: `side-c${ds.length ? ' has-dots' : ''}`, href: `#commit-${i + 1}`, 'aria-current': isOpen ? 'page' : null },
-          h('span', { class: 'n' }, String(i + 1)), h('span', { class: 'tt' }, c.title, pushChip(c)), ds.length ? h('span', { class: 'side-dots', 'aria-hidden': 'true' }, ds.map(kindMark)) : null, count(i)),
+        h('a', { class: 'side-c', href: `#commit-${i + 1}`, 'aria-current': isOpen ? 'page' : null },
+          badge(i), h('span', { class: 'tt' }, c.title,
+            h('span', { class: 'side-sub' }, pushChip(c), changedChip(c), ds.length ? h('span', { class: 'side-dots', 'aria-hidden': 'true' }, ds.map(kindMark)) : null, readChip(c)))),
         isOpen && own.length ? [h('p', { class: 'side-sec' }, 'Findings'), group(own, slotKey(i))] : null,
         isOpen && ext.length ? [h('p', { class: 'side-sec' }, 'External findings'), group(ext, `${slotKey(i)}:ext`)] : null,
         isOpen && files.length ? [h('p', { class: 'side-sec' }, 'Files'),
@@ -3219,10 +3237,7 @@ function reviewView() {
     const its = items(i);
     const done = its.every(settled);
     const ds = done ? [] : firstDots(i);
-    const read = readOf(c);
-    const all = read && read.seen === read.total;
-    const chip = read?.total ? h('span', { class: `ychip${all ? ' full' : read.seen ? ' part' : ''}` }, svgIcon('eye', 13),
-      all ? 'Read' : `${read.seen}/${read.total}`, h('span', { class: 'sr' }, all ? ', every file viewed' : ' files viewed')) : null;
+    const chip = readChip(c);
     const dots = ds.length ? h('span', { class: 'ov-dots', 'aria-hidden': 'true' }, ds.map(kindMark)) : null;
     const line2 = phone && (dots || chip) ? h('span', { class: 'pr-line2' }, dots, chip) : null;
     const changed = changedSinceViewed(c)?.length;

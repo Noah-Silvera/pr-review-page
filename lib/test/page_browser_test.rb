@@ -190,6 +190,19 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_the_left_panel_rows_carry_each_commit_status
+    result = run_scenario('leftStatus')
+
+    assert_equal ['cs start', '1', '0/1', 2, nil], result['start'][0].values_at('badge', 'text', 'read', 'marks', 'changed')
+    assert_equal ['cs ring unread', '', '0/1', 0], result['start'][1].values_at('badge', 'text', 'read', 'marks')
+    refute result['asksLine']
+    assert_equal ['cs ring unread', 'page'], result['openRow'][1].values_at('badge', 'current')
+    assert_equal ['cs done', 'Read', 0], result['afterRead'][1].values_at('badge', 'read', 'marks')
+    assert_equal ['cs ring question', 'Read', 1], result['question'][1].values_at('badge', 'read', 'marks')
+    assert_equal '1 file changed since you read it', result['changed']
+    assert_empty result['errors']
+  end
+
   def test_a_commit_with_no_findings_shows_the_check_on_the_review_page
     result = run_scenario('emptyCommitRow')
 
