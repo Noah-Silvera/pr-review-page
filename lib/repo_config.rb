@@ -27,7 +27,14 @@ module GenerateReviewArtifact
       'review.skills' => { kind: :strings, default: ['code-review'], about: 'skills a review runs against the pull request, in order; each result is merged into one page' },
       'review.checkout' => { kind: :string, default: 'auto', about: 'auto = a detached worktree of the pull request head from your local checkout; command = review.checkout_command makes it' },
       'review.checkout_command' => { kind: :command, default: nil, about: 'command checkout: prints the checkout directory as its last stdout line; {key} {owner} {repo} {number} {head_ref} {head_sha}' },
-      'review.finish_command' => { kind: :command, default: nil, about: 'command checkout: run by checkout finish; same placeholders plus {dir}' }
+      'review.finish_command' => { kind: :command, default: nil, about: 'command checkout: run by checkout finish; same placeholders plus {dir}' },
+      'relations.exe' => { kind: :path, default: nil, about: 'the rubydex-xref analyser executable that relations runs; unset = relations refuses' },
+      'relations.ruby' => { kind: :string, default: 'ruby', about: 'ruby that runs the analyser' },
+      'relations.gem_path' => { kind: :string, default: nil, about: 'GEM_PATH given to the analyser; nothing else of your environment reaches it' },
+      'relations.plugin_paths' => { kind: :strings, default: [], about: 'directories the analyser loads plugins from, each passed as --plugin-path' },
+      'relations.plugins' => { kind: :strings, default: [], about: 'analyser plugins to run, each passed as --plugin' },
+      'relations.rules' => { kind: :strings, default: [], about: 'analyser rules files, each passed as --rules' },
+      'relations.timeout' => { kind: :int, default: 120, about: 'seconds the analyser may take' }
     }.freeze
 
     attr_reader :repo

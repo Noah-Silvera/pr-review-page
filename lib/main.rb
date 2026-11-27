@@ -16,6 +16,7 @@ require_relative 'state'
 require_relative 'repro_command'
 require_relative 'round_command'
 require_relative 'checkout_command'
+require_relative 'relations_command'
 require_relative 'findings_merge'
 require_relative 'findings_combine'
 require_relative 'findings_link'
@@ -45,6 +46,7 @@ USAGE = <<~TEXT.freeze
          review-page fix record <owner/repo/n> <finding-id> --head <sha> --reading looks_fixed|looks_not_fixed|cant_tell|checked_in_diff --reading-file <file>
          review-page fix plan <owner/repo/n> [--head <sha>] [--json]
          review-page checkout up|finish <owner/repo/n | PR URL | n>
+         review-page relations <owner/repo/n | PR URL | n> [--force]
          review-page hook session-start
          review-page setup status [--json] | done
          review-page threads --key <owner/repo/n>
@@ -108,6 +110,7 @@ USAGE = <<~TEXT.freeze
   findings reanchor moves the findings left on rewritten commits, imported GitHub comments included, onto the head's commits after the page was replaced. A line whose text is gone from the head goes to the nearest line that survives, read from the old commit's file (the page's data, else GitHub). It only changes the page, never GitHub; it never moves dropped, finalized or pending findings. Afterwards it drops the rewritten commits (and their texts) no doc on the page mentions any more from the page's review-data.json. --dry-run only prints the plan.
   findings place says which current commit and line now hold the code of each finding, imported GitHub comment and open question thread whose commit a force-push removed (dropped findings excepted), and writes it as display-only place/<collection>_<id> docs: {item, from, commit, line, outdated, how}. A rewritten commit is paired with the current commit of the same title, else the one whose changed lines overlap most (at least half, and clearly more than the next); the line is looked up there by its text, else at the one line of the PR head with that text and the commit that last touched it (how: paired or blame), else the item is outdated. It never changes an item's own commit or line, and never touches GitHub. Docs whose item is on a current commit or gone are deleted. --dry-run prints the lines and writes nothing.
   checkout up makes a checkout of the pull request head and prints its directory (checkout.json in the state dir records it): review.checkout auto adds a detached worktree from your local checkout of the repo (run it inside that checkout), command runs review.checkout_command and takes the last line of its stdout. Running it again at the same head prints the same directory. checkout finish removes the worktree (auto) or runs review.finish_command and forgets the checkout once its directory is gone (command). Keys: review.checkout, review.checkout_command, review.finish_command, review.skills (config show --repo).
+  relations runs the rubydex-xref analyser (relations.exe, config show --repo) on the pull request's checkout (checkout up) and writes relations.json in the state dir for a later page build; it is skipped when head, merge base and settings are unchanged, unless --force. A failed run writes the reason to the file and exits 1.
   setup status says what this user still has to do before using the plugin: setup due (nothing set up yet: run the skill's Guided setup), or upgrade due (set up at an older version, and upgrades.json lists keys or settings added since that the user has not set), or nothing due. setup done records this version as set up. Run it first in a session that uses the plugin. While setup or an upgrade is due, every command except setup, config, settings, serve, status and hook exits 4 (blocked) and prints the same list, unless REVIEW_PAGE_UNATTENDED=1.
   hook session-start is for the plugin's SessionStart hook: it reads the hook JSON on stdin, exports REVIEW_PAGE_SESSION_ID to CLAUDE_ENV_FILE and, unless REVIEW_PAGE_UNATTENDED=1, restarts an installed service that the plugin update left stale, announces a setup or upgrade that is due (once per plugin version) and prints what is known about the review whose checkout holds the working directory. It never fails: exit 0, with nothing printed on an error.
   threads prints the question threads; answer appends Claude's reply to one. The site address, the address in printed links and the terms list come from site_url, page_url and terms_file in ~/.config/framework-review-page/config.json ($XDG_CONFIG_HOME if set); REVIEW_SITE_URL, REVIEW_SITE_PAGE_URL and GENERATE_REVIEW_ARTIFACT_LOCAL_TERMS override them.
@@ -139,7 +142,7 @@ rescue GenerateReviewArtifact::ExtensionError, GenerateReviewArtifact::Config::I
 end
 
 command, *arguments = ARGV
-if %w[build publish findings repro fix round checkout list threads answer sync].include?(command) || GenerateReviewArtifact::Registry.verbs.key?(command)
+if %w[build publish findings repro fix round checkout relations list threads answer sync].include?(command) || GenerateReviewArtifact::Registry.verbs.key?(command)
   gated = GenerateReviewArtifact::SetupCommand.gate
   exit gated unless gated.zero?
 end
@@ -164,7 +167,7 @@ parser = OptionParser.new do |o|
   o.on('--repo REPO') { options[:repo] = it }
 end
 extension_verb = GenerateReviewArtifact::Registry.verbs[command]
-own_parser = %w[findings config repro fix round checkout setup].include?(command)
+own_parser = %w[findings config repro fix round checkout relations setup].include?(command)
 begin
   parser.parse!(arguments) unless extension_verb || own_parser
 rescue OptionParser::ParseError => e
@@ -229,6 +232,9 @@ begin
     exit code unless code.zero?
   when 'checkout'
     code = GenerateReviewArtifact::CheckoutCommand.run(arguments, github_for:)
+    exit code unless code.zero?
+  when 'relations'
+    code = GenerateReviewArtifact::RelationsCommand.run(arguments, github_for:)
     exit code unless code.zero?
   when 'setup'
     exit GenerateReviewArtifact::SetupCommand.run(arguments)

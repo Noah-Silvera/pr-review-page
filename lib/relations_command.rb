@@ -1,0 +1,161 @@
+require 'json'
+require 'digest'
+require 'fileutils'
+require 'tmpdir'
+require 'time'
+require_relative 'github'
+require_relative 'repo_config'
+require_relative 'state'
+require_relative 'checkout_command'
+require_relative 'xref_relations'
+
+module GenerateReviewArtifact
+  module RelationsCommand
+    Refused = Commands::Refused
+    Exec = Struct.new(:exit, :timed_out, :error)
+
+    module_function
+
+    def run(arguments, github_for: ->(repo) { GitHub.new(repo) }, start: Dir.pwd)
+      force = arguments.include?('--force')
+      rest = arguments - ['--force']
+      raise ReproUsage, 'relations takes one <owner/repo/number | PR URL | number> and optionally --force' unless rest.size == 1
+
+      state = State.new(State.parse_ref(rest.first))
+      repo = CheckoutCommand.repo_of(state)
+      config = RepoConfig.new(repo, checkout: start)
+      exe = config.value('relations.exe') || raise(Refused, 'relations.exe is not set: point it at the rubydex-xref executable (config set --repo relations.exe <path>)')
+      exe = File.expand_path(exe, start)
+
+      checkout = CheckoutCommand.recorded(state)
+      raise Refused, "no checkout recorded for #{state.key}: run checkout up first" unless checkout && File.directory?(checkout['dir'].to_s)
+
+      github = github_for.call(repo)
+      number = CheckoutCommand.number_of(state)
+      pull = github.rest("pulls/#{number}")
+      head = pull.dig('head', 'sha')
+      raise Refused, "checkout of #{state.key} is at #{checkout['head_sha']} but the pull request head is #{head}: run checkout finish, then checkout up" unless checkout['head_sha'] == head
+
+      merge_base = github.rest("compare/#{pull.dig('base', 'sha')}...#{head}")['merge_base_commit']['sha']
+      changed = github.rest_all("pulls/#{number}/files").map { it['filename'] }
+      settings = settings(config, start)
+      identity = { 'head_sha' => head, 'merge_base' => merge_base, 'digest' => digest(settings) }
+      path = File.join(state.dir, 'relations.json')
+      cached = cached(path)
+      if !force && cached && cached['source'] == 'xref' && identity.all? { |key, value| cached[key] == value }
+        puts path
+        return 0
+      end
+
+      result = analyse(exe, settings, checkout['dir'])
+      if result.is_a?(String)
+        write(path, { 'version' => 1, 'source' => 'failed', 'reason' => result }.merge(identity, 'built_at' => Time.now.utc.iso8601))
+        warn result
+        return 1
+      end
+
+      folded = XrefRelations.fold(result['edges'], changed:, read: ->(file) { read_text(checkout['dir'], file) })
+      write(path, { 'version' => 1, 'source' => 'xref' }.merge(identity, 'built_at' => Time.now.utc.iso8601,
+                                                                'walk_errors' => result.dig('stats', 'walk_errors'),
+                                                                'plugins' => result.dig('stats', 'plugins'),
+                                                                'unmapped' => folded['unmapped'], 'edges' => folded['edges']))
+      puts path
+      0
+    end
+
+    def settings(config, start)
+      {
+        'exe' => File.expand_path(config.value('relations.exe'), start),
+        'ruby' => config.value('relations.ruby'),
+        'gem_path' => config.value('relations.gem_path'),
+        'plugin_paths' => Array(config.value('relations.plugin_paths')).map { File.expand_path(it, start) },
+        'plugins' => Array(config.value('relations.plugins')),
+        'rules' => Array(config.value('relations.rules')).map { File.expand_path(it, start) },
+        'timeout' => config.value('relations.timeout')
+      }
+    end
+
+    def digest(settings)
+      rules = settings['rules'].map { File.file?(it) ? Digest::SHA256.file(it).hexdigest : nil }
+      Digest::SHA256.hexdigest(JSON.generate([settings, rules]))
+    end
+
+    def analyse(exe, settings, dir)
+      return "#{exe} does not exist" unless File.file?(exe)
+
+      Dir.mktmpdir('relations') do |tmp|
+        out = File.join(tmp, 'out.json')
+        err = File.join(tmp, 'err.txt')
+        argv = [settings['ruby'], exe, '--no-plugins', *settings['plugin_paths'].flat_map { ['--plugin-path', it] },
+                *settings['plugins'].flat_map { ['--plugin', it] }, *settings['rules'].flat_map { ['--rules', it] }, dir, out]
+        result = execute(argv, env(settings), err, settings['timeout'])
+        return result.error if result.error
+        return "timed out after #{settings['timeout']} s" if result.timed_out
+        return failure_reason(err, result.exit) unless result.exit.zero?
+
+        parse(out)
+      end
+    end
+
+    def env(settings)
+      base = ENV.to_h.slice('PATH', 'HOME', 'LANG')
+      settings['gem_path'] ? base.merge('GEM_PATH' => settings['gem_path']) : base
+    end
+
+    def execute(argv, env, err, timeout)
+      pid = Process.spawn(env, *argv, unsetenv_others: true, in: File::NULL, out: File::NULL, err: [err, 'w'], pgroup: true)
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
+      loop do
+        done, status = Process.wait2(pid, Process::WNOHANG)
+        return Exec.new(status.exitstatus || 128 + status.termsig, false, nil) if done
+
+        break if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+
+        sleep 0.02
+      end
+      begin
+        Process.kill('KILL', -pid)
+      rescue Errno::ESRCH
+        nil
+      end
+      Process.wait(pid)
+      Exec.new(nil, true, nil)
+    rescue SystemCallError => e
+      Exec.new(nil, false, "could not start #{argv.first}: #{e.message}")
+    end
+
+    def failure_reason(err, code)
+      lines = File.binread(err).force_encoding('UTF-8').scrub.lines.map(&:strip).reject(&:empty?)
+      line = lines.reverse.find { it.start_with?('rubydex-xref:') } || lines.last
+      line ? "#{line[0, 200]} (exit #{code})" : "exited #{code}"
+    end
+
+    def parse(out)
+      data = JSON.parse(File.read(out))
+      data.is_a?(Hash) && data['edges'].is_a?(Array) ? data : 'output was not the expected JSON'
+    rescue JSON::ParserError, SystemCallError
+      'output was not valid JSON'
+    end
+
+    def read_text(dir, file)
+      text = File.read(File.join(dir, file))
+      text.force_encoding('UTF-8').scrub
+    rescue SystemCallError
+      nil
+    end
+
+    def cached(path)
+      data = JSON.parse(File.read(path))
+      data.is_a?(Hash) ? data : nil
+    rescue Errno::ENOENT, JSON::ParserError
+      nil
+    end
+
+    def write(path, data)
+      FileUtils.mkdir_p(File.dirname(path))
+      tmp = "#{path}.#{Process.pid}.#{rand(1_000_000)}"
+      File.write(tmp, "#{JSON.generate(data)}\n")
+      File.rename(tmp, path)
+    end
+  end
+end

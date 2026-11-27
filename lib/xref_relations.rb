@@ -1,0 +1,59 @@
+module GenerateReviewArtifact
+  module XrefRelations
+    KINDS = {
+      'call' => 'method', 'ruby.super' => 'method', 'ruby.send' => 'method', 'ruby.alias' => 'method',
+      'rails.callback' => 'method', 'rails.mailer_call' => 'method', 'rails.job' => 'method',
+      'ruby.const' => 'constant', 'vc.preview' => 'constant',
+      'rails.factory' => 'factory', 'rails.factory_model' => 'factory',
+      'rails.described_class' => 'tests',
+      'rails.association' => 'association',
+      'rails.render_partial' => 'partial',
+      'rails.action_view' => 'renders', 'rails.render_view' => 'renders', 'rails.mailer_view' => 'renders', 'rails.layout' => 'renders',
+      'vc.template' => 'template',
+      'rails.route_helper' => 'route', 'rails.route_action' => 'route',
+      'rails.i18n' => 'i18n',
+      'rails.config_key' => 'config'
+    }.freeze
+
+    module_function
+
+    def fold(edges, changed:, read:)
+      scope = changed.to_set
+      unmapped = Hash.new(0)
+      groups = {}
+      edges.each do |edge|
+        next if edge['via'] == 'guess'
+
+        kind = map_kind(edge['kind'])
+        next unmapped[edge['kind']] += 1 unless kind
+
+        from = edge['from']
+        to = edge['to']
+        next if from['path'] == to['path']
+        next unless scope.include?(from['path']) || scope.include?(to['path'])
+
+        (groups[[from['path'], to['path'], kind]] ||= []) << edge
+      end
+      texts = {}
+      folded = groups.map do |(from_path, to_path, kind), sites|
+        first = sites.min_by { [it['from']['line'].to_i, it['from']['col'].to_i] }
+        { 'from' => { 'path' => from_path, 'line' => first['from']['line'] }, 'to' => { 'path' => to_path, 'line' => first['to']['line'] },
+          'kind' => kind, 'why' => why(texts, from_path, first['from']['line'], read), 'sure' => true, 'count' => sites.size }
+      end
+      { 'edges' => folded.sort_by { [it['from']['path'], it['to']['path'], it['kind']] }, 'unmapped' => unmapped }
+    end
+
+    def map_kind(kind)
+      return 'stimulus' if kind.to_s.start_with?('stimulus.')
+
+      KINDS[kind]
+    end
+
+    def why(texts, path, line, read)
+      texts[path] = read.call(path)&.lines&.map(&:chomp) unless texts.key?(path)
+      text = line && line >= 1 ? texts[path]&.at(line - 1) : nil
+      shown = text.to_s.strip
+      shown.length > 120 ? "#{shown[0, 120]}…" : shown
+    end
+  end
+end
