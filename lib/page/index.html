@@ -1757,6 +1757,14 @@ function readOf(c) {
   const counted = countedFiles(c);
   return { seen: counted.filter(isViewed).length, total: counted.length };
 }
+function commitStatus(items, read) {
+  if (items.some((x) => !x.ask && x.state !== 'done' && !x.lock)) return 'open';
+  if (read?.total && read.seen < read.total) return 'unread';
+  return items.some((x) => x.ask) ? 'question' : 'done';
+}
+function startIndex(statuses) {
+  return statuses.indexOf('open');
+}
 function unreadCommits() {
   if (S.viewed == null) return null;
   return S.data.commits.map((c, k) => ({ i: k + 1, c, read: readOf(c) })).filter(({ read }) => read.total && read.seen < read.total);
@@ -1788,7 +1796,7 @@ function toggleViewed(file, sha) {
   else write(`viewed/${viewedId(file)}`, { path: file.path, commit: sha, at: now() }, 'set');
 }
 const listOrder = (c) => c.files.map((_, k) => k).sort((x, y) => generated(c.files[x].path) - generated(c.files[y].path));
-const countedFiles = (c) => c.files.filter((file) => !generated(file.path));
+const countedFiles = (c) => (c.files || []).filter((file) => !generated(file.path));
 const markRead = (c) => Promise.all(countedFiles(c).filter((file) => !isViewed(file)).map((file) => write(`viewed/${viewedId(file)}`, { path: file.path, commit: c.sha, at: now() }, 'set')));
 const markUnread = (c) => Promise.all(countedFiles(c).filter(isViewed).map((file) => write(`viewed/${viewedId(file)}`, null, 'delete')));
 function toggleHandled(slot) {

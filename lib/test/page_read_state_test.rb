@@ -24,6 +24,14 @@ class PageReadStateTest < Minitest::Test
 
   def file(path, patch = "@@ -1 +1 @@\n+#{path}") = { 'path' => path, 'patch' => patch }
 
+  def test_read_of_a_commit_without_files_counts_nothing
+    got = run_node(<<~JS)
+      S.viewed = {};
+      return readOf({ sha: 'c' });
+    JS
+    assert_equal({ 'seen' => 0, 'total' => 0 }, got)
+  end
+
   def test_earlier_shas_walks_back_through_every_push
     got = run_node(<<~JS)
       S.pushes = { log: { pushes: [{ changes: [{ sha: 'b', from: 'a' }] }, { changes: [{ sha: 'c', from: 'b' }, { sha: 'x', from: 'x' }, { sha: 'n' }] }] } };
