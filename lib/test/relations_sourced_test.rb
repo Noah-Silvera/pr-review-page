@@ -1,0 +1,91 @@
+require 'minitest/autorun'
+require 'tmpdir'
+require 'json'
+require_relative '../relations'
+require_relative '../state'
+
+class RelationsSourcedTest < Minitest::Test
+  Relations = GenerateReviewArtifact::Relations
+
+  HEAD = 'aaaaaaaa11111111'.freeze
+  BASE = 'bbbbbbbb22222222'.freeze
+  EDGE = { 'from' => { 'path' => 'a.rb', 'line' => 1 }, 'to' => { 'path' => 'b.rb', 'line' => 2 }, 'kind' => 'constant', 'why' => 'B', 'sure' => true, 'count' => 1 }.freeze
+
+  def data
+    { 'pr' => { 'head_sha' => HEAD, 'merge_base' => BASE },
+      'head' => { 'sha' => HEAD, 'files' => [{ 'path' => 'a.rb', 'blob' => 'k1' }, { 'path' => 'b.rb', 'blob' => 'k2' }] },
+      'blobs' => { 'k1' => "class A\nend\n", 'k2' => "class B\n  A\nend\n" } }
+  end
+
+  def cache(over = {})
+    { 'version' => 1, 'source' => 'xref', 'head_sha' => HEAD, 'merge_base' => BASE, 'built_at' => 't', 'walk_errors' => 2,
+      'plugins' => ['x'], 'unmapped' => [], 'edges' => [EDGE] }.merge(over)
+  end
+
+  def test_a_cache_for_this_head_and_merge_base_supplies_the_edges_and_the_source
+    edges, source = Relations.sourced(data, cache, nil)
+
+    assert_equal [EDGE], edges
+    assert_equal({ 'source' => 'xref', 'head_sha' => HEAD, 'built_at' => 't', 'plugins' => ['x'], 'walk_errors' => 2 }, source)
+  end
+
+  def test_a_stored_xref_source_for_the_same_head_is_kept_when_there_is_no_cache
+    previous = data.merge('relations' => [EDGE], 'relations_source' => { 'source' => 'xref', 'head_sha' => HEAD })
+    edges, source = Relations.sourced(data, nil, previous)
+
+    assert_equal [[EDGE], { 'source' => 'xref', 'head_sha' => HEAD }], [edges, source]
+  end
+
+  def test_a_stored_xref_source_for_another_head_is_not_kept
+    previous = { 'pr' => { 'head_sha' => 'other' }, 'relations' => [EDGE], 'relations_source' => { 'source' => 'xref' } }
+    _, source = Relations.sourced(data, nil, previous)
+
+    assert_equal 'regex', source['source']
+  end
+
+  def test_a_stored_regex_source_is_recomputed
+    previous = data.merge('relations' => [], 'relations_source' => { 'source' => 'regex', 'reason' => 'old' })
+    edges, source = Relations.sourced(data, nil, previous)
+
+    assert_equal 1, edges.size
+    assert_equal 'review-page relations was not run for this review', source['reason']
+  end
+
+  def test_no_cache_falls_back_to_regex_edges_and_says_relations_was_not_run
+    edges, source = Relations.sourced(data, nil, nil)
+
+    assert_equal [%w[b.rb a.rb constant]], edges.map { [it['from']['path'], it['to']['path'], it['kind']] }
+    assert_equal({ 'source' => 'regex', 'reason' => 'review-page relations was not run for this review' }, source)
+  end
+
+  def test_a_failed_cache_for_this_head_gives_its_reason
+    _, source = Relations.sourced(data, { 'source' => 'failed', 'reason' => 'timeout', 'head_sha' => HEAD }, nil)
+
+    assert_equal({ 'source' => 'regex', 'reason' => 'timeout' }, source)
+  end
+
+  def test_a_cache_for_another_head_says_which_heads
+    _, source = Relations.sourced(data, cache('head_sha' => 'cccccccc33333333'), nil)
+
+    assert_equal 'relations.json is for cccccccc, the page is at aaaaaaaa', source['reason']
+  end
+
+  def test_a_cache_for_another_merge_base_is_not_used
+    edges, source = Relations.sourced(data, cache('merge_base' => 'zzz'), nil)
+
+    assert_equal 'regex', source['source']
+    refute_equal [EDGE], edges
+    assert_equal 'relations.json is for aaaaaaaa, the page is at aaaaaaaa', source['reason']
+  end
+
+  def test_read_cache_parses_the_file_and_treats_a_missing_or_broken_file_as_no_cache
+    Dir.mktmpdir do |dir|
+      state = Struct.new(:dir).new(dir)
+      assert_nil Relations.read_cache(state)
+      File.write(File.join(dir, 'relations.json'), '{not json')
+      assert_nil Relations.read_cache(state)
+      File.write(File.join(dir, 'relations.json'), JSON.generate(cache))
+      assert_equal HEAD, Relations.read_cache(state)['head_sha']
+    end
+  end
+end

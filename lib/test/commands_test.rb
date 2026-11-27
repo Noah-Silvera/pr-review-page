@@ -350,7 +350,7 @@ class CommandsTest < Minitest::Test
     out, = capture_io { Commands.publish_page(site, KEY) }
 
     assert_equal "https://pages.fake/r/acme/shop/7/\n", out
-    assert_equal JSON.parse(live).merge('relations' => []), JSON.parse(site.pages[KEY]['review-data.json'])
+    assert_equal JSON.parse(live).merge('relations' => [], 'relations_source' => { 'source' => 'regex', 'reason' => 'review-page relations was not run for this review' }), JSON.parse(site.pages[KEY]['review-data.json'])
     assert_includes site.pages[KEY]['index.html'], '<title>PR #7 Review</title>'
     assert_empty site.writes
   end
@@ -370,7 +370,35 @@ class CommandsTest < Minitest::Test
     put = JSON.parse(site.pages[KEY]['review-data.json'])
 
     assert_equal [%w[app/models/b_thing.rb app/models/a_thing.rb constant]], put['relations'].map { [it['from']['path'], it['to']['path'], it['kind']] }
-    assert_equal stored.except('relations'), put.except('relations')
+    assert_equal stored.except('relations'), put.except('relations', 'relations_source')
+    assert_equal 'regex', put['relations_source']['source']
+  end
+
+  def test_page_only_keeps_the_stored_xref_edges_without_the_state_dir
+    source = { 'source' => 'xref', 'head_sha' => 'h1', 'built_at' => 't', 'plugins' => [], 'walk_errors' => 0 }
+    stored = META.merge('built_at' => 'live', 'relations' => ['kept'], 'relations_source' => source)
+    site = FakeSite.new
+    site.put_page(KEY, { 'index.html' => '<html>old</html>', 'review-data.json' => JSON.generate(stored) }, replace: true)
+    with_state_home { capture_io { Commands.publish_page(site, KEY) } }
+    put = JSON.parse(site.pages[KEY]['review-data.json'])
+
+    assert_equal [['kept'], source], put.values_at('relations', 'relations_source')
+  end
+
+  def test_page_only_takes_the_edges_from_a_matching_relations_file
+    edge = { 'from' => { 'path' => 'x.rb', 'line' => 1 }, 'to' => { 'path' => 'y.rb', 'line' => 1 }, 'kind' => 'constant', 'why' => 'Y', 'sure' => true, 'count' => 1 }
+    stored = { 'pr' => META['pr'].merge('merge_base' => 'm1'), 'built_at' => 'live' }
+    site = FakeSite.new
+    site.put_page(KEY, { 'index.html' => '<html>old</html>', 'review-data.json' => JSON.generate(stored) }, replace: true)
+    with_state_home do
+      state = GenerateReviewArtifact::State.new(KEY)
+      FileUtils.mkdir_p(state.dir)
+      File.write(File.join(state.dir, 'relations.json'), JSON.generate('source' => 'xref', 'head_sha' => 'h1', 'merge_base' => 'm1', 'built_at' => 't', 'plugins' => ['p'], 'walk_errors' => 1, 'edges' => [edge]))
+      capture_io { Commands.publish_page(site, KEY) }
+    end
+    put = JSON.parse(site.pages[KEY]['review-data.json'])
+
+    assert_equal [[edge], 'xref', 1], [put['relations'], put['relations_source']['source'], put['relations_source']['walk_errors']]
   end
 
   def test_page_only_refuses_without_the_live_review_data

@@ -88,7 +88,10 @@ module GenerateReviewArtifact
 
     def publish_page(site, key)
       stored = site.file(key, 'review-data.json') || raise(Refused, "no review-data.json on #{key}; publish the page first")
-      data = JSON.parse(stored).then { it.merge('relations' => Relations.edges(it)) }
+      data = JSON.parse(stored).then do |previous|
+        edges, source = Relations.sourced(previous, Relations.read_cache(State.new(key)), previous)
+        previous.merge('relations' => edges, 'relations_source' => source)
+      end
       site.put_page(key, { 'index.html' => render_page(data), 'review-data.json' => JSON.generate(data) }, replace: true)
       puts "#{site.page_base}/r/#{key}/"
     end

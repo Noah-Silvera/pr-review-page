@@ -1,5 +1,7 @@
 require 'minitest/autorun'
 require 'json'
+require 'tmpdir'
+require 'fileutils'
 require_relative '../build'
 
 class BuildTest < Minitest::Test
@@ -90,6 +92,33 @@ class BuildTest < Minitest::Test
 
     assert_equal 1, result['review_data']['relations'].size
     assert_equal [%w[app/models/b_thing.rb app/models/a_thing.rb constant], 2], [[edge['from']['path'], edge['to']['path'], edge['kind']], edge['from']['line']]
+  end
+
+  def test_the_relations_source_is_recorded_and_says_why_it_fell_back
+    Dir.mktmpdir do |home|
+      saved = ENV['XDG_STATE_HOME']
+      ENV['XDG_STATE_HOME'] = home
+      result = Build.new(doc('c1'), RelatedGitHub.new(sha: 'c1', text: FILE), terms: []).run
+
+      assert_equal({ 'source' => 'regex', 'reason' => 'review-page relations was not run for this review' }, result['review_data']['relations_source'])
+    ensure
+      saved ? ENV['XDG_STATE_HOME'] = saved : ENV.delete('XDG_STATE_HOME')
+    end
+  end
+
+  def test_a_relations_file_for_the_head_supplies_the_edges
+    Dir.mktmpdir do |home|
+      saved = ENV['XDG_STATE_HOME']
+      ENV['XDG_STATE_HOME'] = home
+      dir = GenerateReviewArtifact::State.new('acme/shop/7').dir
+      FileUtils.mkdir_p(dir)
+      File.write(File.join(dir, 'relations.json'), JSON.generate('source' => 'xref', 'head_sha' => 'c1', 'merge_base' => 'b0', 'built_at' => 't', 'plugins' => [], 'walk_errors' => 0, 'edges' => ['from-xref']))
+      result = Build.new(doc('c1'), RelatedGitHub.new(sha: 'c1', text: FILE), terms: []).run
+
+      assert_equal [['from-xref'], 'xref'], [result['review_data']['relations'], result['review_data']['relations_source']['source']]
+    ensure
+      saved ? ENV['XDG_STATE_HOME'] = saved : ENV.delete('XDG_STATE_HOME')
+    end
   end
 
   def previous

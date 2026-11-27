@@ -7,6 +7,7 @@ require_relative 'local_terms'
 require_relative 'review_app'
 require_relative 'finding_identity'
 require_relative 'relations'
+require_relative 'state'
 
 module GenerateReviewArtifact
   class Build
@@ -54,7 +55,7 @@ module GenerateReviewArtifact
           'blobs' => @blobs,
           'refs' => refs,
           'built_at' => built_at
-        }.merge(@previous ? { 'rewritten_commits' => rewritten } : {}).then { it.merge('relations' => Relations.edges(it)) },
+        }.merge(@previous ? { 'rewritten_commits' => rewritten } : {}).then { with_relations(it) },
         'docs' => {
           'review/meta' => meta_doc(pr, merge_base, commits, rewritten, built_at),
           **(findings + dropped).to_h { ["findings/#{it['id']}", it] }
@@ -63,6 +64,11 @@ module GenerateReviewArtifact
     end
 
     private
+
+    def with_relations(data)
+      edges, source = Relations.sourced(data, Relations.read_cache(State.new("#{@doc['pr']['repo']}/#{number}")), nil)
+      data.merge('relations' => edges, 'relations_source' => source)
+    end
 
     def number = @doc['pr']['number']
 

@@ -3184,7 +3184,7 @@ function pickFile(c, path) {
 function relatedRows(relations, path, commits) {
   const labels = { constant: ['Uses', 'Used by'], association: ['Association', 'Associated from'], factory: ['Builds', 'Built by'], method: ['Calls', 'Called from'],
     renders: ['Renders', 'Rendered by'], partial: ['Partial', 'Partial of'], template: ['Template', 'Component'], stimulus: ['Stimulus', 'Stimulus in'],
-    route: ['Routes to', 'Routed from'], i18n: ['Text', 'Text used by'], tests: ['Tests', 'Tested by'], import: ['Imports', 'Imported by'] };
+    route: ['Routes to', 'Routed from'], i18n: ['Text', 'Text used by'], config: ['Config', 'Config used by'], tests: ['Tests', 'Tested by'], import: ['Imports', 'Imported by'] };
   const commitOf = (p) => { let k = null; (commits || []).forEach((c, n) => { if ((c.files || []).some((f) => f.path === p)) k = n + 1; }); return k; };
   const rows = [];
   for (const e of relations || []) {
@@ -3230,6 +3230,8 @@ function openRelated(c, i, row) {
 function relatedFold(c, path, i) {
   const rows = relatedRows(S.data.relations, path, S.data.commits);
   if (!rows.length) return null;
+  const src = S.data.relations_source;
+  const note = src?.source === 'regex' ? `name matching only: ${src.reason}` : src?.source === 'xref' && src.walk_errors > 0 ? `${src.walk_errors} files only partly read` : null;
   const item = (r) => {
     const spot = r.line ? `${r.other}:${r.line}` : r.other;
     const body = [h('span', { class: 'ov-main' },
@@ -3242,7 +3244,7 @@ function relatedFold(c, path, i) {
     return h('li', {}, h('button', { ...attrs, type: 'button', onclick: () => openRelated(c, i, r) }, body, h('span', { class: 'ov-chev', 'aria-hidden': 'true' }, svgIcon('chevron', 16))));
   };
   return h('details', { class: 'card rel', open: !!S.relOpen[path], ontoggle: (e) => { S.relOpen[path] = e.target.open; } },
-    h('summary', { class: 'rel-sum' }, `Related · ${rows.length}`, ' ', h('span', { class: 'muted', style: 'font-weight: 400' }, 'in this PR')),
+    h('summary', { class: 'rel-sum' }, `Related · ${rows.length}`, note ? [' ', h('span', { class: 'muted', style: 'font-weight: 400' }, note)] : null),
     h('ul', { class: 'rel-list' }, rows.map(item)));
 }
 

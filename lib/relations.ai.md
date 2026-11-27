@@ -2,6 +2,10 @@
 
 `Relations.edges(review_data)` works out how the PR's own files relate, from the head texts already in `review-data.json` (`head.files` + `blobs`). `Build#run` stores the result as `review_data['relations']`; `Commands.publish_page` (`publish --replace --page-only`) recomputes it and puts it back, so a page-only re-render brings rule changes to existing pages. The page draws it as the Related fold (`page/page.ai.md` § Related).
 
+## Source
+
+`Relations.sourced(data, cache, previous)` picks the edges: the state dir's `relations.json` (xref, written by `relations_command.rb`) when its head and merge base match the page's; else the stored xref edges of the same head on a re-render; else regex with a stated reason. Build and `publish_page` store the choice as `review_data['relations_source']`; the Related fold shows it.
+
 ## Shape
 
 One edge per (from path, to path, kind), sorted by from, to, kind:

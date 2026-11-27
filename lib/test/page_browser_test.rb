@@ -436,10 +436,22 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_the_related_fold_says_where_the_edges_came_from_and_labels_config
+    result = run_scenario('relatedSource')
+
+    assert_equal 'Related · 2 name matching only: review-page relations was not run for this review', result['regex']
+    assert_equal 'Related · 2 3 files only partly read', result['partial']
+    assert_equal 'Related · 2', result['clean']
+    assert_equal 'Related · 2', result['none']
+    assert_equal ['DIV', 'Config app.yml'], [result['rows'][0]['tag'], result['rows'][0]['text'][/\AConfig app\.yml/]]
+    assert_equal 'BUTTON', result['rows'][1]['tag']
+    assert_empty %w[regex partial clean none].flat_map { result["#{it}Errors"] }
+  end
+
   def test_the_related_fold_lists_the_files_around_this_one_and_a_row_opens_the_other_file_at_its_line
     result = run_scenario('related')
 
-    assert_equal 'Related · 4 in this PR', result['summary']
+    assert_equal 'Related · 4', result['summary']
     assert_equal false, result['closed']
     assert_equal ['Routes to', 'Uses', 'Tested by', 'Calls'], result['rows'].map { it['text'][/\A(Routes to|Uses|Tested by|Calls)/] }
     assert_equal %w[DIV BUTTON BUTTON BUTTON], result['rows'].map { it['tag'] }

@@ -1,3 +1,5 @@
+require 'json'
+
 module GenerateReviewArtifact
   class Relations
     CONSTANT = /[A-Z][A-Za-z0-9]*(?:::[A-Z][A-Za-z0-9]*)*/
@@ -24,6 +26,30 @@ module GenerateReviewArtifact
     Definition = Struct.new(:path, :line, :full, :last)
 
     def self.edges(review_data) = new(review_data).edges
+
+    def self.sourced(data, cache, previous)
+      head = data.dig('pr', 'head_sha')
+      if cache.is_a?(Hash) && cache['source'] == 'xref' && cache['head_sha'] == head && cache['merge_base'] == data.dig('pr', 'merge_base')
+        return [cache['edges'], cache.slice('head_sha', 'built_at', 'plugins', 'walk_errors').merge('source' => 'xref')]
+      end
+      kept = previous&.dig('relations_source')
+      return [previous['relations'], kept] if kept&.dig('source') == 'xref' && previous.dig('pr', 'head_sha') == head
+
+      [edges(data), { 'source' => 'regex', 'reason' => fallback_reason(cache, head) }]
+    end
+
+    def self.fallback_reason(cache, head)
+      return 'review-page relations was not run for this review' unless cache.is_a?(Hash)
+      return cache['reason'] if cache['source'] == 'failed' && cache['head_sha'] == head
+
+      "relations.json is for #{cache['head_sha'].to_s[0, 8]}, the page is at #{head.to_s[0, 8]}"
+    end
+
+    def self.read_cache(state)
+      JSON.parse(File.read(File.join(state.dir, 'relations.json')))
+    rescue Errno::ENOENT, Errno::ENOTDIR, JSON::ParserError
+      nil
+    end
 
     def initialize(review_data)
       blobs = review_data['blobs'] || {}
