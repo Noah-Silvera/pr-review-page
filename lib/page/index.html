@@ -193,6 +193,14 @@ body.resizing { cursor: col-resize; user-select: none; }
 .side-c .cs.done { background: var(--final-ink); border-color: var(--final-ink); color: var(--final-bg); }
 .side-c .cs.ring { border-color: var(--final-ink); color: var(--final-ink); }
 .side-c .cs svg { display: block; }
+.cbar { display: none; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--fg); font: 600 14px var(--font-ui); text-align: left; cursor: pointer; }
+.cbar-t { flex: 1 1 auto; min-width: 0; }
+.cbar-dots { display: inline-flex; flex-wrap: wrap; gap: 5px; flex: none; }
+.cdot { width: 10px; height: 10px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid var(--line-strong); background: var(--surface); }
+.cdot.start { background: var(--accent); border-color: var(--accent); }
+.cdot.done { background: var(--final-ink); border-color: var(--final-ink); }
+.cdot.unread, .cdot.question { border-color: var(--final-ink); }
+@media (max-width: 1309px) { .cbar { display: flex; } }
 .side-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-weight: 400; }
 .side-changed { padding: 1px 7px; border-radius: 9px; background: var(--park-bg); color: var(--park-ink); font-size: 11.5px; font-weight: 600; }
 .side-c .tt { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-weight: 600; font-size: 13px; line-height: 1.35; min-width: 0; overflow-wrap: anywhere; }
@@ -279,15 +287,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .pr-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--fg-2); }
 .pr-legend > span { display: inline-flex; align-items: center; gap: 6px; }
 .pr-sq { flex: none; width: 10px; height: 10px; border-radius: 2px; }
-.pr-n { flex: none; width: 22px; height: 22px; box-sizing: border-box; border-radius: 50%; border: 1px solid var(--line-strong); display: inline-flex; align-items: center; justify-content: center; font: 600 12px/1 var(--font-ui); }
-.pr-n.start { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.pr-n.done { background: var(--final-ink); border-color: var(--final-ink); color: var(--final-bg); }
-.pr-done { color: var(--muted); }
-.pr-start { font-size: 12px; font-weight: 600; color: var(--accent); }
 .ychg { flex: none; padding: 1px 7px; border-radius: 9px; background: var(--park-bg); color: var(--park-ink); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
-.pr-changed { font-size: 12.5px; font-weight: 600; color: var(--you); }
-.pr-row .pr-line2 { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 8px; margin-top: 4px; }
-.pr-row.two { align-items: flex-start; }
 .ychip { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 24px; box-sizing: border-box; padding: 0 9px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .ychip.part { color: var(--you); border-color: color-mix(in srgb, var(--you) 45%, transparent); }
 .ychip.full { color: var(--on-you); background: var(--you); border-color: var(--you); }
@@ -1568,6 +1568,7 @@ const ICON = {
   up: '<path d="M3.5 10 8 5.5l4.5 4.5"/>',
   down: '<path d="M3.5 6 8 10.5 12.5 6"/>',
   chevron: '<path d="M6 4l4 4-4 4"/>',
+  menu: '<path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/>',
   back: '<path d="M10 3.5 5.5 8l4.5 4.5"/>',
   next: '<path d="M6 3.5 10.5 8 6 12.5"/>',
   close: '<path d="M4 4l8 8M12 4l-8 8"/>',
@@ -3230,23 +3231,12 @@ function reviewView() {
   const chev = () => h('span', { class: 'ov-chev', 'aria-hidden': 'true' }, svgIcon('chevron', 14));
   const noRepro = () => h('span', { class: 'pr-badge', title: INCOMPLETE_TIP }, svgIcon('warn', 12), 'No reproduction');
   const items = (i) => sideComments().get(i) || [];
-  const settled = (x) => x.state === 'done' || x.lock;
-  const startAt = S.data.commits.findIndex((c, i) => items(i).some((x) => !settled(x)));
-  const phone = panelMode() === 'phone';
-  const commitRows = S.data.commits.map((c, i) => {
-    const its = items(i);
-    const done = its.every(settled);
-    const ds = done ? [] : firstDots(i);
-    const chip = readChip(c);
-    const dots = ds.length ? h('span', { class: 'ov-dots', 'aria-hidden': 'true' }, ds.map(kindMark)) : null;
-    const line2 = phone && (dots || chip) ? h('span', { class: 'pr-line2' }, dots, chip) : null;
-    const changed = changedSinceViewed(c)?.length;
-    const since = changed ? h('span', { class: 'pr-changed' }, `${changed} ${changed === 1 ? 'file' : 'files'} changed since you read it`) : null;
-    return h('a', { class: `ov-row pr-row${line2 ? ' two' : ''}`, href: `#commit-${i + 1}` },
-      done ? h('span', { class: 'pr-n done', 'aria-label': 'All handled' }, svgIcon('check', 14)) : h('span', { class: `pr-n${i === startAt ? ' start' : ''}` }, String(i + 1)),
-      h('span', { class: 'ov-main' }, h('span', { class: `ov-t${done ? ' pr-done' : ''}` }, c.title), i === startAt ? h('span', { class: 'pr-start' }, 'Start here') : null, since, line2),
-      phone ? null : dots, phone ? null : chip, chev());
-  });
+  const statuses = S.data.commits.map((c, i) => commitStatus(items(i), readOf(c)));
+  const doneN = statuses.filter((x) => x === 'done').length, startN = startIndex(statuses);
+  const commitsBar = h('button', { class: 'cbar', type: 'button', 'aria-controls': 'side', 'aria-expanded': String(S.navOpen), title: 'Show commits and findings', onclick: openLeft },
+    svgIcon('menu', 16), h('span', { class: 'cbar-t' }, `Commits · ${doneN} of ${statuses.length} done`),
+    h('span', { class: 'cbar-dots', 'aria-hidden': 'true' }, statuses.map((x, i) => h('span', { class: `cdot ${x === 'open' ? (i === startN ? 'start' : '') : x}`.trim() }))),
+    h('span', { class: 'ov-chev', 'aria-hidden': 'true' }, svgIcon('chevron', 14)));
   const pushes = pushList();
   const checkCount = toCheckCount();
   const linkRow = (href, text) => h('a', { class: 'card ov-row pr-row pr-link', href }, h('span', { class: 'ov-main' }, h('span', { class: 'ov-t' }, text)), chev());
@@ -3283,7 +3273,7 @@ function reviewView() {
   return [pageBar(prHead()), ...banners(),
     header,
     outcome,
-    h('section', { class: 'ov' }, h('h2', { class: 'eyebrow' }, `Commits · ${S.data.commits.length}`), h('div', { class: 'card ov-list' }, commitRows)),
+    commitsBar,
     byStatus('held').length || byStatus('sent').length ? h('div', { class: 'card ov-row pr-row', id: 'pr-asks' },
       h('span', { class: 'ov-main' }, h('span', { class: 'ov-t' }, questionsLabel(byStatus('held').length, byStatus('sent').length))), sendButton(false)) : null,
     checkCount > 0 ? linkRow('#to-check', `To check · ${checkCount}`) : null,

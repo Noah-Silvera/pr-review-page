@@ -3,6 +3,16 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.43.0
+
+- The commit status moved from the PR page into the left column. Each commit row shows a green check when its
+  findings are handled and every file is read, a green ring with an eye when files are still unread, a green ring
+  with a check when everything is read but a question of yours is still to send, waiting or answered, a blue number
+  on the next commit to read and an outlined number otherwise. Under the title sit the push chip, "n files changed
+  since you read it", the finding marks and the Read pill. The bare count and the open questions line are gone.
+- The PR page no longer lists the commits. Below 1310 px, where the left column is a drawer, a Commits bar shows
+  "n of N done" with one dot per commit and opens the drawer; on a phone it is the way into the commits.
+
 ## 0.42.0
 
 - A finding you dismissed stays dismissed: when a rebuild or a round raises the same issue again (same file, same

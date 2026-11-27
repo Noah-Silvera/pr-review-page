@@ -175,8 +175,8 @@ class PageBrowserTest < Minitest::Test
     result = run_scenario('read')
 
     assert_equal({ 'chips' => 0, 'eyes' => 0 }, result['beforeDocs'])
-    { 'wide' => false, 'phone' => true }.each do |key, line2|
-      assert_equal [{ 'text' => '0/1', 'cls' => 'ychip', 'line2' => line2 }] * 2, result[key]['chips'].compact, key
+    %w[wide phone].each do |key|
+      assert_equal [{ 'text' => '0/1', 'cls' => 'ychip' }] * 2, result[key]['chips'].compact, key
       assert_match(/viewed 0 of 1 counted\z/, result[key]['files'], key)
       assert_equal ['yeye', 'yeye na'], result[key]['eyes'].map(&:first), key
       assert_match(/\ALockfile .* not counted\z/, result[key]['eyes'][1][1], key)
@@ -185,7 +185,7 @@ class PageBrowserTest < Minitest::Test
     assert_equal [%w[set app.rb c1]], result['bulkWrites']
     assert_equal 'Read', result['tile']
     assert_match(/viewed 1 of 1 counted\z/, result['files'])
-    assert_equal [{ 'text' => 'Read', 'cls' => 'ychip full', 'line2' => false }, { 'text' => '0/1', 'cls' => 'ychip', 'line2' => false }], result['chipsAfter'].compact
+    assert_equal [{ 'text' => 'Read', 'cls' => 'ychip full' }, { 'text' => '0/1', 'cls' => 'ychip' }], result['chipsAfter'].compact
     assert_equal({ 'write' => [['delete', true]], 'tile' => 'Mark read' }, result['unread'])
     assert_empty result['errors']
   end
@@ -203,11 +203,17 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
-  def test_a_commit_with_no_findings_shows_the_check_on_the_review_page
-    result = run_scenario('emptyCommitRow')
+  def test_a_narrow_overview_has_a_commits_bar_that_opens_the_panel
+    result = run_scenario('commitsBar')
 
-    assert_equal 'pr-n', result['marks'][0][0].sub(/ start\z/, '')
-    assert_equal 'pr-n done', result['marks'][1][0]
+    assert_equal 'none', result['1440']['bar']['display']
+    %w[1100 390].each do |width|
+      r = result[width]
+      assert_equal 'Commits · 0 of 2 done', r['bar']['text'], width
+      assert_equal ['cdot start', 'cdot unread'], r['bar']['dots'], width
+      assert_equal ['cs start', 'cs ring unread'], r['drawer'], width
+      assert r['visible'], width
+    end
     assert_empty result['errors']
   end
 
@@ -238,7 +244,7 @@ class PageBrowserTest < Minitest::Test
     result = run_scenario('changed')
 
     assert_equal '1 file changed since you read it', result['review']['row']
-    assert_equal({ 'row' => nil, 'list' => ['Changed since you viewed'], 'head' => 'Changed since you viewed' }, result['commit'])
+    assert_equal({ 'row' => '1 file changed since you read it', 'list' => ['Changed since you viewed'], 'head' => 'Changed since you viewed' }, result['commit'])
     refute result['panelViewed'], 'the docked panel has no Viewed box: the eye in the file list is the control'
     assert_equal({ 'row' => nil, 'list' => [], 'head' => nil, 'write' => [%w[set app.rb c1]] }, result['ticked'])
     assert_nil result['reviewTicked']['row']
