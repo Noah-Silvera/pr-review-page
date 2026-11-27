@@ -164,6 +164,15 @@ class RoundTest < Minitest::Test
     assert_equal %w[three given], %w[r2-f1 r2-f2].map { @site.doc(KEY, 'findings', it)['data']['line_text'] }
   end
 
+  def test_a_round_does_not_bring_back_a_finding_the_reviewer_dismissed
+    @site.touch(KEY, 'findings/f1', finding(id: 'f1', source: 'claude', decision: 'dropped', dropped_at: '2026-11-26T10:00:00Z', subject: 'Nil deref.'))
+    record_round(findings: [finding(line_text: 'x'), finding(id: 'r2-f2', subject: 'unused argument', line_text: 'x')])
+
+    assert_nil @site.doc(KEY, 'findings', 'r2-f1')
+    assert_equal 'unused argument', @site.doc(KEY, 'findings', 'r2-f2')['data']['subject']
+    assert_equal 1, round_doc['counts']['new_findings']
+  end
+
   def test_a_round_finding_keeps_its_impact
     record_round(findings: [finding(line_text: 'x')])
 

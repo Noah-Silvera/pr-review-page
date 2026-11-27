@@ -3,6 +3,12 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.42.0
+
+- A finding you dismissed stays dismissed: when a rebuild or a round raises the same issue again (same file, same
+  title apart from case and punctuation), it is not added back to the page. Restore on the dismissed finding
+  still works, and a finding dropped because its comment was deleted on GitHub is not treated as dismissed.
+
 ## 0.41.0
 
 - Folding the commits and findings column on a wide screen hands its freed space to the middle column and the

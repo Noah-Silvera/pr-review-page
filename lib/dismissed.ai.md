@@ -13,4 +13,4 @@ A doc is one when all hold: `source` is not `github`, `decision` is `dropped`, `
 
 ## Where it is applied
 
-`Commands.replace_ops` drops an incoming `findings` op that matches a dismissal already on the page. Nothing is reported: the reviewer dismissed it. The key ignores `line`, so a generic subject repeated on another line of the same file is suppressed too; Restore undoes a wrong match. Fuzzy repeats (same issue, other words) are not caught.
+`Commands.replace_ops` drops an incoming `findings` op that matches a dismissal already on the page, and `Round.record` drops a matching new finding before it writes the `r<N>-f<k>` docs (a round's findings normally reach the page through `publish --replace` first, so `replace_ops` is the one that decides; `record` covers a record run without the rebuild). Nothing is reported: the reviewer dismissed it. A skipped round finding leaves a gap in the `r<N>-f<k>` ids; `findings edit` on that id refuses with "no such finding". The key ignores `line`, so a generic subject repeated on another line of the same file is suppressed too; Restore undoes a wrong match. Fuzzy repeats (same issue, other words) are not caught.

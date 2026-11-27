@@ -25,7 +25,8 @@ module GenerateReviewArtifact
       review = review_data(state) || raise(Refused, "no built review for #{state.key}: run build first")
       key = Commands.key_for(review)
       verdicts, summary = verdicts_of(assess, specs)
-      new_findings = findings_of(findings, review, number)
+      dismissed = site.docs(key, 'findings').map { it['data'] }
+      new_findings = findings_of(findings, review, number).reject { Dismissed.match?(it, dismissed) }
       own_text = -> { [review['pr']['title'], *Array(review['commits']).map { it['message'] }, *review['blobs']&.values].join("\n") }
       entries = verdicts.map { |v| ["assess/r#{number}-#{v['index']} evidence", v['evidence']] }
       entries += [['summary', summary]] + Schema.leak_entries(new_findings)
