@@ -250,6 +250,49 @@ class CommandsTest < Minitest::Test
     end
   end
 
+  def dismissed_site(**overrides)
+    seeded_site(decision: 'dropped', dropped_at: '2026-11-26T10:00:00Z', subject: 'Missing nil check', **overrides)
+  end
+
+  def raised_dir(dir, *raised)
+    FileUtils.mkdir_p(File.join(dir, 'build'))
+    File.write(File.join(dir, 'build', 'index.html'), '<html>new</html>')
+    File.write(File.join(dir, 'build', 'review-data.json'), JSON.generate(META))
+    docs = raised.to_h { ["findings/#{it['id']}", it] }
+    Commands.write_docs(File.join(dir, 'build'), { 'review/meta' => META.merge('built_at' => 'new') }.merge(docs))
+  end
+
+  def test_replace_does_not_bring_back_a_finding_the_reviewer_dismissed
+    site = dismissed_site
+    Dir.mktmpdir do |dir|
+      raised_dir(dir, finding(id: 'r1-f1', subject: 'missing nil check.'), finding(id: 'r1-f2', subject: 'Unrelated problem'))
+      capture_io { Commands.publish(site, dir, github:, replace: true, sync: false) }
+
+      assert_nil site.doc(KEY, 'findings', 'r1-f1')
+      assert_equal 'Unrelated problem', site.doc(KEY, 'findings', 'r1-f2')['data']['subject']
+    end
+  end
+
+  def test_replace_brings_back_a_finding_on_another_file_with_the_dismissed_subject
+    site = dismissed_site
+    Dir.mktmpdir do |dir|
+      raised_dir(dir, finding(id: 'r1-f1', file: 'other.rb', subject: 'Missing nil check'))
+      capture_io { Commands.publish(site, dir, github:, replace: true, sync: false) }
+
+      assert_equal 'open', site.doc(KEY, 'findings', 'r1-f1')['data']['decision']
+    end
+  end
+
+  def test_replace_brings_back_a_finding_whose_dismissal_ended_with_a_comment_deleted_on_github
+    site = dismissed_site(deleted_on_github_at: '2026-11-27T09:00:00Z')
+    Dir.mktmpdir do |dir|
+      raised_dir(dir, finding(id: 'r1-f1', subject: 'Missing nil check'))
+      capture_io { Commands.publish(site, dir, github:, replace: true, sync: false) }
+
+      assert_equal 'open', site.doc(KEY, 'findings', 'r1-f1')['data']['decision']
+    end
+  end
+
   def test_page_only_swaps_the_page_code_and_keeps_the_live_data_and_docs
     site = seeded_site
     live = JSON.generate(META.merge('built_at' => 'live'))

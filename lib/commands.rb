@@ -11,6 +11,7 @@ require_relative 'registry'
 require_relative 'state'
 require_relative 'rewritten'
 require_relative 'findings_place'
+require_relative 'dismissed'
 
 module GenerateReviewArtifact
   module Commands
@@ -102,7 +103,8 @@ module GenerateReviewArtifact
       replace_meta(site, key, meta.first) if meta.any?
       repair_anchors(site, key, others, existing)
       ids = existing.map { "#{it['collection']}/#{it['id']}" }
-      others.reject { ids.include?("#{it['collection']}/#{it['id']}") }
+      findings = existing.select { it['collection'] == 'findings' }.map { it['data'] }
+      others.reject { ids.include?("#{it['collection']}/#{it['id']}") || (it['collection'] == 'findings' && Dismissed.match?(it['data'], findings)) }
     end
 
     REPAIR_FIELDS = %w[line line_text line_basis].freeze

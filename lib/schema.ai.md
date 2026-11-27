@@ -54,3 +54,7 @@ Written by `repro run --on fix` and by `ReproMoved` when a force-pushed repro no
 - `build` pins a file's text under `blobs["<sha>:<path>"]` when a GitHub comment (its `commit_id` or `original_commit_id`) or a finding sits on a rewritten commit whose `files` lack that path, e.g. an outdated comment on a commit that only changed `db/sample.sql`. It fetches the text at that commit, carries it from `--previous` without fetching, and pins nothing when the fetch fails.
 - The page's `textAt` and `Rewritten.known_text` fall back to that key; `Rewritten.prune` keeps it while its commit stays on the page. Code-link texts share the key shape (`code_links.ai.md`).
 - Pinning beats re-pointing the comment to another rewritten commit with the same line: it stays on the commit GitHub names, at the cost of one more text per file and comment commit.
+
+## Dismissed findings
+
+A dismissal is a `findings` doc with `decision: 'dropped'` and `dropped_at`, not from GitHub, and no `deleted_on_github_at`; `dismissed.ai.md` has the rule that keeps one from coming back.
