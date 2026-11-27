@@ -10,6 +10,12 @@ updating; entries without one need nothing from you.
   controllers, routes, translation keys, specs and factories, in both directions. A row opens the other file at
   the line. Method matches are marked with a "?", because they match by name only. Pages get it on their next
   build or `publish --replace --page-only`.
+- `review-page relations <key>` runs the rubydex-xref analyser on the review's checkout, and the Related fold then
+  lists files anywhere in the repository that relate to the PR's files, worked out from the code rather than by
+  name. `/framework-review-page:review` runs it after `checkout up` when it is set up. Without it, or when it failed
+  or is for an older head, the fold falls back to name matching among the PR's files and says why.
+- Action needed: to use the analyser, set `relations.exe` and its other `relations.*` keys for the repository
+  (`review-page config show --repo owner/name` lists them).
 
 ## 0.46.0
 

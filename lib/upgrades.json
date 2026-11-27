@@ -23,5 +23,10 @@
     "version": "0.6.39",
     "keys": ["auto_update"],
     "note": "keeps Claude Code's auto-update on for the marketplace this plugin was installed from, so new versions arrive by themselves at the next session. yes turns it on now and re-applies it at each session start; the default, unset, leaves it alone."
+  },
+  {
+    "version": "0.47.0",
+    "keys": ["relations.exe", "relations.ruby", "relations.gem_path", "relations.plugin_paths", "relations.plugins", "relations.rules", "relations.timeout"],
+    "note": "where the rubydex-xref analyser is and how to run it, so the Related fold on a review page lists files across the whole repository, worked out from the code, instead of matching names among the PR's own files. Unset, review-page relations refuses and the fold uses name matching."
   }
 ]

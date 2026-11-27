@@ -1,19 +1,60 @@
-# relations.rb
+# relations.rb, relations_command.rb, xref_relations.rb
 
-`Relations.edges(review_data)` works out how the PR's own files relate, from the head texts already in `review-data.json` (`head.files` + `blobs`). `Build#run` stores the result as `review_data['relations']`; `Commands.publish_page` (`publish --replace --page-only`) recomputes it and puts it back, so a page-only re-render brings rule changes to existing pages. The page draws it as the Related fold (`page/page.ai.md` § Related).
+The Related fold (`page/page.ai.md` § Related) lists, for each PR file, the files it relates to. The edges come from one of two sources:
+
+- **xref**: `review-page relations <key>` (`relations_command.rb`) runs the rubydex-xref analyser on the review's checkout and writes `relations.json` in the state dir. `xref_relations.rb` folds the analyser's edges into the page's shape.
+- **regex**: `Relations.edges(review_data)` (`relations.rb`), from the head texts already in `review-data.json` (`head.files` + `blobs`). PR-local only. It is the fallback whenever no xref edges fit.
+
+`Build#run` stores the chosen edges as `review_data['relations']` and the choice as `review_data['relations_source']`; `Commands.publish_page` (`publish --replace --page-only`) does the same again, so a page-only re-render brings rule changes and a newer `relations.json` to existing pages.
+
+## relations command
+
+- **Refuses** (exit 1) without `relations.exe`, without a recorded checkout (`checkout up` first), or when the checkout's head is not the pull request's head now.
+- **Scope**: the analyser reads the whole repository at the head; an edge is kept when its from or to file is one of the PR's files (`pulls/<n>/files`). Edges inside one file are dropped.
+- **Cache key**: head sha, merge base, and a digest of the settings (`relations.*`, paths expanded) plus each rules file's SHA256. A second run with the same key prints the path and runs nothing; `--force` runs anyway. The analyser's own code and plugin files are not in the digest: after updating them, run with `--force`.
+- **Environment**: the analyser runs with only `PATH`, `HOME`, `LANG` and `relations.gem_path` as `GEM_PATH`; `RUBYOPT`, `RUBYLIB`, `GEM_HOME` and the rest of yours never reach it. A timeout (`relations.timeout`, default 120 s) kills its whole process group.
+- **Failure**: a missing exe, a timeout, a non-zero exit or output that is not JSON writes `{source: "failed", reason}` with the same key and exits 1. The reason is the last stderr line starting with `rubydex-xref:`, else the last non-empty one, plus the exit status. A failure is never a cache hit.
+- About 45 s on a large Rails app.
+
+## Kind mapping (xref)
+
+| Analyser kind | Fold kind |
+|---|---|
+| `call`, `ruby.super`, `ruby.send`, `ruby.alias`, `rails.callback`, `rails.mailer_call`, `rails.job` | method |
+| `ruby.const`, `vc.preview` | constant |
+| `rails.factory`, `rails.factory_model` | factory |
+| `rails.described_class` | tests |
+| `rails.association` | association |
+| `rails.render_partial` | partial |
+| `rails.action_view`, `rails.render_view`, `rails.mailer_view`, `rails.layout` | renders |
+| `vc.template` | template |
+| `stimulus.*` | stimulus |
+| `rails.route_helper`, `rails.route_action` | route |
+| `rails.i18n` | i18n |
+| `rails.config_key` | config |
+
+- **Guess edges (`via: guess`) are left out** (Noah, 2026-11-27): too many were wrong to show. They stay in the analyser's output; showing them again is layer 3.5 of the relations plan.
+- A kind not in the table is counted in `relations.json`'s `unmapped` and left out, so a new analyser kind shows up there before it shows on a page.
+- One row per (from, to, kind): the first site by line and column gives the lines and `why` (that from line, stripped, cut at 120 characters); `count` is the number of sites. Every xref row has `sure: true`.
 
 ## Source
 
-`Relations.sourced(data, cache, previous)` picks the edges: the state dir's `relations.json` (xref, written by `relations_command.rb`) when its head and merge base match the page's; else the stored xref edges of the same head on a re-render; else regex with a stated reason. Build and `publish_page` store the choice as `review_data['relations_source']`; the Related fold shows it.
+`Relations.sourced(data, cache, previous)` picks, in order:
+
+1. `relations.json` with `source: "xref"` whose head and merge base match the page's;
+2. on a re-render, the stored xref edges when the stored page is at the same head;
+3. regex, with a reason the fold shows: `review-page relations was not run for this review` (no file), the failed run's own reason (a failure at this head), or `relations.json is for <sha>, the page is at <sha>`.
+
+`relations_source` keeps `head_sha`, `built_at`, `plugins` and `walk_errors` for xref, `reason` for regex.
 
 ## Shape
 
 One edge per (from path, to path, kind), sorted by from, to, kind:
-`{ from: {path, line}, to: {path, line}, kind, why, sure, count }`. Lines are head lines. `why` is the first matching from line, stripped, cut at 120 characters; `count` is how many from lines matched. Whole-file kinds (`renders`, `template`, `tests`) have no from line and a short reason as `why`. Edges with no `scope` are PR-local; a repo-wide layer adds `scope` and `at`.
+`{ from: {path, line}, to: {path, line}, kind, why, sure, count }`. Lines are head lines. `why` is the first matching from line, stripped, cut at 120 characters; `count` is how many from lines matched. Whole-file kinds (`renders`, `template`, `tests`) have no from line and a short reason as `why`. Regex edges join two PR files; xref edges may reach a file outside the PR, which the fold shows as a row that opens nothing.
 
-## Rules that look like bugs but are not
+## Regex rules that look like bugs but are not
 
-- **Regex, not a parser, on purpose.** Layer 1 of the relations work; which analyser a repo-wide layer uses is decided by the static-analysis lab. Nothing is loaded, evaluated or run.
+- **Regex, not a parser, on purpose.** It is the fallback that needs nothing installed. Nothing is loaded, evaluated or run.
 - **A name defined in more than one PR file links nothing.** `module Spree` reopened in five files is a namespace, not a target; a method name defined twice (a `def`, an association, `scope`, `attr_*`, `delegate`) is ambiguous. Unique or nothing, like code links.
 - **`constant` and `method` scan code only.** String contents and comments are blanked first, and in ERB only the Ruby inside `<% %>` is read, so `it 'requires an FAQ heading'` is not a use of `FAQ`. The convention kinds (`association`, `factory`, `partial`, `stimulus`, `route`, `i18n`) read the raw line because their target is in a string or symbol.
 - **`method` edges are guesses** (`sure: false`): Ruby cannot say which class a receiver is. A method name needs an `_` or a trailing `?`/`!` and five characters. Local assignments, block parameters, hash keys and symbols are not calls.
@@ -24,8 +65,9 @@ One edge per (from path, to path, kind), sorted by from, to, kind:
 - **YAML block scalars and merge keys are not keys.** Lines under a `|`/`>` value are text, and `<<:` registers nothing. `@ivar` and `@@cvar` are not method calls.
 - **Ambiguous conventions link nothing.** A route resource matching two controllers or a spec path matching two files gives no edge.
 
-## Known gaps (layer 1 shortcuts)
+## Known gaps
 
 - Computed at the head only: on an older commit's file the from line may differ from what is on screen (S2).
 - No `%w[]`, heredoc or regex literal awareness; multi-line ERB tags are read line by line.
-- Deface overrides, gem classes and anything outside the PR are not related (later layers).
+- Regex: deface overrides, gem classes and anything outside the PR are not related.
+- xref: lines are head lines too, and a long file can list hundreds of rows (a factory file on one PR: 326); how the fold shows long lists waits on a mock round.
