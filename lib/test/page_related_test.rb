@@ -7,8 +7,8 @@ class PageRelatedTest < Minitest::Test
   COMMITS = [{ 'sha' => 'a', 'files' => [{ 'path' => 'app/a.rb' }, { 'path' => 'app/b.rb' }] },
              { 'sha' => 'b', 'files' => [{ 'path' => 'app/b.rb' }, { 'path' => 'app/c.rb' }] }].freeze
 
-  def edge(from, to, kind, sure: true, count: 1, from_line: 1, to_line: 2, why: 'w')
-    { 'from' => { 'path' => from, 'line' => from_line }, 'to' => { 'path' => to, 'line' => to_line }, 'kind' => kind, 'why' => why, 'sure' => sure, 'count' => count }
+  def edge(from, to, kind, sure: true, count: 1, from_line: 1, to_line: 2, why: 'w', basis: nil)
+    { 'from' => { 'path' => from, 'line' => from_line }, 'to' => { 'path' => to, 'line' => to_line }, 'kind' => kind, 'why' => why, 'sure' => sure, 'count' => count, 'basis' => basis }.compact
   end
 
   def rows(relations, path, commits = COMMITS)
@@ -22,7 +22,7 @@ class PageRelatedTest < Minitest::Test
 
   def test_an_outgoing_edge_opens_the_target_line_and_an_incoming_one_the_source_line
     out = rows([edge('app/a.rb', 'app/b.rb', 'constant', from_line: 3, to_line: 9, count: 2, why: 'Order')], 'app/a.rb')
-    assert_equal [{ 'dir' => 'out', 'other' => 'app/b.rb', 'line' => 9, 'label' => 'Uses', 'why' => 'Order', 'fromLine' => 3, 'sure' => true, 'count' => 2, 'commit' => 2 }], out
+    assert_equal [{ 'dir' => 'out', 'other' => 'app/b.rb', 'line' => 9, 'label' => 'Uses', 'why' => 'Order', 'fromLine' => 3, 'sure' => true, 'basis' => nil, 'count' => 2, 'commit' => 2, 'inPr' => true }], out
     inc = rows([edge('app/a.rb', 'app/b.rb', 'constant', from_line: 3, to_line: 9)], 'app/b.rb')
     assert_equal ['in', 'app/a.rb', 3, 'Used by', 9, 1], inc.first.values_at('dir', 'other', 'line', 'label', 'fromLine', 'commit')
   end
@@ -53,6 +53,13 @@ class PageRelatedTest < Minitest::Test
     assert_equal 1, rows([edge('app/b.rb', 'app/a.rb', 'method')], 'app/b.rb').first['commit']
     assert_equal 2, rows([edge('app/a.rb', 'app/c.rb', 'method')], 'app/a.rb').first['commit']
     assert_nil rows([edge('app/a.rb', 'app/elsewhere.rb', 'method')], 'app/a.rb').first['commit']
+  end
+
+  def test_a_possible_row_carries_its_basis_and_a_row_outside_the_pr_is_not_in_pr
+    out = rows([edge('app/a.rb', 'app/z.rb', 'method', sure: false, basis: 'guess'), edge('app/a.rb', 'app/b.rb', 'method', sure: false, basis: 'runtime'),
+                edge('app/a.rb', 'app/c.rb', 'method', basis: 'guess'), edge('app/a.rb', 'app/q.rb', 'method', sure: false)], 'app/a.rb')
+    assert_equal [['app/c.rb', true, nil, true], ['app/b.rb', false, 'runtime', true], ['app/q.rb', false, nil, false], ['app/z.rb', false, 'guess', false]],
+                 out.map { [it['other'], it['sure'], it['basis'], it['inPr']] }
   end
 
   def test_missing_relations_and_unrelated_files_give_nothing

@@ -20,6 +20,7 @@
   --dismiss-bg: #EEF0F3; --dismiss-ink: #475061; --park-bg: #FFF4E5; --park-ink: #B45309; --ask-bg: #F1EAFE; --ask-ink: #6D28D9;
   --write-bg: #EAF0FF; --write-ink: #2357D9; --final-bg: #E8F6EC; --final-ink: #15803D; --block-bg: #FDECEC; --block-ink: #B42318;
   --you: #0E7490; --you-soft: #E0F2F6; --on-you: #FFFFFF;
+  --amber-ink: #8A4300; --amber-soft: #FFF8EC; --amber-line: #D9962F;
   --who-l: 28%; --font-ui: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-code: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
 }
@@ -35,6 +36,7 @@
   --dismiss-bg: #232831; --dismiss-ink: #B6BDCB; --park-bg: #33240F; --park-ink: #F0A65C; --ask-bg: #2A2142; --ask-ink: #B79CFF;
   --write-bg: #1A2742; --write-ink: #6E9BFF; --final-bg: #15301F; --final-ink: #5CC98A; --block-bg: #3A1A1A; --block-ink: #F08A80;
   --you: #4FC3D9; --you-soft: #11303A; --on-you: #0F1115;
+  --amber-ink: #F0A65C; --amber-soft: #2A2012; --amber-line: #8A5A22;
   color-scheme: dark;
 } }
 :root[data-theme="dark"] {
@@ -49,6 +51,7 @@
   --dismiss-bg: #232831; --dismiss-ink: #B6BDCB; --park-bg: #33240F; --park-ink: #F0A65C; --ask-bg: #2A2142; --ask-ink: #B79CFF;
   --write-bg: #1A2742; --write-ink: #6E9BFF; --final-bg: #15301F; --final-ink: #5CC98A; --block-bg: #3A1A1A; --block-ink: #F08A80;
   --you: #4FC3D9; --you-soft: #11303A; --on-you: #0F1115;
+  --amber-ink: #F0A65C; --amber-soft: #2A2012; --amber-line: #8A5A22;
   color-scheme: dark;
 }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
@@ -272,15 +275,32 @@ body.resizing { cursor: col-resize; user-select: none; }
 .ov-chev { flex: none; display: inline-flex; color: var(--muted); }
 .ov-dots { flex: none; display: inline-flex; gap: 4px; }
 .ov-n { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.rel-sum { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; box-sizing: border-box; }
 .rel-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
-.rel-list li + li > .ov-row { border-top: 1px solid var(--line); }
-.rel-row { min-height: 44px; }
-.rel-row .pathcut { flex: none; font-size: 12px; font-weight: 400; }
+.rel-list li + li { border-top: 1px solid var(--line); }
+.rel-row { min-height: 44px; padding: 8px 14px; }
+.rel-row .pathv { flex: 0 0 auto; font-size: 12px; }
+.rel-row .pv-name { font-weight: 400; }
 .rel-row.plain { cursor: default; }
 .rel-row.plain:hover { background: none; }
-.rel-top { display: flex; gap: 8px; align-items: baseline; font-size: 12px; color: var(--muted); }
-.rel-top .rel-label { font-weight: 600; color: var(--fg); }
+.rel-top { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: 12px; color: var(--muted); }
+.rel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 12px 16px 4px; }
+.rel-group { padding-top: 12px; }
+.rel-group > .eyebrow { padding: 0 16px 6px; }
+.rel-sep { padding: 6px 16px; border-top: 1px dashed var(--amber-line); font-size: 11px; font-weight: 600; font-variant: all-small-caps; letter-spacing: .06em; color: var(--amber-ink); }
+.rel-li.maybe { border-left: 3px dashed var(--amber-line); background: var(--amber-soft); }
+.rel-line { display: flex; align-items: center; gap: 8px; padding-right: 12px; }
+.rel-line > .rel-row { flex: 1 1 0; min-width: 0; }
+.rel-tag { flex: none; min-height: 32px; padding: 0 10px; border: 1px dashed var(--amber-line); border-radius: 999px; background: transparent; font: 600 12px var(--font-ui); color: var(--amber-ink); cursor: pointer; }
+.rel-tag[aria-expanded="true"] { background: var(--amber-line); color: var(--surface); }
+.rel-detail { margin: 0; padding: 0 16px 10px 14px; font-size: 12px; color: var(--fg-2); }
+.rel-pill { display: inline-block; padding: 0 6px; border: 1px dashed var(--amber-line); border-radius: 999px; background: var(--amber-soft); font: 600 11px/16px var(--font-ui); color: var(--amber-ink); }
+.rel-in { padding: 0 6px; font-size: 11px; font-weight: 500; line-height: 16px; }
+.rel-back { display: inline-block; margin: 12px 16px 0; padding: 5px 12px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); font-size: 13px; font-weight: 600; text-decoration: none; }
+.rel-note { margin: 12px 16px 0; padding: 10px 12px; border: 1px dashed var(--amber-line); border-radius: 8px; background: var(--amber-soft); color: var(--amber-ink); font-size: 13px; }
+.cp-name { padding: 0 12px; border-bottom: 1px solid var(--line); }
+.cp-name .pathv { flex: 0 1 auto; }
+.fp-tabs { border: 0; border-bottom: 1px solid var(--line); padding-left: 0; }
+.ptab .rel-pill { margin-left: -2px; }
 .rel-why { font-size: 12px; color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ov-add { color: var(--ok); } .ov-del { color: var(--del); }
 .ov-read { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; background: var(--ask-bg); color: var(--fg); border: 1px solid color-mix(in srgb, var(--ask-ink) 22%, transparent); }
@@ -625,7 +645,7 @@ const S = {
   data: null, meta: null, findings: {}, gh: {}, snapshot: null, submit: null,
   db: null, user: null, canEdit: false, threads: {}, rounds: {}, assess: {}, ghReply: {},
   sel: null, navOpen: false, leftFolded: false, rightFolded: false, rtab: 'diff', msgOpen: false, ruledOpen: false, detailsOpen: false,
-  diffOpen: {}, diffView: {}, relOpen: {}, focusLine: null, composing: null, composeOpening: '', composeTyped: false, composeView: 'edit', replyView: {}, composeShut: null, composeFor: null, cfile: {}, fileQuery: {}, widths: {}, flash: '', errors: [],
+  diffOpen: {}, diffView: {}, ftab: 'file', relAll: false, relWhy: {}, relBack: null, focusLine: null, composing: null, composeOpening: '', composeTyped: false, composeView: 'edit', replyView: {}, composeShut: null, composeFor: null, cfile: {}, fileQuery: {}, widths: {}, flash: '', errors: [],
   repro: {}, place: {}, reproOpen: false, handledOpen: null, walk: {}, walkOpen: {}, check: {}, rowOpen: {}, prefill: {},
   pushes: {}, pcommit: {}, hideMain: true, tab: null, askOpen: {}, askList: {}, askDraft: {},
 };
@@ -1678,6 +1698,7 @@ const ICON = {
   nit: '<circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="1.2" fill="currentColor" stroke="none"/>',
   question: '<circle cx="8" cy="8" r="6.2"/><path d="M6.3 6.3a1.8 1.8 0 1 1 2.5 1.7c-.5.2-.8.6-.8 1.1v.3M8 11.4v.1"/>',
   box: '<rect x="1.8" y="2.5" width="12.4" height="3.3" rx=".6"/><path d="M2.8 5.8v7.7h10.4V5.8M6.5 8.8h3"/>',
+  link: '<path d="M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2-2a2.6 2.6 0 0 0-3.7-3.7l-.6.6"/><path d="M9.2 6.8a2.6 2.6 0 0 0-3.7 0l-2 2a2.6 2.6 0 0 0 3.7 3.7l.6-.6"/>',
   bot: '<rect x="2.5" y="5" width="11" height="8.5" rx="2"/><path d="M8 5V2.5M6 8.8v1M10 8.8v1"/>',
 };
 const ICON_LABEL = { finalized: 'finalized', review: 'in your review', single: 'on its own', parked: 'parked', dropped: 'dropped', resolved: 'resolved', reply: 'new reply' };
@@ -3042,13 +3063,18 @@ function commitView(i, sha, range, file = null) {
     const d = fileDiff({ key, commit: c.sha, path: open.path, items: cardItems.get(open.path) || [], thisId: null, threads: threadsOn.get(open.path) || new Map() });
     const ord = listOrder(c), next = c.files[ord[ord.indexOf(c.files.indexOf(open)) + 1]];
     const dock = mode === 'dock';
+    const tabs = relOn(sha);
+    const tab = S.ftab === 'related' ? 'related' : 'file';
+    const head = h('h2', { class: 'cp-h', id: 'c-panel-h', tabindex: '-1' }, svgIcon(generated(open.path) ? 'box' : 'file', 14), pathView(open.path), h('span', { class: 'pill' }, open.status));
     return h(dock ? 'div' : 'section', { class: `rpanel${dock ? '' : ' inl'}`, id: 'c-panel' },
       h('div', { class: 'ptabs' },
-        h('h2', { class: 'cp-h', id: 'c-panel-h', tabindex: '-1' }, svgIcon(generated(open.path) ? 'box' : 'file', 14),
-          pathView(open.path), h('span', { class: 'pill' }, open.status)),
+        tabs ? relTabs(open.path) : head,
         dock ? h('button', { class: 'icbtn pfold', type: 'button', title: 'Fold the panel', 'aria-label': 'Fold the side panel', onclick: () => foldRight(true) }, svgIcon('next', 16)) : null),
-      h('div', { class: 'rpbody', role: 'region', 'aria-labelledby': 'c-panel-h', tabindex: '0', 'data-keep-scroll': key },
-        sha ? null : relatedFold(c, open.path, i),
+      h('div', { class: 'rpbody', ...(tabs ? { role: 'tabpanel', id: 'ftab-panel', 'aria-labelledby': `ftab-${tab}` } : { role: 'region', 'aria-labelledby': 'c-panel-h' }), tabindex: '0', 'data-keep-scroll': tabs ? `${key}-${tab}` : key },
+        tabs && tab === 'file' ? relBackChip(c, i, open.path) : null,
+        tabs ? h('div', { class: 'cp-name' }, head) : null,
+        tabs && tab === 'related' ? relatedPane(c, open.path, i) : [
+        tabs ? relNote(i, open.path) : null,
         h('section', { class: 'card code-card' },
           h('div', { class: 'code-head' },
             h('div', { class: 'row', style: 'gap: 4px 14px; font-size: 13px' }, d.head,
@@ -3060,7 +3086,7 @@ function commitView(i, sha, range, file = null) {
           (outdated.get(open.path) || []).map(outdatedCard),
           d.body),
         S.canEdit ? h('p', { class: 'muted cp-note' }, 'Click a line number to comment on it or ask Claude; shift-click another to cover a range.') : null,
-        next ? h('button', { class: 'btn cp-next', type: 'button', id: 'c-next', onclick: () => pickFile(c, next.path) }, `Next file: ${next.path.split('/').pop()}`) : null));
+        next ? h('button', { class: 'btn cp-next', type: 'button', id: 'c-next', onclick: () => pickFile(c, next.path) }, `Next file: ${next.path.split('/').pop()}`) : null]));
   };
   const n = S.data.commits.length;
   const label = sha ? `Rewritten commit ${short(c.sha)}` : `Commit ${i} of ${n}`;
@@ -3150,10 +3176,14 @@ function fileView(c, k, base, where, { cardItems, threadsOn, outdated, onFile, c
   const ord = listOrder(c), at = ord.indexOf(k), prevK = ord[at - 1], nextK = ord[at + 1], next = c.files[nextK];
   const m = onFile.get(file.path)?.length || 0;
   const name = (x) => x.path.split('/').pop();
+  const tabs = !!relIndex && relOn(false), related = S.ftab === 'related';
   return [pageBar({ title: name(file), sub: `File ${at + 1} of ${c.files.length} · ${where} · ${m} ${m === 1 ? 'finding' : 'findings'}`, back: { href: base, label: 'the commit' }, nav: 'Files in this commit', icons: 'lr',
     prev: { href: prevK != null ? `${base}/file-${prevK + 1}` : null, label: 'Previous file' }, next: { href: next ? `${base}/file-${nextK + 1}` : null, label: 'Next file' } }), ...banners(),
+    tabs && !related ? relBackChip(c, relIndex, file.path) : null,
     h('h1', { class: 'fp-h1', title: file.path }, name(file)),
-    relIndex ? relatedFold(c, file.path, relIndex) : null,
+    tabs ? h('div', { class: 'ptabs fp-tabs' }, relTabs(file.path)) : null,
+    tabs && related ? h('div', { id: 'ftab-panel', role: 'tabpanel', 'aria-labelledby': 'ftab-related' }, h('div', { class: 'card' }, relatedPane(c, file.path, relIndex))) : [
+    tabs ? relNote(relIndex, file.path) : null,
     h('section', { class: `card code-card${S.wrap ? ' wrap-lines' : ''}` },
       h('div', { class: 'code-head', style: viewed ? 'border-bottom: 0' : null },
         pathView(file.path, { folderOnly: true, class: 'fp-dir' }),
@@ -3164,14 +3194,15 @@ function fileView(c, k, base, where, { cardItems, threadsOn, outdated, onFile, c
           changedHere.has(file.path) ? changedTag(true) : null,
           wrapToggle())),
       (outdated.get(file.path) || []).map(outdatedCard),
-      d.body),
+      d.body)],
     next ? h('a', { class: 'btn', href: `${base}/file-${nextK + 1}` }, `Next file: ${name(next)}`) : h('a', { class: 'btn', href: base }, 'Back to the commit')];
 }
 
 function commitFileDefault(c, onFile) {
   return (c.files.find((x) => onFile.has(x.path)) || c.files[0])?.path ?? null;
 }
-function pickFile(c, path) {
+function pickFile(c, path, keepBack) {
+  if (!keepBack) S.relBack = null;
   S.cfile[c.sha] = path;
   S.navOpen = false;
   S.sel = null;
@@ -3194,7 +3225,8 @@ function relatedRows(relations, path, commits) {
     for (const dir of [out ? 'out' : null, inc && !(out && e.from.path === e.to.path) ? 'in' : null].filter(Boolean)) {
       const o = dir === 'out';
       const other = o ? e.to : e.from, mine = o ? e.from : e.to;
-      rows.push({ dir, other: other.path, line: other.line ?? null, label: pair[o ? 0 : 1], why: e.why, fromLine: mine.line ?? null, sure: e.sure !== false, count: e.count, commit: commitOf(other.path) });
+      const sure = e.sure !== false, commit = commitOf(other.path);
+      rows.push({ dir, other: other.path, line: other.line ?? null, label: pair[o ? 0 : 1], why: e.why, fromLine: mine.line ?? null, sure, basis: sure ? null : e.basis ?? null, count: e.count, commit, inPr: commit != null });
     }
   }
   const order = (r) => [r.sure ? 0 : 1, r.dir === 'out' ? 0 : 1];
@@ -3206,7 +3238,23 @@ function focusLineNow(id) {
   el.focus({ preventScroll: true });
   el.scrollIntoView({ block: 'center' });
 }
-function openRelated(c, i, row) {
+const REL_TAG = { guess: 'guess', regex: 'text search', runtime: 'runtime' };
+const REL_WHY = { guess: 'Same method name, receiver type unknown, so this may be another class’s method.', regex: 'Found by a text search for the name; the analyser has no link here.', runtime: 'The name is built at runtime; this is one of the values it can take.' };
+const relWhy = (basis) => REL_WHY[basis] || 'The analyser could not verify this link.';
+const relOn = (sha) => !sha && S.data.relations_source?.source === 'xref';
+function visitFile(c, i, commit, path, keepBack) {
+  const target = S.data.commits[commit - 1];
+  if (panelMode() === 'phone') {
+    const href = fileHref(target.sha, path);
+    if (location.hash === href) render(); else location.hash = href;
+  } else if (commit === i) {
+    pickFile(c, path, keepBack);
+  } else {
+    S.cfile[target.sha] = path;
+    location.hash = `#commit-${commit}`;
+  }
+}
+function openRelated(c, i, path, row) {
   const target = S.data.commits[row.commit - 1];
   const key = `c${target.sha}-${row.other}`;
   S.focusLine = null;
@@ -3216,36 +3264,73 @@ function openRelated(c, i, row) {
     S.focusLine = `ln-${key}-${row.line}`;
   }
   const focus = S.focusLine;
-  if (panelMode() === 'phone') {
-    const href = fileHref(target.sha, row.other);
-    if (location.hash === href) render(); else location.hash = href;
-  } else if (row.commit === i) {
-    pickFile(c, row.other);
-    focusLineNow(focus);
-  } else {
-    S.cfile[target.sha] = row.other;
-    location.hash = `#commit-${row.commit}`;
-  }
+  const name = (p) => p.split('/').pop();
+  const out = row.dir === 'out';
+  S.ftab = 'file';
+  S.relBack = { commit: i, path, name: name(path), to: { commit: row.commit, path: row.other },
+    note: row.sure ? null : { detail: relWhy(row.basis), from: name(out ? path : row.other), line: out ? row.fromLine : row.line, why: row.why } };
+  visitFile(c, i, row.commit, row.other, true);
+  if (panelMode() !== 'phone' && row.commit === i) focusLineNow(focus);
 }
-function relatedFold(c, path, i) {
-  const rows = relatedRows(S.data.relations, path, S.data.commits);
-  if (!rows.length) return null;
+function relBackChip(c, i, path) {
+  const b = S.relBack;
+  if (!b || S.ftab !== 'file' || b.to.commit !== i || b.to.path !== path) return null;
+  const sha = S.data.commits[b.commit - 1].sha;
+  const go = (e) => { e.preventDefault(); S.relBack = null; S.ftab = 'related'; visitFile(S.data.commits[b.commit - 1], i, b.commit, b.path); };
+  return h('a', { class: 'rel-back', id: 'rel-back', href: panelMode() === 'phone' ? fileHref(sha, b.path) : `#commit-${b.commit}`, onclick: go }, `← Back to Related of ${b.name}`);
+}
+function relNote(i, path) {
+  const b = S.relBack;
+  if (!b?.note || S.ftab !== 'file' || b.to.commit !== i || b.to.path !== path) return null;
+  return h('p', { class: 'rel-note', id: 'rel-note' }, `Possible link, not verified: ${b.note.detail} From ${b.note.from}${b.note.line ? `:${b.note.line}` : ''}: ${b.note.why}`);
+}
+function relTabs(path) {
+  const rows = relatedRows(S.data.relations, path, S.data.commits).filter((r) => r.inPr);
+  const sure = rows.filter((r) => r.sure).length, maybe = rows.length - sure;
+  const tab = S.ftab === 'related' ? 'related' : 'file';
+  const pick = (key) => { S.ftab = key; saveLocal(FTAB_KEY, key); render(); document.getElementById(`ftab-${key}`)?.focus(); };
+  const keys = (e) => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) { e.preventDefault(); pick(e.key === 'Home' || e.key === 'ArrowLeft' ? 'file' : 'related'); } };
+  const btn = (key, icon, label, ...extra) => h('button', { class: 'ptab', type: 'button', role: 'tab', id: `ftab-${key}`, 'aria-selected': String(tab === key), 'aria-controls': 'ftab-panel',
+    tabindex: tab === key ? '0' : '-1', onclick: () => pick(key), onkeydown: keys }, svgIcon(icon, 14), label, ...extra);
+  const count = [h('span', { class: 'rel-n' }, String(sure)), maybe ? h('span', { class: 'rel-pill', title: `${maybe} possible, not verified`, 'aria-label': `${maybe} possible, not verified` }, `+${maybe}`) : null];
+  return h('div', { class: 'ptablist', role: 'tablist', 'aria-label': 'File view' }, btn('file', 'file', 'File'), btn('related', 'link', 'Related ', count));
+}
+function relatedPane(c, path, i) {
+  const all = relatedRows(S.data.relations, path, S.data.commits);
+  const rows = S.relAll ? all : all.filter((r) => r.inPr);
   const src = S.data.relations_source;
-  const note = src?.source === 'regex' ? `name matching only: ${src.reason}` : src?.source === 'xref' && src.walk_errors > 0 ? `${src.walk_errors} files only partly read` : null;
+  const scope = (all2, v) => h('button', { type: 'button', 'aria-pressed': String(S.relAll === v), onclick: () => { S.relAll = v; render(); } },
+    `${v ? 'All' : 'This PR'} · ${all2.filter((r) => r.sure && (v || r.inPr)).length}`);
+  const groups = new Map();
+  for (const r of rows) {
+    if (!groups.has(r.label)) groups.set(r.label, { sure: [], maybe: [] });
+    groups.get(r.label)[r.sure ? 'sure' : 'maybe'].push(r);
+  }
   const item = (r) => {
     const spot = r.line ? `${r.other}:${r.line}` : r.other;
-    const body = [h('span', { class: 'ov-main' },
-      h('span', { class: 'rel-top' }, h('span', { class: 'rel-label' }, r.label), r.sure ? null : h('span', { 'aria-label': 'matched by name only' }, '?'),
-        r.count > 1 ? h('span', {}, `×${r.count}`) : null, r.commit != null && r.commit !== i ? h('span', {}, `commit ${r.commit}`) : null),
-      pathView(r.other, { line: r.line, title: spot }),
+    const rk = `${r.dir}|${r.label}|${r.other}|${r.line}`;
+    const id = `relw-${rk.replace(/[^\w-]/g, '_')}`;
+    const top = [r.count > 1 ? h('span', {}, `×${r.count}`) : null, r.commit != null && r.commit !== i ? h('span', {}, `commit ${r.commit}`) : null,
+      S.relAll && r.inPr ? h('span', { class: 'pill rel-in' }, 'in this PR') : null].filter(Boolean);
+    const body = [h('span', { class: 'ov-main' }, top.length ? h('span', { class: 'rel-top' }, top) : null, pathView(r.other, { line: r.line, title: spot }),
       r.why ? h('span', { class: 'rel-why mono' }, r.why) : null)];
-    const attrs = { class: 'ov-row rel-row', title: r.sure ? null : 'Matched by name only' };
-    if (r.commit == null) return h('li', {}, h('div', { ...attrs, class: 'ov-row rel-row plain' }, body));
-    return h('li', {}, h('button', { ...attrs, type: 'button', onclick: () => openRelated(c, i, r) }, body, h('span', { class: 'ov-chev', 'aria-hidden': 'true' }, svgIcon('chevron', 16))));
+    const open = r.inPr ? h('button', { class: 'ov-row rel-row', type: 'button', onclick: () => openRelated(c, i, path, r) }, body, h('span', { class: 'ov-chev', 'aria-hidden': 'true' }, svgIcon('chevron', 16)))
+      : h('div', { class: 'ov-row rel-row plain' }, body);
+    if (r.sure) return h('li', {}, open);
+    const shown = !!S.relWhy[rk];
+    const tag = h('button', { class: 'rel-tag', type: 'button', 'aria-expanded': String(shown), 'aria-controls': id,
+      onclick: () => { S.relWhy[rk] = !S.relWhy[rk]; render(); }}, REL_TAG[r.basis] || 'possible');
+    return h('li', { class: 'rel-li maybe' }, h('div', { class: 'rel-line' }, open, tag), shown ? h('p', { class: 'rel-detail', id }, relWhy(r.basis)) : null);
   };
-  return h('details', { class: 'card rel', open: !!S.relOpen[path], ontoggle: (e) => { S.relOpen[path] = e.target.open; } },
-    h('summary', { class: 'rel-sum' }, `Related · ${rows.length}`, note ? [' ', h('span', { class: 'muted', style: 'font-weight: 400' }, note)] : null),
-    h('ul', { class: 'rel-list' }, rows.map(item)));
+  const group = ([label, g]) => h('section', { class: 'rel-group' },
+    h('h3', { class: 'eyebrow' }, g.sure.length ? `${label} · ${g.sure.length}` : `${label} · possible only`),
+    g.sure.length ? h('ul', { class: 'rel-list' }, g.sure.map(item)) : null,
+    g.maybe.length ? [h('div', { class: 'rel-sep' }, `Possible · ${g.maybe.length} · not verified`), h('ul', { class: 'rel-list' }, g.maybe.map(item))] : null);
+  return h('div', { class: 'rel-pane' },
+    h('div', { class: 'rel-head' }, h('div', { class: 'tabs', role: 'group', 'aria-label': 'Which files' }, scope(all, false), scope(all, true)),
+      src.walk_errors > 0 ? h('span', { class: 'muted', style: 'font-size: 12px' }, `${src.walk_errors} files only partly read`) : null),
+    !all.length ? h('p', { class: 'muted pad', style: 'margin: 0' }, 'Nothing the analyser found relates to this file.')
+      : !rows.length ? h('p', { class: 'muted pad', style: 'margin: 0' }, 'No related file is in this PR. Pick All to see the rest.') : [...groups].map(group));
 }
 
 const droppedList = (items) => h('ul', { style: 'margin: 12px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px' },
@@ -3740,6 +3825,7 @@ function changesView(text) {
 
 const LEFT_FOLDED_KEY = 'review-page:left-folded';
 const WRAP_KEY = 'review-page:wrap';
+const FTAB_KEY = 'review-page:file-tab';
 const wrapToggle = () => h('label', { style: 'display: flex; gap: 6px; align-items: center; min-height: 32px' },
   h('input', { type: 'checkbox', checked: !!S.wrap, onchange: (e) => { S.wrap = e.target.checked; saveLocal(WRAP_KEY, S.wrap ? '1' : '0'); render(); } }), 'Wrap long lines');
 const WIDTHS_KEY = 'review-page:widths';
@@ -3966,6 +4052,7 @@ async function boot() {
   document.title = `#${S.data.pr.number} review`;
   try { S.leftFolded = localStorage.getItem(LEFT_FOLDED_KEY) === '1'; } catch { S.leftFolded = false; }
   try { S.wrap = localStorage.getItem(WRAP_KEY) === '1'; } catch { S.wrap = false; }
+  try { S.ftab = localStorage.getItem(FTAB_KEY) === 'related' ? 'related' : 'file'; } catch { S.ftab = 'file'; }
   try { S.rightFolded = localStorage.getItem(RIGHT_FOLDED_KEY) === '1'; } catch { S.rightFolded = false; }
   try { const w = JSON.parse(localStorage.getItem(WIDTHS_KEY) || '{}'); S.widths = { l: +w.l || undefined, r: +w.r || undefined }; } catch { S.widths = {}; }
   render();

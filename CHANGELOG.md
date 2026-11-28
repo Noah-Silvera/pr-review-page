@@ -3,6 +3,18 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.48.0
+
+- Related is now a tab beside File in the file panel, and on a phone under the file name. The tab you used last
+  opens next time. It counts the related files in this PR that the analyser verified, plus a dashed "+n" for
+  possible ones. The list is grouped by kind, This PR by default with All one tap away.
+- Possible relations show under each group's "Possible · n · not verified" line, tagged guess (same method name,
+  receiver type unknown), text search (a name match the analyser has no link for) or runtime (a name built at
+  runtime); tap the tag for the reason. Opening a related file gives a back chip to the list, and a possible
+  row's file says why the link is only possible.
+- A page with no analyser output for its head has no Related tab; regex matches no longer show on their own.
+  Action needed: run `review-page relations <key> --force` once on reviews analysed before this version.
+
 ## 0.47.0
 
 - Every file on a commit page lists the PR's files it relates to, in a "Related" fold above the code: the

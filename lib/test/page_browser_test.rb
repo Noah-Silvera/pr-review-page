@@ -436,36 +436,65 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
-  def test_the_related_fold_says_where_the_edges_came_from_and_labels_config
+  def test_the_related_tab_shows_only_when_the_analyser_ran_and_says_what_it_found
     result = run_scenario('relatedSource')
 
-    assert_equal 'Related · 2 name matching only: review-page relations was not run for this review', result['regex']
-    assert_equal 'Related · 2 3 files only partly read', result['partial']
-    assert_equal 'Related · 2', result['clean']
-    assert_equal 'Related · 2', result['none']
-    assert_equal ['DIV', 'Config app.yml'], [result['rows'][0]['tag'], result['rows'][0]['text'][/\AConfig app\.yml/]]
-    assert_equal 'BUTTON', result['rows'][1]['tag']
-    assert_empty %w[regex partial clean none].flat_map { result["#{it}Errors"] }
+    assert_nil result['regex']
+    assert_nil result['none']
+    refute result['regexBar'] || result['noneBar'] || result['regexFold'] || result['noneFold'], 'a tab bar or fold shows without the analyser'
+    assert_equal 'Related 1', result['clean']
+    assert_equal 'Related 1', result['partial']
+    assert_match(/3 files only partly read/, result['partialPane'])
+    refute_match(/partly read/, result['cleanPane'])
+    assert_equal 'Related 0', result['empty']
+    assert_match(/Nothing the analyser found relates to this file\./, result['emptyPane'])
+    assert_equal ['DIV', 'BUTTON'], result['rows'].map { it['tag'] }
+    assert_match(/app\.yml/, result['rows'][0]['text'])
+    assert_empty %w[regex partial clean none empty].flat_map { result["#{it}Errors"] }
   end
 
-  def test_the_related_fold_lists_the_files_around_this_one_and_a_row_opens_the_other_file_at_its_line
+  def test_the_related_tab_lists_files_by_kind_with_possible_rows_apart_and_a_row_opens_the_file_with_a_way_back
     result = run_scenario('related')
 
-    assert_equal 'Related · 4', result['summary']
-    assert_equal false, result['closed']
-    assert_equal ['Routes to', 'Uses', 'Tested by', 'Calls'], result['rows'].map { it['text'][/\A(Routes to|Uses|Tested by|Calls)/] }
-    assert_equal %w[DIV BUTTON BUTTON BUTTON], result['rows'].map { it['tag'] }
-    assert_match(/\AUses ×2 commit 2 log.rb:3 lib\/ a very long/, result['rows'][1]['text'])
-    assert_equal 'Matched by name only', result['rows'].last['title']
-    assert_match(/\ACalls \? Gemfile.lock:2 charge\z/, result['rows'].last['text'])
+    assert_equal ['File', 'Related 2 +1'], result['tabs']
+    assert result['nameInBody'], 'the file name is not in the panel body'
+    assert_equal '1 possible, not verified', result['pillLabel']
+    assert_equal %w[ftab-file], result['fileTab']
+    assert_equal 'related', result['stored']
+    assert_equal %w[ftab-related], result['relatedTab']
+    assert_equal ['This PR · 2:true', 'All · 3:false'], result['scope']
+    assert_equal '2 files only partly read', result['partial']
+    assert_equal ['Uses · 1', 'Tested by · 1', 'Calls · possible only'], result['heads']
+    assert_equal ['Possible · 1 · not verified'], result['sep']
+    assert_equal %w[BUTTON BUTTON BUTTON], result['rows'].map { it['tag'] }
+    assert_match(/\A×2 commit 2 log.rb:3 lib\/ a very long/, result['rows'][0]['text'])
+    assert_match(/\AGemfile.lock:2 charge\z/, result['rows'].last['text'])
     assert result['rows'].all? { it['tall'] }, 'a related row is shorter than 44px'
-    assert_equal({ 'panel' => 'Gemfile.lock', 'focused' => 'ln-cc1-Gemfile.lock-2', 'hash' => '#commit-1', 'open' => false }, result['sameCommit'])
-    assert_equal({ 'panel' => 'lib/log.rb', 'focused' => 'ln-cc2-lib/log.rb-3', 'hash' => '#commit-2' }, result['otherCommit'])
-    refute result['rewritten'], 'a rewritten commit page shows the fold'
-    assert_equal ['fp-h1', 'card code-card'], result['phoneBetween']
-    assert_equal 4, result['phoneRows'].size
+    assert_equal 'dashed', result['maybeStyle']
+    assert_equal 'guess', result['tagText']
+    assert_nil result['detailBefore']
+    assert_equal 'true', result['expanded']
+    assert_equal 'Same method name, receiver type unknown, so this may be another class’s method.', result['detail']
+    assert_nil result['detailAfter']
+    assert_equal ['This PR · 2:false', 'All · 3:true'], result['allScope']
+    assert_equal ['Routes to · 1', 'Uses · 1', 'Tested by · 1', 'Calls · possible only'], result['allHeads']
+    assert_equal 3, result['chips']
+    assert_equal %w[DIV BUTTON BUTTON BUTTON], result['allRows'].map { it['tag'] }
+    assert_equal({ 'panel' => 'Gemfile.lock', 'tab' => %w[ftab-file], 'stored' => 'related', 'back' => '← Back to Related of app.rb', 'backBeforeName' => true,
+                   'note' => 'Possible link, not verified: Same method name, receiver type unknown, so this may be another class’s method. From app.rb:3: charge' }, result['sameCommit'])
+    assert_equal({ 'tab' => %w[ftab-related], 'panel' => 'app.rb', 'chip' => false }, result['backed'])
+    refute result['noChipAfterBack']
+    assert_equal %w[ftab-related], result['reloaded']
+    assert_equal({ 'panel' => 'lib/log.rb', 'hash' => '#commit-2', 'tab' => %w[ftab-file], 'back' => '← Back to Related of app.rb', 'note' => nil }, result['otherCommit'])
+    assert_equal({ 'panel' => 'app.rb', 'tab' => %w[ftab-related] }, result['otherBacked'])
+    refute result['pickedByHand'], 'the back chip stays after a file is picked by hand'
+    refute result['rewritten'], 'a rewritten commit page shows the tabs'
+    assert_equal 'fp-h1', result['phoneBetween'][0]
+    assert_equal 3, result['phoneRows'].size
     assert_operator result['phoneWidth'][0], :<=, result['phoneWidth'][1]
-    assert_equal({ 'hash' => '#commit-2/file-1', 'focused' => 'ln-cc2-lib/log.rb-3', 'title' => 'lib/log.rb' }, result['phoneRoute'])
+    assert_equal({ 'hash' => '#commit-2/file-1', 'focused' => 'ln-cc2-lib/log.rb-3', 'title' => 'lib/log.rb', 'back' => '← Back to Related of app.rb', 'tab' => %w[ftab-file] }, result['phoneRoute'])
+    assert_equal({ 'hash' => '#commit-1/file-1', 'tab' => %w[ftab-related], 'title' => 'app.rb' }, result['phoneBack'])
+    assert_operator result['phoneWidthOpen'][0], :<=, result['phoneWidthOpen'][1]
     assert_empty result['errors']
   end
 
