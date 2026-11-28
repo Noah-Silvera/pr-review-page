@@ -11,6 +11,8 @@ class RelationsSourcedTest < Minitest::Test
   BASE = 'bbbbbbbb22222222'.freeze
   EDGE = { 'from' => { 'path' => 'a.rb', 'line' => 1 }, 'to' => { 'path' => 'b.rb', 'line' => 2 }, 'kind' => 'constant', 'why' => 'B', 'sure' => true, 'count' => 1 }.freeze
 
+  REGEX_PAIR = { 'from' => { 'path' => 'b.rb', 'line' => 2 }, 'to' => { 'path' => 'a.rb', 'line' => 1 }, 'kind' => 'constant', 'why' => 'A', 'sure' => false, 'basis' => 'guess', 'count' => 1 }.freeze
+
   def data
     { 'pr' => { 'head_sha' => HEAD, 'merge_base' => BASE },
       'head' => { 'sha' => HEAD, 'files' => [{ 'path' => 'a.rb', 'blob' => 'k1' }, { 'path' => 'b.rb', 'blob' => 'k2' }] },
@@ -18,15 +20,29 @@ class RelationsSourcedTest < Minitest::Test
   end
 
   def cache(over = {})
-    { 'version' => 1, 'source' => 'xref', 'head_sha' => HEAD, 'merge_base' => BASE, 'built_at' => 't', 'walk_errors' => 2,
+    { 'version' => 2, 'source' => 'xref', 'head_sha' => HEAD, 'merge_base' => BASE, 'built_at' => 't', 'walk_errors' => 2,
       'plugins' => ['x'], 'unmapped' => [], 'edges' => [EDGE] }.merge(over)
   end
 
   def test_a_cache_for_this_head_and_merge_base_supplies_the_edges_and_the_source
-    edges, source = Relations.sourced(data, cache, nil)
+    edges, source = Relations.sourced(data, cache('edges' => [EDGE, REGEX_PAIR]), nil)
 
-    assert_equal [EDGE], edges
+    assert_equal [EDGE, REGEX_PAIR], edges
     assert_equal({ 'source' => 'xref', 'head_sha' => HEAD, 'built_at' => 't', 'plugins' => ['x'], 'walk_errors' => 2 }, source)
+  end
+
+  def test_regex_only_rows_are_merged_as_possible_with_a_regex_basis
+    edges, = Relations.sourced(data, cache, nil)
+
+    assert_equal [EDGE['from']['path'], 'b.rb'], edges.map { it['from']['path'] }
+    assert_equal EDGE, edges.first
+    assert_equal [%w[b.rb a.rb constant], false, 'regex'], [[edges.last['from']['path'], edges.last['to']['path'], edges.last['kind']], edges.last['sure'], edges.last['basis']]
+  end
+
+  def test_a_regex_row_for_a_pair_and_kind_the_cache_has_is_dropped
+    edges, = Relations.sourced(data, cache('edges' => [REGEX_PAIR.merge('sure' => true)]), nil)
+
+    assert_equal [REGEX_PAIR.merge('sure' => true)], edges
   end
 
   def test_a_stored_xref_source_for_the_same_head_is_kept_when_there_is_no_cache
@@ -38,44 +54,45 @@ class RelationsSourcedTest < Minitest::Test
 
   def test_a_stored_xref_source_for_another_head_is_not_kept
     previous = { 'pr' => { 'head_sha' => 'other' }, 'relations' => [EDGE], 'relations_source' => { 'source' => 'xref' } }
-    _, source = Relations.sourced(data, nil, previous)
+    edges, source = Relations.sourced(data, nil, previous)
 
-    assert_equal 'regex', source['source']
+    assert_equal [[], 'none'], [edges, source['source']]
   end
 
-  def test_a_stored_regex_source_is_recomputed
+  def test_a_stored_regex_source_is_not_regenerated
     previous = data.merge('relations' => [], 'relations_source' => { 'source' => 'regex', 'reason' => 'old' })
     edges, source = Relations.sourced(data, nil, previous)
 
-    assert_equal 1, edges.size
+    assert_empty edges
     assert_equal 'review-page relations was not run for this review', source['reason']
   end
 
-  def test_no_cache_falls_back_to_regex_edges_and_says_relations_was_not_run
-    edges, source = Relations.sourced(data, nil, nil)
-
-    assert_equal [%w[b.rb a.rb constant]], edges.map { [it['from']['path'], it['to']['path'], it['kind']] }
-    assert_equal({ 'source' => 'regex', 'reason' => 'review-page relations was not run for this review' }, source)
+  def test_no_cache_gives_no_relations_and_says_relations_was_not_run
+    assert_equal [[], { 'source' => 'none', 'reason' => 'review-page relations was not run for this review' }], Relations.sourced(data, nil, nil)
   end
 
   def test_a_failed_cache_for_this_head_gives_its_reason
-    _, source = Relations.sourced(data, { 'source' => 'failed', 'reason' => 'timeout', 'head_sha' => HEAD }, nil)
-
-    assert_equal({ 'source' => 'regex', 'reason' => 'timeout' }, source)
+    assert_equal [[], { 'source' => 'none', 'reason' => 'timeout' }],
+                 Relations.sourced(data, { 'version' => 2, 'source' => 'failed', 'reason' => 'timeout', 'head_sha' => HEAD }, nil)
   end
 
   def test_a_cache_for_another_head_says_which_heads
-    _, source = Relations.sourced(data, cache('head_sha' => 'cccccccc33333333'), nil)
+    edges, source = Relations.sourced(data, cache('head_sha' => 'cccccccc33333333'), nil)
 
-    assert_equal 'relations.json is for cccccccc, the page is at aaaaaaaa', source['reason']
+    assert_empty edges
+    assert_equal({ 'source' => 'none', 'reason' => 'relations.json is for cccccccc, the page is at aaaaaaaa' }, source)
   end
 
   def test_a_cache_for_another_merge_base_is_not_used
     edges, source = Relations.sourced(data, cache('merge_base' => 'zzz'), nil)
 
-    assert_equal 'regex', source['source']
-    refute_equal [EDGE], edges
-    assert_equal 'relations.json is for aaaaaaaa, the page is at aaaaaaaa', source['reason']
+    assert_equal [[], 'none', 'relations.json is for aaaaaaaa, the page is at aaaaaaaa'], [edges, source['source'], source['reason']]
+  end
+
+  def test_a_version_1_cache_is_not_used
+    edges, source = Relations.sourced(data, cache('version' => 1), nil)
+
+    assert_equal [[], 'none', 'relations.json was written by an older review-page: run relations again with --force'], [edges, source['source'], source['reason']]
   end
 
   def test_read_cache_parses_the_file_and_treats_a_missing_or_broken_file_as_no_cache

@@ -22,8 +22,6 @@ module GenerateReviewArtifact
       unmapped = Hash.new(0)
       groups = {}
       edges.each do |edge|
-        next if edge['via'] == 'guess'
-
         kind = map_kind(edge['kind'])
         next unmapped[edge['kind']] += 1 unless kind
 
@@ -36,12 +34,18 @@ module GenerateReviewArtifact
       end
       texts = {}
       folded = groups.map do |(from_path, to_path, kind), sites|
-        first = sites.min_by { [it['from']['line'].to_i, it['from']['col'].to_i] }
-        { 'from' => { 'path' => from_path, 'line' => first['from']['line'] }, 'to' => { 'path' => to_path, 'line' => first['to']['line'] },
-          'kind' => kind, 'why' => why(texts, from_path, first['from']['line'], read), 'sure' => true, 'count' => sites.size }
+        verified = sites.select { verified?(it) }
+        shown = verified.empty? ? sites : verified
+        first = shown.min_by { [it['from']['line'].to_i, it['from']['col'].to_i] }
+        row = { 'from' => { 'path' => from_path, 'line' => first['from']['line'] }, 'to' => { 'path' => to_path, 'line' => first['to']['line'] },
+                'kind' => kind, 'why' => why(texts, from_path, first['from']['line'], read), 'sure' => !verified.empty?, 'count' => shown.size }
+        row['basis'] = sites.any? { it['via'] == 'runtime' } ? 'runtime' : 'guess' if verified.empty?
+        row
       end
       { 'edges' => folded.sort_by { [it['from']['path'], it['to']['path'], it['kind']] }, 'unmapped' => unmapped }
     end
+
+    def verified?(edge) = [nil, 'index', 'convention'].include?(edge['via'])
 
     def map_kind(kind)
       return 'stimulus' if kind.to_s.start_with?('stimulus.')

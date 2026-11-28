@@ -119,7 +119,7 @@ class RelationsCommandTest < Minitest::Test
 
     assert_equal 0, code
     assert_equal "#{File.join(@state.dir, 'relations.json')}\n", out
-    assert_equal [1, 'xref', @head, 'mb1', 2, %w[rails], { 'strange' => 1 }], data.values_at('version', 'source', 'head_sha', 'merge_base', 'walk_errors', 'plugins', 'unmapped')
+    assert_equal [2, 'xref', @head, 'mb1', 2, %w[rails], { 'strange' => 1 }], data.values_at('version', 'source', 'head_sha', 'merge_base', 'walk_errors', 'plugins', 'unmapped')
     assert_match(/\A[0-9a-f]{64}\z/, data['digest'])
     assert_match(/\A\d{4}-\d\d-\d\dT.*Z\z/, data['built_at'])
     assert_equal [{ 'from' => { 'path' => 'app/a.rb', 'line' => 1 }, 'to' => { 'path' => 'app/b.rb', 'line' => 4 }, 'kind' => 'method', 'why' => 'first line', 'sure' => true, 'count' => 2 }], data['edges']
@@ -135,6 +135,17 @@ class RelationsCommandTest < Minitest::Test
     assert_equal 0, code
     assert_equal "#{File.join(@state.dir, 'relations.json')}\n", out
     assert_equal 1, runs
+  end
+
+  def test_a_version_1_cache_with_a_matching_key_is_not_a_hit
+    configure(exe: @ok, ruby: RbConfig.ruby)
+    relate
+    path = File.join(@state.dir, 'relations.json')
+    File.write(path, JSON.generate(cache.merge('version' => 1)))
+    relate
+
+    assert_equal 2, runs
+    assert_equal 2, cache['version']
   end
 
   def test_force_runs_again

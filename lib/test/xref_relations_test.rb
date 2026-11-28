@@ -11,11 +11,40 @@ class XrefRelationsTest < Minitest::Test
 
   def fold(edges, changed: ['a.rb'], files: {}) = Fold.fold(edges, changed:, read: ->(path) { files[path] })
 
-  def test_guesses_are_dropped_and_not_counted
+  def test_a_guess_only_group_is_possible_with_a_guess_basis
     result = fold([edge('a.rb', 'b.rb', via: 'guess')])
 
-    assert_empty result['edges']
+    assert_equal [false, 'guess', 1], result['edges'].first.values_at('sure', 'basis', 'count')
     assert_empty result['unmapped']
+  end
+
+  def test_a_runtime_site_makes_the_basis_runtime
+    result = fold([edge('a.rb', 'b.rb', via: 'guess', line: 1), edge('a.rb', 'b.rb', via: 'runtime', line: 2)])
+
+    assert_equal [false, 'runtime', 2], result['edges'].first.values_at('sure', 'basis', 'count')
+  end
+
+  def test_a_runtime_only_group_is_possible
+    assert_equal [false, 'runtime'], fold([edge('a.rb', 'b.rb', via: 'runtime')])['edges'].first.values_at('sure', 'basis')
+  end
+
+  def test_a_group_with_a_verified_site_is_sure_and_shows_only_verified_sites
+    result = fold([edge('a.rb', 'b.rb', via: 'guess', line: 1), edge('a.rb', 'b.rb', via: 'convention', line: 4, to_line: 8), edge('a.rb', 'b.rb', via: 'index', line: 6)],
+                  files: { 'a.rb' => "guessed
+
+
+conv
+
+idx
+" })
+    row = result['edges'].first
+
+    assert_equal [true, 4, 8, 'conv', 2], [row['sure'], row['from']['line'], row['to']['line'], row['why'], row['count']]
+    refute row.key?('basis')
+  end
+
+  def test_an_edge_without_via_is_verified
+    refute fold([edge('a.rb', 'b.rb', via: nil)])['edges'].first.key?('basis')
   end
 
   def test_kinds_map_to_page_kinds

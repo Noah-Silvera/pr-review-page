@@ -86,38 +86,48 @@ class BuildTest < Minitest::Test
     def file_for(name, sha) = { 'filename' => name, 'status' => 'added', 'patch' => '@@', 'sha' => sha }
   end
 
-  def test_related_files_are_recorded_as_relations
-    result = Build.new(doc('c1'), RelatedGitHub.new(sha: 'c1', text: FILE), terms: []).run
-    edge = result['review_data']['relations'].first
-
-    assert_equal 1, result['review_data']['relations'].size
-    assert_equal [%w[app/models/b_thing.rb app/models/a_thing.rb constant], 2], [[edge['from']['path'], edge['to']['path'], edge['kind']], edge['from']['line']]
+  def with_relations_cache(edges)
+    Dir.mktmpdir do |home|
+      saved = ENV['XDG_STATE_HOME']
+      ENV['XDG_STATE_HOME'] = home
+      dir = GenerateReviewArtifact::State.new('acme/shop/7').dir
+      FileUtils.mkdir_p(dir)
+      File.write(File.join(dir, 'relations.json'), JSON.generate('version' => 2, 'source' => 'xref', 'head_sha' => 'c1', 'merge_base' => 'b0', 'built_at' => 't', 'plugins' => [], 'walk_errors' => 0, 'edges' => edges))
+      yield
+    ensure
+      saved ? ENV['XDG_STATE_HOME'] = saved : ENV.delete('XDG_STATE_HOME')
+    end
   end
 
-  def test_the_relations_source_is_recorded_and_says_why_it_fell_back
+  def test_regex_related_files_are_recorded_as_possible_relations_beside_the_cache
+    with_relations_cache([]) do
+      result = Build.new(doc('c1'), RelatedGitHub.new(sha: 'c1', text: FILE), terms: []).run
+      edge = result['review_data']['relations'].first
+
+      assert_equal 1, result['review_data']['relations'].size
+      assert_equal [%w[app/models/b_thing.rb app/models/a_thing.rb constant], 2, false, 'regex'], [[edge['from']['path'], edge['to']['path'], edge['kind']], edge['from']['line'], edge['sure'], edge['basis']]
+    end
+  end
+
+  def test_the_relations_source_is_recorded_and_says_why_there_are_no_relations
     Dir.mktmpdir do |home|
       saved = ENV['XDG_STATE_HOME']
       ENV['XDG_STATE_HOME'] = home
       result = Build.new(doc('c1'), RelatedGitHub.new(sha: 'c1', text: FILE), terms: []).run
 
-      assert_equal({ 'source' => 'regex', 'reason' => 'review-page relations was not run for this review' }, result['review_data']['relations_source'])
+      assert_equal({ 'source' => 'none', 'reason' => 'review-page relations was not run for this review' }, result['review_data']['relations_source'])
+      assert_empty result['review_data']['relations']
     ensure
       saved ? ENV['XDG_STATE_HOME'] = saved : ENV.delete('XDG_STATE_HOME')
     end
   end
 
   def test_a_relations_file_for_the_head_supplies_the_edges
-    Dir.mktmpdir do |home|
-      saved = ENV['XDG_STATE_HOME']
-      ENV['XDG_STATE_HOME'] = home
-      dir = GenerateReviewArtifact::State.new('acme/shop/7').dir
-      FileUtils.mkdir_p(dir)
-      File.write(File.join(dir, 'relations.json'), JSON.generate('source' => 'xref', 'head_sha' => 'c1', 'merge_base' => 'b0', 'built_at' => 't', 'plugins' => [], 'walk_errors' => 0, 'edges' => ['from-xref']))
+    edge = { 'from' => { 'path' => 'x.rb', 'line' => 1 }, 'to' => { 'path' => 'y.rb', 'line' => 1 }, 'kind' => 'constant', 'why' => 'Y', 'sure' => true, 'count' => 1 }
+    with_relations_cache([edge]) do
       result = Build.new(doc('c1'), RelatedGitHub.new(sha: 'c1', text: FILE), terms: []).run
 
-      assert_equal [['from-xref'], 'xref'], [result['review_data']['relations'], result['review_data']['relations_source']['source']]
-    ensure
-      saved ? ENV['XDG_STATE_HOME'] = saved : ENV.delete('XDG_STATE_HOME')
+      assert_equal [edge, 'xref'], [result['review_data']['relations'].find { it['from']['path'] == 'x.rb' }, result['review_data']['relations_source']['source']]
     end
   end
 

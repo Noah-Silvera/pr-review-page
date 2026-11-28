@@ -29,17 +29,24 @@ module GenerateReviewArtifact
 
     def self.sourced(data, cache, previous)
       head = data.dig('pr', 'head_sha')
-      if cache.is_a?(Hash) && cache['source'] == 'xref' && cache['head_sha'] == head && cache['merge_base'] == data.dig('pr', 'merge_base')
-        return [cache['edges'], cache.slice('head_sha', 'built_at', 'plugins', 'walk_errors').merge('source' => 'xref')]
+      if cache.is_a?(Hash) && cache['version'] == 2 && cache['source'] == 'xref' && cache['head_sha'] == head && cache['merge_base'] == data.dig('pr', 'merge_base')
+        return [with_regex(cache['edges'], data), cache.slice('head_sha', 'built_at', 'plugins', 'walk_errors').merge('source' => 'xref')]
       end
       kept = previous&.dig('relations_source')
       return [previous['relations'], kept] if kept&.dig('source') == 'xref' && previous.dig('pr', 'head_sha') == head
 
-      [edges(data), { 'source' => 'regex', 'reason' => fallback_reason(cache, head) }]
+      [[], { 'source' => 'none', 'reason' => fallback_reason(cache, head) }]
+    end
+
+    def self.with_regex(cached, data)
+      known = cached.to_set { [it['from']['path'], it['to']['path'], it['kind']] }
+      extra = edges(data).reject { known.include?([it['from']['path'], it['to']['path'], it['kind']]) }.map { it.merge('sure' => false, 'basis' => 'regex') }
+      (cached + extra).sort_by { [it['from']['path'], it['to']['path'], it['kind']] }
     end
 
     def self.fallback_reason(cache, head)
       return 'review-page relations was not run for this review' unless cache.is_a?(Hash)
+      return 'relations.json was written by an older review-page: run relations again with --force' unless cache['version'] == 2
       return cache['reason'] if cache['source'] == 'failed' && cache['head_sha'] == head
 
       "relations.json is for #{cache['head_sha'].to_s[0, 8]}, the page is at #{head.to_s[0, 8]}"

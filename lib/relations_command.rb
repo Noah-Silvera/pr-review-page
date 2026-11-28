@@ -42,20 +42,20 @@ module GenerateReviewArtifact
       identity = { 'head_sha' => head, 'merge_base' => merge_base, 'digest' => digest(settings) }
       path = File.join(state.dir, 'relations.json')
       cached = cached(path)
-      if !force && cached && cached['source'] == 'xref' && identity.all? { |key, value| cached[key] == value }
+      if !force && cached && cached['version'] == 2 && cached['source'] == 'xref' && identity.all? { |key, value| cached[key] == value }
         puts path
         return 0
       end
 
       result = analyse(exe, settings, checkout['dir'])
       if result.is_a?(String)
-        write(path, { 'version' => 1, 'source' => 'failed', 'reason' => result }.merge(identity, 'built_at' => Time.now.utc.iso8601))
+        write(path, { 'version' => 2, 'source' => 'failed', 'reason' => result }.merge(identity, 'built_at' => Time.now.utc.iso8601))
         warn result
         return 1
       end
 
       folded = XrefRelations.fold(result['edges'], changed:, read: ->(file) { read_text(checkout['dir'], file) })
-      write(path, { 'version' => 1, 'source' => 'xref' }.merge(identity, 'built_at' => Time.now.utc.iso8601,
+      write(path, { 'version' => 2, 'source' => 'xref' }.merge(identity, 'built_at' => Time.now.utc.iso8601,
                                                                 'walk_errors' => result.dig('stats', 'walk_errors'),
                                                                 'plugins' => result.dig('stats', 'plugins'),
                                                                 'unmapped' => folded['unmapped'], 'edges' => folded['edges']))

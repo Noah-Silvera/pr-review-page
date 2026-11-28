@@ -3,7 +3,7 @@
 The Related fold (`page/page.ai.md` § Related) lists, for each PR file, the files it relates to. The edges come from one of two sources:
 
 - **xref**: `review-page relations <key>` (`relations_command.rb`) runs the rubydex-xref analyser on the review's checkout and writes `relations.json` in the state dir. `xref_relations.rb` folds the analyser's edges into the page's shape.
-- **regex**: `Relations.edges(review_data)` (`relations.rb`), from the head texts already in `review-data.json` (`head.files` + `blobs`). PR-local only. It is the fallback whenever no xref edges fit.
+- **regex**: `Relations.edges(review_data)` (`relations.rb`), from the head texts already in `review-data.json` (`head.files` + `blobs`). PR-local only. Its rows only ever join xref rows as possible ones (`basis: regex`); a page with no fitting xref output gets no relations.
 
 `Build#run` stores the chosen edges as `review_data['relations']` and the choice as `review_data['relations_source']`; `Commands.publish_page` (`publish --replace --page-only`) does the same again, so a page-only re-render brings rule changes and a newer `relations.json` to existing pages.
 
@@ -11,6 +11,7 @@ The Related fold (`page/page.ai.md` § Related) lists, for each PR file, the fil
 
 - **Refuses** (exit 1) without `relations.exe`, without a recorded checkout (`checkout up` first), or when the checkout's head is not the pull request's head now.
 - **Scope**: the analyser reads the whole repository at the head; an edge is kept when its from or to file is one of the PR's files (`pulls/<n>/files`). Edges inside one file are dropped.
+- **Version**: the cache is written with `version: 2` (guess and runtime sites folded in with a `basis`); a cache without it is never a hit, so older folds are rebuilt.
 - **Cache key**: head sha, merge base, and a digest of the settings (`relations.*`, paths expanded) plus each rules file's SHA256. A second run with the same key prints the path and runs nothing; `--force` runs anyway. The analyser's own code and plugin files are not in the digest: after updating them, run with `--force`.
 - **Environment**: the analyser runs with only `PATH`, `HOME`, `LANG` and `relations.gem_path` as `GEM_PATH`; `RUBYOPT`, `RUBYLIB`, `GEM_HOME` and the rest of yours never reach it. A timeout (`relations.timeout`, default 120 s) kills its whole process group.
 - **Failure**: a missing exe, a timeout, a non-zero exit or output that is not JSON writes `{source: "failed", reason}` with the same key and exits 1. The reason is the last stderr line starting with `rubydex-xref:`, else the last non-empty one, plus the exit status. A failure is never a cache hit.
@@ -33,9 +34,9 @@ The Related fold (`page/page.ai.md` § Related) lists, for each PR file, the fil
 | `rails.i18n` | i18n |
 | `rails.config_key` | config |
 
-- **Guess edges (`via: guess`) are left out** (Noah, 2026-11-27): too many were wrong to show. They stay in the analyser's output; showing them again is layer 3.5 of the relations plan.
+- **Verified or possible**: an analyser edge is verified when `via` is `index` or `convention` (or missing); `guess` and `runtime` are possible. Guess edges were dropped until 2026-11-28; Noah wants them shown beside verified rows, marked as possible.
 - A kind not in the table is counted in `relations.json`'s `unmapped` and left out, so a new analyser kind shows up there before it shows on a page.
-- One row per (from, to, kind): the first site by line and column gives the lines and `why` (that from line, stripped, cut at 120 characters); `count` is the number of sites. Every xref row has `sure: true`.
+- One row per (from, to, kind): the first site by line and column gives the lines and `why` (that from line, stripped, cut at 120 characters); `count` is the number of sites. A group with any verified site is `sure: true` and its line, `why` and `count` come from the verified sites only (possible sites fold in silently); a group with only possible sites is `sure: false` with `basis` `runtime` (any runtime site) or `guess`, and uses all its sites.
 
 ## Source
 
@@ -43,14 +44,16 @@ The Related fold (`page/page.ai.md` § Related) lists, for each PR file, the fil
 
 1. `relations.json` with `source: "xref"` whose head and merge base match the page's;
 2. on a re-render, the stored xref edges when the stored page is at the same head;
-3. regex, with a reason the fold shows: `review-page relations was not run for this review` (no file), the failed run's own reason (a failure at this head), or `relations.json is for <sha>, the page is at <sha>`.
+3. no relations (`[]`, source `none`, so the page has no Related tab), with the reason kept in `relations_source`: `review-page relations was not run for this review` (no file), the failed run's own reason (a failure at this head), or `relations.json is for <sha>, the page is at <sha>`, or `relations.json was written by an older review-page: run relations again with --force` (version below 2).
 
-`relations_source` keeps `head_sha`, `built_at`, `plugins` and `walk_errors` for xref, `reason` for regex.
+On path 1 the cache's rows are joined by regex rows for any (from, to, kind) the cache has no row for, each `sure: false, basis: regex`, sorted like `edges`. Path 2 keeps the stored list as it was.
+
+`relations_source` keeps `head_sha`, `built_at`, `plugins` and `walk_errors` for xref, `reason` for none.
 
 ## Shape
 
 One edge per (from path, to path, kind), sorted by from, to, kind:
-`{ from: {path, line}, to: {path, line}, kind, why, sure, count }`. Lines are head lines. `why` is the first matching from line, stripped, cut at 120 characters; `count` is how many from lines matched. Whole-file kinds (`renders`, `template`, `tests`) have no from line and a short reason as `why`. Regex edges join two PR files; xref edges may reach a file outside the PR, which the fold shows as a row that opens nothing.
+`{ from: {path, line}, to: {path, line}, kind, why, sure, count }`, plus `basis` (`guess`, `runtime` or `regex`) on rows with `sure: false` that come from the analyser or the regex merge. Lines are head lines. `why` is the first matching from line, stripped, cut at 120 characters; `count` is how many from lines matched. Whole-file kinds (`renders`, `template`, `tests`) have no from line and a short reason as `why`. Regex edges join two PR files; xref edges may reach a file outside the PR, which the fold shows as a row that opens nothing.
 
 ## Regex rules that look like bugs but are not
 

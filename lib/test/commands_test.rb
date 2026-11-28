@@ -350,13 +350,14 @@ class CommandsTest < Minitest::Test
     out, = capture_io { Commands.publish_page(site, KEY) }
 
     assert_equal "https://pages.fake/r/acme/shop/7/\n", out
-    assert_equal JSON.parse(live).merge('relations' => [], 'relations_source' => { 'source' => 'regex', 'reason' => 'review-page relations was not run for this review' }), JSON.parse(site.pages[KEY]['review-data.json'])
+    assert_equal JSON.parse(live).merge('relations' => [], 'relations_source' => { 'source' => 'none', 'reason' => 'review-page relations was not run for this review' }), JSON.parse(site.pages[KEY]['review-data.json'])
     assert_includes site.pages[KEY]['index.html'], '<title>PR #7 Review</title>'
     assert_empty site.writes
   end
 
   def test_page_only_regenerates_the_relations_and_keeps_every_other_key
-    stored = META.merge(
+    cached = { 'version' => 2, 'source' => 'xref', 'head_sha' => 'h1', 'merge_base' => 'm1', 'built_at' => 't', 'plugins' => [], 'walk_errors' => 0, 'edges' => [] }
+    stored = META.merge('pr' => META['pr'].merge('merge_base' => 'm1'),
       'built_at' => 'live', 'relations' => ['stale'],
       'head' => { 'sha' => 'h1', 'files' => [
         { 'path' => 'app/models/a_thing.rb', 'status' => 'added', 'patch' => '', 'blob' => 'k1' },
@@ -366,12 +367,17 @@ class CommandsTest < Minitest::Test
     )
     site = FakeSite.new
     site.put_page(KEY, { 'index.html' => '<html>old</html>', 'review-data.json' => JSON.generate(stored) }, replace: true)
-    capture_io { Commands.publish_page(site, KEY) }
+    with_state_home do
+      state = GenerateReviewArtifact::State.new(KEY)
+      FileUtils.mkdir_p(state.dir)
+      File.write(File.join(state.dir, 'relations.json'), JSON.generate(cached))
+      capture_io { Commands.publish_page(site, KEY) }
+    end
     put = JSON.parse(site.pages[KEY]['review-data.json'])
 
-    assert_equal [%w[app/models/b_thing.rb app/models/a_thing.rb constant]], put['relations'].map { [it['from']['path'], it['to']['path'], it['kind']] }
+    assert_equal [[%w[app/models/b_thing.rb app/models/a_thing.rb constant], false, 'regex']], put['relations'].map { [[it['from']['path'], it['to']['path'], it['kind']], it['sure'], it['basis']] }
     assert_equal stored.except('relations'), put.except('relations', 'relations_source')
-    assert_equal 'regex', put['relations_source']['source']
+    assert_equal 'xref', put['relations_source']['source']
   end
 
   def test_page_only_keeps_the_stored_xref_edges_without_the_state_dir
@@ -393,7 +399,7 @@ class CommandsTest < Minitest::Test
     with_state_home do
       state = GenerateReviewArtifact::State.new(KEY)
       FileUtils.mkdir_p(state.dir)
-      File.write(File.join(state.dir, 'relations.json'), JSON.generate('source' => 'xref', 'head_sha' => 'h1', 'merge_base' => 'm1', 'built_at' => 't', 'plugins' => ['p'], 'walk_errors' => 1, 'edges' => [edge]))
+      File.write(File.join(state.dir, 'relations.json'), JSON.generate('version' => 2, 'source' => 'xref', 'head_sha' => 'h1', 'merge_base' => 'm1', 'built_at' => 't', 'plugins' => ['p'], 'walk_errors' => 1, 'edges' => [edge]))
       capture_io { Commands.publish_page(site, KEY) }
     end
     put = JSON.parse(site.pages[KEY]['review-data.json'])
