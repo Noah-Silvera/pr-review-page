@@ -25,6 +25,8 @@ updating; entries without one need nothing from you.
 - Finalizing a reply settles the comment it answers, like posting it: the comment leaves To check until they write again.
   A reply you only added to your review does not, and a finalized reply or comment no longer counts as a draft not
   posted.
+- A comment waiting on them after your reply no longer keeps its commit's badge open: with nothing left for you to do,
+  the commit shows as done (or unread, if files are left).
 
 ## 0.43.0
 

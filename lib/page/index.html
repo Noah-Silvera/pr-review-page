@@ -1849,7 +1849,7 @@ function readOf(c) {
   return { seen: counted.filter(isViewed).length, total: counted.length };
 }
 function commitStatus(items, read) {
-  if (items.some((x) => x.todo || x.unposted > 0 || (!x.ask && x.state !== 'done' && !x.lock))) return 'open';
+  if (items.some((x) => x.todo || x.unposted > 0 || (!x.ask && x.state !== 'done' && x.state !== 'waiting' && !x.lock))) return 'open';
   if (read?.total && read.seen < read.total) return 'unread';
   return items.some((x) => x.ask) ? 'question' : 'done';
 }
