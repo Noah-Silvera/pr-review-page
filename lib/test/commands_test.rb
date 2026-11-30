@@ -103,6 +103,21 @@ class CommandsTest < Minitest::Test
     end
   end
 
+  def test_replace_keeps_a_reply_with_its_finalized_fields
+    site = seeded_site
+    mine = { 'thread' => 'f1', 'reply_body' => 'mine', 'reply_decision' => 'approved', 'reply_finalized' => true, 'reply_finalized_at' => 't0' }
+    site.touch(KEY, 'assess/r2-1', mine)
+    Dir.mktmpdir do |dir|
+      FileUtils.mkdir_p(File.join(dir, 'build'))
+      File.write(File.join(dir, 'build', 'index.html'), '<html>new</html>')
+      File.write(File.join(dir, 'build', 'review-data.json'), JSON.generate(META))
+      Commands.write_docs(File.join(dir, 'build'), { 'review/meta' => META, 'findings/f1' => finding, 'assess/r2-1' => { 'thread' => 'f1', 'reply_body' => 'rebuilt' } })
+      capture_io { Commands.publish(site, dir, github:, replace: true, sync: false) }
+    end
+
+    assert_equal mine, site.doc(KEY, 'assess', 'r2-1')['data']
+  end
+
   def test_publish_stamps_repro_on_the_meta_from_the_eager_setting
     [true, false].each do |eager|
       site = FakeSite.new

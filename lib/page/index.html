@@ -351,6 +351,7 @@ h2 { margin: 0; font-size: 16px; font-weight: 600; text-wrap: balance; }
 .btn:hover { border-color: var(--line-strong); color: var(--fg); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn.good { background: var(--ok); border-color: var(--ok); color: var(--on-accent); }
+.btn.final { background: var(--final-bg); border-color: var(--final-ink); color: var(--final-ink); }
 .btn.quiet { border-color: transparent; background: transparent; color: var(--accent); }
 .btn.small { min-height: 32px; padding: 0 10px; font-size: 13px; }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
@@ -765,6 +766,7 @@ function replyStatus(id, a) {
   const g = S.ghReply[id]?.state || 'none';
   const d = a.reply_decision || 'open';
   if (g === 'posted') return { key: 'posted', text: 'Replied on GitHub', cls: 'ok' };
+  if (a.reply_finalized && d !== 'dropped') return { key: 'finalized', text: 'Finalized · in your review', cls: 'ok' };
   if (d === 'approved' && !written(a.reply_body)) return { key: 'held', text: `${WRITE_REPLY_FIRST}: sync holds it`, cls: 'edit' };
   if (g === 'pending') {
     if (d !== 'approved') return { key: 'leaving', text: 'Leaves your review on sync', cls: 'edit' };
@@ -788,26 +790,39 @@ const unpostedReplies = (f) => repliesFor(f).filter((a, _i, mine) => S.ghReply[a
 const missingCommit = (sha) => !!sha && !allCommits().some((c) => c.sha === sha);
 const setReply = (a, reply_decision) => {
   const cur = S.assess[a.id] || a;
-  write(`assess/${a.id}`, reply_decision === 'approved' && cur.reply_body == null && cur.draft_reply ? { reply_decision, reply_body: cur.draft_reply } : { reply_decision });
+  write(`assess/${a.id}`, reply_decision !== 'approved' ? { reply_decision, reply_finalized: false, reply_finalized_at: null }
+    : cur.reply_body == null && cur.draft_reply ? { reply_decision, reply_body: cur.draft_reply } : { reply_decision });
 };
+const finalizeReply = (a) => {
+  const cur = S.assess[a.id] || a;
+  const lock = { reply_finalized: true, reply_finalized_at: now(), reply_decision: 'approved' };
+  return write(`assess/${a.id}`, cur.reply_body == null && cur.draft_reply ? { ...lock, reply_body: cur.draft_reply } : lock);
+};
+const unfinalizeReply = (a) => write(`assess/${a.id}`, { reply_finalized: false, reply_finalized_at: null });
 function replyEditor(a, opts = {}) {
   const st = replyStatus(a.id, a);
   const g = S.ghReply[a.id];
   const locked = !S.canEdit || st.key === 'posted';
   const d = a.reply_decision || 'open';
-  const preview = S.replyView[a.id] === 'preview';
+  const fin = st.key === 'finalized';
+  const view = S.replyView[a.id] === 'preview';
+  const text = replyText(a);
+  const writeFirst = written(text) ? null : WRITE_REPLY_FIRST;
   const body = [opts.inline ? h('label', { class: 'msg-head', for: `rep-${a.id}` }, h('strong', {}, 'You'), ' · ', st.key !== 'open' ? h('span', { class: `pill sm ${st.cls}` }, st.text) : a.draft_reply ? 'draft reply, not posted yet' : 'reply, not posted yet')
     : h('div', { class: 'row', style: 'gap: 6px' }, h('label', { class: 'eyebrow', for: `rep-${a.id}` }, a.draft_reply ? 'Draft reply' : 'Your reply'),
       st.key === 'posted' && g?.url ? h('a', { class: `pill ${st.cls}`, href: g.url, target: '_blank', rel: 'noopener' }, st.text) : h('span', { class: `pill ${st.cls}` }, st.text)),
-    preview ? h('div', { class: 'ctext' }, mdLite(replyText(a), S.findings[findingForThread(a.thread)]))
+    fin || view ? h('div', { class: 'ctext' }, mdLite(text, S.findings[findingForThread(a.thread)]))
       : h('textarea', { class: 'input code', id: `rep-${a.id}`, rows: '5', disabled: locked, maxlength: '60000', placeholder: 'Write the reply from the verdict and evidence',
-        oninput: (e) => saveSoon(`assess/${a.id}`, { reply_body: e.target.value }) }, replyText(a)),
+        oninput: (e) => saveSoon(`assess/${a.id}`, { reply_body: e.target.value }) }, text),
     h('div', { class: 'row' },
-      h('button', { class: 'btn quiet small', type: 'button', 'aria-pressed': String(preview), onclick: () => { saveDrafts(); S.replyView[a.id] = preview ? 'edit' : 'preview'; render(); } }, 'GitHub preview'),
+      fin ? null : h('button', { class: 'btn quiet small', type: 'button', 'aria-pressed': String(view), onclick: () => { saveDrafts(); S.replyView[a.id] = view ? 'edit' : 'preview'; render(); } }, 'GitHub preview'),
       !locked ? [
-      opts.bar ? null : d === 'approved' ? h('button', { class: 'btn good', onclick: () => setReply(a, 'open') }, '✓ In review')
-        : h('button', { class: 'btn primary', id: `rep-approve-${a.id}`, disabled: !written(replyText(a)), title: written(replyText(a)) ? null : WRITE_REPLY_FIRST, onclick: () => setReply(a, 'approved') }, 'Add reply to review'),
-      d === 'dropped' ? h('button', { class: 'btn', onclick: () => write(`assess/${a.id}`, { reply_decision: 'open', deleted_on_github_at: null }) }, 'Restore') : h('button', { class: 'btn', onclick: () => setReply(a, 'dropped') }, 'Drop')] : null)];
+        fin ? null : opts.bar ? null : d === 'approved' ? h('button', { class: 'btn good', onclick: () => setReply(a, 'open') }, '✓ In review')
+          : h('button', { class: 'btn primary', id: `rep-approve-${a.id}`, disabled: !!writeFirst, title: writeFirst, onclick: () => setReply(a, 'approved') }, 'Add reply to review'),
+        fin ? h('button', { class: 'btn', id: `rep-unfinalize-${a.id}`, onclick: () => unfinalizeReply(a) }, 'Unfinalize')
+          : h('button', { class: 'btn final', id: `rep-finalize-${a.id}`, disabled: !!writeFirst || d === 'dropped', title: d === 'dropped' ? 'Restore it first' : writeFirst, onclick: () => finalizeReply(a) }, 'Finalize'),
+        d === 'dropped' ? h('button', { class: 'btn', onclick: () => write(`assess/${a.id}`, { reply_decision: 'open', deleted_on_github_at: null }) }, 'Restore')
+          : h('button', { class: 'btn', id: `rep-drop-${a.id}`, onclick: () => setReply(a, 'dropped') }, 'Drop')] : null)];
   if (opts.inline) return myMessage(...body);
   return h('div', { class: 'stack', style: 'gap: 6px' }, ...body,
     h('p', { class: 'muted', style: 'margin: 0; font-size: 12px' }, 'Replies go into your pending review, never on their own; Claude shows them before anything is submitted.'));

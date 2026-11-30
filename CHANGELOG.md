@@ -14,6 +14,9 @@ updating; entries without one need nothing from you.
 - A comment on a commit the page does not have is listed under "Not on a commit" with a "needs rebuild" pill, and
   To check says the page is behind the pull request head, instead of calling it outdated.
 - A reply you are writing has the same "GitHub preview" toggle as a comment, showing how it will read on GitHub.
+- A reply can be finalized like a comment: Finalize locks it and adds it to your review, Unfinalize opens it for
+  editing again, and Drop unlocks it. Adding a reply to your review does not finalize it, and one that leaves the
+  review is unlocked.
 
 ## 0.43.0
 

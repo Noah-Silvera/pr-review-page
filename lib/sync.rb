@@ -195,6 +195,10 @@ module GenerateReviewArtifact
       finding.merge!('finalized' => false, 'finalized_at' => nil) if finding['finalized']
     end
 
+    def unlock_reply(assess)
+      assess.merge!('reply_finalized' => false, 'reply_finalized_at' => nil) if assess['reply_finalized']
+    end
+
     def kept_review?(link, state) = link['state'] == 'pending' && link['review_id'] && state['review_ids'].include?(link['review_id'])
 
     def node_exists?(node_id)
@@ -227,13 +231,17 @@ module GenerateReviewArtifact
       unless kept_review?(link, state)
         @problems << "#{aid}: its reply is gone (deleted or the pending review was discarded); set back to open"
         @gh_reply[aid] = { 'state' => 'none' }
-        @assess[aid]['reply_decision'] = 'open' if @assess[aid]
+        if @assess[aid]
+          @assess[aid]['reply_decision'] = 'open'
+          unlock_reply(@assess[aid])
+        end
         return
       end
       return if node_exists?(link['node_id'])
 
       if @assess[aid] && @assess[aid]['reply_decision'] == 'approved'
         @assess[aid].merge!('reply_decision' => 'dropped', 'deleted_on_github_at' => @clock.call)
+        unlock_reply(@assess[aid])
         @problems << "#{aid}: its reply is gone from your pending review; dropped"
       end
       @gh_reply[aid] = { 'state' => 'none' }

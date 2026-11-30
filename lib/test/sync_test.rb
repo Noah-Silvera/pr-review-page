@@ -661,6 +661,37 @@ class SyncTest < Minitest::Test
     assert_equal({ 'state' => 'none' }, result['docs']['gh_reply/r2-1'])
   end
 
+  def test_a_reply_added_to_her_pending_review_is_not_finalized
+    result = reply_sync(assess: { 'r2-1' => assessment('reply_decision' => 'approved') }, apply: 'private')
+
+    assert_nil result['docs']['assess/r2-1']&.dig('reply_finalized')
+  end
+
+  def test_a_finalized_reply_keeps_its_time_when_added
+    result = reply_sync(assess: { 'r2-1' => assessment('reply_decision' => 'approved', 'reply_finalized' => true, 'reply_finalized_at' => 't0') }, apply: 'private')
+
+    assert_nil result['docs']['assess/r2-1']
+  end
+
+  def test_an_unfinalized_reply_already_in_her_review_stays_unfinalized
+    result = reply_sync(assess: { 'r2-1' => assessment('reply_decision' => 'approved') }, gh_reply: { 'r2-1' => reply_link }, comments: [pending_comment, my_reply])
+
+    assert_nil result['docs']['assess/r2-1']
+  end
+
+  def test_a_discarded_review_unlocks_its_reply
+    result = reply_sync(assess: { 'r2-1' => assessment('reply_decision' => 'approved', 'reply_finalized' => true, 'reply_finalized_at' => 't0') }, gh_reply: { 'r2-1' => reply_link })
+
+    assert_equal [false, nil], result['docs']['assess/r2-1'].values_at('reply_finalized', 'reply_finalized_at')
+  end
+
+  def test_a_pending_reply_deleted_on_github_unlocks_it
+    result = reply_sync(assess: { 'r2-1' => assessment('reply_decision' => 'approved', 'reply_finalized' => true, 'reply_finalized_at' => 't0') },
+                        gh_reply: { 'r2-1' => reply_link('review_id' => 'R1') }, empty_reviews: my_review)
+
+    assert_equal ['dropped', false, nil], result['docs']['assess/r2-1'].values_at('reply_decision', 'reply_finalized', 'reply_finalized_at')
+  end
+
   def test_a_posted_reply_is_left_alone_and_not_counted_as_a_thread_reply
     comments = [pending_comment('state' => 'COMMENTED'), my_reply('state' => 'COMMENTED')]
     result = reply_sync(assess: { 'r2-1' => assessment('reply_decision' => 'dropped', 'reply_body' => 'changed') },

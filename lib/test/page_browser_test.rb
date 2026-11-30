@@ -387,6 +387,24 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_a_reply_finalizes_locks_and_unfinalizes_like_a_comment
+    result = run_scenario('replyFinalize')
+
+    assert_equal 'Finalized · in your review', result['finalized']['pill']
+    refute result['finalized']['textarea']
+    assert result['finalized']['strong']
+    assert_includes result['finalized']['buttons'], 'Unfinalize'
+    assert_includes result['finalized']['buttons'], 'Drop'
+    assert_equal({ 'reply_finalized' => true, 'reply_decision' => 'approved' }, result['finalizeWrite'].slice('reply_finalized', 'reply_decision'))
+    assert_match(/\A\d{4}-/, result['finalizeWrite']['reply_finalized_at'])
+    assert result['unfinalized']['textarea']
+    assert_includes result['unfinalized']['buttons'], 'Finalize'
+    assert_equal({ 'reply_finalized' => false, 'reply_finalized_at' => nil }, result['unfinalizeWrite'])
+    assert_equal({ 'reply_decision' => 'dropped', 'reply_finalized' => false, 'reply_finalized_at' => nil }, result['dropWrite'])
+    assert_equal({ 'disabled' => true, 'title' => 'Write the reply first' }, result['emptyDisabled'])
+    assert_empty result['errors']
+  end
+
   def test_a_phone_lays_the_page_out_at_its_own_width_and_text_size_in_standards_mode
     result = run_scenario('phoneDevice')
 
