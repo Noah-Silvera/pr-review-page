@@ -203,6 +203,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 @media (max-width: 1309px) { .cbar { display: flex; } }
 .side-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-weight: 400; }
 .side-changed { padding: 1px 7px; border-radius: 9px; background: var(--park-bg); color: var(--park-ink); font-size: 11.5px; font-weight: 600; }
+.side-count { padding: 1px 7px; border-radius: 9px; background: var(--park-bg); color: var(--park-ink); font-size: 11.5px; font-weight: 600; }
 .side-c .tt { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-weight: 600; font-size: 13px; line-height: 1.35; min-width: 0; overflow-wrap: anywhere; }
 .side-c[aria-current] { background: var(--sel); }
 .side-f { display: flex; gap: 8px; align-items: center; padding: 3px 8px; border-radius: 6px; font-size: 12px; line-height: 1.4; color: var(--fg-2); text-decoration: none; }
@@ -551,6 +552,8 @@ details > summary { cursor: pointer; font-weight: 600; min-height: 28px; }
 .tc-h1 { font-size: 20px; }
 .tc-done { font-size: 16px; font-weight: 700; padding-top: 10px; }
 .tc-sub { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.tc-note { display: block; margin-top: 2px; font-weight: 600; color: var(--park-ink); }
+.tc-note svg { vertical-align: -2px; margin-right: 4px; }
 .tc-card { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 14px 18px; }
 .tc-card > .stack { flex: 1 1 360px; min-width: 0; gap: 4px; }
 .tc-cell { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; min-width: 0; }
@@ -677,6 +680,7 @@ function where(item, collection, places, currentShas) {
   return { commit: p.commit, line: p.line ?? null, outdated: !!p.outdated, how: p.how, from: p.from || own.commit };
 }
 const whereNow = (item, collection) => where(item, collection, S.place, (S.data?.commits || []).map((c) => c.sha));
+const behindPage = (w) => !w.commit && missingCommit(w.from);
 const placedCommit = (f) => whereNow(f, 'findings').commit || f.commit;
 function commitWalk(items, id, order) {
   const me = items.find((x) => x.id === id);
@@ -780,6 +784,8 @@ const repliesFor = (f) => Object.entries(S.assess).filter(([, a]) => a && findin
 const supersededDraft = (a, mine) => a.round != null && (S.ghReply[a.id]?.state || 'none') === 'none' && a.reply_decision !== 'approved'
   && (a.reply_decision === 'dropped' || a.reply_body == null || a.reply_body === a.draft_reply)
   && mine.some((b) => Number(b.round) > Number(a.round) && (replyText(b) || !replyText(a)));
+const unpostedReplies = (f) => repliesFor(f).filter((a, _i, mine) => S.ghReply[a.id]?.state !== 'posted' && a.reply_decision !== 'dropped' && !supersededDraft(a, mine) && !!replyText(a).trim());
+const missingCommit = (sha) => !!sha && !allCommits().some((c) => c.sha === sha);
 const setReply = (a, reply_decision) => {
   const cur = S.assess[a.id] || a;
   write(`assess/${a.id}`, reply_decision === 'approved' && cur.reply_body == null && cur.draft_reply ? { reply_decision, reply_body: cur.draft_reply } : { reply_decision });
@@ -1634,15 +1640,19 @@ function reopenMoment(f, g, viewer) {
   const comment = (g.author || f.author) !== viewer ? g.created_at : null;
   return latest([f.reopened_at, comment, ...(g.replies || []).filter((r) => r.author !== viewer).map((r) => r.created_at)]);
 }
+const myLatest = (f, g, viewer, myReplies) => latest([(g.author || f.author) === viewer ? g.created_at : null, ...(g.replies || []).filter((r) => r.author === viewer).map((r) => r.created_at), ...myReplies]);
 function needsCall(f, g, check, viewer, myReplies) {
-  const own = latest([(g.author || f.author) === viewer ? g.created_at : null, ...myReplies]);
+  const own = myLatest(f, g, viewer, myReplies);
   const other = latest((g.replies || []).filter((r) => r.author !== viewer).map((r) => r.created_at));
   return (!!check && check.head !== f.call?.head) || f.call?.verdict === 'disagree' || later(f.reopened_at, f.call?.at) || later(other, own);
 }
 function lifecycle(f, g, check, viewer, myReplies) {
   const done = doneMoment(f, g);
   if (done && !later(reopenMoment(f, g, viewer), done)) return 'done';
-  if (f.source === 'github' && f.author !== viewer) return 'to_check';
+  if (f.source === 'github' && f.author !== viewer) {
+    const theirs = latest([g.created_at, ...(g.replies || []).filter((r) => r.author !== viewer).map((r) => r.created_at)]);
+    return !myLatest(f, g, viewer, myReplies || []) || later(theirs, myLatest(f, g, viewer, myReplies || [])) ? 'to_check' : 'waiting';
+  }
   if (needsCall(f, g, check, viewer, myReplies || [])) return 'to_check';
   return g.state === 'posted' ? 'waiting' : 'draft';
 }
@@ -1712,13 +1722,19 @@ function mark(f) {
 function sideComments() {
   if (frame?.side) return frame.side;
   const by = new Map();
-  const add = (w, item) => { if (w.outdated && !w.commit) return; const i = commitIndex(w.commit); const slot = i >= 0 ? i : -1; if (!by.has(slot)) by.set(slot, []); by.get(slot).push({ ...item, outdated: w.outdated }); };
+  const add = (w, item) => {
+    const rebuild = !item.thread && item.state !== 'done' && behindPage(w);
+    if (w.outdated && !w.commit && !rebuild) return;
+    const i = commitIndex(w.commit); const slot = i >= 0 ? i : -1; if (!by.has(slot)) by.set(slot, []);
+    by.get(slot).push({ ...item, outdated: w.outdated && !rebuild, rebuild });
+  };
   const pending = new Map();
   for (const t of threadList()) if (t.anchor?.kind === 'finding' && (t.status === 'held' || t.status === 'sent') && (pending.get(t.anchor.finding_id) || 'held') !== 'sent') pending.set(t.anchor.finding_id, t.status);
   for (const f of list()) {
     if (ruledOut(f)) continue;
     const m = mark(f);
-    add(whereNow(f, 'findings'), { href: `#finding-${f.id}`, id: f.id, asking: pending.get(f.id) || null, kind: f.label, blocking: f.tag === 'blocking', parked: !!f.parked && ghState(f) !== 'posted', ...m, who: f.source === 'github' ? f.author : null, bot: isBot(f.author, S.gh[f.id]?.author_bot), text: subjectLine(f), title: `${f.label || 'comment'} · ${m.tip}` });
+    const unposted = unpostedReplies(f).length + (!theirs(f) && written(f.body) && ghState(f) !== 'posted' && f.decision !== 'dropped' && !f.parked ? 1 : 0);
+    add(whereNow(f, 'findings'), { href: `#finding-${f.id}`, id: f.id, todo: m.state === 'to_check', unposted, asking: pending.get(f.id) || null, kind: f.label, blocking: f.tag === 'blocking', parked: !!f.parked && ghState(f) !== 'posted', ...m, who: f.source === 'github' ? f.author : null, bot: isBot(f.author, S.gh[f.id]?.author_bot), text: subjectLine(f), title: `${f.label || 'comment'} · ${m.tip}` });
   }
   for (const t of threadList()) if (t.status !== 'resolved' && (t.anchor?.kind === 'line' || t.anchor?.kind === 'finding')) {
     const w = whereNow(t, 'threads');
@@ -1761,7 +1777,7 @@ function readOf(c) {
   return { seen: counted.filter(isViewed).length, total: counted.length };
 }
 function commitStatus(items, read) {
-  if (items.some((x) => !x.ask && x.state !== 'done' && !x.lock)) return 'open';
+  if (items.some((x) => x.todo || x.unposted > 0 || (!x.ask && x.state !== 'done' && !x.lock))) return 'open';
   if (read?.total && read.seen < read.total) return 'unread';
   return items.some((x) => x.ask) ? 'question' : 'done';
 }
@@ -1880,7 +1896,8 @@ function sidebar(active) {
     x.ask && ASK_STATE[x.ask] ? h('span', { class: `pill sm ${ASK_STATE[x.ask].cls}` }, ASK_STATE[x.ask].pill) : null,
     x.pill ? h('span', { class: `pill sm ${x.pill.cls}` }, x.pill.text) : null,
     x.needs ? h('span', { class: 'pill sm chip-partly' }, NEEDS_COMMENT) : null,
-    x.outdated ? h('span', { class: 'pill sm chip-gone', title: 'The code this was on is not in the pull request any more' }, 'outdated') : null);
+    x.outdated ? h('span', { class: 'pill sm chip-gone', title: 'The code this was on is not in the pull request any more' }, 'outdated') : null,
+    x.rebuild ? h('span', { class: 'pill sm chip-gone', title: 'On a commit this page does not have; rebuild the page' }, 'needs rebuild') : null);
   const slotKey = (slot) => (typeof slot === 'number' && slot >= 0 ? S.data.commits[slot].sha : String(slot));
   const group = (items, key) => {
     const done = items.filter((x) => x.state === 'done');
@@ -1908,6 +1925,9 @@ function sidebar(active) {
     return b ? h('span', { class: `cs ${b.cls}`, role: 'img', 'aria-label': `Commit ${i + 1}: ${b.label.charAt(0).toLowerCase()}${b.label.slice(1)}` }, svgIcon(b.icon, b.icon === 'eye' ? 13 : 14))
       : h('span', { class: `cs${i === start ? ' start' : ''}` }, String(i + 1));
   };
+  const countChip = (n, text, cls) => (n ? h('span', { class: `side-count ${cls}` }, `${n} ${text}`) : null);
+  const todoChip = (items) => countChip(items.filter((x) => x.todo).length, 'to check', 'todo');
+  const unpostedChip = (items) => { const n = items.reduce((sum, x) => sum + (x.unposted || 0), 0); return countChip(n, n === 1 ? 'draft not posted' : 'drafts not posted', 'unposted'); };
   const changedChip = (c) => {
     const n = changedSinceViewed(c)?.length;
     return n ? h('span', { class: 'side-changed' }, `${n} ${n === 1 ? 'file' : 'files'} changed since you read it`) : null;
@@ -1934,7 +1954,7 @@ function sidebar(active) {
       return [
         h('a', { class: 'side-c', href: `#commit-${i + 1}`, 'aria-current': isOpen ? 'page' : null },
           badge(i), h('span', { class: 'tt' }, c.title,
-            h('span', { class: 'side-sub' }, pushChip(c), changedChip(c), ds.length ? h('span', { class: 'side-dots', 'aria-hidden': 'true' }, ds.map(kindMark)) : null, readChip(c)))),
+            h('span', { class: 'side-sub' }, pushChip(c), changedChip(c), ds.length ? h('span', { class: 'side-dots', 'aria-hidden': 'true' }, ds.map(kindMark)) : null, todoChip(items), unpostedChip(items), readChip(c)))),
         isOpen && own.length ? [h('p', { class: 'side-sec' }, 'Findings'), group(own, slotKey(i))] : null,
         isOpen && ext.length ? [h('p', { class: 'side-sec' }, 'External findings'), group(ext, `${slotKey(i)}:ext`)] : null,
         isOpen && files.length ? [h('p', { class: 'side-sec' }, 'Files'),
@@ -3317,7 +3337,7 @@ function replier(f) {
 function toCheckWhere(f) {
   const w = whereNow(f, 'findings');
   const i = commitIndex(w.commit);
-  const at = i >= 0 ? `commit ${i + 1}` : w.outdated ? 'outdated' : null;
+  const at = i >= 0 ? `commit ${i + 1}` : w.outdated && !behindPage(w) ? 'outdated' : null;
   const file = f.file ? pathView(f.file, { line: w.line }) : null;
   return at || file ? h('span', {}, at, at && file ? ' ' : null, file) : null;
 }
@@ -3327,13 +3347,16 @@ function toCheckRow(f, other) {
   const v = c ? proofView(c) : null;
   const back = other ? null : reopened(f);
   const chips = evidenceChips(c);
+  const w = whereNow(f, 'findings');
+  const draft = unpostedReplies(f).length ? h('a', { class: 'tc-note', href: `#finding-${f.id}` }, h('span', { 'aria-hidden': 'true' }, svgIcon('reply', 12)), 'Draft reply waiting for your review') : null;
+  const rebuild = behindPage(w) ? h('span', { class: 'tc-note' }, `On ${short(w.from)}, a commit this page does not have: the page is behind the pull request head and needs a rebuild.`) : null;
   const call = !S.canEdit ? null : c
     ? [h('button', { class: 'btn small', onclick: () => agree(f, c) }, dismissesOnAgree(c) ? 'Agree · dismiss' : 'Agree'), h('button', { class: 'btn small', onclick: () => disagree(f, c) }, 'Disagree')]
     : h('button', { class: 'btn small', onclick: () => markDone(f) }, 'Mark done');
   return h('div', { class: 'tc-grid', id: `tc-${f.id}` },
     h('div', { class: 'stack', style: 'gap: 4px; min-width: 0' },
       h('a', { class: 'tc-title', href: `#finding-${f.id}` }, subjectLine(f) || '(no subject)'),
-      h('span', { class: 'tc-sub' }, dotted(f.id, f.label, other ? `@${f.author}` : null, toCheckWhere(f), back ? `@${replier(f) || pr().author} replied` : null))),
+      h('span', { class: 'tc-sub' }, dotted(f.id, f.label, other ? `@${f.author}` : null, toCheckWhere(f), back ? `@${replier(f) || pr().author} replied` : null), draft, rebuild)),
     h('span', { class: 'tc-cell', 'data-label': 'Claude thinks' },
       v ? h('span', { class: `pill ${v.cls}`, style: 'white-space: normal' }, v.label)
         : said ? h('span', { class: `pill ${VERDICT_CLS[said.verdict] || 'chip-gone'}`, style: 'white-space: normal' }, said.verdict) : '—'),
@@ -3351,7 +3374,7 @@ function toCheckCard(f, line, ...actions) {
     actions);
 }
 function outdatedItems() {
-  const lost = (item, collection) => { const w = whereNow(item, collection); return !w.commit && w.outdated ? [{ item, collection, w }] : []; };
+  const lost = (item, collection) => { const w = whereNow(item, collection); return !w.commit && w.outdated && !behindPage(w) ? [{ item, collection, w }] : []; };
   return [
     ...list().filter((f) => f.decision !== 'dropped' && stateOf(f) !== 'done').flatMap((f) => lost(f, 'findings')),
     ...threadList().filter((t) => t.status !== 'resolved' && ['line', 'finding'].includes(t.anchor?.kind)).flatMap((t) => lost(t, 'threads'))];

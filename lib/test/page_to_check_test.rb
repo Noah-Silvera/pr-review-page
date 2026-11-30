@@ -12,7 +12,7 @@ class PageToCheckTest < Minitest::Test
     functions = %w[doneMoment reopenMoment needsCall lifecycle ruledOut toCheckGroups evidenceChips].map do |name|
       PAGE[/^function #{name}\(.*?^}$/m] or flunk "function #{name}( not found at the start of a line"
     end
-    consts = %w[EPOCH later latest TO_CHECK_SECTION].map { |name| PAGE[/^const #{name} = .*$/] or flunk "const #{name} not found" }
+    consts = %w[EPOCH later latest myLatest TO_CHECK_SECTION].map { |name| PAGE[/^const #{name} = .*$/] or flunk "const #{name} not found" }
     [*consts, *functions].join("\n")
   end
 
@@ -99,6 +99,56 @@ class PageToCheckTest < Minitest::Test
     ]
     got = node("#{JSON.generate(cases.map(&:first))}.map((c) => evidenceChips(c))")
     assert_equal cases.map(&:last), got
+  end
+
+  def state_node(state, expression)
+    skip 'node is not installed' unless system('command -v node > /dev/null 2>&1')
+    names = %w[allCommits findingForThread repliesFor replyText supersededDraft unpostedReplies missingCommit]
+    code = names.map { PAGE[/^const #{it} = .*?;$/m] || PAGE[/^function #{it}\(.*?^}$/m] or flunk "#{it} not found" }.join("\n")
+    out, err, status = Open3.capture3('node', '-e', "const S = #{JSON.generate(state)};\n#{code}\nconsole.log(JSON.stringify(#{expression}));")
+    assert status.success?, err
+    JSON.parse(out)
+  end
+
+  def reply(id, extra = {})
+    { id => { 'thread' => 'f1', 'reply_decision' => 'open', 'draft_reply' => 'Fixed in abc.' }.merge(extra) }
+  end
+
+  def unposted(assess, ghreply = {})
+    state = { 'findings' => { 'f1' => {} }, 'gh' => {}, 'assess' => assess, 'ghReply' => ghreply }
+    state_node(state, "unpostedReplies({ id: 'f1' }).map((a) => a.id)")
+  end
+
+  def test_an_open_draft_reply_with_text_is_unposted
+    assert_equal ['reply-f1-1'], unposted(reply('reply-f1-1'))
+  end
+
+  def test_a_posted_reply_is_not_unposted
+    assert_equal [], unposted(reply('reply-f1-1'), 'reply-f1-1' => { 'state' => 'posted', 'created_at' => T1 })
+  end
+
+  def test_a_reply_in_the_pending_review_is_still_unposted
+    assert_equal ['reply-f1-1'], unposted(reply('reply-f1-1'), 'reply-f1-1' => { 'state' => 'pending' })
+  end
+
+  def test_a_dropped_reply_is_not_unposted
+    assert_equal [], unposted(reply('reply-f1-1', 'reply_decision' => 'dropped'))
+  end
+
+  def test_a_superseded_draft_is_not_unposted
+    assess = reply('reply-f1-1', 'round' => 1).merge(reply('reply-f1-2', 'round' => 2, 'draft_reply' => 'Newer.'))
+    assert_equal ['reply-f1-2'], unposted(assess)
+  end
+
+  def test_a_reply_with_no_text_is_not_unposted
+    assert_equal [], unposted(reply('reply-f1-1', 'draft_reply' => ''))
+    assert_equal [], unposted(reply('reply-f1-1', 'draft_reply' => nil))
+  end
+
+  def test_a_commit_is_missing_only_when_neither_current_nor_rewritten
+    state = { 'data' => { 'commits' => [{ 'sha' => 'aaa' }], 'rewritten_commits' => [{ 'sha' => 'rrr' }] } }
+    got = state_node(state, "['aaa', 'rrr', 'zzz', '', null].map((s) => missingCommit(s))")
+    assert_equal [false, false, true, false, false], got
   end
 
   def test_the_page_routes_and_links_the_view

@@ -50,6 +50,17 @@ class PageCommitStatusTest < Minitest::Test
     assert_equal 'question', status([QUESTION], nil)
   end
 
+  def test_a_to_check_item_keeps_a_read_commit_open
+    assert_equal 'open', status([FINDING.merge('state' => 'waiting', 'lock' => 'posted', 'todo' => true)], FULL)
+    assert_equal 'done', status([FINDING.merge('state' => 'waiting', 'lock' => 'posted', 'todo' => false)], FULL)
+  end
+
+  def test_an_unposted_draft_keeps_a_read_commit_open
+    assert_equal 'open', status([FINDING.merge('state' => 'done', 'unposted' => 1)], FULL)
+    assert_equal 'open', status([FINDING.merge('lock' => 'posted', 'unposted' => 2)], FULL)
+    assert_equal 'done', status([FINDING.merge('state' => 'done', 'unposted' => 0)], FULL)
+  end
+
   def test_start_index_is_the_first_open_commit_or_minus_one
     assert_equal 2, run_page(%w[startIndex], "startIndex(['done', 'unread', 'open', 'open'])")
     assert_equal(-1, run_page(%w[startIndex], "startIndex(['done', 'question'])"))

@@ -3,6 +3,17 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.46.0
+
+- A comment from someone else (a coworker or a bot) stays in To check until you have replied after their latest
+  message, whether you posted the reply from the page or directly on GitHub; after that it waits. A draft reply you
+  have not posted does not count. Your own comments also count a reply you posted on GitHub.
+- A To check row with an unposted draft reply says "Draft reply waiting for your review" and links to the finding.
+- The left column's commit rows show "n to check" and "n drafts not posted", and a row with either is never marked
+  done, even when every file is read.
+- A comment on a commit the page does not have is listed under "Not on a commit" with a "needs rebuild" pill, and
+  To check says the page is behind the pull request head, instead of calling it outdated.
+
 ## 0.43.0
 
 - The commit status moved from the PR page into the left column. Each commit row shows a green check when its

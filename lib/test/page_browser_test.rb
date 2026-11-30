@@ -404,4 +404,22 @@ class PageBrowserTest < Minitest::Test
     assert result['closed'], 'Cancel did not close the box'
     assert_empty result['errors']
   end
+
+  def test_a_stale_page_lists_comments_from_others_and_flags_unposted_work
+    result = run_scenario('toCheck')
+
+    assert_equal %w[gh-10 gh-11 gh-12 gh-9], result['toCheck'].sort
+    assert_equal ['gh-12'], result['draftLines']
+    assert_equal %w[gh-10 gh-11], result['rebuildLines'].sort
+    refute result['outdatedWord'], 'a missing-commit item is called outdated'
+    first, second = result['rows']
+    assert_includes first['text'], '1 to check'
+    refute_includes first['badge'], 'done'
+    assert_includes second['text'], '1 to check'
+    assert_includes second['text'], '1 draft not posted'
+    assert result['group'], 'no Not on a commit group'
+    assert_equal %w[#finding-gh-10 #finding-gh-11], result['rebuildItems'].sort
+    assert result['wideFits'] && result['phoneFits'] && result['phoneSideFits'], 'the page overflows sideways'
+    assert_empty result['errors']
+  end
 end

@@ -10,7 +10,7 @@ class PageLifecycleRuleTest < Minitest::Test
     functions = %w[doneMoment reopenMoment needsCall lifecycle].map do |name|
       PAGE[/^function #{name}\(.*?^}$/m] or flunk "function #{name}( not found at the start of a line"
     end
-    consts = %w[EPOCH later latest].map { |name| PAGE[/^const #{name} = .*$/] or flunk "const #{name} not found" }
+    consts = %w[EPOCH later latest myLatest].map { |name| PAGE[/^const #{name} = .*$/] or flunk "const #{name} not found" }
     [*consts, *functions].join("\n")
   end
 
