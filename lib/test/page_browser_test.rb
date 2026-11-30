@@ -374,6 +374,19 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_a_reply_has_a_github_preview_that_toggles_back_to_the_text
+    result = run_scenario('replyPreview')
+
+    assert_equal 'false', result['before']
+    assert_equal 'true', result['pressed']
+    assert_equal 'bold', result['strong']
+    assert_equal 'code', result['code']
+    refute result['textarea']
+    assert_equal 'false', result['after']
+    assert_equal '**bold** and `code`', result['restored']
+    assert_empty result['errors']
+  end
+
   def test_a_phone_lays_the_page_out_at_its_own_width_and_text_size_in_standards_mode
     result = run_scenario('phoneDevice')
 
