@@ -45,6 +45,31 @@ class PushesTest < Minitest::Test
     assert_equal [['b', 'new', nil, nil, nil]], kinds(Pushes.changes([], [commit('b', 'Add', nil)]))
   end
 
+  def reworded(sha, message, patch = ONE) = commit(sha, 'Add', patch).merge('message' => message)
+
+  def test_message_changed_is_true_for_a_paired_commit_whose_message_differs_and_false_when_it_matches
+    changes = Pushes.changes([reworded('a', 'Add')], [reworded('b', "Add\n\nwhy")])
+
+    assert_equal [['b', 'rebased', 'a', true]], changes.map { it.values_at('sha', 'kind', 'from', 'message_changed') }
+    assert_equal [false], Pushes.changes([reworded('a', 'Add')], [reworded('b', "Add\n")]).map { it['message_changed'] }
+  end
+
+  def test_message_changed_is_nil_when_either_message_is_unknown_or_the_commit_is_new
+    assert_equal [nil], Pushes.changes([commit('a', 'Add')], [reworded('b', 'Add')]).map { it['message_changed'] }
+    assert_equal [nil], Pushes.changes([reworded('a', 'Add')], [commit('b', 'Add')]).map { it['message_changed'] }
+    assert_equal [nil], Pushes.changes([], [reworded('a', 'Add')]).map { it['message_changed'] }
+  end
+
+  def test_message_changed_is_false_for_the_same_sha_with_the_same_message
+    assert_equal [false], Pushes.changes([reworded('a', 'Add')], [reworded('a', 'Add')]).map { it['message_changed'] }
+  end
+
+  def test_the_log_keeps_each_commits_message
+    log = Pushes.merge(nil, events: [], head: 'h1', at: 't', commits: { 'h1' => [reworded('a', "Add\n\nwhy")] })
+
+    assert_equal [{ 'sha' => 'a', 'title' => 'Add', 'message' => "Add\n\nwhy" }], log['pushes'].first['commits']
+  end
+
   def test_the_first_merge_records_the_head_as_opened
     log = Pushes.merge(nil, events: [], head: 'h1', at: 't', commits: { 'h1' => [commit('a', 'Add')] })
 

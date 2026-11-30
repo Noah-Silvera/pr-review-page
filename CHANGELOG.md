@@ -13,12 +13,15 @@ updating; entries without one need nothing from you.
   done, even when every file is read.
 - A comment on a commit the page does not have is listed under "Not on a commit" with a "needs rebuild" pill, and
   To check says the page is behind the pull request head, instead of calling it outdated.
-- In Your review, a reply you wrote on the page links to its comment as "Reply to @author" instead of a broken
-  "Round undefined" link, and a reply's label no longer points at a hidden text box while it shows its preview.
 - A reply you are writing has the same "GitHub preview" toggle as a comment, showing how it will read on GitHub.
 - A reply can be finalized like a comment: Finalize locks it and adds it to your review, Unfinalize opens it for
   editing again, and Drop unlocks it. Adding a reply to your review does not finalize it, and one that leaves the
   review is unlocked.
+- In Your review, a reply you wrote on the page links to its comment as "Reply to @author" instead of a broken
+  "Round undefined" link, and a reply's label no longer points at a hidden text box while it shows its preview.
+- The left column's commit chips judge a commit by its changed lines, not its sha: a commit split out of a commit you
+  already read, or reordered, shows no "new commit" chip. A commit with lines you have not seen says "n new lines", a
+  changed one says "n files changed · +a −d", and a reworded one says "message changed" (when both messages are known).
 
 ## 0.43.0
 

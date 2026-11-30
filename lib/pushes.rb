@@ -9,7 +9,8 @@ module GenerateReviewArtifact
       kept = after.map { it['sha'] }
       moved = Rewritten.pairs(before.reject { kept.include?(it['sha']) }, after.reject { shas.include?(it['sha']) }).invert
       after.map do |commit|
-        next change(commit, 'unchanged', commit['sha'], 0, 0) if shas.include?(commit['sha'])
+        same = before.find { it['sha'] == commit['sha'] }
+        next change(commit, 'unchanged', commit['sha'], 0, 0, same) if same
 
         old = moved[commit['sha']] && before.find { it['sha'] == moved[commit['sha']] }
         old ? compare(commit, old) : change(commit, 'new', nil, *size(commit))
@@ -43,7 +44,7 @@ module GenerateReviewArtifact
         previous = list.last
         before = previous && commits.fetch(previous['head'], previous['commits'])
         list << { 'n' => list.size + 1, **add.except('at'), 'at' => add['at'] || at,
-                  'commits' => now.map { it.slice('sha', 'title') }, 'changes' => before ? changes(before, now) : [] }
+                  'commits' => now.map { it.slice('sha', 'title', 'message') }, 'changes' => before ? changes(before, now) : [] }
       end
       (log || {}).merge('pushes' => pushes)
     end
@@ -51,16 +52,24 @@ module GenerateReviewArtifact
     def heads(log) = Array(log && log['pushes']).map { it['head'] }
 
     def compare(commit, old)
-      return change(commit, 'rewritten', old['sha'], nil, nil) if commit['files'].nil? || old['files'].nil?
+      return change(commit, 'rewritten', old['sha'], nil, nil, old) if commit['files'].nil? || old['files'].nil?
 
       now = Rewritten.changed_lines(commit)
       was = Rewritten.changed_lines(old)
-      return change(commit, 'rebased', old['sha'], 0, 0) if now == was
+      return change(commit, 'rebased', old['sha'], 0, 0, old) if now == was
 
-      change(commit, 'rewritten', old['sha'], (now - was).size, (was - now).size)
+      change(commit, 'rewritten', old['sha'], (now - was).size, (was - now).size, old)
     end
 
-    def change(commit, kind, from, plus, minus) = { 'sha' => commit['sha'], 'title' => commit['title'], 'kind' => kind, 'from' => from, 'plus' => plus, 'minus' => minus }
+    def change(commit, kind, from, plus, minus, old = nil)
+      { 'sha' => commit['sha'], 'title' => commit['title'], 'kind' => kind, 'from' => from, 'plus' => plus, 'minus' => minus, 'message_changed' => message_changed(commit, old) }
+    end
+
+    def message_changed(commit, old)
+      return nil unless commit['message'] && old && old['message']
+
+      commit['message'].strip != old['message'].strip
+    end
 
     def size(commit)
       return [nil, nil] if commit['files'].nil?

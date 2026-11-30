@@ -1400,6 +1400,12 @@ function commitFiles(sha) {
   const known = allCommits().find((c) => c.sha === sha) || S.pcommit?.[sha];
   return known ? known.files : null;
 }
+function commitMessage(c) {
+  return allCommits().find((x) => x.sha === c.sha)?.message ?? S.pcommit?.[c.sha]?.message ?? c.message ?? null;
+}
+function pushCommit(c) {
+  return { sha: c.sha, title: c.title, message: commitMessage(c), files: commitFiles(c.sha) };
+}
 function changedLines(commit) {
   const out = new Set();
   for (const file of commit?.files || []) {
@@ -1432,8 +1438,12 @@ function pairs(old, current) {
   }
   return found;
 }
-function pushChange(commit, kind, from, plus, minus) {
-  return { sha: commit.sha, title: commit.title, kind, from, plus, minus };
+function messageChanged(commit, old) {
+  if (commit.message == null || old?.message == null) return null;
+  return String(commit.message).trim() !== String(old.message).trim();
+}
+function pushChange(commit, kind, from, plus, minus, old) {
+  return { sha: commit.sha, title: commit.title, kind, from, plus, minus, message_changed: messageChanged(commit, old) };
 }
 function pushSize(commit) {
   if (commit.files == null) return [null, null];
@@ -1441,11 +1451,11 @@ function pushSize(commit) {
   return [rows.filter((r) => r === '+').length, rows.filter((r) => r === '-').length];
 }
 function pushCompare(commit, old) {
-  if (commit.files == null || old.files == null) return pushChange(commit, 'rewritten', old.sha, null, null);
+  if (commit.files == null || old.files == null) return pushChange(commit, 'rewritten', old.sha, null, null, old);
   const now = changedLines(commit), was = changedLines(old);
   const plus = [...now].filter((line) => !was.has(line)).length;
   const minus = [...was].filter((line) => !now.has(line)).length;
-  return plus === 0 && minus === 0 ? pushChange(commit, 'rebased', old.sha, 0, 0) : pushChange(commit, 'rewritten', old.sha, plus, minus);
+  return plus === 0 && minus === 0 ? pushChange(commit, 'rebased', old.sha, 0, 0, old) : pushChange(commit, 'rewritten', old.sha, plus, minus, old);
 }
 function changes(before, after) {
   const shas = before.map((c) => c.sha);
@@ -1453,7 +1463,7 @@ function changes(before, after) {
   const moved = new Map();
   for (const [was, now] of pairs(before.filter((c) => !kept.includes(c.sha)), after.filter((c) => !shas.includes(c.sha)))) moved.set(now, was);
   return after.map((commit) => {
-    if (shas.includes(commit.sha)) return pushChange(commit, 'unchanged', commit.sha, 0, 0);
+    if (shas.includes(commit.sha)) return pushChange(commit, 'unchanged', commit.sha, 0, 0, before.find((c) => c.sha === commit.sha));
     const old = moved.has(commit.sha) ? before.find((c) => c.sha === moved.get(commit.sha)) : null;
     return old ? pushCompare(commit, old) : pushChange(commit, 'new', null, ...pushSize(commit));
   });
@@ -1489,12 +1499,47 @@ function stackRows(pushes, from, to) {
   let a = pushIndex(pushes, from), b = pushIndex(pushes, to);
   if (a < 0 || b < 0) return [];
   if (a > b) [a, b] = [b, a];
-  const withFiles = (list) => (list || []).map((c) => ({ sha: c.sha, title: c.title, files: commitFiles(c.sha) }));
-  const before = withFiles(pushes[a].commits), after = withFiles(pushes[b].commits);
+  const before = (pushes[a].commits || []).map(pushCommit), after = (pushes[b].commits || []).map(pushCommit);
   const rows = changes(before, after);
   const seen = new Set([...after.map((c) => c.sha), ...rows.map((r) => r.from)]);
   const dropped = before.filter((c) => !seen.has(c.sha)).map((c) => pushChange(c, 'dropped', null, null, null));
   return [...rows, ...dropped];
+}
+function filesDiffering(commit, old) {
+  const byPath = (c) => {
+    const found = new Map();
+    for (const line of changedLines(c)) {
+      const path = line.slice(0, line.indexOf('\t'));
+      if (!found.has(path)) found.set(path, new Set());
+      found.get(path).add(line);
+    }
+    return found;
+  };
+  const now = byPath(commit), was = byPath(old);
+  return [...new Set([...now.keys(), ...was.keys()])].filter((path) => {
+    const a = now.get(path) || new Set(), b = was.get(path) || new Set();
+    return a.size !== b.size || [...a].some((line) => !b.has(line));
+  }).length;
+}
+function newLineCount(commit, baseline) {
+  if (commit.files == null || baseline.some((c) => c.files == null)) return null;
+  const known = new Set(baseline.flatMap((c) => [...changedLines(c)]));
+  return [...changedLines(commit)].filter((line) => !known.has(line)).length;
+}
+function sideChips(row, commit, baseline) {
+  if (!row) return [];
+  const chips = [];
+  if (row.kind === 'rewritten') {
+    const old = baseline.find((c) => c.sha === row.from);
+    const n = old && row.plus != null ? filesDiffering(commit, old) : 0;
+    chips.push({ cls: 'chip-gone', text: row.plus == null ? 'changed' : n ? `${n} ${n === 1 ? 'file' : 'files'} changed · +${row.plus} −${row.minus}` : `changed · +${row.plus} −${row.minus}` });
+  }
+  if (row.kind === 'new') {
+    const n = newLineCount(commit, baseline);
+    if (n) chips.push({ cls: 'chip-fixed', text: `${n} new ${n === 1 ? 'line' : 'lines'}` });
+  }
+  if (row.message_changed === true) chips.push({ cls: 'chip-gone', text: 'message changed' });
+  return chips;
 }
 const rangeRows = (pushes, from, to) => stackRows(pushes, from, to).filter((row) => row.kind !== 'unchanged');
 function parseRange(text) {
@@ -1963,11 +2008,8 @@ function sidebar(active) {
   const pushes = pushList();
   const since = sincePush(pushes);
   const moved = new Map(since ? stackRows(pushes, pushes[since.from].head, pushes[pushes.length - 1].head).map((r) => [r.sha, r]) : []);
-  const pushChip = (c) => {
-    const r = moved.get(c.sha);
-    if (r?.kind === 'new') return h('span', { class: 'pill sm chip-fixed side-chip' }, 'new commit');
-    return r?.kind === 'rewritten' ? h('span', { class: 'pill sm chip-gone side-chip' }, r.plus == null ? 'changed' : `changed · +${r.plus} −${r.minus}`) : null;
-  };
+  const baseline = since ? (pushes[since.from].commits || []).map(pushCommit) : [];
+  const pushChips = (c) => sideChips(moved.get(c.sha), c, baseline).map((chip) => h('span', { class: `pill sm ${chip.cls} side-chip` }, chip.text));
   const icons = new Set(all.flatMap((x) => [x.icon, x.lock ? 'finalized' : null]).filter(Boolean));
   return h('nav', { class: `side${S.navOpen ? ' open' : ''}`, id: 'side', 'aria-label': 'Commits and findings' },
     h('div', { class: 'side-hd' }, h('a', { href: '#review' }, `#${pr().number} · ${S.data.commits.length} ${S.data.commits.length === 1 ? 'commit' : 'commits'}`),
@@ -1981,7 +2023,7 @@ function sidebar(active) {
       return [
         h('a', { class: 'side-c', href: `#commit-${i + 1}`, 'aria-current': isOpen ? 'page' : null },
           badge(i), h('span', { class: 'tt' }, c.title,
-            h('span', { class: 'side-sub' }, pushChip(c), changedChip(c), ds.length ? h('span', { class: 'side-dots', 'aria-hidden': 'true' }, ds.map(kindMark)) : null, todoChip(items), unpostedChip(items), readChip(c)))),
+            h('span', { class: 'side-sub' }, pushChips(c), changedChip(c), ds.length ? h('span', { class: 'side-dots', 'aria-hidden': 'true' }, ds.map(kindMark)) : null, todoChip(items), unpostedChip(items), readChip(c)))),
         isOpen && own.length ? [h('p', { class: 'side-sec' }, 'Findings'), group(own, slotKey(i))] : null,
         isOpen && ext.length ? [h('p', { class: 'side-sec' }, 'External findings'), group(ext, `${slotKey(i)}:ext`)] : null,
         isOpen && files.length ? [h('p', { class: 'side-sec' }, 'Files'),

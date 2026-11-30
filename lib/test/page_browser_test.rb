@@ -240,6 +240,14 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_left_column_chips_judge_a_commit_by_its_lines_and_message_not_its_sha
+    result = run_scenario('newChips')
+
+    assert_equal [['Part one', []], ['Keep', []], ['Order', []], ['Reword', ['message changed']], ['Edit', ['1 file changed · +2 −1']], ['Legacy', []], ['Brand new', ['2 new lines']]],
+                 result['rows'].map { it.values_at('title', 'chips') }
+    assert_empty result['errors']
+  end
+
   def test_a_file_viewed_before_a_push_is_tagged_everywhere_until_viewed_again
     result = run_scenario('changed')
 

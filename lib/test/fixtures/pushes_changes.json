@@ -33,7 +33,8 @@
           "kind": "unchanged",
           "from": "a1",
           "plus": 0,
-          "minus": 0
+          "minus": 0,
+          "message_changed": null
         }
       ]
     },
@@ -70,7 +71,8 @@
           "kind": "rebased",
           "from": "a1",
           "plus": 0,
-          "minus": 0
+          "minus": 0,
+          "message_changed": null
         }
       ]
     },
@@ -107,7 +109,8 @@
           "kind": "rewritten",
           "from": "a1",
           "plus": 2,
-          "minus": 1
+          "minus": 1,
+          "message_changed": null
         }
       ]
     },
@@ -154,7 +157,8 @@
           "kind": "unchanged",
           "from": "a1",
           "plus": 0,
-          "minus": 0
+          "minus": 0,
+          "message_changed": null
         },
         {
           "sha": "b1",
@@ -162,7 +166,8 @@
           "kind": "new",
           "from": null,
           "plus": 2,
-          "minus": 0
+          "minus": 0,
+          "message_changed": null
         }
       ]
     },
@@ -209,7 +214,8 @@
           "kind": "unchanged",
           "from": "a1",
           "plus": 0,
-          "minus": 0
+          "minus": 0,
+          "message_changed": null
         }
       ]
     },
@@ -246,7 +252,8 @@
           "kind": "rewritten",
           "from": "a1",
           "plus": null,
-          "minus": null
+          "minus": null,
+          "message_changed": null
         },
         {
           "sha": "c1",
@@ -254,7 +261,8 @@
           "kind": "new",
           "from": null,
           "plus": null,
-          "minus": null
+          "minus": null,
+          "message_changed": null
         }
       ]
     },
@@ -291,7 +299,8 @@
           "kind": "rewritten",
           "from": "a1",
           "plus": 1,
-          "minus": 1
+          "minus": 1,
+          "message_changed": null
         }
       ]
     },
@@ -328,7 +337,8 @@
           "kind": "new",
           "from": null,
           "plus": 4,
-          "minus": 0
+          "minus": 0,
+          "message_changed": null
         }
       ]
     },
@@ -375,7 +385,8 @@
           "kind": "rewritten",
           "from": "a1",
           "plus": 1,
-          "minus": 1
+          "minus": 1,
+          "message_changed": null
         },
         {
           "sha": "a3",
@@ -383,7 +394,187 @@
           "kind": "new",
           "from": null,
           "plus": 2,
-          "minus": 0
+          "minus": 0,
+          "message_changed": null
+        }
+      ]
+    },
+    {
+      "name": "a rebased commit with another message is flagged as message changed",
+      "before": [
+        {
+          "sha": "a1",
+          "title": "Add",
+          "message": "Add\n\nold body",
+          "files": [
+            {
+              "path": "a.rb",
+              "patch": "@@ -0,0 +1,2 @@\n+one\n+two"
+            }
+          ]
+        }
+      ],
+      "after": [
+        {
+          "sha": "a2",
+          "title": "Add",
+          "message": "Add\n\nnew body",
+          "files": [
+            {
+              "path": "a.rb",
+              "patch": "@@ -0,0 +1,2 @@\n+one\n+two"
+            }
+          ]
+        }
+      ],
+      "expect": [
+        {
+          "sha": "a2",
+          "title": "Add",
+          "kind": "rebased",
+          "from": "a1",
+          "plus": 0,
+          "minus": 0,
+          "message_changed": true
+        }
+      ]
+    },
+    {
+      "name": "a rebased commit with the same message is not flagged",
+      "before": [
+        {
+          "sha": "a1",
+          "title": "Add",
+          "message": "Add\n\nbody",
+          "files": [
+            {
+              "path": "a.rb",
+              "patch": "@@ -0,0 +1,2 @@\n+one\n+two"
+            }
+          ]
+        }
+      ],
+      "after": [
+        {
+          "sha": "a2",
+          "title": "Add",
+          "message": "Add\n\nbody\n",
+          "files": [
+            {
+              "path": "a.rb",
+              "patch": "@@ -0,0 +1,2 @@\n+one\n+two"
+            }
+          ]
+        }
+      ],
+      "expect": [
+        {
+          "sha": "a2",
+          "title": "Add",
+          "kind": "rebased",
+          "from": "a1",
+          "plus": 0,
+          "minus": 0,
+          "message_changed": false
+        }
+      ]
+    },
+    {
+      "name": "a message known on one side only leaves message changed unknown",
+      "before": [
+        {
+          "sha": "a1",
+          "title": "Add",
+          "files": [
+            {
+              "path": "a.rb",
+              "patch": "@@ -0,0 +1,2 @@\n+one\n+two"
+            }
+          ]
+        }
+      ],
+      "after": [
+        {
+          "sha": "a2",
+          "title": "Add",
+          "message": "Add\n\nbody",
+          "files": [
+            {
+              "path": "a.rb",
+              "patch": "@@ -0,0 +1,2 @@\n+one\n+two"
+            }
+          ]
+        }
+      ],
+      "expect": [
+        {
+          "sha": "a2",
+          "title": "Add",
+          "kind": "rebased",
+          "from": "a1",
+          "plus": 0,
+          "minus": 0,
+          "message_changed": null
+        }
+      ]
+    },
+    {
+      "name": "an unchanged sha with the same message is not flagged and a new commit is unknown",
+      "before": [
+        {
+          "sha": "a1",
+          "title": "Add",
+          "message": "Add",
+          "files": [
+            {
+              "path": "a.rb",
+              "patch": "@@ -0,0 +1,2 @@\n+one\n+two"
+            }
+          ]
+        }
+      ],
+      "after": [
+        {
+          "sha": "a1",
+          "title": "Add",
+          "message": "Add",
+          "files": [
+            {
+              "path": "a.rb",
+              "patch": "@@ -0,0 +1,2 @@\n+one\n+two"
+            }
+          ]
+        },
+        {
+          "sha": "b1",
+          "title": "Other",
+          "message": "Other",
+          "files": [
+            {
+              "path": "b.rb",
+              "patch": "@@ -0,0 +1 @@\n+x"
+            }
+          ]
+        }
+      ],
+      "expect": [
+        {
+          "sha": "a1",
+          "title": "Add",
+          "kind": "unchanged",
+          "from": "a1",
+          "plus": 0,
+          "minus": 0,
+          "message_changed": false
+        },
+        {
+          "sha": "b1",
+          "title": "Other",
+          "kind": "new",
+          "from": null,
+          "plus": 1,
+          "minus": 0,
+          "message_changed": null
         }
       ]
     }

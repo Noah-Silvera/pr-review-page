@@ -41,8 +41,8 @@ class SyncPushesTest < Minitest::Test
     result, = opened
 
     assert_equal ['pcommit/a', 'pushes/log'], written(result).sort
-    assert_equal({ 'sha' => 'a', 'title' => 'Add a', 'author' => 'bob', 'files' => [{ 'path' => 'a.rb', 'patch' => ONE }] }, result['docs']['pcommit/a'])
-    assert_equal [[1, 'h1', nil, 'opened-at', 'opened', 'seen', [{ 'sha' => 'a', 'title' => 'Add a' }], []]],
+    assert_equal({ 'sha' => 'a', 'title' => 'Add a', 'message' => "Add a\n\nbody", 'author' => 'bob', 'files' => [{ 'path' => 'a.rb', 'patch' => ONE }] }, result['docs']['pcommit/a'])
+    assert_equal [[1, 'h1', nil, 'opened-at', 'opened', 'seen', [{ 'sha' => 'a', 'title' => 'Add a', 'message' => "Add a\n\nbody" }], []]],
                  result['docs']['pushes/log']['pushes'].map { it.values_at('n', 'head', 'before', 'at', 'kind', 'source', 'commits', 'changes') }
   end
 
@@ -119,6 +119,13 @@ class SyncPushesTest < Minitest::Test
     assert_equal ['pulls/7/files', 'pulls/7/commits'], fetched(gh)
   end
 
+  def test_a_held_commit_without_a_message_gets_the_listed_message_in_the_log
+    held = { 'sha' => 'a', 'title' => 'Add a', 'files' => [{ 'path' => 'a.rb', 'patch' => ONE }] }
+    result, = run_sync(github('h1', pr_commits: [pull('a', 'Add a')]), review_data: { 'commits' => [held] }, meta_commits: [{ 'sha' => 'a', 'title' => 'Add a' }])
+
+    assert_equal [[{ 'sha' => 'a', 'title' => 'Add a', 'message' => "Add a\n\nbody" }]], result['docs']['pushes/log']['pushes'].map { it['commits'] }
+  end
+
   def test_the_commits_the_page_holds_supply_the_files_a_force_push_is_compared_with
     held = { 'sha' => 'b', 'title' => 'Add b', 'files' => [{ 'path' => 'b.rb', 'patch' => ONE }] }
     log = { 'pushes' => [{ 'n' => 1, 'head' => 'h1', 'before' => nil, 'at' => 't', 'kind' => 'opened', 'source' => 'seen', 'commits' => [{ 'sha' => 'b', 'title' => 'Add b' }], 'changes' => [] }] }
@@ -134,7 +141,7 @@ class SyncPushesTest < Minitest::Test
     result, = run_sync(gh)
     pushes = result['docs']['pushes/log']['pushes']
 
-    assert_equal [['old', 'opened', []], ['h2', 'force_push', [{ 'sha' => 'a', 'title' => 'Add a' }]]], pushes.map { it.values_at('head', 'kind', 'commits') }
+    assert_equal [['old', 'opened', []], ['h2', 'force_push', [{ 'sha' => 'a', 'title' => 'Add a', 'message' => "Add a\n\nbody" }]]], pushes.map { it.values_at('head', 'kind', 'commits') }
     assert_equal 1, problems(result).count { it.start_with?('pushes: ') && it.include?('Not Found') }
     assert_includes written(result), 'pcommit/a'
     assert_equal false, result['refused']

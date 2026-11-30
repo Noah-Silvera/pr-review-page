@@ -42,7 +42,7 @@ module GenerateReviewArtifact
 
     def previous(log)
       last = Array(log && log['pushes']).last
-      last ? { last['head'] => last['commits'].map { stored(it) || it } } : {}
+      last ? { last['head'] => last['commits'].map { stored(it)&.merge(it.slice('message')) || it } } : {}
     end
 
     def commits_at(sha, head) = listed(sha, head).map { detail(it) }
@@ -59,13 +59,13 @@ module GenerateReviewArtifact
     end
 
     def summary(commit)
-      { 'sha' => commit['sha'], 'title' => commit['commit']['message'].lines.first.to_s.chomp,
+      { 'sha' => commit['sha'], 'title' => commit['commit']['message'].lines.first.to_s.chomp, 'message' => commit['commit']['message'],
         'author' => commit.dig('author', 'login') || commit.dig('commit', 'author', 'name') }
     end
 
     def detail(summary)
       sha = summary['sha']
-      return stored(summary) if stored(summary)
+      return stored(summary).merge(summary.slice('message')) if stored(summary)
 
       files = @github.rest("commits/#{sha}")['files'].map { { 'path' => it['filename'], 'patch' => it['patch'] } }
       @docs["pcommit/#{sha}"] = summary.merge('files' => files)

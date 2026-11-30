@@ -5,7 +5,7 @@ require 'json'
 class PagePushesTest < Minitest::Test
   PAGE = File.read(File.expand_path('../page/index.html', __dir__))
   FIXTURE = JSON.parse(File.read(File.expand_path('fixtures/pushes_changes.json', __dir__)))
-  FUNCTIONS = %w[changedLines overlap closestSha pairs pushChange pushSize pushCompare changes interdiff pushIndex stackRows parseRange changeLabel].freeze
+  FUNCTIONS = %w[changedLines overlap closestSha pairs pushChange pushSize pushCompare changes interdiff pushIndex stackRows parseRange changeLabel messageChanged pushCommit filesDiffering newLineCount sideChips].freeze
   ONE = "@@ -0,0 +1,2 @@\n+one\n+two".freeze
   TWO = "@@ -1,2 +1,3 @@\n+one\n+three\n-two".freeze
 
@@ -68,7 +68,7 @@ class PagePushesTest < Minitest::Test
       'm3' => commit('m3', 'Amend', TWO)['files'], 'd1' => commit('d1', 'Drop', "@@ -0,0 +1,2 @@\n+q\n+w", 'd.rb')['files'],
       'r3' => commit('r3', 'Fresh', "@@ -0,0 +1,2 @@\n+x\n+y", 'r.rb')['files']
     }
-    "const pushes = #{JSON.generate(pushes)}; const FILES = #{JSON.generate(files)}; const commitFiles = (sha) => FILES[sha] || null;"
+    "const pushes = #{JSON.generate(pushes)}; const FILES = #{JSON.generate(files)}; const commitFiles = (sha) => FILES[sha] || null; const commitMessage = (c) => c.message ?? null;"
   end
 
   def test_range_rows_compose_the_first_and_last_push_and_drop_unchanged
@@ -100,6 +100,75 @@ class PagePushesTest < Minitest::Test
   def test_chip_labels
     rows = [{ 'kind' => 'rewritten', 'plus' => 4, 'minus' => 9 }, { 'kind' => 'rewritten', 'plus' => nil, 'minus' => nil }, { 'kind' => 'rebased' }, { 'kind' => 'new' }, { 'kind' => 'dropped' }, { 'kind' => 'unchanged' }]
     assert_equal ['rewritten · +4 −9', 'rewritten', 'rebased, same diff', 'new', 'dropped', 'unchanged'], node("const rows = #{JSON.generate(rows)};", 'rows.map(changeLabel)')
+  end
+
+  def worded(sha, title, patch, text, path = 'a.rb') = commit(sha, title, patch, path).merge('message' => text)
+
+  def side_texts(before, after, sha)
+    setup = "const before = #{JSON.generate(before)}, after = #{JSON.generate(after)}; const commitMessage = (c) => c.message ?? null;" \
+            "const row = changes(before, after).find((r) => r.sha === '#{sha}'); const now = after.find((c) => c.sha === '#{sha}');"
+    node(setup, 'sideChips(row, now, before).map((c) => c.text)')
+  end
+
+  def test_a_commit_split_out_of_a_baseline_commit_gets_no_chip
+    big = commit('o1', 'Big', "@@ -0,0 +1,4 @@\n+one\n+two\n+three\n+four")
+    part = commit('n1', 'Part', "@@ -0,0 +1 @@\n+one")
+    assert_equal [], side_texts([big], [part], 'n1')
+  end
+
+  def test_a_commit_with_lines_the_baseline_lacks_says_how_many_are_new
+    big = commit('o1', 'Big', "@@ -0,0 +1,2 @@\n+one\n+two")
+    assert_equal ['1 new line'], side_texts([big], [commit('n1', 'Other', "@@ -0,0 +1,2 @@\n+one\n+x")], 'n1')
+    assert_equal ['2 new lines'], side_texts([big], [commit('n1', 'Other', "@@ -0,0 +1,3 @@\n+one\n+x\n+y")], 'n1')
+  end
+
+  def test_the_baseline_union_spans_every_baseline_commit
+    one = commit('o1', 'One', "@@ -0,0 +1,4 @@\n+one\n+p\n+q\n+r")
+    two = commit('o2', 'Two', "@@ -0,0 +1,4 @@\n+two\n+s\n+t\n+u")
+    assert_equal [], side_texts([one, two], [commit('n1', 'Both', "@@ -0,0 +1,2 @@\n+one\n+two")], 'n1')
+  end
+
+  def test_a_new_commit_gets_no_chip_when_its_files_or_a_baseline_commits_files_are_missing
+    one = commit('o1', 'One', "@@ -0,0 +1 @@\n+one")
+    assert_equal [], side_texts([one], [{ 'sha' => 'n1', 'title' => 'Other', 'files' => nil }], 'n1')
+    assert_equal [], side_texts([{ 'sha' => 'o1', 'title' => 'One', 'files' => nil }, one.merge('sha' => 'o2', 'title' => 'Two')], [commit('n1', 'Other', "@@ -0,0 +1 @@\n+x")], 'n1')
+  end
+
+  def test_a_reordered_commit_and_an_unchanged_commit_get_no_chip
+    a = commit('a1', 'First', ONE, 'a.rb')
+    b = commit('b1', 'Second', ONE, 'b.rb')
+    after = [commit('b2', 'Second', ONE, 'b.rb'), commit('a2', 'First', ONE, 'a.rb')]
+    assert_equal [], side_texts([a, b], after, 'b2')
+    assert_equal [], side_texts([a, b], [a, b], 'a1')
+  end
+
+  def test_a_paired_commit_counts_the_files_whose_changed_lines_differ
+    before = [{ 'sha' => 'o1', 'title' => 'Add', 'files' => [{ 'path' => 'a.rb', 'patch' => ONE }, { 'path' => 'b.rb', 'patch' => ONE }, { 'path' => 'c.rb', 'patch' => ONE }] }]
+    after = [{ 'sha' => 'n1', 'title' => 'Add', 'files' => [{ 'path' => 'a.rb', 'patch' => TWO }, { 'path' => 'b.rb', 'patch' => TWO }, { 'path' => 'c.rb', 'patch' => ONE }] }]
+    assert_equal ['2 files changed · +4 −2'], side_texts(before, after, 'n1')
+    assert_equal ['1 file changed · +2 −1'], side_texts([commit('o1', 'Add')], [commit('n1', 'Add', TWO)], 'n1')
+  end
+
+  def test_a_paired_commit_without_files_keeps_the_plain_changed_chip
+    assert_equal ['changed'], side_texts([commit('o1', 'Add').merge('files' => nil)], [commit('n1', 'Add')], 'n1')
+  end
+
+  def test_a_message_that_differs_from_the_baseline_one_is_a_chip_of_its_own
+    assert_equal ['message changed'], side_texts([worded('o1', 'Add', ONE, 'Add')], [worded('n1', 'Add', ONE, "Add\n\nwhy")], 'n1')
+    assert_equal ['1 file changed · +2 −1', 'message changed'], side_texts([worded('o1', 'Add', ONE, 'Add')], [worded('n1', 'Add', TWO, "Add\n\nwhy")], 'n1')
+    assert_equal [], side_texts([worded('o1', 'Add', ONE, 'Add')], [worded('n1', 'Add', ONE, "Add\n")], 'n1')
+  end
+
+  def test_a_message_unknown_on_either_side_gives_no_message_chip
+    assert_equal [], side_texts([commit('o1', 'Add')], [worded('n1', 'Add', ONE, 'Add')], 'n1')
+    assert_equal [], side_texts([worded('o1', 'Add', ONE, 'Add')], [commit('n1', 'Add')], 'n1')
+  end
+
+  def test_the_page_message_of_a_commit_comes_from_the_page_then_the_pcommit_then_the_log
+    setup = "const S = { data: { commits: [{ sha: 'a', message: 'page' }], rewritten_commits: [] }, pcommit: { a: { message: 'pc' }, b: { message: 'pc-b' } } };" \
+            "const allCommits = () => [...S.data.commits, ...S.data.rewritten_commits];" \
+            "#{PAGE[/^function commitMessage\(.*?^}$/m]}"
+    assert_equal ['page', 'pc-b', 'log', nil], node(setup, "[commitMessage({ sha: 'a', message: 'log' }), commitMessage({ sha: 'b', message: 'log' }), commitMessage({ sha: 'c', message: 'log' }), commitMessage({ sha: 'd' })]")
   end
 
   def test_the_page_routes_the_range_hashes_and_hides_pushes_without_a_log
