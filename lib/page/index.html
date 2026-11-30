@@ -690,6 +690,35 @@ function pathView(path, opts = {}) {
   if (opts.folderOnly && !dir) return null;
   return h('span', { class: `pathv${opts.class ? ` ${opts.class}` : ''}`, title: opts.title ?? path }, opts.folderOnly ? null : h('span', { class: 'pv-name mono' }, name), dir);
 }
+function reflowMessage(text) {
+  const lines = String(text).split(/\r?\n/);
+  let start = lines.length - 1;
+  while (start > 0 && lines[start].trim() === '') start--;
+  while (start > 0 && lines[start - 1].trim() !== '') start--;
+  const out = [];
+  let cur = null, fence = false;
+  const flush = () => { if (cur !== null) out.push(cur); cur = null; };
+  lines.forEach((line, i) => {
+    if (fence || /^\s*```/.test(line)) {
+      flush();
+      out.push(line);
+      if (/^\s*```/.test(line)) fence = !fence;
+    } else if (line.trim() === '') {
+      flush();
+      out.push('');
+    } else if (/^(?:Co-authored-by|Signed-off-by):/i.test(line) || (i >= start && /^[A-Za-z][\w-]*: \S/.test(line)) || /^(?: {2,}|\t)/.test(line)) {
+      flush();
+      out.push(line);
+    } else if (/^[-*+] |^\d+[.)] /.test(line)) {
+      flush();
+      cur = line;
+    } else {
+      cur = cur === null ? line.trim() : `${cur} ${line.trim()}`;
+    }
+  });
+  flush();
+  return out.join('\n');
+}
 function written(text) {
   const blocks = [
     /<!-- repro:start ([a-z0-9-]+) -->[\s\S]*?<!-- repro:end \1 -->/g,
@@ -3176,7 +3205,7 @@ function commitView(i, sha, range, file = null) {
     h('section', { class: 'card pad stack', style: 'gap: 8px' },
       h('details', { open: S.msgOpen, ontoggle: (e) => { S.msgOpen = e.target.open; } },
         h('summary', { class: 'muted', style: 'font-size: 13px' }, 'Commit message'),
-        h('pre', { class: 'mono', style: 'margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; color: var(--fg-2)' }, c.message.split('\n').slice(1).join('\n').trim() || '(no message body)'))),
+        h('pre', { class: 'mono', style: 'margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; color: var(--fg-2)' }, reflowMessage(c.message.split('\n').slice(1).join('\n').trim()) || '(no message body)'))),
     verdict ? h('div', { class: 'ov-read' }, svgIcon('ask', 18), h('span', {}, h('strong', {}, 'Claude’s read: '), verdict)) : null,
     ...(tab.key !== 'whole' ? [tabBody(tab, c)] : [block('Findings', ownRows), block('External findings', extRows), block('Files', fileRows.length ? fileRows : [h('p', { class: 'ov-none' }, 'No file matches.')], true, read?.total ? [' · ', h('span', { class: 'you-n' }, `You’ve viewed ${read.seen} of ${read.total} counted`)] : null, bulk, { count: c.files.length, tools: findFile }),
     looseOutdated.map(outdatedCard),

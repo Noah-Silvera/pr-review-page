@@ -125,6 +125,13 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_a_hard_wrapped_commit_message_shows_each_paragraph_as_one_line
+    result = run_scenario('commitMessage')
+
+    assert_equal "This body was hard wrapped at about seventy two columns so that the last word of a line is alone on the next line of the column that is narrower than that.\n\n- a list item\n  kept\n\nCo-authored-by: A <a@x>", result['text']
+    assert_empty result['errors']
+  end
+
   def test_only_a_phone_shows_previous_and_next_commit_on_the_commit_page
     result = run_scenario('commitBar')
 
