@@ -3379,14 +3379,25 @@ function relGraphLayout(rows, path, opts) {
     while (t.length > 1 && measure(`${t}…`, font) > w) t = t.slice(0, -1);
     return `${t}…`;
   };
+  const dirCap = measure('0'.repeat(24), fDirFont);
+  const cutDir = (dir) => {
+    if (measure(dir, fDirFont) <= dirCap) return dir;
+    const segs = dir.split('/').slice(0, -1);
+    if (segs.length < 2) return dir;
+    const last = `${segs.at(-1)}/`;
+    const mid = segs.length > 2 ? `${segs[0]}/…/${last}` : null;
+    if (mid && measure(mid, fDirFont) <= dirCap) return mid;
+    return `…/${last}`;
+  };
   const focus = { path, band: 'focus', words: '' };
   const items = [focus, ...shown];
   for (const n of items) {
     const f = n === focus;
     n.h = f ? 42 : 58;
-    n.w = Math.min(maxW, Math.ceil(Math.max(measure(base(n.path), fNameFont), measure(dirOf(n.path), fDirFont), f ? 0 : measure(n.words, wordsFont(n))) + 2 * padX + 2));
+    const dir = cutDir(dirOf(n.path));
+    n.w = Math.min(maxW, Math.ceil(Math.max(measure(base(n.path), fNameFont), measure(dir, fDirFont), f ? 0 : measure(n.words, wordsFont(n))) + 2 * padX + 2));
     n.nameText = fit(base(n.path), n.w - 2 * padX, fNameFont);
-    n.dirText = fit(dirOf(n.path), n.w - 2 * padX, fDirFont);
+    n.dirText = fit(dir, n.w - 2 * padX, fDirFont);
     n.wordsText = f ? '' : fit(n.words, n.w - 2 * padX, wordsFont(n));
   }
   let y = pad;

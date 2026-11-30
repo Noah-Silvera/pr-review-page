@@ -3,6 +3,12 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.50.0
+
+- A commit message shows each paragraph as one flowing block instead of lines broken twice.
+- A graph box cuts a long folder to its first and last parts (`app/…/order_component/`), so boxes stay narrow
+  and more of them fit side by side. Hover a box for the full path.
+
 ## 0.49.0
 
 - The Related tab has a Graph view beside the List: the files that point at this one above it, the files it

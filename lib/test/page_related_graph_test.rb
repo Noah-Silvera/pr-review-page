@@ -136,4 +136,31 @@ class PageRelatedGraphTest < Minitest::Test
     assert_equal 10, gap.(one)
     assert_equal 18, gap.(many)
   end
+
+  def test_a_long_folder_is_cut_to_the_first_and_last_segment_and_the_box_gets_narrower
+    long = 'app/components/containers/profiles/order/order_component/card.rb'
+    out = layout([row(long), row('app/components/containers/profiles/order/order_component/other_card.rb')], width: 900)
+    box = node(out, long)
+    uncut = 'app/components/containers/profiles/order/order_component/'.length * 6 + 22
+
+    assert_equal 'app/…/order_component/', box['dirText']
+    assert_operator box['w'], :<, uncut
+    assert_equal long, box['path']
+  end
+
+  def test_a_short_folder_is_untouched
+    out = layout([row('app/models/user.rb')], width: 900)
+
+    assert_equal 'app/models/', node(out, 'app/models/user.rb')['dirText']
+  end
+
+  def test_an_overlong_last_segment_drops_the_first_segment_then_falls_back_to_the_end_cut
+    first = layout([row('app/components/containers/profiles_and_orders_component_here/x.rb')], width: 900)
+    last = layout([row('app/components/a_very_long_folder_name_that_goes_on_and_on/x.rb')], width: 900)
+    third = layout([row('app/b/c/an_extremely_long_last_folder_segment_name_that_never_fits_here/x.rb')], width: 200)
+
+    assert_equal '…/profiles_and_orders_component_here/', node(first, 'app/components/containers/profiles_and_orders_component_here/x.rb')['dirText']
+    assert_equal '…/a_very_long_folder_name_that_goes_on_and_on/', node(last, 'app/components/a_very_long_folder_name_that_goes_on_and_on/x.rb')['dirText']
+    assert node(third, 'app/b/c/an_extremely_long_last_folder_segment_name_that_never_fits_here/x.rb')['dirText'].end_with?('…')
+  end
 end
