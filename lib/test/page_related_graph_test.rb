@@ -76,4 +76,64 @@ class PageRelatedGraphTest < Minitest::Test
     best = layout([row('app/z.rb', count: 1), row('app/y.rb', count: 3), row('app/x.rb', count: 3, in_pr: false), row('app/w.rb', count: 9, sure: false)], max: 3)
     assert_equal %w[app/y.rb app/z.rb app/x.rb], best['nodes'].reject { it['band'] == 'focus' }.map { it['path'] }
   end
+
+  def points(d)
+    nums = ->(t) { t.scan(/-?\d+(?:\.\d+)?/).map(&:to_f) }
+    cur = nil
+    pts = []
+    d.scan(/([MLC])([^MLC]*)/).each do |cmd, rest|
+      v = nums.(rest)
+      case cmd
+      when 'M' then cur = v; pts << cur
+      when 'L'
+        20.times { |k| t = (k + 1) / 20.0; pts << [cur[0] + (v[0] - cur[0]) * t, cur[1] + (v[1] - cur[1]) * t] }
+        cur = v
+      else
+        20.times do |k|
+          t = (k + 1) / 20.0
+          m = 1 - t
+          pts << [m**3 * cur[0] + 3 * m * m * t * v[0] + 3 * m * t * t * v[2] + t**3 * v[4], m**3 * cur[1] + 3 * m * m * t * v[1] + 3 * m * t * t * v[3] + t**3 * v[5]]
+        end
+        cur = v[4, 2]
+      end
+    end
+    pts
+  end
+
+  def test_an_edge_from_a_far_line_runs_through_the_gaps_and_never_under_a_box
+    %w[in out].each do |dir|
+      rows = (1..14).map { row("app/models/file_#{it}.rb", dir: dir) }
+      out = layout(rows, width: 330)
+      boxes = out['nodes']
+      assert_operator boxes.reject { it['band'] == 'focus' }.map { it['y'] }.uniq.size, :>=, 3
+      out['edges'].each do |e|
+        ends = boxes.select { it['path'] == e['other'] || it['band'] == 'focus' }
+        pts = points(e['d'])
+        (boxes - ends).each do |b|
+          hit = pts.find { |x, y| x > b['x'] && x < b['x'] + b['w'] && y > b['y'] && y < b['y'] + b['h'] }
+          assert_nil hit, "#{dir} edge to #{e['other']} runs under #{b['path']} at #{hit.inspect}"
+        end
+      end
+    end
+  end
+
+  def test_an_edge_from_the_line_nearest_the_focus_is_a_single_curve
+    rows = (1..14).map { row("app/models/file_#{it}.rb") }
+    out = layout(rows, width: 330)
+    near = out['nodes'].select { it['band'] == 'out' }.min_by { it['y'] }
+    far = out['nodes'].select { it['band'] == 'out' }.max_by { it['y'] }
+    edge = ->(n) { out['edges'].find { it['other'] == n['path'] }['d'] }
+
+    assert_equal 1, edge.(near).scan('C').size
+    assert_operator edge.(far).scan('C').size, :>=, 3
+  end
+
+  def test_a_band_with_several_lines_gets_wider_gaps_between_boxes
+    one = layout([row('app/a.rb'), row('app/b.rb')], width: 600)
+    many = layout((1..14).map { row("app/models/file_#{it}.rb") }, width: 330)
+    gap = ->(out) { a, b = out['nodes'].select { it['band'] == 'out' }.sort_by { [it['y'], it['x']] }.first(2); b['x'] - a['x'] - a['w'] }
+
+    assert_equal 10, gap.(one)
+    assert_equal 18, gap.(many)
+  end
 end
