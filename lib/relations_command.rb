@@ -2,7 +2,9 @@ require 'json'
 require 'digest'
 require 'fileutils'
 require 'tmpdir'
+require 'open3'
 require 'time'
+require 'set'
 require_relative 'github'
 require_relative 'repo_config'
 require_relative 'state'
@@ -39,12 +41,14 @@ module GenerateReviewArtifact
       raise Refused, "checkout of #{state.key} is at #{checkout['head_sha']} but the pull request head is #{head}: run checkout finish, then checkout up" unless checkout['head_sha'] == head
 
       merge_base = github.rest("compare/#{pull.dig('base', 'sha')}...#{head}")['merge_base_commit']['sha']
-      changed = github.rest_all("pulls/#{number}/files").map { it['filename'] }
+      files = github.rest_all("pulls/#{number}/files")
+      changed = files.map { it['filename'] }
+      manifest_lines = added_lines(files.find { it['filename'] == 'package.json' }&.dig('patch'))
       settings = settings(config, start)
       identity = { 'head_sha' => head, 'merge_base' => merge_base, 'digest' => digest(settings) }
       path = File.join(state.dir, 'relations.json')
       cached = cached(path)
-      if !force && cached && cached['version'] == 2 && cached.key?('outside') && cached['source'] == 'xref' && identity.all? { |key, value| cached[key] == value }
+      if !force && cached && cached['version'] == 2 && cached.key?('outside') && cached.key?('js') && cached.dig('js', 'source') != 'failed' && cached['source'] == 'xref' && identity.all? { |key, value| cached[key] == value }
         puts path
         return 0
       end
@@ -56,14 +60,34 @@ module GenerateReviewArtifact
         return 1
       end
 
-      folded = XrefRelations.fold(result['edges'], changed:, read: ->(file) { read_text(checkout['dir'], file) })
+      js, js_edges = analyse_js(settings, checkout['dir'])
+      kept = js_edges.reject { it['kind'] == 'js.import' && it.dig('to', 'path') == 'package.json' && !manifest_lines.include?(it.dig('to', 'line')) }
+      js['manifest_dropped'] = js_edges.size - kept.size if js['source'] == 'js-xref'
+      warn "js-xref: #{js['reason']}" if js['source'] == 'failed'
+      folded = XrefRelations.fold(result['edges'] + kept, changed:, read: ->(file) { read_text(checkout['dir'], file) })
       outside = write_outside(state.dir, checkout['dir'], folded['edges'], changed)
       write(path, { 'version' => 2, 'source' => 'xref' }.merge(identity, 'built_at' => Time.now.utc.iso8601,
                                                                 'walk_errors' => result.dig('stats', 'walk_errors'),
                                                                 'plugins' => result.dig('stats', 'plugins'),
-                                                                'unmapped' => folded['unmapped'], 'edges' => folded['edges'], 'outside' => outside))
+                                                                'unmapped' => folded['unmapped'], 'edges' => folded['edges'], 'outside' => outside, 'js' => js))
       puts path
       0
+    end
+
+    def added_lines(patch)
+      lines = Set.new
+      line = 0
+      patch.to_s.each_line do |text|
+        if (header = text.match(/\A@@ -\d+(?:,\d+)? \+(\d+)/))
+          line = header[1].to_i
+        elsif text.start_with?('+')
+          lines << line
+          line += 1
+        elsif text.start_with?(' ')
+          line += 1
+        end
+      end
+      lines
     end
 
     def write_outside(state_dir, dir, edges, changed)
@@ -104,13 +128,62 @@ module GenerateReviewArtifact
         'plugin_paths' => Array(config.value('relations.plugin_paths')).map { File.expand_path(it, start) },
         'plugins' => Array(config.value('relations.plugins')),
         'rules' => Array(config.value('relations.rules')).map { File.expand_path(it, start) },
+        'js_exe' => config.value('relations.js_exe') && File.expand_path(config.value('relations.js_exe'), start),
+        'node' => config.value('relations.node'),
         'timeout' => config.value('relations.timeout')
       }
     end
 
     def digest(settings)
       rules = settings['rules'].map { File.file?(it) ? Digest::SHA256.file(it).hexdigest : nil }
-      Digest::SHA256.hexdigest(JSON.generate([settings, rules]))
+      Digest::SHA256.hexdigest(JSON.generate([settings, rules, *js_digest(settings)]))
+    end
+
+    def js_digest(settings)
+      js_exe = settings['js_exe']
+      return [] unless js_exe
+
+      lock = File.join(File.dirname(File.dirname(js_exe)), 'package-lock.json')
+      [File.file?(lock) ? Digest::SHA256.file(lock).hexdigest : nil, node_version(settings)]
+    end
+
+    def node_version(settings)
+      out, status = Open3.capture2(env(settings), settings['node'], '--version', unsetenv_others: true, err: File::NULL, stdin_data: '')
+      status.success? ? out.strip : nil
+    rescue SystemCallError
+      nil
+    end
+
+    def analyse_js(settings, dir)
+      js_exe = settings['js_exe']
+      return [{ 'source' => 'off' }, []] unless js_exe
+
+      result = run_js(js_exe, settings, dir)
+      return [{ 'source' => 'failed', 'reason' => result }, []] if result.is_a?(String)
+
+      [{ 'source' => 'js-xref', 'edges' => result['edges'].size }, result['edges']]
+    end
+
+    def run_js(js_exe, settings, dir)
+      return "#{js_exe} does not exist" unless File.file?(js_exe)
+
+      Dir.mktmpdir('relations-js') do |tmp|
+        out = File.join(tmp, 'out.json')
+        err = File.join(tmp, 'err.txt')
+        result = execute([settings['node'], js_exe, dir, out], env(settings), err, settings['timeout'])
+        return result.error if result.error
+        return "timed out after #{settings['timeout']} s" if result.timed_out
+        return failure_reason(err, result.exit, nil) unless result.exit.zero?
+
+        data = parse(out)
+        return data if data.is_a?(String)
+
+        errors = data['errors']
+        return data unless errors.is_a?(Array) && errors.any?
+
+        first = errors.first
+        "could not parse #{errors.size} files, first #{first['path']}: #{first['message']}"[0, 200]
+      end
     end
 
     def analyse(exe, settings, dir)
@@ -157,9 +230,9 @@ module GenerateReviewArtifact
       Exec.new(nil, false, "could not start #{argv.first}: #{e.message}")
     end
 
-    def failure_reason(err, code)
+    def failure_reason(err, code, preferred = 'rubydex-xref:')
       lines = File.binread(err).force_encoding('UTF-8').scrub.lines.map(&:strip).reject(&:empty?)
-      line = lines.reverse.find { it.start_with?('rubydex-xref:') } || lines.last
+      line = (preferred && lines.reverse.find { it.start_with?(preferred) }) || lines.last
       line ? "#{line[0, 200]} (exit #{code})" : "exited #{code}"
     end
 

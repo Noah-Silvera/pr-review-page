@@ -3,6 +3,12 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.53.0
+
+- The Related fold can list JavaScript imports and calls worked out from the code, from the js-xref analyser, and a class's parent shows as "Extends / Extended by". A call matched only by its name shows as a possible row. An import of an npm package shows only when the PR changes that package's line in `package.json`.
+- When js-xref fails, the fold says "JavaScript links: text search only", and tapping it shows why; everything else is unchanged.
+- Action needed: to turn it on, `review-page config set --repo relations.js_exe <path to js-xref/bin/js-xref.mjs>` (and `relations.node` if `node` is not on your PATH), then run `review-page relations <pr>` and re-render the page.
+
 ## 0.52.0
 
 - Method links the analyser guessed from the receiver's name, or from the only class defining that method, now show as verified rows instead of possible ones: both rules were measured right at least 95% of the time.

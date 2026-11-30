@@ -34,6 +34,8 @@ module GenerateReviewArtifact
       'relations.plugin_paths' => { kind: :strings, default: [], about: 'directories the analyser loads plugins from, each passed as --plugin-path' },
       'relations.plugins' => { kind: :strings, default: [], about: 'analyser plugins to run, each passed as --plugin' },
       'relations.rules' => { kind: :strings, default: [], about: 'analyser rules files, each passed as --rules' },
+      'relations.js_exe' => { kind: :path, default: nil, about: 'the js-xref CLI (bin/js-xref.mjs) that relations runs for JavaScript import and call edges; unset = no JavaScript analyser' },
+      'relations.node' => { kind: :string, default: 'node', about: 'node that runs js-xref' },
       'relations.timeout' => { kind: :int, default: 120, about: 'seconds the analyser may take' }
     }.freeze
 

@@ -460,6 +460,19 @@ class PageBrowserTest < Minitest::Test
     assert_empty %w[regex partial clean none empty].flat_map { result["#{it}Errors"] }
   end
 
+  def test_a_failed_javascript_analyser_shows_a_note_that_a_tap_opens_to_the_reason
+    result = run_scenario('relatedJsFailed')
+
+    assert_equal({ 'text' => 'JavaScript links: text search only', 'expanded' => 'false', 'tall' => true }, result['failed'])
+    refute result['failedBefore']
+    assert_equal 'The JavaScript analyser did not run: timed out after 120 s', result['failedDetail']
+    assert_equal 'true', result['failedAfter']
+    refute result['failedClosed']
+    assert_nil result['ok']
+    refute result['failedOverflow'] || result['okOverflow'], 'the Related pane scrolls sideways on a phone'
+    assert_empty result['failedErrors'] + result['okErrors']
+  end
+
   def test_the_related_tab_lists_files_by_kind_with_possible_rows_apart_and_a_row_opens_the_file_with_a_way_back
     result = run_scenario('related')
 

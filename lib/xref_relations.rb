@@ -12,7 +12,8 @@ module GenerateReviewArtifact
       'vc.template' => 'template',
       'rails.route_helper' => 'route', 'rails.route_action' => 'route',
       'rails.i18n' => 'i18n',
-      'rails.config_key' => 'config'
+      'rails.config_key' => 'config',
+      'js.import' => 'import', 'js.call' => 'method', 'js.extends' => 'extends'
     }.freeze
 
     module_function

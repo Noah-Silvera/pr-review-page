@@ -659,7 +659,7 @@ const S = {
   data: null, meta: null, findings: {}, gh: {}, snapshot: null, submit: null,
   db: null, user: null, canEdit: false, threads: {}, rounds: {}, assess: {}, ghReply: {},
   sel: null, navOpen: false, leftFolded: false, rightFolded: false, rtab: 'diff', msgOpen: true, ruledOpen: false, detailsOpen: false,
-  diffOpen: {}, diffView: {}, ftab: 'file', relAll: false, relGraph: false, relWhy: {}, relBack: null, outsideText: {}, focusLine: null, composing: null, composeOpening: '', composeTyped: false, composeView: 'edit', replyView: {}, composeShut: null, composeFor: null, cfile: {}, fileQuery: {}, widths: {}, flash: '', errors: [],
+  diffOpen: {}, diffView: {}, ftab: 'file', relAll: false, relGraph: false, relWhy: {}, relJsWhy: false, relBack: null, outsideText: {}, focusLine: null, composing: null, composeOpening: '', composeTyped: false, composeView: 'edit', replyView: {}, composeShut: null, composeFor: null, cfile: {}, fileQuery: {}, widths: {}, flash: '', errors: [],
   repro: {}, place: {}, reproOpen: false, handledOpen: null, walk: {}, walkOpen: {}, check: {}, rowOpen: {}, prefill: {},
   pushes: {}, pcommit: {}, hideMain: true, tab: null, askOpen: {}, askList: {}, askDraft: {},
 };
@@ -3277,7 +3277,7 @@ function pickFile(c, path, keepBack) {
 function relatedRows(relations, path, commits) {
   const labels = { constant: ['Uses', 'Used by'], association: ['Association', 'Associated from'], factory: ['Builds', 'Built by'], method: ['Calls', 'Called from'],
     renders: ['Renders', 'Rendered by'], partial: ['Partial', 'Partial of'], template: ['Template', 'Component'], stimulus: ['Stimulus', 'Stimulus in'],
-    route: ['Routes to', 'Routed from'], i18n: ['Text', 'Text used by'], config: ['Config', 'Config used by'], tests: ['Tests', 'Tested by'], import: ['Imports', 'Imported by'] };
+    route: ['Routes to', 'Routed from'], i18n: ['Text', 'Text used by'], config: ['Config', 'Config used by'], tests: ['Tests', 'Tested by'], import: ['Imports', 'Imported by'], extends: ['Extends', 'Extended by'] };
   const commitOf = (p) => { let k = null; (commits || []).forEach((c, n) => { if ((c.files || []).some((f) => f.path === p)) k = n + 1; }); return k; };
   const rows = [];
   for (const e of relations || []) {
@@ -3611,7 +3611,10 @@ function relatedPane(c, path, i) {
   return h('div', { class: 'rel-pane' },
     h('div', { class: 'rel-head' }, h('div', { class: 'tabs', role: 'group', 'aria-label': 'Related view' }, view(false, 'List'), view(true, 'Graph')),
       h('div', { class: 'tabs', role: 'group', 'aria-label': 'Which files' }, scope(all, false), scope(all, true)),
-      src.walk_errors > 0 ? h('span', { class: 'muted', style: 'font-size: 12px' }, `${src.walk_errors} files only partly read`) : null),
+      src.walk_errors > 0 ? h('span', { class: 'muted', style: 'font-size: 12px' }, `${src.walk_errors} files only partly read`) : null,
+      src.js?.source === 'failed' ? h('button', { class: 'rel-tag', type: 'button', 'aria-expanded': String(S.relJsWhy), 'aria-controls': 'rel-js-why',
+        onclick: () => { S.relJsWhy = !S.relJsWhy; render(); } }, 'JavaScript links: text search only') : null),
+    src.js?.source === 'failed' && S.relJsWhy ? h('p', { class: 'rel-detail', id: 'rel-js-why' }, `The JavaScript analyser did not run: ${src.js.reason}`) : null,
     !all.length ? h('p', { class: 'muted pad', style: 'margin: 0' }, 'Nothing the analyser found relates to this file.')
       : !rows.length ? h('p', { class: 'muted pad', style: 'margin: 0' }, 'No related file is in this PR. Pick All to see the rest.') : S.relGraph ? relGraph(c, i, path, rows) : [...groups].map(group));
 }

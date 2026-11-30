@@ -28,5 +28,10 @@
     "version": "0.47.0",
     "keys": ["relations.exe", "relations.ruby", "relations.gem_path", "relations.plugin_paths", "relations.plugins", "relations.rules", "relations.timeout"],
     "note": "where the rubydex-xref analyser is and how to run it, so the Related fold on a review page lists files across the whole repository, worked out from the code, instead of matching names among the PR's own files. Unset, review-page relations refuses and the fold uses name matching."
+  },
+  {
+    "version": "0.53.0",
+    "keys": ["relations.js_exe", "relations.node"],
+    "note": "where the js-xref JavaScript analyser is, so the Related fold lists JavaScript imports and calls worked out from the code. Unset, JavaScript files relate only through the Ruby analyser and name matching."
   }
 ]

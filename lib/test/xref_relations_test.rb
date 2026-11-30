@@ -129,4 +129,12 @@ idx
     assert_equal [['a.rb', 'c.rb', 'constant'], ['a.rb', 'c.rb', 'method'], ['a.rb', 'z.rb', 'method'], ['b.rb', 'a.rb', 'method']],
                  result['edges'].map { [it['from']['path'], it['to']['path'], it['kind']] }
   end
+
+  def test_js_kinds_fold_to_import_method_and_extends
+    result = fold([edge('a.rb', 'b.js', kind: 'js.import'), edge('a.rb', 'c.js', kind: 'js.call', via: 'guess/js-unique'), edge('a.rb', 'd.js', kind: 'js.extends')])
+
+    assert_equal [['b.js', 'import', true, nil], ['c.js', 'method', false, 'guess'], ['d.js', 'extends', true, nil]],
+                 result['edges'].map { [it['to']['path'], it['kind'], it['sure'], it['basis']] }
+    assert_empty result['unmapped']
+  end
 end

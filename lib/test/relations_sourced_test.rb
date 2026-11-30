@@ -37,6 +37,12 @@ class RelationsSourcedTest < Minitest::Test
     assert_equal({ 'c.rb' => 'rel-0123456789abcdef.txt' }, source['outside'])
   end
 
+  def test_the_js_outcome_of_the_cache_is_carried_in_the_source
+    _, source = Relations.sourced(data, cache('js' => { 'source' => 'failed', 'reason' => 'x' }), nil)
+
+    assert_equal({ 'source' => 'failed', 'reason' => 'x' }, source['js'])
+  end
+
   def test_regex_only_rows_are_merged_as_possible_with_a_regex_basis
     edges, = Relations.sourced(data, cache, nil)
 

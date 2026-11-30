@@ -30,7 +30,7 @@ class PageRelatedTest < Minitest::Test
   def test_every_kind_has_both_labels
     pairs = { 'constant' => %w[Uses Used\ by], 'association' => ['Association', 'Associated from'], 'factory' => ['Builds', 'Built by'], 'method' => ['Calls', 'Called from'],
               'renders' => ['Renders', 'Rendered by'], 'partial' => ['Partial', 'Partial of'], 'template' => %w[Template Component], 'stimulus' => ['Stimulus', 'Stimulus in'],
-              'route' => ['Routes to', 'Routed from'], 'i18n' => ['Text', 'Text used by'], 'tests' => ['Tests', 'Tested by'], 'import' => ['Imports', 'Imported by'] }
+              'route' => ['Routes to', 'Routed from'], 'i18n' => ['Text', 'Text used by'], 'tests' => ['Tests', 'Tested by'], 'import' => ['Imports', 'Imported by'], 'extends' => ['Extends', 'Extended by'] }
     pairs.each do |kind, (out, inc)|
       assert_equal out, rows([edge('app/a.rb', 'app/b.rb', kind)], 'app/a.rb').first['label'], kind
       assert_equal inc, rows([edge('app/a.rb', 'app/b.rb', kind)], 'app/b.rb').first['label'], kind

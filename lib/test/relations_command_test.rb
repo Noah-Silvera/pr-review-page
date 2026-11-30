@@ -8,7 +8,10 @@ class RelationsCommandTest < Minitest::Test
   Relations = GenerateReviewArtifact::RelationsCommand
 
   class StubGitHub
-    def initialize(head) = (@head = head)
+    def initialize(head, files = [{ 'filename' => 'app/a.rb' }])
+      @head = head
+      @files = files
+    end
 
     def rest(path, **)
       return { 'merge_base_commit' => { 'sha' => 'mb1' } } if path.start_with?('compare/')
@@ -16,7 +19,7 @@ class RelationsCommandTest < Minitest::Test
       { 'head' => { 'sha' => @head, 'ref' => 'feature' }, 'base' => { 'sha' => 'base1' } }
     end
 
-    def rest_all(_path) = [{ 'filename' => 'app/a.rb' }]
+    def rest_all(_path) = @files
   end
 
   PAYLOAD = {
@@ -69,11 +72,11 @@ class RelationsCommandTest < Minitest::Test
     File.write(file, JSON.generate('repos' => { 'acme/shop' => { 'relations' => relations.transform_keys(&:to_s) } }))
   end
 
-  def relate(*extra, sha: @head)
+  def relate(*extra, sha: @head, files: nil)
     out = nil
     err = nil
     code = nil
-    out, err = capture_io { code = Relations.run([KEY, *extra], github_for: ->(_repo) { StubGitHub.new(sha) }, start: @tmp) }
+    out, err = capture_io { code = Relations.run([KEY, *extra], github_for: ->(_repo) { (files ? StubGitHub.new(sha, files) : StubGitHub.new(sha)) }, start: @tmp) }
     [code, out, err]
   end
 
@@ -310,5 +313,163 @@ class RelationsCommandTest < Minitest::Test
     refute_equal first, outside_files
     assert_equal 1, outside_files.size
     assert_equal [], Dir.glob("#{@state.dir}/related-files-*")
+  end
+
+  def js_exe(name, body)
+    dir = File.join(@tmp, "jsx#{rand(1_000_000)}", 'bin')
+    FileUtils.mkdir_p(dir)
+    path = File.join(dir, name)
+    File.write(path, "RUNS = #{@runs.inspect}\nFILE = ARGV[0]\nOUT = ARGV[1]\nrequire 'json'\nFile.write(RUNS, 'j', mode: 'a')\n#{body}")
+    path
+  end
+
+  def js_edge = { 'from' => { 'path' => 'app/a.rb', 'line' => 2, 'col' => 0, 'end_col' => 3, 'symbol' => 'i' }, 'to' => { 'path' => 'app/j.js', 'line' => 1 }, 'via' => 'index', 'kind' => 'js.import' }
+
+  def js_ok(errors: [])
+    js_exe('ok.mjs', "File.write(OUT, JSON.generate('tool' => 'js-xref', 'edges' => [#{js_edge.inspect}], 'stats' => {}, 'errors' => #{errors.inspect}))\n")
+  end
+
+  def js_configure(js, **extra) = configure(exe: @ok, ruby: RbConfig.ruby, js_exe: js, node: RbConfig.ruby, **extra)
+
+  def js_runs = File.exist?(@runs) ? File.read(@runs).count('j') : 0
+
+  def test_js_unset_records_off
+    configure(exe: @ok, ruby: RbConfig.ruby)
+    relate
+
+    assert_equal({ 'source' => 'off' }, cache['js'])
+    assert_equal 1, cache['edges'].size
+  end
+
+  def test_js_edges_are_folded
+    js_configure(js_ok)
+
+    code, = relate
+
+    assert_equal 0, code
+    assert_equal({ 'source' => 'js-xref', 'edges' => 1, 'manifest_dropped' => 0 }, cache['js'])
+    assert_includes cache['edges'].map { it.values_at('from', 'to', 'kind').then { |f, t, k| [f['path'], t['path'], k] } }, %w[app/a.rb app/j.js import]
+  end
+
+  def manifest_edge(line) = js_edge.merge('to' => { 'path' => 'package.json', 'line' => line })
+
+  def js_with_edges(*edges)
+    js_exe('edges.mjs', "File.write(OUT, JSON.generate('tool' => 'js-xref', 'edges' => #{edges.inspect}, 'stats' => {}, 'errors' => []))\n")
+  end
+
+  def folded_pairs = cache['edges'].map { [it['from']['path'], it['to']['path'], it['kind']] }
+
+  def test_added_lines_reads_the_new_side_of_each_hunk
+    patch = "@@ -1,3 +1,4 @@\n a\n-b\n+c\n+d\n e\n\\ No newline at end of file\n@@ -10,2 +11,3 @@ ctx\n x\n+y\n z\n"
+
+    assert_equal Set[2, 3, 12], Relations.added_lines(patch)
+    assert_equal Set.new, Relations.added_lines(nil)
+  end
+
+  def test_a_manifest_import_is_kept_only_on_an_added_line
+    js_configure(js_with_edges(manifest_edge(26), manifest_edge(28)))
+    files = [{ 'filename' => 'app/a.rb' }, { 'filename' => 'package.json', 'patch' => "@@ -25,2 +25,3 @@\n a\n+b\n c\n" }]
+
+    relate(files:)
+
+    assert_includes folded_pairs, %w[app/a.rb package.json import]
+    assert_equal 1, cache['edges'].count { it['to']['path'] == 'package.json' }
+    assert_equal 1, cache['js']['manifest_dropped']
+    assert_equal 2, cache['js']['edges']
+  end
+
+  def test_a_manifest_import_is_dropped_when_package_json_is_not_in_the_pr
+    js_configure(js_with_edges(manifest_edge(26)))
+
+    relate
+
+    refute_includes folded_pairs.map { it[1] }, 'package.json'
+    assert_equal 1, cache['js']['manifest_dropped']
+  end
+
+  def test_an_import_of_another_file_is_not_dropped
+    js_configure(js_with_edges(js_edge))
+
+    relate
+
+    assert_includes folded_pairs, %w[app/a.rb app/j.js import]
+    assert_equal 0, cache['js']['manifest_dropped']
+  end
+
+  def test_js_parse_errors_fail_the_js_step_only
+    js_configure(js_exe('errs.mjs', "File.write(OUT, JSON.generate('edges' => [#{js_edge.inspect}], 'errors' => [{'path' => 'x.js', 'message' => 'bad'}]))\n"))
+
+    code, _out, err = relate
+
+    assert_equal 0, code
+    assert_equal({ 'source' => 'failed', 'reason' => 'could not parse 1 files, first x.js: bad' }, cache['js'])
+    assert_equal "js-xref: could not parse 1 files, first x.js: bad\n", err
+    assert_equal ['method'], cache['edges'].map { it['kind'] }
+  end
+
+  def test_js_non_zero_exit_reports_the_last_stderr_line
+    js_configure(js_exe('fail.mjs', "warn 'one'\nwarn 'js broke'\nexit 3\n"))
+
+    code, = relate
+
+    assert_equal 0, code
+    assert_equal({ 'source' => 'failed', 'reason' => 'js broke (exit 3)' }, cache['js'])
+  end
+
+  def test_js_timeout_fails_the_js_step
+    js_configure(js_exe('slow.mjs', "sleep 30\n"), timeout: 1)
+
+    code, = relate
+
+    assert_equal 0, code
+    assert_equal 'timed out after 1 s', cache['js']['reason']
+  end
+
+  def test_a_missing_js_exe_fails_the_js_step
+    missing = File.join(@tmp, 'nope.mjs')
+    js_configure(missing)
+
+    code, = relate
+
+    assert_equal 0, code
+    assert_equal({ 'source' => 'failed', 'reason' => "#{missing} does not exist" }, cache['js'])
+  end
+
+  def test_a_ruby_failure_does_not_run_js
+    configure(exe: @failer, ruby: RbConfig.ruby, js_exe: js_ok, node: RbConfig.ruby)
+
+    assert_equal 1, relate.first
+    assert_equal 0, js_runs
+  end
+
+  def test_changing_js_exe_changes_the_digest_and_reruns
+    js_configure(js_ok)
+    relate
+    first = cache['digest']
+    js_configure(js_ok)
+    relate
+
+    refute_equal first, cache['digest']
+    assert_equal 2, js_runs
+  end
+
+  def test_a_cache_without_js_is_not_a_hit
+    js_configure(js_ok)
+    relate
+    path = File.join(@state.dir, 'relations.json')
+    File.write(path, JSON.generate(cache.except('js')))
+    relate
+
+    assert_equal 2, js_runs
+    assert cache.key?('js')
+  end
+
+  def test_a_cache_with_a_failed_js_step_is_not_a_hit
+    js_configure(js_ok(errors: [{ 'path' => 'app/x.js', 'message' => 'bad' }]))
+    relate
+    relate
+
+    assert_equal 2, js_runs
+    assert_equal 'failed', cache['js']['source']
   end
 end
