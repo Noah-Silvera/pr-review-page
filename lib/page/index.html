@@ -781,6 +781,13 @@ const queuedReplies = () => Object.entries(S.assess).filter(([, a]) => a && writ
   .map(([id, a]) => ({ id, ...a })).filter((a) => (S.ghReply[a.id]?.state || 'none') !== 'posted')
   .sort((x, y) => Number(x.round) - Number(y.round) || (parseInt(x.id.split('-').pop(), 10) || 0) - (parseInt(y.id.split('-').pop(), 10) || 0));
 const findingForThread = (thread) => (S.findings[thread] ? thread : Object.keys(S.gh).find((id) => S.findings[id] && S.gh[id]?.thread_id === thread) || null);
+function replyLink(a) {
+  if (a.round != null) return h('a', { href: `#round-${a.round}` }, `Round ${a.round}`);
+  const fid = findingForThread(a.thread);
+  const who = fid && (S.gh[fid]?.author || S.findings[fid]?.author);
+  const label = who ? `Reply to @${who}` : 'Reply';
+  return fid ? h('a', { href: `#finding-${fid}` }, label) : label;
+}
 const repliesFor = (f) => Object.entries(S.assess).filter(([, a]) => a && findingForThread(a.thread) === f.id)
   .map(([id, a]) => ({ id, ...a })).sort((x, y) => (Number(x.round) || Infinity) - (Number(y.round) || Infinity) || x.id.localeCompare(y.id));
 const supersededDraft = (a, mine) => a.round != null && (S.ghReply[a.id]?.state || 'none') === 'none' && a.reply_decision !== 'approved'
@@ -808,8 +815,9 @@ function replyEditor(a, opts = {}) {
   const view = S.replyView[a.id] === 'preview';
   const text = replyText(a);
   const writeFirst = written(text) ? null : WRITE_REPLY_FIRST;
-  const body = [opts.inline ? h('label', { class: 'msg-head', for: `rep-${a.id}` }, h('strong', {}, 'You'), ' · ', st.key !== 'open' ? h('span', { class: `pill sm ${st.cls}` }, st.text) : a.draft_reply ? 'draft reply, not posted yet' : 'reply, not posted yet')
-    : h('div', { class: 'row', style: 'gap: 6px' }, h('label', { class: 'eyebrow', for: `rep-${a.id}` }, a.draft_reply ? 'Draft reply' : 'Your reply'),
+  const field = fin || view ? null : `rep-${a.id}`;
+  const body = [opts.inline ? h('label', { class: 'msg-head', for: field }, h('strong', {}, 'You'), ' · ', st.key !== 'open' ? h('span', { class: `pill sm ${st.cls}` }, st.text) : a.draft_reply ? 'draft reply, not posted yet' : 'reply, not posted yet')
+    : h('div', { class: 'row', style: 'gap: 6px' }, h('label', { class: 'eyebrow', for: field }, a.draft_reply ? 'Draft reply' : 'Your reply'),
       st.key === 'posted' && g?.url ? h('a', { class: `pill ${st.cls}`, href: g.url, target: '_blank', rel: 'noopener' }, st.text) : h('span', { class: `pill ${st.cls}` }, st.text)),
     fin || view ? h('div', { class: 'ctext' }, mdLite(text, S.findings[findingForThread(a.thread)]))
       : h('textarea', { class: 'input code', id: `rep-${a.id}`, rows: '5', disabled: locked, maxlength: '60000', placeholder: 'Write the reply from the verdict and evidence',
@@ -3299,7 +3307,7 @@ function reviewView() {
     block('Leaving your review on sync', leaving, rowsOf(leaving)),
     block('Replies', replies, h('div', { class: 'card pad' },
       h('ul', { style: 'margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px' }, replies.map((a) => h('li', {},
-        h('a', { href: `#round-${a.round}` }, `Round ${a.round}`), ' · ', String(replyText(a)).split('\n')[0].slice(0, 120)))))),
+        replyLink(a), ' · ', String(replyText(a)).split('\n')[0].slice(0, 120)))))),
     block('Parked', parked, [h('p', { class: 'muted', style: 'margin: 0' }, 'Kept with your edits. They stay out of the review you submit now until you include them.',
       parked.some((f) => !written(f.body)) ? ` ${parked.filter((f) => !written(f.body)).length} of them have no comment yet: ${WRITE_FIRST}.` : null),
     h('div', { class: 'card pad' }, h('ul', { style: 'margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px' }, parked.map((f) => h('li', {},

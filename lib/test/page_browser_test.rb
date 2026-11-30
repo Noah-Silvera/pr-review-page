@@ -401,7 +401,18 @@ class PageBrowserTest < Minitest::Test
     assert_includes result['unfinalized']['buttons'], 'Finalize'
     assert_equal({ 'reply_finalized' => false, 'reply_finalized_at' => nil }, result['unfinalizeWrite'])
     assert_equal({ 'reply_decision' => 'dropped', 'reply_finalized' => false, 'reply_finalized_at' => nil }, result['dropWrite'])
+    assert_equal 0, result['finalized']['orphanLabels']
+    assert_equal 0, result['unfinalized']['orphanLabels']
     assert_equal({ 'disabled' => true, 'title' => 'Write the reply first' }, result['emptyDisabled'])
+    assert_empty result['errors']
+  end
+
+  def test_a_reply_written_on_the_page_links_to_its_finding_in_your_review
+    result = run_scenario('reviewReplies')
+
+    assert_equal({ 'text' => 'Reply to @ann', 'href' => '#finding-gh-9' }, result['page'])
+    assert_equal({ 'text' => 'Round 2', 'href' => '#round-2' }, result['round'])
+    assert_equal '#finding-gh-9', result['hash']
     assert_empty result['errors']
   end
 
