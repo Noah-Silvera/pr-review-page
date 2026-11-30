@@ -793,7 +793,7 @@ const repliesFor = (f) => Object.entries(S.assess).filter(([, a]) => a && findin
 const supersededDraft = (a, mine) => a.round != null && (S.ghReply[a.id]?.state || 'none') === 'none' && a.reply_decision !== 'approved'
   && (a.reply_decision === 'dropped' || a.reply_body == null || a.reply_body === a.draft_reply)
   && mine.some((b) => Number(b.round) > Number(a.round) && (replyText(b) || !replyText(a)));
-const unpostedReplies = (f) => repliesFor(f).filter((a, _i, mine) => S.ghReply[a.id]?.state !== 'posted' && a.reply_decision !== 'dropped' && !supersededDraft(a, mine) && !!replyText(a).trim());
+const unpostedReplies = (f) => repliesFor(f).filter((a, _i, mine) => S.ghReply[a.id]?.state !== 'posted' && !a.reply_finalized && a.reply_decision !== 'dropped' && !supersededDraft(a, mine) && !!replyText(a).trim());
 const missingCommit = (sha) => !!sha && !allCommits().some((c) => c.sha === sha);
 const setReply = (a, reply_decision) => {
   const cur = S.assess[a.id] || a;
@@ -1728,9 +1728,9 @@ function lifecycle(f, g, check, viewer, myReplies) {
   if (needsCall(f, g, check, viewer, myReplies || [])) return 'to_check';
   return g.state === 'posted' ? 'waiting' : 'draft';
 }
-const myPostedReplies = (f) => repliesFor(f).filter((a) => S.ghReply[a.id]?.state === 'posted').map((a) => S.ghReply[a.id].created_at);
+const mySettledReplies = (f) => repliesFor(f).map((a) => (S.ghReply[a.id]?.state === 'posted' ? S.ghReply[a.id].created_at : a.reply_finalized && a.reply_decision !== 'dropped' ? a.reply_finalized_at : null)).filter(Boolean);
 function stateOf(f) {
-  return lifecycle(f, S.gh[f.id] || {}, S.check[f.id] || null, S.snapshot?.viewer, myPostedReplies(f));
+  return lifecycle(f, S.gh[f.id] || {}, S.check[f.id] || null, S.snapshot?.viewer, mySettledReplies(f));
 }
 const TO_CHECK_SECTION = { to_check: 'mine', waiting: 'waiting', draft: 'draft', done: 'done' };
 function toCheckGroups(findings, gh, checks, viewer, myReplies) {
@@ -1744,7 +1744,7 @@ function toCheckGroups(findings, gh, checks, viewer, myReplies) {
 }
 const toCheckSplit = () => {
   if (frame?.toCheck) return frame.toCheck;
-  const out = toCheckGroups(list(), S.gh, S.check, S.snapshot?.viewer, myPostedReplies);
+  const out = toCheckGroups(list(), S.gh, S.check, S.snapshot?.viewer, mySettledReplies);
   if (frame) frame.toCheck = out;
   return out;
 };
@@ -1805,7 +1805,7 @@ function sideComments() {
   for (const f of list()) {
     if (ruledOut(f)) continue;
     const m = mark(f);
-    const unposted = unpostedReplies(f).length + (!theirs(f) && written(f.body) && ghState(f) !== 'posted' && f.decision !== 'dropped' && !f.parked ? 1 : 0);
+    const unposted = unpostedReplies(f).length + (!theirs(f) && written(f.body) && ghState(f) !== 'posted' && f.decision !== 'dropped' && !f.parked && !f.finalized ? 1 : 0);
     add(whereNow(f, 'findings'), { href: `#finding-${f.id}`, id: f.id, todo: m.state === 'to_check', unposted, asking: pending.get(f.id) || null, kind: f.label, blocking: f.tag === 'blocking', parked: !!f.parked && ghState(f) !== 'posted', ...m, who: f.source === 'github' ? f.author : null, bot: isBot(f.author, S.gh[f.id]?.author_bot), text: subjectLine(f), title: `${f.label || 'comment'} · ${m.tip}` });
   }
   for (const t of threadList()) if (t.status !== 'resolved' && (t.anchor?.kind === 'line' || t.anchor?.kind === 'finding')) {

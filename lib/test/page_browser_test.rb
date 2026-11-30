@@ -415,6 +415,18 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_finalizing_a_reply_clears_the_to_check_and_draft_chips_of_its_commit_row
+    result = run_scenario('replyFinalizeSettles')
+
+    assert_includes result['before']['chips'], '1 to check'
+    assert_includes result['before']['chips'], '1 draft not posted'
+    refute_includes result['after']['chips'], '1 to check'
+    refute_includes result['after']['chips'], '1 draft not posted'
+    assert_includes result['ownDraft'], '1 draft not posted'
+    refute_includes result['ownFinalized'], '1 draft not posted'
+    assert_empty result['errors']
+  end
+
   def test_a_reply_written_on_the_page_links_to_its_finding_in_your_review
     result = run_scenario('reviewReplies')
 

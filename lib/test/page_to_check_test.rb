@@ -151,6 +151,49 @@ class PageToCheckTest < Minitest::Test
     assert_equal [false, false, true, false, false], got
   end
 
+  def settled_state(assess, gh)
+    names = %w[doneMoment reopenMoment needsCall lifecycle ruledOut toCheckGroups myLatest later latest EPOCH TO_CHECK_SECTION allCommits findingForThread repliesFor replyText supersededDraft unpostedReplies mySettledReplies stateOf]
+    code = names.map { PAGE[/^const #{it} = .*?;$/m] || PAGE[/^function #{it}\(.*?^}$/m] or flunk "#{it} not found" }.join("\n")
+    state = { 'findings' => { 'g1' => { 'id' => 'g1', 'source' => 'github', 'author' => 'davide' } }, 'gh' => gh, 'assess' => assess, 'ghReply' => {}, 'check' => {}, 'snapshot' => { 'viewer' => VIEWER } }
+    expr = "(() => { const f = S.findings.g1; const g = toCheckGroups([f], S.gh, S.check, '#{VIEWER}', mySettledReplies); return { state: stateOf(f), others: g.others.map((x) => x.id), unposted: unpostedReplies(f).length }; })()"
+    out, err, status = Open3.capture3('node', '-e', "const S = #{JSON.generate(state)};\n#{code}\nconsole.log(JSON.stringify(#{expr}));")
+    assert status.success?, err
+    JSON.parse(out)
+  end
+
+  def theirs_gh(replies = [])
+    { 'g1' => { 'state' => 'posted', 'author' => 'davide', 'created_at' => T0, 'replies' => replies } }
+  end
+
+  def finalized(extra = {})
+    reply('reply-g1-1', { 'thread' => 'g1', 'reply_body' => 'Done', 'reply_decision' => 'approved', 'reply_finalized' => true, 'reply_finalized_at' => T1 }.merge(extra))
+  end
+
+  def test_a_finalized_unposted_reply_settles_the_comment_it_answers
+    got = settled_state(finalized, theirs_gh)
+    refute_equal 'to_check', got['state']
+    assert_equal [], got['others']
+    assert_equal 0, got['unposted']
+  end
+
+  def test_an_approved_but_unfinalized_reply_does_not_settle_the_comment
+    got = settled_state(finalized('reply_finalized' => false, 'reply_finalized_at' => nil), theirs_gh)
+    assert_equal 'to_check', got['state']
+    assert_equal ['g1'], got['others']
+    assert_equal 1, got['unposted']
+  end
+
+  def test_a_later_github_reply_from_them_brings_a_finalized_comment_back_to_check
+    got = settled_state(finalized, theirs_gh([{ 'author' => 'davide', 'created_at' => '2026-11-22T10:00:00Z' }]))
+    assert_equal 'to_check', got['state']
+    assert_equal ['g1'], got['others']
+  end
+
+  def test_a_dropped_finalized_reply_settles_nothing
+    got = settled_state(finalized('reply_decision' => 'dropped'), theirs_gh)
+    assert_equal 'to_check', got['state']
+  end
+
   def test_the_page_routes_and_links_the_view
     assert_includes PAGE, "hash === 'to-check'"
     assert_includes PAGE, "href: '#to-check'"

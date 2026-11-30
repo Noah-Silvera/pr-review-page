@@ -22,6 +22,9 @@ updating; entries without one need nothing from you.
 - The left column's commit chips judge a commit by its changed lines, not its sha: a commit split out of a commit you
   already read, or reordered, shows no "new commit" chip. A commit with lines you have not seen says "n new lines", a
   changed one says "n files changed · +a −d", and a reworded one says "message changed" (when both messages are known).
+- Finalizing a reply settles the comment it answers, like posting it: the comment leaves To check until they write again.
+  A reply you only added to your review does not, and a finalized reply or comment no longer counts as a draft not
+  posted.
 
 ## 0.43.0
 
