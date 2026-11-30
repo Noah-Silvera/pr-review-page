@@ -18,6 +18,12 @@ class XrefRelationsTest < Minitest::Test
     assert_empty result['unmapped']
   end
 
+  def test_guesses_from_measured_rules_are_verified
+    result = fold([edge('a.rb', 'b.rb', via: 'guess/receiver'), edge('a.rb', 'c.rb', via: 'guess/unique'), edge('a.rb', 'd.rb', via: 'guess/other')])
+
+    assert_equal [[true, nil], [true, nil], [false, 'guess']], result['edges'].map { it.values_at('sure', 'basis') }
+  end
+
   def test_a_runtime_site_makes_the_basis_runtime
     result = fold([edge('a.rb', 'b.rb', via: 'guess', line: 1), edge('a.rb', 'b.rb', via: 'runtime', line: 2)])
 

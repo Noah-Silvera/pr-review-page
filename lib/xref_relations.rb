@@ -45,7 +45,9 @@ module GenerateReviewArtifact
       { 'edges' => folded.sort_by { [it['from']['path'], it['to']['path'], it['kind']] }, 'unmapped' => unmapped }
     end
 
-    def verified?(edge) = [nil, 'index', 'convention'].include?(edge['via'])
+    VERIFIED = [nil, 'index', 'convention', 'guess/receiver', 'guess/unique'].freeze
+
+    def verified?(edge) = VERIFIED.include?(edge['via'])
 
     def map_kind(kind)
       return 'stimulus' if kind.to_s.start_with?('stimulus.')

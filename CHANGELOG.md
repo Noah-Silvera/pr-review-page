@@ -3,6 +3,11 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.52.0
+
+- Method links the analyser guessed from the receiver's name, or from the only class defining that method, now show as verified rows instead of possible ones: both rules were measured right at least 95% of the time.
+- Action needed: update the analyser, then run `review-page relations <pr> --force` and re-render the page, for these rows to move.
+
 ## 0.51.0
 
 - A Related row for a file outside the PR opens that whole file at the PR head, with the related line shaded, a way back to Related and the amber note for possible links. Graph boxes open it too.

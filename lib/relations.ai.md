@@ -36,7 +36,7 @@ The Related fold (`page/page.ai.md` § Related) lists, for each PR file, the fil
 | `rails.i18n` | i18n |
 | `rails.config_key` | config |
 
-- **Verified or possible**: an analyser edge is verified when `via` is `index` or `convention` (or missing); `guess` and `runtime` are possible. Guess edges were dropped until 2026-11-28; Noah wants them shown beside verified rows, marked as possible.
+- **Verified or possible**: an analyser edge is verified when `via` is `index`, `convention`, `guess/receiver` or `guess/unique` (or missing); any other `guess` value and `runtime` are possible. The two guess rules were admitted 2026-11-30 after each scored at most 5% wrong on the call oracle (`guess/receiver` 667 right / 7 wrong, `guess/unique` 183 / 6) and had no wrong site on the holdout; a new guess rule stays possible until it is measured the same way. Guess edges were dropped until 2026-11-28; Noah wants them shown beside verified rows, marked as possible.
 - A kind not in the table is counted in `relations.json`'s `unmapped` and left out, so a new analyser kind shows up there before it shows on a page.
 - One row per (from, to, kind): the first site by line and column gives the lines and `why` (that from line, stripped, cut at 120 characters); `count` is the number of sites. A group with any verified site is `sure: true` and its line, `why` and `count` come from the verified sites only (possible sites fold in silently); a group with only possible sites is `sure: false` with `basis` `runtime` (any runtime site) or `guess`, and uses all its sites.
 
