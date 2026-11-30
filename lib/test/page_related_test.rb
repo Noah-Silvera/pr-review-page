@@ -22,7 +22,7 @@ class PageRelatedTest < Minitest::Test
 
   def test_an_outgoing_edge_opens_the_target_line_and_an_incoming_one_the_source_line
     out = rows([edge('app/a.rb', 'app/b.rb', 'constant', from_line: 3, to_line: 9, count: 2, why: 'Order')], 'app/a.rb')
-    assert_equal [{ 'dir' => 'out', 'other' => 'app/b.rb', 'line' => 9, 'label' => 'Uses', 'why' => 'Order', 'fromLine' => 3, 'sure' => true, 'basis' => nil, 'count' => 2, 'commit' => 2, 'inPr' => true }], out
+    assert_equal [{ 'dir' => 'out', 'kind' => 'constant', 'other' => 'app/b.rb', 'line' => 9, 'label' => 'Uses', 'why' => 'Order', 'fromLine' => 3, 'sure' => true, 'basis' => nil, 'count' => 2, 'commit' => 2, 'inPr' => true }], out
     inc = rows([edge('app/a.rb', 'app/b.rb', 'constant', from_line: 3, to_line: 9)], 'app/b.rb')
     assert_equal ['in', 'app/a.rb', 3, 'Used by', 9, 1], inc.first.values_at('dir', 'other', 'line', 'label', 'fromLine', 'commit')
   end

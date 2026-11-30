@@ -498,6 +498,45 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_the_related_tab_draws_a_graph_of_the_files_around_this_one_and_a_node_opens_the_file_with_a_way_back
+    result = run_scenario('relatedGraph')
+
+    assert_equal({ 'view' => ['List:true', 'Graph:false'], 'svg' => false, 'rows' => 3 }, result['listFirst'])
+    graph = result['graph']
+    assert_equal ['List:false', 'Graph:true'], graph['view']
+    assert_equal '1', graph['stored']
+    refute graph['list'], 'the list is still drawn beside the graph'
+    assert_equal 'Files related to app.rb', graph['label']
+    assert_equal %w[lib/log.rb Gemfile.lock], graph['nodes'].map { it['path'] }
+    assert graph['nodes'].all? { it['link'] && it['role'] == 'button' && it['dashed'].nil? }, 'an in-PR node is not a plain solid button'
+    assert_equal ['log.rb, uses ×2 · tests', 'Gemfile.lock, possible · calls'], graph['nodes'].map { it['label'] }
+    assert_equal [{ 'other' => 'lib/log.rb', 'dashed' => false, 'both' => true }, { 'other' => 'Gemfile.lock', 'dashed' => true, 'both' => false }], graph['edges']
+    assert_equal %w[normal italic], graph['words'].map { it['italic'] }
+    assert_empty graph['stray']
+    assert_nil result['focusDashed']
+    assert result['svgFits'], 'the graph is wider than its pane'
+    all = result['all']
+    assert_equal %w[false true], all['scope']
+    assert_equal 5, all['nodes'].size
+    assert_equal({ 'config/missing.rb' => '4 3', 'spec/app_spec.rb' => '4 3' }, all['nodes'].select { it['dashed'] && !it['link'] }.first(2).to_h { [it['path'], it['dashed']] })
+    assert all['nodes'].reject { it['link'] }.all? { it['role'].nil? && it['dashed'] }, 'a file outside the PR is clickable or has a solid box'
+    assert_equal [false, false, false, true, true], all['edges'].map { it['dashed'] }
+    assert_empty all['stray']
+    assert_equal({ 'view' => ['List:false', 'Graph:true'], 'svg' => true }, result['reloaded'])
+    assert_equal({ 'panel' => 'Gemfile.lock', 'tab' => %w[ftab-file], 'back' => '← Back to Related of app.rb', 'note' => true }, result['clicked'])
+    assert_equal({ 'tab' => %w[ftab-related], 'view' => ['List:false', 'Graph:true'] }, result['backToGraph'])
+    assert_equal({ 'panel' => 'lib/log.rb', 'tab' => %w[ftab-file], 'back' => '← Back to Related of app.rb' }, result['entered'])
+    assert_equal({ 'view' => ['List:true', 'Graph:false'], 'svg' => false }, result['backToList'])
+    assert_equal 2, result['phoneThisPr']['nodes']
+    assert_equal 5, result['phoneAll']['nodes']
+    assert result['phoneAll']['cut'], 'a long file name is not cut'
+    assert_empty result['phoneAll']['stray']
+    assert_operator result['phoneThisPr']['fits'][0], :<=, result['phoneThisPr']['fits'][1]
+    assert_operator result['phoneAll']['fits'][0], :<=, result['phoneAll']['fits'][1]
+    assert_equal({ 'hash' => '#commit-2/file-1', 'back' => '← Back to Related of app.rb' }, result['phoneOpened'])
+    assert_empty result['errors']
+  end
+
   def test_a_related_target_far_outside_the_patch_is_drawn_and_on_screen_after_the_click
     result = run_scenario('relatedFar')
 

@@ -294,6 +294,20 @@ body.resizing { cursor: col-resize; user-select: none; }
 .rel-tag[aria-expanded="true"] { background: var(--amber-line); color: var(--surface); }
 .rel-detail { margin: 0; padding: 0 16px 10px 14px; font-size: 12px; color: var(--fg-2); }
 .rel-pill { display: inline-block; padding: 0 6px; border: 1px dashed var(--amber-line); border-radius: 999px; background: var(--amber-soft); font: 600 11px/16px var(--font-ui); color: var(--amber-ink); }
+.rel-graph { padding: 8px 16px 16px; }
+.rel-svg { display: block; width: 100%; height: auto; margin: 0 auto; }
+.rel-svg .rg-edge { fill: none; stroke: var(--line-strong); stroke-width: 1.5; }
+.rel-svg .rg-arrow { fill: var(--muted); }
+.rel-svg .rg-box { fill: var(--surface); stroke: var(--line-strong); stroke-width: 1; }
+.rel-svg .rg-box.focus { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; }
+.rel-svg .rg-name { fill: var(--fg); font: 600 12px var(--font-code); }
+.rel-svg .rg-dir { fill: var(--muted); font: 400 10.5px var(--font-code); }
+.rel-svg .rg-w { fill: var(--accent-ink); font: 600 11px var(--font-ui); }
+.rel-svg .rg-w.maybe { fill: var(--amber-ink); font-style: italic; }
+.rel-svg .rg-link { cursor: pointer; outline: none; }
+.rel-svg .rg-link:hover .rg-box { fill: var(--sel); }
+.rel-svg .rg-link:focus-visible .rg-box { stroke: var(--accent); stroke-width: 3; }
+.rel-more { margin: 8px 0 0; font-size: 12px; }
 .rel-in { padding: 0 6px; font-size: 11px; font-weight: 500; line-height: 16px; }
 .rel-back { display: inline-block; margin: 12px 16px 0; padding: 5px 12px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); font-size: 13px; font-weight: 600; text-decoration: none; }
 .rel-note { margin: 12px 16px 0; padding: 10px 12px; border: 1px dashed var(--amber-line); border-radius: 8px; background: var(--amber-soft); color: var(--amber-ink); font-size: 13px; }
@@ -645,7 +659,7 @@ const S = {
   data: null, meta: null, findings: {}, gh: {}, snapshot: null, submit: null,
   db: null, user: null, canEdit: false, threads: {}, rounds: {}, assess: {}, ghReply: {},
   sel: null, navOpen: false, leftFolded: false, rightFolded: false, rtab: 'diff', msgOpen: true, ruledOpen: false, detailsOpen: false,
-  diffOpen: {}, diffView: {}, ftab: 'file', relAll: false, relWhy: {}, relBack: null, focusLine: null, composing: null, composeOpening: '', composeTyped: false, composeView: 'edit', replyView: {}, composeShut: null, composeFor: null, cfile: {}, fileQuery: {}, widths: {}, flash: '', errors: [],
+  diffOpen: {}, diffView: {}, ftab: 'file', relAll: false, relGraph: false, relWhy: {}, relBack: null, focusLine: null, composing: null, composeOpening: '', composeTyped: false, composeView: 'edit', replyView: {}, composeShut: null, composeFor: null, cfile: {}, fileQuery: {}, widths: {}, flash: '', errors: [],
   repro: {}, place: {}, reproOpen: false, handledOpen: null, walk: {}, walkOpen: {}, check: {}, rowOpen: {}, prefill: {},
   pushes: {}, pcommit: {}, hideMain: true, tab: null, askOpen: {}, askList: {}, askDraft: {},
 };
@@ -1721,6 +1735,16 @@ function stepsProblem(f) {
   return steps.includes(new URL(url).origin) ? null : { reason: `steps do not link the review app ${url}`, fixable: true };
 }
 const iconCache = new Map();
+function s(tag, attrs, ...kids) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v);
+  }
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid instanceof Node ? kid : String(kid));
+  return el;
+}
 function svgIcon(name, size = 12, cls = '') {
   const key = `${name} ${size} ${cls}`;
   if (!iconCache.has(key)) {
@@ -3226,7 +3250,7 @@ function relatedRows(relations, path, commits) {
       const o = dir === 'out';
       const other = o ? e.to : e.from, mine = o ? e.from : e.to;
       const sure = e.sure !== false, commit = commitOf(other.path);
-      rows.push({ dir, other: other.path, line: other.line ?? null, label: pair[o ? 0 : 1], why: e.why, fromLine: mine.line ?? null, sure, basis: sure ? null : e.basis ?? null, count: e.count, commit, inPr: commit != null });
+      rows.push({ dir, kind: e.kind, other: other.path, line: other.line ?? null, label: pair[o ? 0 : 1], why: e.why, fromLine: mine.line ?? null, sure, basis: sure ? null : e.basis ?? null, count: e.count, commit, inPr: commit != null });
     }
   }
   const order = (r) => [r.sure ? 0 : 1, r.dir === 'out' ? 0 : 1];
@@ -3295,12 +3319,115 @@ function relTabs(path) {
   const count = [h('span', { class: 'rel-n' }, String(sure)), maybe ? h('span', { class: 'rel-pill', title: `${maybe} possible, not verified`, 'aria-label': `${maybe} possible, not verified` }, `+${maybe}`) : null];
   return h('div', { class: 'ptablist', role: 'tablist', 'aria-label': 'File view' }, btn('file', 'file', 'File'), btn('related', 'link', 'Related ', count));
 }
+function relGraphLayout(rows, path, opts) {
+  const { width, measure, max = 40, code = 'monospace', ui = 'sans-serif' } = opts;
+  const words = { constant: 'uses', method: 'calls', renders: 'renders', tests: 'tests', partial: 'partial', i18n: 'text', route: 'route', config: 'config', factory: 'factory', association: 'association', template: 'template', stimulus: 'stimulus', import: 'imports' };
+  const base = (p) => p.split('/').pop();
+  const dirOf = (p) => { const d = p.split('/').slice(0, -1).join('/'); return d ? `${d}/` : ''; };
+  const byPath = new Map();
+  for (const r of rows) {
+    if (r.other === path) continue;
+    if (!byPath.has(r.other)) byPath.set(r.other, { path: r.other, rows: [], out: false, inc: false, inPr: r.inPr });
+    const n = byPath.get(r.other);
+    n.rows.push(r);
+    if (r.dir === 'out') n.out = true; else n.inc = true;
+  }
+  const all = [...byPath.values()].map((n) => {
+    const sure = n.rows.some((r) => r.sure);
+    const kinds = new Map();
+    for (const r of n.rows.filter((x) => x.sure === sure)) kinds.set(words[r.kind] || r.kind, (kinds.get(words[r.kind] || r.kind) || 0) + (r.count || 1));
+    const text = [...kinds].map(([w, k]) => (k > 1 ? `${w} ×${k}` : w)).join(' · ');
+    return { ...n, sure, row: n.rows[0], both: n.out && n.inc, band: n.out ? 'out' : 'in', words: sure ? text : `possible · ${text}`,
+      total: n.rows.reduce((a, r) => a + (r.count || 1), 0) };
+  }).sort((a, b) => Number(b.sure) - Number(a.sure) || Number(b.inPr) - Number(a.inPr) || b.total - a.total || a.path.localeCompare(b.path));
+  const shown = all.slice(0, max);
+  const padX = 10, gapX = 10, gapY = 10, rowGap = 40, pad = 10, maxW = width - 2 * pad;
+  const fNameFont = `600 12px ${code}`, fDirFont = `400 10.5px ${code}`;
+  const wordsFont = (n) => `${n.sure ? '' : 'italic '}600 11px ${ui}`;
+  const fit = (text, w, font) => {
+    if (measure(text, font) <= w) return text;
+    let t = text;
+    while (t.length > 1 && measure(`${t}…`, font) > w) t = t.slice(0, -1);
+    return `${t}…`;
+  };
+  const focus = { path, band: 'focus', words: '' };
+  const items = [focus, ...shown];
+  for (const n of items) {
+    const f = n === focus;
+    n.h = f ? 42 : 58;
+    n.w = Math.min(maxW, Math.ceil(Math.max(measure(base(n.path), fNameFont), measure(dirOf(n.path), fDirFont), f ? 0 : measure(n.words, wordsFont(n))) + 2 * padX + 2));
+    n.nameText = fit(base(n.path), n.w - 2 * padX, fNameFont);
+    n.dirText = fit(dirOf(n.path), n.w - 2 * padX, fDirFont);
+    n.wordsText = f ? '' : fit(n.words, n.w - 2 * padX, wordsFont(n));
+  }
+  let y = pad;
+  for (const band of ['in', 'focus', 'out']) {
+    const members = items.filter((n) => n.band === band);
+    if (!members.length) continue;
+    const lines = [[]];
+    let used = 0;
+    for (const n of members) {
+      if (lines.at(-1).length && used + gapX + n.w > maxW) { lines.push([]); used = 0; }
+      used += (lines.at(-1).length ? gapX : 0) + n.w;
+      lines.at(-1).push(n);
+    }
+    for (const line of lines) {
+      let x = (width - (line.reduce((a, n) => a + n.w, 0) + (line.length - 1) * gapX)) / 2;
+      for (const n of line) { n.x = x; n.y = y; x += n.w + gapX; }
+      y += Math.max(...line.map((n) => n.h)) + gapY;
+    }
+    y += rowGap - gapY;
+  }
+  const edges = shown.map((n) => {
+    const up = n.band === 'in' ? n : focus, down = n.band === 'in' ? focus : n;
+    const x1 = up.x + up.w / 2, y1 = up.y + up.h + (n.both ? 2 : 0), x2 = down.x + down.w / 2, y2 = down.y - 2, c = Math.max(14, (y2 - y1) / 2);
+    return { other: n.path, maybe: !n.sure, both: n.both, d: `M${x1},${y1} C${x1},${y1 + c} ${x2},${y2 - c} ${x2},${y2}` };
+  });
+  return { width, height: y - rowGap + pad, nodes: items, edges, total: all.length, shown: shown.length };
+}
+function relGraphSvg(c, i, path, rows, width) {
+  const ctx = document.createElement('canvas').getContext('2d');
+  const style = getComputedStyle(document.documentElement);
+  const measure = (text, font) => { ctx.font = font; return ctx.measureText(text).width; };
+  const g = relGraphLayout(rows, path, { width, measure, code: style.getPropertyValue('--font-code').trim(), ui: style.getPropertyValue('--font-ui').trim() });
+  const node = (n) => {
+    const link = n.band !== 'focus' && n.inPr;
+    const go = () => openRelated(c, i, path, n.row);
+    const spot = n.band === 'focus' ? [] : [s('text', { class: `rg-w${n.sure ? '' : ' maybe'}`, x: n.x + 10, y: n.y + 50 }, n.wordsText)];
+    return s('g', { class: `rg-node${link ? ' rg-link' : ''}${n.band === 'focus' ? ' focus' : ''}`, 'data-path': n.path, tabindex: link ? '0' : null, role: link ? 'button' : null,
+      'aria-label': link ? `${n.path.split('/').pop()}, ${n.words}` : null, onclick: link ? go : null,
+      onkeydown: link ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } } : null },
+    s('rect', { class: `rg-box${n.band === 'focus' ? ' focus' : ''}`, x: n.x, y: n.y, width: n.w, height: n.h, rx: 8, 'stroke-dasharray': n.inPr === false ? '4 3' : null }),
+    s('g', { class: 'pathv' }, s('title', {}, n.path), s('text', { class: 'rg-name', x: n.x + 10, y: n.y + 18 }, n.nameText), s('text', { class: 'rg-dir', x: n.x + 10, y: n.y + 33 }, n.dirText)), spot);
+  };
+  const arrow = s('marker', { id: 'rg-arrow', viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, s('path', { class: 'rg-arrow', d: 'M0,0 L8,4 L0,8 z' }));
+  const edge = (e) => s('path', { class: `rg-edge${e.maybe ? ' maybe' : ''}`, 'data-other': e.other, d: e.d, 'stroke-dasharray': e.maybe ? '5 4' : null, 'marker-end': 'url(#rg-arrow)', 'marker-start': e.both ? 'url(#rg-arrow)' : null });
+  const svg = s('svg', { class: 'rel-svg', viewBox: `0 0 ${g.width} ${g.height}`, style: `max-width: ${g.width}px` }, s('defs', {}, arrow),
+    s('g', { role: 'group', 'aria-label': `Files related to ${path.split('/').pop()}` }, g.edges.map(edge), g.nodes.map(node)));
+  return { svg, more: g.total > g.shown ? `Showing ${g.shown} of ${g.total} files. The list has them all.` : null };
+}
+function relGraph(c, i, path, rows) {
+  const box = h('div', { class: 'rel-graph' });
+  const draw = (width) => {
+    const g = relGraphSvg(c, i, path, rows, width);
+    box.replaceChildren(g.svg, ...(g.more ? [h('p', { class: 'muted rel-more' }, g.more)] : []));
+    return width;
+  };
+  const known = document.querySelector('.rel-pane')?.clientWidth;
+  const used = draw(known ? known - 32 : panelMode() === 'phone' ? 360 : 480);
+  requestAnimationFrame(() => {
+    const width = box.clientWidth - 32;
+    if (box.isConnected && width > 0 && Math.abs(width - used) > 4) draw(width);
+  });
+  return box;
+}
 function relatedPane(c, path, i) {
   const all = relatedRows(S.data.relations, path, S.data.commits);
   const rows = S.relAll ? all : all.filter((r) => r.inPr);
   const src = S.data.relations_source;
   const scope = (all2, v) => h('button', { type: 'button', 'aria-pressed': String(S.relAll === v), onclick: () => { S.relAll = v; render(); } },
     `${v ? 'All' : 'This PR'} · ${all2.filter((r) => r.sure && (v || r.inPr)).length}`);
+  const view = (v, label) => h('button', { type: 'button', 'aria-pressed': String(S.relGraph === v), onclick: () => { S.relGraph = v; saveLocal(RELGRAPH_KEY, v ? '1' : '0'); render(); } }, label);
   const groups = new Map();
   for (const r of rows) {
     if (!groups.has(r.label)) groups.set(r.label, { sure: [], maybe: [] });
@@ -3327,10 +3454,11 @@ function relatedPane(c, path, i) {
     g.sure.length ? h('ul', { class: 'rel-list' }, g.sure.map(item)) : null,
     g.maybe.length ? [h('div', { class: 'rel-sep' }, `Possible · ${g.maybe.length} · not verified`), h('ul', { class: 'rel-list' }, g.maybe.map(item))] : null);
   return h('div', { class: 'rel-pane' },
-    h('div', { class: 'rel-head' }, h('div', { class: 'tabs', role: 'group', 'aria-label': 'Which files' }, scope(all, false), scope(all, true)),
+    h('div', { class: 'rel-head' }, h('div', { class: 'tabs', role: 'group', 'aria-label': 'Related view' }, view(false, 'List'), view(true, 'Graph')),
+      h('div', { class: 'tabs', role: 'group', 'aria-label': 'Which files' }, scope(all, false), scope(all, true)),
       src.walk_errors > 0 ? h('span', { class: 'muted', style: 'font-size: 12px' }, `${src.walk_errors} files only partly read`) : null),
     !all.length ? h('p', { class: 'muted pad', style: 'margin: 0' }, 'Nothing the analyser found relates to this file.')
-      : !rows.length ? h('p', { class: 'muted pad', style: 'margin: 0' }, 'No related file is in this PR. Pick All to see the rest.') : [...groups].map(group));
+      : !rows.length ? h('p', { class: 'muted pad', style: 'margin: 0' }, 'No related file is in this PR. Pick All to see the rest.') : S.relGraph ? relGraph(c, i, path, rows) : [...groups].map(group));
 }
 
 const droppedList = (items) => h('ul', { style: 'margin: 12px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px' },
@@ -3826,6 +3954,7 @@ function changesView(text) {
 const LEFT_FOLDED_KEY = 'review-page:left-folded';
 const WRAP_KEY = 'review-page:wrap';
 const FTAB_KEY = 'review-page:file-tab';
+const RELGRAPH_KEY = 'review-page:related-graph';
 const wrapToggle = () => h('label', { style: 'display: flex; gap: 6px; align-items: center; min-height: 32px' },
   h('input', { type: 'checkbox', checked: !!S.wrap, onchange: (e) => { S.wrap = e.target.checked; saveLocal(WRAP_KEY, S.wrap ? '1' : '0'); render(); } }), 'Wrap long lines');
 const WIDTHS_KEY = 'review-page:widths';
@@ -4053,6 +4182,7 @@ async function boot() {
   try { S.leftFolded = localStorage.getItem(LEFT_FOLDED_KEY) === '1'; } catch { S.leftFolded = false; }
   try { S.wrap = localStorage.getItem(WRAP_KEY) === '1'; } catch { S.wrap = false; }
   try { S.ftab = localStorage.getItem(FTAB_KEY) === 'related' ? 'related' : 'file'; } catch { S.ftab = 'file'; }
+  try { S.relGraph = localStorage.getItem(RELGRAPH_KEY) === '1'; } catch { S.relGraph = false; }
   try { S.rightFolded = localStorage.getItem(RIGHT_FOLDED_KEY) === '1'; } catch { S.rightFolded = false; }
   try { const w = JSON.parse(localStorage.getItem(WIDTHS_KEY) || '{}'); S.widths = { l: +w.l || undefined, r: +w.r || undefined }; } catch { S.widths = {}; }
   render();

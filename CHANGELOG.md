@@ -3,6 +3,14 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.49.0
+
+- The Related tab has a Graph view beside the List: the files that point at this one above it, the files it
+  points at below, with what relates them written in each box. Possible links are dashed, and so are the boxes of
+  files outside the PR. Tap a box to open that file. It shows at most 40 files; the list has them all. The view
+  you pick is remembered.
+- A commit page opens with the commit message shown.
+
 ## 0.48.0
 
 - Related is now a tab beside File in the file panel, and on a phone under the file name. The tab you used last
