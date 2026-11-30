@@ -505,6 +505,32 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_a_related_row_for_a_file_outside_the_pr_opens_the_whole_file_at_head_only_when_the_page_has_it
+    result = run_scenario('relatedOutside')
+
+    assert_equal %w[BUTTON DIV BUTTON BUTTON], result['rows'].map { it['tag'] }
+    opened = result['opened']
+    assert_equal ['#commit-1/outside-config%2Fmissing.rb:150', 'config/missing.rb', %w[150], 200], opened.values_at('hash', 'panel', 'shaded', 'lines')
+    assert_equal ['Not in this PR · whole file at head', 'https://github.com/acme/shop/blob/c2/config/missing.rb', 'config/', '← Back to Related of app.rb', nil],
+                 opened.values_at('tag', 'link', 'dir', 'back', 'note')
+    assert_equal 'ln-out-config/missing.rb-150', opened['where']['focused']
+    assert_operator opened['where']['top'], :>=, 0
+    assert_operator opened['where']['top'], :<, opened['where']['height']
+    assert_equal({ 'tab' => %w[ftab-related], 'panel' => 'app.rb', 'chip' => false }, result['backed'])
+    assert_equal %w[rel-0000000000000001.txt], result['fetchedOnce']
+    assert_equal 'Could not load this file. (404)', result['failed']['message']
+    assert_match(/\APossible link, not verified:/, result['failed']['note'])
+    assert_equal({ 'hash' => '#commit-1', 'outside' => false }, result['pickedByHand'])
+    assert_equal [['config/missing.rb', 'button'], ['lib/gone.rb', 'button'], ['lib/log.rb', 'button'], ['spec/x_spec.rb', nil]], result['graph']
+    assert_equal '#commit-1/outside-config%2Fmissing.rb:150', result['graphOpened']
+    assert_equal({ 'hash' => '#commit-1/outside-config%2Fmissing.rb:150', 'title' => 'config/missing.rb', 'back' => '← Back to Related of app.rb', 'shaded' => %w[150] }, result['phoneOpened'].except('fits'))
+    assert_operator result['phoneOpened']['fits'][0], :<=, result['phoneOpened']['fits'][1]
+    assert_equal({ 'hash' => '#commit-1/outside-config%2Fmissing.rb:150', 'title' => 'config/missing.rb', 'shaded' => %w[150], 'back' => false }, result['phoneReloaded'].except('fits', 'where'))
+    assert_operator result['phoneReloaded']['fits'][0], :<=, result['phoneReloaded']['fits'][1]
+    assert_equal({ 'hash' => '#commit-1/file-1', 'tab' => %w[ftab-related], 'title' => 'app.rb' }, result['phoneBack'])
+    assert_empty result['errors']
+  end
+
   def test_the_related_tab_draws_a_graph_of_the_files_around_this_one_and_a_node_opens_the_file_with_a_way_back
     result = run_scenario('relatedGraph')
 

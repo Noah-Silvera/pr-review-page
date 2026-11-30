@@ -52,7 +52,11 @@ module GenerateReviewArtifact
     def publish(site, dir, github:, replace: false, sync: true, repro_publish: true, place: true)
       build = File.join(dir, 'build')
       files = %w[index.html review-data.json].to_h { [it, File.read(File.join(build, it))] }
-      key = key_for(JSON.parse(files['review-data.json']))
+      parsed = JSON.parse(files['review-data.json'])
+      key = key_for(parsed)
+      pruned, related = Relations.with_outside_files(parsed, dir)
+      files['review-data.json'] = JSON.generate(pruned) unless pruned.equal?(parsed)
+      files.merge!(related)
       eager = site.settings.fetch('repro_eager')
       exists = site.page?(key)
       raise Refused, "page exists: #{site.page_base}/r/#{key}/" if exists && !replace
@@ -92,7 +96,8 @@ module GenerateReviewArtifact
         edges, source = Relations.sourced(previous, Relations.read_cache(State.new(key)), previous)
         previous.merge('relations' => edges, 'relations_source' => source)
       end
-      site.put_page(key, { 'index.html' => render_page(data), 'review-data.json' => JSON.generate(data) }, replace: true)
+      data, related = Relations.with_outside_files(data, State.new(key).dir)
+      site.put_page(key, { 'index.html' => render_page(data), 'review-data.json' => JSON.generate(data) }.merge(related), replace: true)
       puts "#{site.page_base}/r/#{key}/"
     end
 

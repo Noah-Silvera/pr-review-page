@@ -234,4 +234,81 @@ class RelationsCommandTest < Minitest::Test
     assert_equal 1, relate.first
     assert_match(/does not exist/, cache['reason'])
   end
+
+  def payload_exe(targets)
+    edges = targets.flat_map do |file, kinds|
+      kinds.map { |kind| { 'from' => { 'path' => 'app/a.rb', 'line' => 1 }, 'to' => { 'path' => file, 'line' => 1 }, 'via' => 'index', 'kind' => kind } }
+    end
+    path = File.join(@tmp, "payload#{rand(1_000_000)}.rb")
+    File.write(path, "require 'json'\nFile.write(ARGV.last, #{JSON.generate('stats' => {}, 'edges' => edges).inspect})\n")
+    path
+  end
+
+  def outside_files = Dir.children(File.join(@state.dir, 'related-files')).sort
+
+  def test_files_outside_the_pr_are_written_and_named_by_content
+    File.write(File.join(@dir, 'app', 'b.rb'), "class B\nend\n")
+    configure(exe: @ok, ruby: RbConfig.ruby)
+    relate
+    name = "rel-#{Digest::SHA256.hexdigest("class B\nend\n")[0, 16]}.txt"
+
+    assert_equal({ 'app/b.rb' => name }, cache['outside'])
+    assert_equal [name], outside_files
+    assert_equal "class B\nend\n", File.read(File.join(@state.dir, 'related-files', name))
+  end
+
+  def test_changed_and_unreadable_files_are_not_outside_files
+    configure(exe: @ok, ruby: RbConfig.ruby)
+    relate
+
+    assert_equal({}, cache['outside'])
+    assert_equal [], outside_files
+  end
+
+  def test_a_file_over_the_per_file_cap_is_skipped
+    File.write(File.join(@dir, 'app', 'big.rb'), 'x' * 400_001)
+    File.write(File.join(@dir, 'app', 'ok.rb'), 'x' * 400_000)
+    configure(exe: payload_exe([['app/big.rb', %w[call]], ['app/ok.rb', %w[call]]]), ruby: RbConfig.ruby)
+    relate
+
+    assert_equal ['app/ok.rb'], cache['outside'].keys
+  end
+
+  def test_the_total_cap_stops_at_the_most_referenced_files_first
+    names = (1..31).map { format('app/f%02d.rb', it) }
+    names.each_with_index { |file, i| File.write(File.join(@dir, file), "#{'x' * 398_990}#{format('%010d', i)}") }
+    targets = names.each_with_index.map { |file, i| [file, i == 30 ? %w[call ruby.const] : %w[call]] }
+    configure(exe: payload_exe(targets), ruby: RbConfig.ruby)
+    relate
+    kept = cache['outside'].keys
+
+    assert_equal 30, kept.size
+    assert_includes kept, 'app/f31.rb'
+    assert_equal 'app/f31.rb', kept.first
+    refute_includes kept, 'app/f30.rb'
+  end
+
+  def test_a_cache_without_outside_is_not_a_hit
+    configure(exe: @ok, ruby: RbConfig.ruby)
+    relate
+    path = File.join(@state.dir, 'relations.json')
+    File.write(path, JSON.generate(cache.except('outside')))
+    relate
+
+    assert_equal 2, runs
+    assert cache.key?('outside')
+  end
+
+  def test_a_rerun_replaces_the_related_files
+    File.write(File.join(@dir, 'app', 'b.rb'), 'one')
+    configure(exe: @ok, ruby: RbConfig.ruby)
+    relate
+    first = outside_files
+    File.write(File.join(@dir, 'app', 'b.rb'), 'two')
+    relate('--force')
+
+    refute_equal first, outside_files
+    assert_equal 1, outside_files.size
+    assert_equal [], Dir.glob("#{@state.dir}/related-files-*")
+  end
 end

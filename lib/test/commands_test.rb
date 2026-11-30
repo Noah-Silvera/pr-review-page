@@ -407,6 +407,41 @@ class CommandsTest < Minitest::Test
     assert_equal [[edge], 'xref', 1], [put['relations'], put['relations_source']['source'], put['relations_source']['walk_errors']]
   end
 
+  OUTSIDE = { 'src/x.rb' => 'rel-0123456789abcdef.txt', 'src/y.rb' => 'rel-fedcba9876543210.txt' }.freeze
+
+  def outside_data = META.merge('relations_source' => { 'source' => 'xref', 'outside' => OUTSIDE })
+
+  def test_publish_sends_the_outside_files_that_exist_and_drops_the_names_that_do_not
+    site = FakeSite.new
+    Dir.mktmpdir do |dir|
+      build_dir(dir)
+      File.write(File.join(dir, 'build', 'review-data.json'), JSON.generate(outside_data))
+      FileUtils.mkdir_p(File.join(dir, 'related-files'))
+      File.write(File.join(dir, 'related-files', 'rel-0123456789abcdef.txt'), "class X\nend\n")
+      capture_io { Commands.publish(site, dir, github:) }
+
+      assert_equal "class X\nend\n", site.pages[KEY]['rel-0123456789abcdef.txt']
+      refute site.pages[KEY].key?('rel-fedcba9876543210.txt')
+      assert_equal({ 'src/x.rb' => 'rel-0123456789abcdef.txt' }, JSON.parse(site.pages[KEY]['review-data.json']).dig('relations_source', 'outside'))
+    end
+  end
+
+  def test_page_only_sends_the_outside_files_and_drops_the_names_that_do_not_exist
+    stored = outside_data.merge('built_at' => 'live')
+    site = FakeSite.new
+    site.put_page(KEY, { 'index.html' => '<html>old</html>', 'review-data.json' => JSON.generate(stored), 'rel-gone.txt' => 'x' }, replace: true)
+    with_state_home do
+      state = GenerateReviewArtifact::State.new(KEY)
+      FileUtils.mkdir_p(File.join(state.dir, 'related-files'))
+      File.write(File.join(state.dir, 'related-files', 'rel-fedcba9876543210.txt'), 'class Y; end')
+      capture_io { Commands.publish_page(site, KEY) }
+    end
+
+    assert_equal %w[index.html rel-fedcba9876543210.txt review-data.json], site.pages[KEY].keys.sort
+    assert_equal 'class Y; end', site.pages[KEY]['rel-fedcba9876543210.txt']
+    assert_equal({ 'src/y.rb' => 'rel-fedcba9876543210.txt' }, JSON.parse(site.pages[KEY]['review-data.json']).dig('relations_source', 'outside'))
+  end
+
   def test_page_only_refuses_without_the_live_review_data
     site = FakeSite.new
     error = assert_raises(Commands::Refused) { Commands.publish_page(site, KEY) }

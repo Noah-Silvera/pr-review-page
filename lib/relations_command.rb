@@ -13,6 +13,8 @@ module GenerateReviewArtifact
   module RelationsCommand
     Refused = Commands::Refused
     Exec = Struct.new(:exit, :timed_out, :error)
+    OUTSIDE_FILE_MAX = 400_000
+    OUTSIDE_TOTAL_MAX = 12_000_000
 
     module_function
 
@@ -42,7 +44,7 @@ module GenerateReviewArtifact
       identity = { 'head_sha' => head, 'merge_base' => merge_base, 'digest' => digest(settings) }
       path = File.join(state.dir, 'relations.json')
       cached = cached(path)
-      if !force && cached && cached['version'] == 2 && cached['source'] == 'xref' && identity.all? { |key, value| cached[key] == value }
+      if !force && cached && cached['version'] == 2 && cached.key?('outside') && cached['source'] == 'xref' && identity.all? { |key, value| cached[key] == value }
         puts path
         return 0
       end
@@ -55,12 +57,43 @@ module GenerateReviewArtifact
       end
 
       folded = XrefRelations.fold(result['edges'], changed:, read: ->(file) { read_text(checkout['dir'], file) })
+      outside = write_outside(state.dir, checkout['dir'], folded['edges'], changed)
       write(path, { 'version' => 2, 'source' => 'xref' }.merge(identity, 'built_at' => Time.now.utc.iso8601,
                                                                 'walk_errors' => result.dig('stats', 'walk_errors'),
                                                                 'plugins' => result.dig('stats', 'plugins'),
-                                                                'unmapped' => folded['unmapped'], 'edges' => folded['edges']))
+                                                                'unmapped' => folded['unmapped'], 'edges' => folded['edges'], 'outside' => outside))
       puts path
       0
+    end
+
+    def write_outside(state_dir, dir, edges, changed)
+      counts = Hash.new(0)
+      edges.each { |edge| [edge['from']['path'], edge['to']['path']].uniq.each { counts[it] += 1 unless changed.include?(it) } }
+      texts = {}
+      total = 0
+      counts.sort_by { |file, count| [-count, file] }.each do |file, _|
+        text = read_text(dir, file)
+        next if text.nil? || text.bytesize > OUTSIDE_FILE_MAX
+        break if total + text.bytesize > OUTSIDE_TOTAL_MAX
+
+        total += text.bytesize
+        texts[file] = text
+      end
+      names = texts.transform_values { "rel-#{Digest::SHA256.hexdigest(it)[0, 16]}.txt" }
+      swap_related_files(state_dir, texts.to_h { |file, text| [names[file], text] })
+      names
+    end
+
+    def swap_related_files(state_dir, files)
+      FileUtils.mkdir_p(state_dir)
+      fresh = Dir.mktmpdir('related-files-new', state_dir)
+      files.each { |name, text| File.write(File.join(fresh, name), text) }
+      File.chmod(0o755, fresh)
+      target = File.join(state_dir, 'related-files')
+      old = "#{target}-old.#{Process.pid}"
+      File.rename(target, old) if File.exist?(target)
+      File.rename(fresh, target)
+      FileUtils.rm_rf(old)
     end
 
     def settings(config, start)

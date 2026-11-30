@@ -30,12 +30,27 @@ module GenerateReviewArtifact
     def self.sourced(data, cache, previous)
       head = data.dig('pr', 'head_sha')
       if cache.is_a?(Hash) && cache['version'] == 2 && cache['source'] == 'xref' && cache['head_sha'] == head && cache['merge_base'] == data.dig('pr', 'merge_base')
-        return [with_regex(cache['edges'], data), cache.slice('head_sha', 'built_at', 'plugins', 'walk_errors').merge('source' => 'xref')]
+        return [with_regex(cache['edges'], data), cache.slice('head_sha', 'built_at', 'plugins', 'walk_errors', 'outside').merge('source' => 'xref')]
       end
       kept = previous&.dig('relations_source')
       return [previous['relations'], kept] if kept&.dig('source') == 'xref' && previous.dig('pr', 'head_sha') == head
 
       [[], { 'source' => 'none', 'reason' => fallback_reason(cache, head) }]
+    end
+
+    def self.with_outside_files(data, state_dir)
+      names = data.dig('relations_source', 'outside')
+      return [data, {}] unless names.is_a?(Hash) && names.any?
+
+      files = names.values.uniq.filter_map do |name|
+        next unless name.to_s.match?(/\Arel-[0-9a-f]{16}\.txt\z/)
+
+        [name, File.read(File.join(state_dir, 'related-files', name), encoding: 'UTF-8').scrub]
+      rescue SystemCallError
+        nil
+      end.to_h
+      kept = names.select { |_path, name| files.key?(name) }
+      [data.merge('relations_source' => data['relations_source'].merge('outside' => kept)), files]
     end
 
     def self.with_regex(cached, data)

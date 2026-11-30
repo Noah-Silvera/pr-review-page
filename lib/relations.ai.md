@@ -15,6 +15,8 @@ The Related fold (`page/page.ai.md` § Related) lists, for each PR file, the fil
 - **Cache key**: head sha, merge base, and a digest of the settings (`relations.*`, paths expanded) plus each rules file's SHA256. A second run with the same key prints the path and runs nothing; `--force` runs anyway. The analyser's own code and plugin files are not in the digest: after updating them, run with `--force`.
 - **Environment**: the analyser runs with only `PATH`, `HOME`, `LANG` and `relations.gem_path` as `GEM_PATH`; `RUBYOPT`, `RUBYLIB`, `GEM_HOME` and the rest of yours never reach it. A timeout (`relations.timeout`, default 120 s) kills its whole process group.
 - **Failure**: a missing exe, a timeout, a non-zero exit or output that is not JSON writes `{source: "failed", reason}` with the same key and exits 1. The reason is the last stderr line starting with `rubydex-xref:`, else the last non-empty one, plus the exit status. A failure is never a cache hit.
+- **Outside files**: after the fold, every path in a folded edge (from or to) that is not a PR file is read from the checkout and written as its own text file, `rel-<first 16 hex of SHA256(text)>.txt`, into `<state dir>/related-files/` (a fresh tmp dir swapped in, so a rerun replaces the old files). `relations.json` gets `outside: { path => file name }`. Candidates are ordered by how many folded edges name them (most first), then path; a file that cannot be read or is over 400,000 bytes is skipped, and adding stops before the running total passes 12,000,000 bytes (the site allows 20 MB a request, review-data can be 2.5 MB). The file names are flat and within the site's file-name rule. They stay out of `review-data.json` (one PR's outside files were 4.6 MB, twice its largest review-data): the page fetches one only when its row is tapped.
+- **Cache miss rule**: a `relations.json` without an `outside` key is not a hit, so caches from before this re-run on their own; `version` stays 2.
 - About 45 s on a large Rails app.
 
 ## Kind mapping (xref)
@@ -48,12 +50,14 @@ The Related fold (`page/page.ai.md` § Related) lists, for each PR file, the fil
 
 On path 1 the cache's rows are joined by regex rows for any (from, to, kind) the cache has no row for, each `sure: false, basis: regex`, sorted like `edges`. Path 2 keeps the stored list as it was.
 
-`relations_source` keeps `head_sha`, `built_at`, `plugins` and `walk_errors` for xref, `reason` for none.
+`relations_source` keeps `head_sha`, `built_at`, `plugins`, `walk_errors` and `outside` for xref, `reason` for none.
+
+Publishing (`publish` and `publish_page`, through `Relations.with_outside_files`) adds each file named in `relations_source.outside` that exists in `<state dir>/related-files/` to the page's files; a name whose file is missing is dropped from the map first, so the page never points at a file it lacks. `publish_page` replaces the page, which deletes every page file not sent, so it sends them every time.
 
 ## Shape
 
 One edge per (from path, to path, kind), sorted by from, to, kind:
-`{ from: {path, line}, to: {path, line}, kind, why, sure, count }`, plus `basis` (`guess`, `runtime` or `regex`) on rows with `sure: false` that come from the analyser or the regex merge. Lines are head lines. `why` is the first matching from line, stripped, cut at 120 characters; `count` is how many from lines matched. Whole-file kinds (`renders`, `template`, `tests`) have no from line and a short reason as `why`. Regex edges join two PR files; xref edges may reach a file outside the PR, which the fold shows as a row that opens nothing.
+`{ from: {path, line}, to: {path, line}, kind, why, sure, count }`, plus `basis` (`guess`, `runtime` or `regex`) on rows with `sure: false` that come from the analyser or the regex merge. Lines are head lines. `why` is the first matching from line, stripped, cut at 120 characters; `count` is how many from lines matched. Whole-file kinds (`renders`, `template`, `tests`) have no from line and a short reason as `why`. Regex edges join two PR files; xref edges may reach a file outside the PR, which the page opens from its own page file (see Outside files).
 
 ## Regex rules that look like bugs but are not
 

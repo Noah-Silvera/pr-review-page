@@ -659,7 +659,7 @@ const S = {
   data: null, meta: null, findings: {}, gh: {}, snapshot: null, submit: null,
   db: null, user: null, canEdit: false, threads: {}, rounds: {}, assess: {}, ghReply: {},
   sel: null, navOpen: false, leftFolded: false, rightFolded: false, rtab: 'diff', msgOpen: true, ruledOpen: false, detailsOpen: false,
-  diffOpen: {}, diffView: {}, ftab: 'file', relAll: false, relGraph: false, relWhy: {}, relBack: null, focusLine: null, composing: null, composeOpening: '', composeTyped: false, composeView: 'edit', replyView: {}, composeShut: null, composeFor: null, cfile: {}, fileQuery: {}, widths: {}, flash: '', errors: [],
+  diffOpen: {}, diffView: {}, ftab: 'file', relAll: false, relGraph: false, relWhy: {}, relBack: null, outsideText: {}, focusLine: null, composing: null, composeOpening: '', composeTyped: false, composeView: 'edit', replyView: {}, composeShut: null, composeFor: null, cfile: {}, fileQuery: {}, widths: {}, flash: '', errors: [],
   repro: {}, place: {}, reproOpen: false, handledOpen: null, walk: {}, walkOpen: {}, check: {}, rowOpen: {}, prefill: {},
   pushes: {}, pcommit: {}, hideMain: true, tab: null, askOpen: {}, askList: {}, askDraft: {},
 };
@@ -779,6 +779,12 @@ function fuzzyMatch(path, query) {
   for (const ch of String(query || '').toLowerCase().replace(/\s+/g, '')) { at = p.indexOf(ch, at) + 1; if (!at) return false; }
   return true;
 }
+function splitOutside(route) {
+  const m = route.match(/^(.*)\/outside-([^/:]+)(?::(\d+))?$/);
+  try { if (m) return { route: m[1], path: decodeURIComponent(m[2]), line: m[3] ? +m[3] : null }; } catch { return { route, path: null, line: null }; }
+  return { route, path: null, line: null };
+}
+const outsideNow = () => splitOutside(location.hash.slice(1).split('~')[0]);
 function splitFile(route) {
   const m = route.match(/^(.*)\/file-(\d+)$/);
   return m ? { route: m[1], file: +m[2] - 1 } : { route, file: null };
@@ -1277,7 +1283,7 @@ function codeTable(ctx, rows) {
     const cls = [r.type === '+' ? 'add' : gone ? 'rem' : '', r.focus ? 'focus' : '', selected ? 'sel' : ''].join(' ');
     body.append(h('tr', { class: cls, 'data-line': n || '' },
       h('td', { class: 'ln' }, gone ? h('button', { id: `lo-${ctx.key}-${r.old}`, 'aria-label': `Select removed line ${r.old}`, title: 'Select to ask or comment on the removed line; shift-click for a range', onclick: (e) => selectLine(ctx, r.old, e.shiftKey, 'LEFT') }, r.old) : ''),
-      h('td', { class: 'ln' }, n ? h('button', { id: `ln-${ctx.key}-${n}`, 'aria-label': `Select line ${n}`, title: 'Select to ask or comment; shift-click for a range', onclick: (e) => selectLine(ctx, n, e.shiftKey) }, n) : ''),
+      h('td', { class: 'ln' }, n && ctx.still ? h('span', { id: `ln-${ctx.key}-${n}`, tabindex: '-1', style: 'display: block; padding: 0 10px 0 12px; min-width: 32px' }, n) : n ? h('button', { id: `ln-${ctx.key}-${n}`, 'aria-label': `Select line ${n}`, title: 'Select to ask or comment; shift-click for a range', onclick: (e) => selectLine(ctx, n, e.shiftKey) }, n) : ''),
       h('td', { class: 'mk' }, r.type === '+' ? '+' : r.type === '-' ? '−' : ''),
       h('td', { class: 'src' }, r.text)));
     if (selected && num === S.sel.end) body.append(h('tr', {}, h('td', { colspan: '4', style: 'white-space: normal' }, selectionBar(ctx))));
@@ -3068,7 +3074,7 @@ function actionRow(f, st, next) {
     note ? h('p', { class: 'muted', style: 'margin: 0; font-size: 12px' }, note) : null);
 }
 
-function commitView(i, sha, range, file = null) {
+function commitView(i, sha, range, file = null, outside = null) {
   const c = sha ? rewrittenOf(sha) : S.data.commits[i - 1];
   if (!c) return [pageBar({ title: 'Commit', sub: `#${pr().number}`, back: REVIEW_BACK }), h('div', { class: 'card pad empty' }, 'No such commit in this PR. ', h('a', { href: '#commit-1' }, 'Back to the first commit'))];
   const verdict = (S.meta?.commits || []).find((m) => m.sha === c.sha)?.verdict;
@@ -3109,6 +3115,7 @@ function commitView(i, sha, range, file = null) {
   if (file != null && seeded !== location.hash) { seeded = location.hash; if (c.files[file]) S.cfile[c.sha] = c.files[file].path; }
   const changedHere = new Set((!sha && changedSinceViewed(c) || []).map((file) => file.path));
   if (mode === 'phone' && file != null) return fileView(c, file, base, sha ? short(c.sha) : `commit ${i}`, { cardItems, threadsOn, outdated, onFile, changedHere, relIndex: sha ? null : i });
+  if (mode === 'phone' && outside && !sha) return outsideView(c, i, base, outside);
   const open = c.files.find((x) => x.path === S.cfile[c.sha]) || c.files.find((x) => x.path === commitFileDefault(c, onFile));
   const filePanel = () => {
     const key = `c${c.sha}-${open.path}`;
@@ -3187,7 +3194,7 @@ function commitView(i, sha, range, file = null) {
   const prevC = sha ? null : S.data.commits[i - 2], nextC = sha ? null : S.data.commits[i];
   const tabs = commitTabs(c, range);
   const tab = tabs.find((t) => t.key === S.tab) || tabs.find((t) => t.key === (range ? 'range' : 'whole'));
-  const panel = tab.key === 'whole' && open && mode !== 'phone' ? filePanel() : null;
+  const panel = tab.key === 'whole' && open && mode !== 'phone' ? (outside && !sha ? outsidePanel(c, i, outside) : filePanel()) : null;
   if (mode === 'dock') rightPanel = panel;
   const diffLink = mode === 'phone' && tab.key === 'whole' && open ? h('a', { class: 'btn primary cp-read', href: `${base}/file-${c.files.indexOf(open) + 1}` }, svgIcon('diff', 16), 'Read the diff') : null;
   return [pageBar({ title: sha ? 'Removed commit' : label, sub: `${short(c.sha)} · ${c.files.length} ${c.files.length === 1 ? 'file' : 'files'}`, back: REVIEW_BACK, nav: 'This commit', icons: 'lr',
@@ -3256,6 +3263,8 @@ function commitFileDefault(c, onFile) {
 }
 function pickFile(c, path, keepBack) {
   if (!keepBack) S.relBack = null;
+  const here = outsideNow();
+  if (here.path != null) history.pushState(null, '', `#${here.route}`);
   S.cfile[c.sha] = path;
   S.navOpen = false;
   S.sel = null;
@@ -3317,19 +3326,84 @@ function openRelated(c, i, path, row) {
     S.focusLine = `ln-${key}-${row.line}`;
   }
   const focus = S.focusLine;
-  const name = (p) => p.split('/').pop();
-  const out = row.dir === 'out';
   S.ftab = 'file';
-  S.relBack = { commit: i, path, name: name(path), to: { commit: row.commit, path: row.other },
-    note: row.sure ? null : { detail: relWhy(row.basis), from: name(out ? path : row.other), line: out ? row.fromLine : row.line, why: row.why } };
+  S.relBack = relBackOf(i, path, row, { commit: row.commit, path: row.other });
   visitFile(c, i, row.commit, row.other, true);
   if (panelMode() !== 'phone' && row.commit === i) focusLineNow(focus);
+}
+function relBackOf(i, path, row, to) {
+  const name = (p) => p.split('/').pop();
+  const out = row.dir === 'out';
+  return { commit: i, path, name: name(path), to,
+    note: row.sure ? null : { detail: relWhy(row.basis), from: name(out ? path : row.other), line: out ? row.fromLine : row.line, why: row.why } };
+}
+const outsideName = (path) => { const map = S.data.relations_source?.outside; return map && Object.hasOwn(map, path) ? map[path] : null; };
+const outsideKey = (path) => `out-${path}`;
+function openOutside(c, i, path, row) {
+  S.focusLine = row.line ? `ln-${outsideKey(row.other)}-${row.line}` : null;
+  S.ftab = 'file';
+  S.relBack = { ...relBackOf(i, path, row, { commit: i, path: row.other }), outside: true };
+  location.hash = `#commit-${i}/outside-${encodeURIComponent(row.other)}${row.line ? `:${row.line}` : ''}`;
+}
+function outsideText(name, path) {
+  const hit = S.outsideText[name];
+  if (hit) return hit;
+  const mine = S.outsideText[name] = { state: 'loading' };
+  const done = () => {
+    const now = outsideNow();
+    S.focusLine = now.path === path && now.line ? `ln-${outsideKey(path)}-${now.line}` : null;
+    render();
+  };
+  fetch(name).then(async (res) => {
+    if (res.ok) { mine.text = await res.text(); mine.state = 'ready'; } else { mine.state = 'failed'; mine.status = res.status; }
+  }).catch(() => { mine.state = 'failed'; mine.status = 'network error'; }).then(done);
+  return mine;
+}
+function outsideCard(path, line) {
+  const name = outsideName(path), file = path.split('/').pop();
+  const got = name ? outsideText(name, path) : null;
+  let body;
+  if (!name) body = h('p', { class: 'muted pad', style: 'margin: 0' }, 'This file is not on the page.');
+  else if (got.state === 'loading') body = h('p', { class: 'muted pad', style: 'margin: 0', role: 'status' }, `Loading ${file}…`);
+  else if (got.state === 'failed') body = h('p', { class: 'muted pad', style: 'margin: 0', role: 'alert' }, `Could not load this file. (${got.status})`);
+  else {
+    const rows = diffRows(null, got.text, new Set([1])).map((r) => (r.n && r.n === line ? { ...r, focus: true } : r));
+    body = codeTable({ key: outsideKey(path), path, commit: null, text: got.text, still: true }, rows);
+  }
+  return h('section', { class: `card code-card${S.wrap ? ' wrap-lines' : ''}` },
+    h('div', { class: 'code-head' }, pathView(path, { folderOnly: true, class: 'fp-dir' }),
+      h('div', { class: 'row', style: 'gap: 4px 14px; font-size: 13px' }, h('span', { class: 'muted', style: 'font-size: 12px' }, 'Not in this PR · whole file at head'),
+        h('a', { href: fileUrl(S.data.pr.head_sha, path), target: '_blank', rel: 'noopener' }, 'File at head ↗'), wrapToggle())),
+    body);
+}
+function outsideView(c, i, base, out) {
+  const file = out.path.split('/').pop();
+  return [pageBar({ title: file, sub: `Not in this PR · commit ${i}`, back: { href: base, label: 'the commit' } }), ...banners(),
+    relBackChip(c, i, out.path),
+    h('h1', { class: 'fp-h1', title: out.path }, file),
+    relNote(i, out.path),
+    outsideCard(out.path, out.line)];
+}
+function outsidePanel(c, i, out) {
+  const dock = panelMode() === 'dock';
+  const head = h('h2', { class: 'cp-h', id: 'c-panel-h', tabindex: '-1' }, svgIcon('file', 14), pathView(out.path));
+  return h(dock ? 'div' : 'section', { class: `rpanel${dock ? '' : ' inl'}`, id: 'c-panel' },
+    h('div', { class: 'ptabs' }, head,
+      dock ? h('button', { class: 'icbtn pfold', type: 'button', title: 'Fold the panel', 'aria-label': 'Fold the side panel', onclick: () => foldRight(true) }, svgIcon('next', 16)) : null),
+    h('div', { class: 'rpbody', role: 'region', 'aria-labelledby': 'c-panel-h', tabindex: '0', 'data-keep-scroll': outsideKey(out.path) },
+      relBackChip(c, i, out.path), relNote(i, out.path), outsideCard(out.path, out.line)));
 }
 function relBackChip(c, i, path) {
   const b = S.relBack;
   if (!b || S.ftab !== 'file' || b.to.commit !== i || b.to.path !== path) return null;
   const sha = S.data.commits[b.commit - 1].sha;
-  const go = (e) => { e.preventDefault(); S.relBack = null; S.ftab = 'related'; visitFile(S.data.commits[b.commit - 1], i, b.commit, b.path); };
+  const go = (e) => {
+    S.relBack = null;
+    S.ftab = 'related';
+    if (b.outside) { S.cfile[sha] = b.path; return; }
+    e.preventDefault();
+    visitFile(S.data.commits[b.commit - 1], i, b.commit, b.path);
+  };
   return h('a', { class: 'rel-back', id: 'rel-back', href: panelMode() === 'phone' ? fileHref(sha, b.path) : `#commit-${b.commit}`, onclick: go }, `← Back to Related of ${b.name}`);
 }
 function relNote(i, path) {
@@ -3472,8 +3546,8 @@ function relGraphSvg(c, i, path, rows, width) {
   const measure = (text, font) => { ctx.font = font; return ctx.measureText(text).width; };
   const g = relGraphLayout(rows, path, { width, measure, code: style.getPropertyValue('--font-code').trim(), ui: style.getPropertyValue('--font-ui').trim() });
   const node = (n) => {
-    const link = n.band !== 'focus' && n.inPr;
-    const go = () => openRelated(c, i, path, n.row);
+    const link = n.band !== 'focus' && (n.inPr || !!outsideName(n.path));
+    const go = () => (n.inPr ? openRelated(c, i, path, n.row) : openOutside(c, i, path, n.row));
     const spot = n.band === 'focus' ? [] : [s('text', { class: `rg-w${n.sure ? '' : ' maybe'}`, x: n.x + 10, y: n.y + 50 }, n.wordsText)];
     return s('g', { class: `rg-node${link ? ' rg-link' : ''}${n.band === 'focus' ? ' focus' : ''}`, 'data-path': n.path, tabindex: link ? '0' : null, role: link ? 'button' : null,
       'aria-label': link ? `${n.path.split('/').pop()}, ${n.words}` : null, onclick: link ? go : null,
@@ -3522,7 +3596,7 @@ function relatedPane(c, path, i) {
       S.relAll && r.inPr ? h('span', { class: 'pill rel-in' }, 'in this PR') : null].filter(Boolean);
     const body = [h('span', { class: 'ov-main' }, top.length ? h('span', { class: 'rel-top' }, top) : null, pathView(r.other, { line: r.line, title: spot }),
       r.why ? h('span', { class: 'rel-why mono' }, r.why) : null)];
-    const open = r.inPr ? h('button', { class: 'ov-row rel-row', type: 'button', onclick: () => openRelated(c, i, path, r) }, body, h('span', { class: 'ov-chev', 'aria-hidden': 'true' }, svgIcon('chevron', 16)))
+    const open = r.inPr || outsideName(r.other) ? h('button', { class: 'ov-row rel-row', type: 'button', onclick: () => (r.inPr ? openRelated(c, i, path, r) : openOutside(c, i, path, r)) }, body, h('span', { class: 'ov-chev', 'aria-hidden': 'true' }, svgIcon('chevron', 16)))
       : h('div', { class: 'ov-row rel-row plain' }, body);
     if (r.sure) return h('li', {}, open);
     const shown = !!S.relWhy[rk];
@@ -4163,7 +4237,8 @@ function render() {
   frame = {};
   const hash = location.hash.slice(1);
   const [whole, rangeText] = hash.split('~');
-  const { route, file } = splitFile(whole);
+  const out = splitOutside(whole);
+  const { route, file } = splitFile(out.route);
   const scroll = window.scrollY;
   const active = document.activeElement;
   const focusId = active?.id;
@@ -4191,7 +4266,7 @@ function render() {
   else if (hash === 'to-check') view = toCheckView();
   else if (hash.startsWith('commit-')) {
     nav.commit = parseInt(hash.slice(7), 10);
-    view = commitView(nav.commit, null, parseRange(rangeText), file);
+    view = commitView(nav.commit, null, parseRange(rangeText), file, out.path == null ? null : out);
   } else view = reviewView();
   const sideScroll = document.getElementById('side')?.scrollTop || 0;
   const kept = freshRoute ? [] : [...document.querySelectorAll('[data-keep-scroll]')].map((x) => [x.dataset.keepScroll, x.scrollTop]);

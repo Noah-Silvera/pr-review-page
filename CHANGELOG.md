@@ -3,6 +3,11 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.51.0
+
+- A Related row for a file outside the PR opens that whole file at the PR head, with the related line shaded, a way back to Related and the amber note for possible links. Graph boxes open it too.
+- Action needed: run `review-page relations <pr>` again (it re-runs by itself on an older cache), then rebuild or re-render the page, for these rows to open.
+
 ## 0.50.0
 
 - A commit message shows each paragraph as one flowing block instead of lines broken twice.
