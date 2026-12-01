@@ -556,6 +556,33 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_gem_rows_sit_last_in_their_group_as_plain_possible_rows_and_open_the_locked_gem_file
+    result = run_scenario('relatedGems')
+
+    assert_equal 'Related 1', result['pill']
+    assert_equal 1, result['thisPr'].size
+    assert_equal ['This PR · 1', 'All · 1'], result['scope']
+    assert_equal ['Uses · 1', 'Calls · possible only', 'Tests · possible only'], result['heads']
+    assert_equal ['Possible · 1 · not verified'], result['sep']
+    assert_equal [1, 3, 1], result['order'].map(&:size)
+    assert_match(/gone\.rb/, result['order'][1][0])
+    assert_match(/\Asidekiq-pro 7\.3\.0 .*pro\.rb:1/, result['order'][1][1])
+    assert_match(/\Asolidus_core 4\.8\.1 ×2 .*core\.rb:7.* Spree\.config\z/, result['order'][1][2])
+    assert_equal [%w[DIV SPAN], %w[BUTTON SPAN], %w[BUTTON SPAN]], result['rows'].last(3).map { it.values_at('row', 'tag') }
+    assert_equal 'possible', result['rows'].last['tagText']
+    assert_equal [false, false, false], result['rows'].last(3).map { it['detail'] }
+    refute result['afterTagClick']
+    assert_equal({ 'hash' => '#commit-1/outside-gem%3Asolidus_core-4.8.1%2Flib%2Fspree%2Fcore.rb:7', 'panel' => 'lib/spree/core.rb',
+                   'note' => 'Gem code, not in this repo: solidus_core 4.8.1 as Gemfile.lock pins it. Read only.', 'link' => false, 'notInPr' => [],
+                   'dir' => 'lib/ spree/', 'back' => '← Back to Related of app.rb', 'relNote' => false, 'lines' => 20 }, result['opened'])
+    assert_equal({ 'tab' => %w[ftab-related], 'panel' => 'app.rb' }, result['backed'])
+    assert_equal ['lib/gone.rb', 'lib/log.rb'], result['graph']
+    assert_equal '#commit-1/outside-gem%3Asolidus_core-4.8.1%2Flib%2Fspree%2Fcore.rb:7', result['phoneOpened']['hash']
+    assert_equal ['lib/spree/core.rb', 'Gem code, not in this repo: solidus_core 4.8.1 as Gemfile.lock pins it. Read only.'], result['phoneOpened'].values_at('title', 'note')
+    assert_operator result['phoneOpened']['fits'][0], :<=, result['phoneOpened']['fits'][1]
+    assert_empty result['errors']
+  end
+
   def test_the_related_tab_draws_a_graph_of_the_files_around_this_one_and_a_node_opens_the_file_with_a_way_back
     result = run_scenario('relatedGraph')
 

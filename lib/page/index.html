@@ -291,6 +291,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .rel-line { display: flex; align-items: center; gap: 8px; padding-right: 12px; }
 .rel-line > .rel-row { flex: 1 1 0; min-width: 0; }
 .rel-tag { flex: none; min-height: 32px; padding: 0 10px; border: 1px dashed var(--amber-line); border-radius: 999px; background: transparent; font: 600 12px var(--font-ui); color: var(--amber-ink); cursor: pointer; }
+.rel-tag.static { display: inline-flex; align-items: center; cursor: default; }
 .rel-tag[aria-expanded="true"] { background: var(--amber-line); color: var(--surface); }
 .rel-detail { margin: 0; padding: 0 16px 10px 14px; font-size: 12px; color: var(--fg-2); }
 .rel-pill { display: inline-block; padding: 0 6px; border: 1px dashed var(--amber-line); border-radius: 999px; background: var(--amber-soft); font: 600 11px/16px var(--font-ui); color: var(--amber-ink); }
@@ -3331,9 +3332,13 @@ function relatedRows(relations, path, commits) {
   const commitOf = (p) => { let k = null; (commits || []).forEach((c, n) => { if ((c.files || []).some((f) => f.path === p)) k = n + 1; }); return k; };
   const rows = [];
   for (const e of relations || []) {
-    const out = e.from.path === path, inc = e.to.path === path;
+    const out = e.from.path === path, inc = !e.to.gem && e.to.path === path;
     if (!out && !inc) continue;
     const pair = labels[e.kind] || [e.kind, e.kind];
+    if (e.to.gem) {
+      rows.push({ dir: 'out', kind: e.kind, other: e.to.path, line: e.to.line ?? null, label: pair[0], why: e.why, fromLine: e.from.line ?? null, sure: false, basis: 'gem', count: e.count, commit: null, inPr: false, gem: e.to.gem, key: `gem:${e.to.gem}/${e.to.path}` });
+      continue;
+    }
     for (const dir of [out ? 'out' : null, inc && !(out && e.from.path === e.to.path) ? 'in' : null].filter(Boolean)) {
       const o = dir === 'out';
       const other = o ? e.to : e.from, mine = o ? e.from : e.to;
@@ -3385,15 +3390,19 @@ function relBackOf(i, path, row, to) {
   const name = (p) => p.split('/').pop();
   const out = row.dir === 'out';
   return { commit: i, path, name: name(path), to,
-    note: row.sure ? null : { detail: relWhy(row.basis), from: name(out ? path : row.other), line: out ? row.fromLine : row.line, why: row.why } };
+    note: row.sure || row.gem ? null : { detail: relWhy(row.basis), from: name(out ? path : row.other), line: out ? row.fromLine : row.line, why: row.why } };
 }
 const outsideName = (path) => { const map = S.data.relations_source?.outside; return map && Object.hasOwn(map, path) ? map[path] : null; };
+const gemOf = (key) => { const m = key.match(/^gem:([^/]+)\/(.*)$/s); return m ? { gem: m[1], path: m[2] } : null; };
+const gemLabel = (gem) => { const m = gem.match(/^(.*?)-(\d.*)$/); return m ? `${m[1]} ${m[2]}` : gem; };
+const outsidePath = (key) => gemOf(key)?.path ?? key;
 const outsideKey = (path) => `out-${path}`;
 function openOutside(c, i, path, row) {
-  S.focusLine = row.line ? `ln-${outsideKey(row.other)}-${row.line}` : null;
+  const key = row.key || row.other;
+  S.focusLine = row.line ? `ln-${outsideKey(key)}-${row.line}` : null;
   S.ftab = 'file';
-  S.relBack = { ...relBackOf(i, path, row, { commit: i, path: row.other }), outside: true };
-  location.hash = `#commit-${i}/outside-${encodeURIComponent(row.other)}${row.line ? `:${row.line}` : ''}`;
+  S.relBack = { ...relBackOf(i, path, row, { commit: i, path: key }), outside: true };
+  location.hash = `#commit-${i}/outside-${encodeURIComponent(key)}${row.line ? `:${row.line}` : ''}`;
 }
 function outsideText(name, path) {
   const hit = S.outsideText[name];
@@ -3410,7 +3419,7 @@ function outsideText(name, path) {
   return mine;
 }
 function outsideCard(path, line) {
-  const name = outsideName(path), file = path.split('/').pop();
+  const name = outsideName(path), gem = gemOf(path), shown = outsidePath(path), file = shown.split('/').pop();
   const got = name ? outsideText(name, path) : null;
   let body;
   if (!name) body = h('p', { class: 'muted pad', style: 'margin: 0' }, 'This file is not on the page.');
@@ -3418,30 +3427,35 @@ function outsideCard(path, line) {
   else if (got.state === 'failed') body = h('p', { class: 'muted pad', style: 'margin: 0', role: 'alert' }, `Could not load this file. (${got.status})`);
   else {
     const rows = diffRows(null, got.text, new Set([1])).map((r) => (r.n && r.n === line ? { ...r, focus: true } : r));
-    body = codeTable({ key: outsideKey(path), path, commit: null, text: got.text, still: true }, rows);
+    body = codeTable({ key: outsideKey(path), path: shown, commit: null, text: got.text, still: true }, rows);
   }
   return h('section', { class: `card code-card${S.wrap ? ' wrap-lines' : ''}` },
-    h('div', { class: 'code-head' }, pathView(path, { folderOnly: true, class: 'fp-dir' }),
-      h('div', { class: 'row', style: 'gap: 4px 14px; font-size: 13px' }, h('span', { class: 'muted', style: 'font-size: 12px' }, 'Not in this PR · whole file at head'),
-        h('a', { href: fileUrl(S.data.pr.head_sha, path), target: '_blank', rel: 'noopener' }, 'File at head ↗'), wrapToggle())),
+    h('div', { class: 'code-head' }, pathView(shown, { folderOnly: true, class: 'fp-dir' }),
+      h('div', { class: 'row', style: 'gap: 4px 14px; font-size: 13px' }, gem ? null : [h('span', { class: 'muted', style: 'font-size: 12px' }, 'Not in this PR · whole file at head'),
+        h('a', { href: fileUrl(S.data.pr.head_sha, path), target: '_blank', rel: 'noopener' }, 'File at head ↗')], wrapToggle())),
     body);
 }
+function gemNote(key) {
+  const g = gemOf(key);
+  return g ? h('p', { class: 'rel-note', id: 'gem-note' }, `Gem code, not in this repo: ${gemLabel(g.gem)} as Gemfile.lock pins it. Read only.`) : null;
+}
 function outsideView(c, i, base, out) {
-  const file = out.path.split('/').pop();
+  const file = outsidePath(out.path).split('/').pop();
   return [pageBar({ title: file, sub: `Not in this PR · commit ${i}`, back: { href: base, label: 'the commit' } }), ...banners(),
     relBackChip(c, i, out.path),
-    h('h1', { class: 'fp-h1', title: out.path }, file),
+    h('h1', { class: 'fp-h1', title: outsidePath(out.path) }, file),
     relNote(i, out.path),
+    gemNote(out.path),
     outsideCard(out.path, out.line)];
 }
 function outsidePanel(c, i, out) {
   const dock = panelMode() === 'dock';
-  const head = h('h2', { class: 'cp-h', id: 'c-panel-h', tabindex: '-1' }, svgIcon('file', 14), pathView(out.path));
+  const head = h('h2', { class: 'cp-h', id: 'c-panel-h', tabindex: '-1' }, svgIcon('file', 14), pathView(outsidePath(out.path)));
   return h(dock ? 'div' : 'section', { class: `rpanel${dock ? '' : ' inl'}`, id: 'c-panel' },
     h('div', { class: 'ptabs' }, head,
       dock ? h('button', { class: 'icbtn pfold', type: 'button', title: 'Fold the panel', 'aria-label': 'Fold the side panel', onclick: () => foldRight(true) }, svgIcon('next', 16)) : null),
     h('div', { class: 'rpbody', role: 'region', 'aria-labelledby': 'c-panel-h', tabindex: '0', 'data-keep-scroll': outsideKey(out.path) },
-      relBackChip(c, i, out.path), relNote(i, out.path), outsideCard(out.path, out.line)));
+      relBackChip(c, i, out.path), relNote(i, out.path), gemNote(out.path), outsideCard(out.path, out.line)));
 }
 function relBackChip(c, i, path) {
   const b = S.relBack;
@@ -3635,20 +3649,21 @@ function relatedPane(c, path, i) {
   const view = (v, label) => h('button', { type: 'button', 'aria-pressed': String(S.relGraph === v), onclick: () => { S.relGraph = v; saveLocal(RELGRAPH_KEY, v ? '1' : '0'); render(); } }, label);
   const groups = new Map();
   for (const r of rows) {
-    if (!groups.has(r.label)) groups.set(r.label, { sure: [], maybe: [] });
-    groups.get(r.label)[r.sure ? 'sure' : 'maybe'].push(r);
+    if (!groups.has(r.label)) groups.set(r.label, { sure: [], maybe: [], gems: [] });
+    groups.get(r.label)[r.sure ? 'sure' : r.gem ? 'gems' : 'maybe'].push(r);
   }
   const item = (r) => {
     const spot = r.line ? `${r.other}:${r.line}` : r.other;
-    const rk = `${r.dir}|${r.label}|${r.other}|${r.line}`;
+    const rk = `${r.dir}|${r.label}|${r.key || r.other}|${r.line}`;
     const id = `relw-${rk.replace(/[^\w-]/g, '_')}`;
-    const top = [r.count > 1 ? h('span', {}, `×${r.count}`) : null, r.commit != null && r.commit !== i ? h('span', {}, `commit ${r.commit}`) : null,
+    const top = [r.gem ? h('span', { class: 'pill' }, gemLabel(r.gem)) : null, r.count > 1 ? h('span', {}, `×${r.count}`) : null, r.commit != null && r.commit !== i ? h('span', {}, `commit ${r.commit}`) : null,
       S.relAll && r.inPr ? h('span', { class: 'pill rel-in' }, 'in this PR') : null].filter(Boolean);
     const body = [h('span', { class: 'ov-main' }, top.length ? h('span', { class: 'rel-top' }, top) : null, pathView(r.other, { line: r.line, title: spot }),
       r.why ? h('span', { class: 'rel-why mono' }, r.why) : null)];
-    const open = r.inPr || outsideName(r.other) ? h('button', { class: 'ov-row rel-row', type: 'button', onclick: () => (r.inPr ? openRelated(c, i, path, r) : openOutside(c, i, path, r)) }, body, h('span', { class: 'ov-chev', 'aria-hidden': 'true' }, svgIcon('chevron', 16)))
+    const open = r.inPr || outsideName(r.key || r.other) ? h('button', { class: 'ov-row rel-row', type: 'button', onclick: () => (r.inPr ? openRelated(c, i, path, r) : openOutside(c, i, path, r)) }, body, h('span', { class: 'ov-chev', 'aria-hidden': 'true' }, svgIcon('chevron', 16)))
       : h('div', { class: 'ov-row rel-row plain' }, body);
     if (r.sure) return h('li', {}, open);
+    if (r.gem) return h('li', { class: 'rel-li maybe' }, h('div', { class: 'rel-line' }, open, h('span', { class: 'rel-tag static' }, 'possible')));
     const shown = !!S.relWhy[rk];
     const tag = h('button', { class: 'rel-tag', type: 'button', 'aria-expanded': String(shown), 'aria-controls': id,
       onclick: () => { S.relWhy[rk] = !S.relWhy[rk]; render(); }}, REL_TAG[r.basis] || 'possible');
@@ -3657,7 +3672,8 @@ function relatedPane(c, path, i) {
   const group = ([label, g]) => h('section', { class: 'rel-group' },
     h('h3', { class: 'eyebrow' }, g.sure.length ? `${label} · ${g.sure.length}` : `${label} · possible only`),
     g.sure.length ? h('ul', { class: 'rel-list' }, g.sure.map(item)) : null,
-    g.maybe.length ? [h('div', { class: 'rel-sep' }, `Possible · ${g.maybe.length} · not verified`), h('ul', { class: 'rel-list' }, g.maybe.map(item))] : null);
+    g.maybe.length ? [h('div', { class: 'rel-sep' }, `Possible · ${g.maybe.length} · not verified`), h('ul', { class: 'rel-list' }, g.maybe.map(item))] : null,
+    g.gems.length ? h('ul', { class: 'rel-list' }, g.gems.map(item)) : null);
   return h('div', { class: 'rel-pane' },
     h('div', { class: 'rel-head' }, h('div', { class: 'tabs', role: 'group', 'aria-label': 'Related view' }, view(false, 'List'), view(true, 'Graph')),
       h('div', { class: 'tabs', role: 'group', 'aria-label': 'Which files' }, scope(all, false), scope(all, true)),
@@ -3669,7 +3685,7 @@ function relatedPane(c, path, i) {
     src.js?.source === 'failed' && S.relJsWhy ? h('p', { class: 'rel-detail', id: 'rel-js-why' }, `The JavaScript analyser did not run: ${src.js.reason}`) : null,
     src.gems?.source === 'failed' && S.relGemsWhy ? h('p', { class: 'rel-detail', id: 'rel-gems-why' }, `The gem source step did not run: ${src.gems.reason}`) : null,
     !all.length ? h('p', { class: 'muted pad', style: 'margin: 0' }, 'Nothing the analyser found relates to this file.')
-      : !rows.length ? h('p', { class: 'muted pad', style: 'margin: 0' }, 'No related file is in this PR. Pick All to see the rest.') : S.relGraph ? relGraph(c, i, path, rows) : [...groups].map(group));
+      : !rows.length ? h('p', { class: 'muted pad', style: 'margin: 0' }, 'No related file is in this PR. Pick All to see the rest.') : S.relGraph ? relGraph(c, i, path, rows.filter((r) => !r.gem)) : [...groups].map(group));
 }
 
 const droppedList = (items) => h('ul', { style: 'margin: 12px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px' },

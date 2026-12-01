@@ -66,4 +66,12 @@ class PageRelatedTest < Minitest::Test
     assert_empty rows(nil, 'app/a.rb')
     assert_empty rows([edge('app/x.rb', 'app/y.rb', 'method')], 'app/a.rb')
   end
+
+  def test_a_gem_edge_is_one_outgoing_possible_row_keyed_by_gem_and_never_an_incoming_one
+    gem = { 'from' => { 'path' => 'app/a.rb', 'line' => 4 }, 'to' => { 'gem' => 'solidus_core-4.8.1', 'path' => 'app/b.rb', 'line' => 9 }, 'kind' => 'method', 'why' => 'w', 'sure' => false, 'count' => 2, 'basis' => 'gem' }
+    out = rows([gem], 'app/a.rb')
+    assert_equal [{ 'dir' => 'out', 'kind' => 'method', 'other' => 'app/b.rb', 'line' => 9, 'label' => 'Calls', 'why' => 'w', 'fromLine' => 4, 'sure' => false, 'basis' => 'gem', 'count' => 2, 'commit' => nil,
+                    'inPr' => false, 'gem' => 'solidus_core-4.8.1', 'key' => 'gem:solidus_core-4.8.1/app/b.rb' }], out
+    assert_empty rows([gem], 'app/b.rb')
+  end
 end

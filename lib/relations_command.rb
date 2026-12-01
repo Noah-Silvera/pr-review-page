@@ -49,14 +49,14 @@ module GenerateReviewArtifact
       identity = { 'head_sha' => head, 'merge_base' => merge_base, 'digest' => digest(settings), 'gems_sha' => gem_paths && Digest::SHA256.hexdigest(gem_paths) }
       path = File.join(state.dir, 'relations.json')
       cached = cached(path)
-      if !force && cached && cached['version'] == 2 && cached.key?('outside') && cached.key?('js') && cached.dig('js', 'source') != 'failed' && cached.key?('gems') && cached.dig('gems', 'source') != 'failed' && cached['source'] == 'xref' && identity.all? { |key, value| cached[key] == value }
+      if !force && cached && cached['version'] == 3 && cached.key?('outside') && cached.key?('js') && cached.dig('js', 'source') != 'failed' && cached.key?('gems') && cached.dig('gems', 'source') != 'failed' && cached['source'] == 'xref' && identity.all? { |key, value| cached[key] == value }
         puts path
         return 0
       end
 
       result = analyse(exe, settings, checkout['dir'], gem_paths)
       if result.is_a?(String)
-        write(path, { 'version' => 2, 'source' => 'failed', 'reason' => result }.merge(identity, 'built_at' => Time.now.utc.iso8601))
+        write(path, { 'version' => 3, 'source' => 'failed', 'reason' => result }.merge(identity, 'built_at' => Time.now.utc.iso8601))
         warn result
         return 1
       end
@@ -66,8 +66,8 @@ module GenerateReviewArtifact
       js['manifest_dropped'] = js_edges.size - kept.size if js['source'] == 'js-xref'
       warn "js-xref: #{js['reason']}" if js['source'] == 'failed'
       folded = XrefRelations.fold(result['edges'] + kept, changed:, read: ->(file) { read_text(checkout['dir'], file) })
-      outside = write_outside(state.dir, checkout['dir'], folded['edges'], changed)
-      write(path, { 'version' => 2, 'source' => 'xref' }.merge(identity, 'built_at' => Time.now.utc.iso8601,
+      outside = write_outside(state.dir, checkout['dir'], folded['edges'], changed, gem_paths, settings['gems_private'])
+      write(path, { 'version' => 3, 'source' => 'xref' }.merge(identity, 'built_at' => Time.now.utc.iso8601,
                                                                 'walk_errors' => result.dig('stats', 'walk_errors'),
                                                                 'plugins' => result.dig('stats', 'plugins'),
                                                                 'unmapped' => folded['unmapped'], 'edges' => folded['edges'], 'outside' => outside, 'js' => js, 'gems' => gems))
@@ -91,13 +91,27 @@ module GenerateReviewArtifact
       lines
     end
 
-    def write_outside(state_dir, dir, edges, changed)
+    def write_outside(state_dir, dir, edges, changed, gem_paths = nil, gems_private = [])
       counts = Hash.new(0)
-      edges.each { |edge| [edge['from']['path'], edge['to']['path']].uniq.each { counts[it] += 1 unless changed.include?(it) } }
+      edges.each do |edge|
+        gem = edge['to']['gem']
+        counts[edge['from']['path']] += 1 unless changed.include?(edge['from']['path'])
+        if gem
+          counts["gem:#{gem}/#{edge['to']['path']}"] += 1
+        elsif !changed.include?(edge['to']['path'])
+          counts[edge['to']['path']] += 1
+        end
+      end
+      gem_dirs = gem_paths.to_s.lines.map(&:strip).reject(&:empty?).to_h { [File.basename(it), it] }
       texts = {}
       total = 0
       counts.sort_by { |file, count| [-count, file] }.each do |file, _|
-        text = read_text(dir, file)
+        text = if file.start_with?('gem:')
+                 gem, path = file.delete_prefix('gem:').split('/', 2)
+                 gems_private.include?(gem[/\A(.*?)-\d/, 1] || gem) || !gem_dirs.key?(gem) ? nil : read_text(gem_dirs[gem], path)
+               else
+                 read_text(dir, file)
+               end
         next if text.nil? || text.bytesize > OUTSIDE_FILE_MAX
         break if total + text.bytesize > OUTSIDE_TOTAL_MAX
 
@@ -132,6 +146,7 @@ module GenerateReviewArtifact
         'js_exe' => config.value('relations.js_exe') && File.expand_path(config.value('relations.js_exe'), start),
         'node' => config.value('relations.node'),
         'gems_cmd' => Array(config.value('relations.gems_cmd')),
+        'gems_private' => config.value('relations.gems_private'),
         'timeout' => config.value('relations.timeout')
       }
     end
@@ -229,7 +244,7 @@ module GenerateReviewArtifact
         File.binwrite(gems_file, gem_paths) if gem_paths
         argv = [settings['ruby'], exe, '--no-plugins', *settings['plugin_paths'].flat_map { ['--plugin-path', it] },
                 *settings['plugins'].flat_map { ['--plugin', it] }, *settings['rules'].flat_map { ['--rules', it] },
-                *(gem_paths ? ['--gem-paths', gems_file] : []), dir, out]
+                *(gem_paths ? ['--gem-paths', gems_file, '--gem-edges'] : []), dir, out]
         result = execute(argv, env(settings), err, settings['timeout'])
         return result.error if result.error
         return "timed out after #{settings['timeout']} s" if result.timed_out

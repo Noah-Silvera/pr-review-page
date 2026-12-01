@@ -137,4 +137,25 @@ idx
                  result['edges'].map { [it['to']['path'], it['kind'], it['sure'], it['basis']] }
     assert_empty result['unmapped']
   end
+
+  def gem_edge(from, gem, to, via: 'index', line: 1)
+    edge(from, to, via:, line:).merge('to' => { 'gem' => gem, 'path' => to, 'line' => 7 })
+  end
+
+  def test_a_gem_edge_from_a_pr_file_is_a_possible_gem_row_whatever_its_via
+    row = fold([gem_edge('a.rb', 'solidus_core-4.8.1', 'lib/x.rb')], files: { 'a.rb' => "call_it\n" })['edges'].first
+
+    assert_equal({ 'from' => { 'path' => 'a.rb', 'line' => 1 }, 'to' => { 'gem' => 'solidus_core-4.8.1', 'path' => 'lib/x.rb', 'line' => 7 },
+                   'kind' => 'method', 'why' => 'call_it', 'sure' => false, 'count' => 1, 'basis' => 'gem' }, row)
+  end
+
+  def test_a_gem_edge_from_a_file_outside_the_pr_is_dropped
+    assert_empty fold([gem_edge('x.rb', 'solidus_core-4.8.1', 'a.rb')])['edges']
+  end
+
+  def test_a_gem_row_never_merges_with_a_project_row_of_the_same_path
+    result = fold([edge('a.rb', 'lib/x.rb'), gem_edge('a.rb', 'solidus_core-4.8.1', 'lib/x.rb', line: 2), gem_edge('a.rb', 'solidus_core-4.8.1', 'lib/x.rb', line: 3)])
+
+    assert_equal [[nil, true, 1], ['solidus_core-4.8.1', false, 2]], result['edges'].map { [it['to']['gem'], it['sure'], it['count']] }
+  end
 end

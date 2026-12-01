@@ -29,21 +29,23 @@ module GenerateReviewArtifact
         from = edge['from']
         to = edge['to']
         next if from['path'] == to['path']
-        next unless scope.include?(from['path']) || scope.include?(to['path'])
+        next unless scope.include?(from['path']) || (!to['gem'] && scope.include?(to['path']))
 
-        (groups[[from['path'], to['path'], kind]] ||= []) << edge
+        (groups[[from['path'], to['gem'], to['path'], kind]] ||= []) << edge
       end
       texts = {}
-      folded = groups.map do |(from_path, to_path, kind), sites|
-        verified = sites.select { verified?(it) }
+      folded = groups.map do |(from_path, gem, to_path, kind), sites|
+        verified = gem ? [] : sites.select { verified?(it) }
         shown = verified.empty? ? sites : verified
         first = shown.min_by { [it['from']['line'].to_i, it['from']['col'].to_i] }
-        row = { 'from' => { 'path' => from_path, 'line' => first['from']['line'] }, 'to' => { 'path' => to_path, 'line' => first['to']['line'] },
+        to = { 'path' => to_path, 'line' => first['to']['line'] }
+        to = { 'gem' => gem }.merge(to) if gem
+        row = { 'from' => { 'path' => from_path, 'line' => first['from']['line'] }, 'to' => to,
                 'kind' => kind, 'why' => why(texts, from_path, first['from']['line'], read), 'sure' => !verified.empty?, 'count' => shown.size }
-        row['basis'] = sites.any? { it['via'] == 'runtime' } ? 'runtime' : 'guess' if verified.empty?
+        row['basis'] = gem ? 'gem' : (sites.any? { it['via'] == 'runtime' } ? 'runtime' : 'guess') if verified.empty?
         row
       end
-      { 'edges' => folded.sort_by { [it['from']['path'], it['to']['path'], it['kind']] }, 'unmapped' => unmapped }
+      { 'edges' => folded.sort_by { [it['from']['path'], "#{it['to']['gem']}/#{it['to']['path']}", it['kind']] }, 'unmapped' => unmapped }
     end
 
     VERIFIED = [nil, 'index', 'convention', 'guess/receiver', 'guess/unique'].freeze

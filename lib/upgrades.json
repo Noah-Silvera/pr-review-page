@@ -38,5 +38,10 @@
     "version": "0.56.0",
     "keys": ["relations.gems_cmd"],
     "note": "a command that writes the directories of the checkout's locked gem sources, so the Ruby analyser can read gem code as context and guess wrongly less often; no relation ever points into a gem. Unset, the analyser reads no gem code."
+  },
+  {
+    "version": "0.57.0",
+    "keys": ["relations.gems_private"],
+    "note": "the Related tab now lists calls into gem code as possible rows (at the bottom of their kind group, under All) and opens the gem's locked file. relations.gems_private names gems whose source is never put on the page; default sidekiq-pro and sidekiq-ent."
   }
 ]

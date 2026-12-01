@@ -3,6 +3,11 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.57.0
+
+- The Related tab now lists calls from a PR file into gem code as possible rows, at the bottom of their kind group and only under All. A row shows the gem and its version, and opens the gem's file at the version Gemfile.lock pins, read only. Licensed gems (`relations.gems_private`, default sidekiq-pro and sidekiq-ent) show their rows but never put their source on the page.
+- Action needed: run `/plugin update`, then run `review-page relations <pr>` again (each cached relations file reruns once).
+
 ## 0.56.0
 
 - `review-page relations` can give the Ruby analyser the source of the project's locked gems as context, so it guesses wrongly less often. No relation ever points into a gem. If the gem step fails, relations still runs without gem code and the Related header shows "Gem code: not used"; tapping it shows why.

@@ -122,7 +122,7 @@ class RelationsCommandTest < Minitest::Test
 
     assert_equal 0, code
     assert_equal "#{File.join(@state.dir, 'relations.json')}\n", out
-    assert_equal [2, 'xref', @head, 'mb1', 2, %w[rails], { 'strange' => 1 }], data.values_at('version', 'source', 'head_sha', 'merge_base', 'walk_errors', 'plugins', 'unmapped')
+    assert_equal [3, 'xref', @head, 'mb1', 2, %w[rails], { 'strange' => 1 }], data.values_at('version', 'source', 'head_sha', 'merge_base', 'walk_errors', 'plugins', 'unmapped')
     assert_match(/\A[0-9a-f]{64}\z/, data['digest'])
     assert_match(/\A\d{4}-\d\d-\d\dT.*Z\z/, data['built_at'])
     assert_equal [{ 'from' => { 'path' => 'app/a.rb', 'line' => 1 }, 'to' => { 'path' => 'app/b.rb', 'line' => 4 }, 'kind' => 'method', 'why' => 'first line', 'sure' => true, 'count' => 2 }], data['edges']
@@ -140,6 +140,16 @@ class RelationsCommandTest < Minitest::Test
     assert_equal 1, runs
   end
 
+  def test_a_version_2_cache_with_a_matching_key_is_not_a_hit
+    configure(exe: @ok, ruby: RbConfig.ruby)
+    relate
+    File.write(File.join(@state.dir, 'relations.json'), JSON.generate(cache.merge('version' => 2)))
+    relate
+
+    assert_equal 2, runs
+    assert_equal 3, cache['version']
+  end
+
   def test_a_version_1_cache_with_a_matching_key_is_not_a_hit
     configure(exe: @ok, ruby: RbConfig.ruby)
     relate
@@ -148,7 +158,7 @@ class RelationsCommandTest < Minitest::Test
     relate
 
     assert_equal 2, runs
-    assert_equal 2, cache['version']
+    assert_equal 3, cache['version']
   end
 
   def test_force_runs_again
@@ -661,5 +671,57 @@ class RelationsCommandTest < Minitest::Test
 
     assert_equal 2, runs
     assert cache.key?('gems')
+  end
+
+  def gem_payload_exe(*gems)
+    edges = gems.map { |gem| { 'from' => { 'path' => 'app/a.rb', 'line' => 1 }, 'to' => { 'gem' => gem, 'path' => 'lib/x.rb', 'line' => 1 }, 'via' => 'index', 'kind' => 'call' } }
+    path = File.join(@tmp, "gem_payload#{rand(1_000_000)}.rb")
+    File.write(path, "require 'json'\nFile.write(ARGV.last, #{JSON.generate('stats' => {}, 'edges' => edges).inspect})\nFile.write(#{@env_file.inspect}, JSON.generate('argv' => ARGV))\n")
+    path
+  end
+
+  def gem_dirs(*names)
+    names.map do |name|
+      dir = File.join(@tmp, 'gems', name)
+      FileUtils.mkdir_p(File.join(dir, 'lib'))
+      File.write(File.join(dir, 'lib', 'x.rb'), "# #{name}\n")
+      dir
+    end
+  end
+
+  def test_gem_edges_are_requested_with_gem_paths_and_the_gem_file_is_written
+    dirs = gem_dirs('solidus_core-4.8.1')
+    configure(exe: gem_payload_exe('solidus_core-4.8.1'), ruby: RbConfig.ruby, gems_cmd: gems_ok(dirs))
+    relate
+    name = "rel-#{Digest::SHA256.hexdigest("# solidus_core-4.8.1\n")[0, 16]}.txt"
+
+    assert_includes recorded['argv'], '--gem-edges'
+    assert_equal({ 'gem:solidus_core-4.8.1/lib/x.rb' => name }, cache['outside'])
+    assert_equal [name], outside_files
+  end
+
+  def test_gem_edges_are_not_requested_without_gem_paths
+    configure(exe: gem_payload_exe('solidus_core-4.8.1'), ruby: RbConfig.ruby)
+    relate
+
+    refute_includes recorded['argv'], '--gem-edges'
+    assert_empty cache['outside']
+  end
+
+  def test_a_private_gem_row_stays_but_its_file_is_not_written
+    dirs = gem_dirs('sidekiq-pro-7.3.0', 'solidus_core-4.8.1')
+    configure(exe: gem_payload_exe('sidekiq-pro-7.3.0', 'solidus_core-4.8.1'), ruby: RbConfig.ruby, gems_cmd: gems_ok(dirs))
+    relate
+
+    assert_equal ['gem:solidus_core-4.8.1/lib/x.rb'], cache['outside'].keys
+    assert_equal %w[sidekiq-pro-7.3.0 solidus_core-4.8.1], cache['edges'].map { it['to']['gem'] }
+  end
+
+  def test_gems_private_is_configurable
+    dirs = gem_dirs('solidus_core-4.8.1-beea540f02ba')
+    configure(exe: gem_payload_exe('solidus_core-4.8.1-beea540f02ba'), ruby: RbConfig.ruby, gems_cmd: gems_ok(dirs), gems_private: %w[solidus_core])
+    relate
+
+    assert_empty cache['outside']
   end
 end
