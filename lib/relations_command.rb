@@ -136,7 +136,17 @@ module GenerateReviewArtifact
 
     def digest(settings)
       rules = settings['rules'].map { File.file?(it) ? Digest::SHA256.file(it).hexdigest : nil }
-      Digest::SHA256.hexdigest(JSON.generate([settings, rules, *js_digest(settings)]))
+      Digest::SHA256.hexdigest(JSON.generate([settings, rules, code_digest(settings), *js_digest(settings)]))
+    end
+
+    def code_digest(settings)
+      roots = [File.dirname(File.dirname(settings['exe'])), *settings['plugin_paths']]
+      roots << File.dirname(File.dirname(settings['js_exe'])) if settings['js_exe']
+      roots = roots.uniq.select { Dir.glob(File.join(it, '{*.gemspec,package.json}')).any? }
+      files = roots.flat_map { Dir.glob(File.join(it, '{lib,exe,bin}/**/*')) } + [settings['exe'], settings['js_exe']].compact
+      pairs = files.uniq.select { File.file?(it) }.sort.map { [it, Digest::SHA256.file(it).hexdigest] }
+      gems = settings['gem_path'].to_s.split(File::PATH_SEPARATOR).flat_map { Dir.glob(File.join(it, 'gems', '*')) }.map { File.basename(it) }.sort
+      Digest::SHA256.hexdigest(JSON.generate([pairs, gems]))
     end
 
     def js_digest(settings)

@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.54.0
+
+- `review-page relations` now notices when the analyser itself changes (its code, its plugins, js-xref, or the gem versions on `relations.gem_path`) and runs again instead of reusing the cached relations. You no longer need `--force` after updating the analyser. Each open review's relations run once more the first time after this update.
+
 ## 0.53.0
 
 - The Related fold can list JavaScript imports and calls worked out from the code, from the js-xref analyser, and a class's parent shows as "Extends / Extended by". A call matched only by its name shows as a possible row. An import of an npm package shows only when the PR changes that package's line in `package.json`.

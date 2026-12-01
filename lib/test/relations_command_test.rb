@@ -172,6 +172,77 @@ class RelationsCommandTest < Minitest::Test
     refute_equal first, cache['digest']
   end
 
+  def analyser_root(name, gemspec: true)
+    root = File.join(@tmp, name)
+    FileUtils.mkdir_p([File.join(root, 'exe'), File.join(root, 'lib')])
+    File.write(File.join(root, "#{name}.gemspec"), 'spec') if gemspec
+    File.write(File.join(root, 'lib', 'x.rb'), 'one')
+    File.write(File.join(root, 'README.md'), 'one')
+    File.write(File.join(root, 'exe', name), File.read(@ok))
+    root
+  end
+
+  def test_a_changed_analyser_source_file_changes_the_digest_and_reruns
+    root = analyser_root('xref')
+    configure(exe: File.join(root, 'exe', 'xref'), ruby: RbConfig.ruby)
+    relate
+    first = cache['digest']
+    File.write(File.join(root, 'lib', 'x.rb'), 'two')
+    relate
+
+    assert_equal 2, runs
+    refute_equal first, cache['digest']
+  end
+
+  def test_a_changed_plugin_file_changes_the_digest_and_reruns
+    plugin = analyser_root('plug')
+    configure(exe: @ok, ruby: RbConfig.ruby, plugin_paths: [plugin])
+    relate
+    first = cache['digest']
+    File.write(File.join(plugin, 'lib', 'x.rb'), 'two')
+    relate
+
+    assert_equal 2, runs
+    refute_equal first, cache['digest']
+  end
+
+  def test_files_outside_lib_exe_and_bin_do_not_change_the_digest
+    root = analyser_root('xref')
+    configure(exe: File.join(root, 'exe', 'xref'), ruby: RbConfig.ruby)
+    relate
+    File.write(File.join(root, 'README.md'), 'two')
+    relate
+
+    assert_equal 1, runs
+  end
+
+  def test_a_root_without_a_gemspec_or_package_json_is_not_walked
+    root = analyser_root('xref', gemspec: false)
+    exe = File.join(root, 'exe', 'xref')
+    configure(exe: exe, ruby: RbConfig.ruby)
+    relate
+    File.write(File.join(root, 'lib', 'x.rb'), 'two')
+    relate
+
+    assert_equal 1, runs
+
+    File.write(exe, "#{File.read(exe)}\n# changed\n")
+    relate
+
+    assert_equal 2, runs
+  end
+
+  def test_a_new_gem_version_on_gem_path_changes_the_digest_and_reruns
+    gems = File.join(@tmp, 'gemhome')
+    FileUtils.mkdir_p(File.join(gems, 'gems', 'rubydex-0.1.0'))
+    configure(exe: @ok, ruby: RbConfig.ruby, gem_path: gems)
+    relate
+    File.rename(File.join(gems, 'gems', 'rubydex-0.1.0'), File.join(gems, 'gems', 'rubydex-0.2.0'))
+    relate
+
+    assert_equal 2, runs
+  end
+
   def test_the_child_environment_is_scrubbed
     configure(exe: @ok, ruby: RbConfig.ruby, gem_path: '/some/gems')
     saved = ENV.to_h.slice('RUBYOPT', 'RUBYLIB', 'GEM_HOME')
