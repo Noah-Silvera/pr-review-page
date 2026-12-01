@@ -45,15 +45,16 @@ module GenerateReviewArtifact
       changed = files.map { it['filename'] }
       manifest_lines = added_lines(files.find { it['filename'] == 'package.json' }&.dig('patch'))
       settings = settings(config, start)
-      identity = { 'head_sha' => head, 'merge_base' => merge_base, 'digest' => digest(settings) }
+      gems, gem_paths = analyse_gems(settings, checkout['dir'])
+      identity = { 'head_sha' => head, 'merge_base' => merge_base, 'digest' => digest(settings), 'gems_sha' => gem_paths && Digest::SHA256.hexdigest(gem_paths) }
       path = File.join(state.dir, 'relations.json')
       cached = cached(path)
-      if !force && cached && cached['version'] == 2 && cached.key?('outside') && cached.key?('js') && cached.dig('js', 'source') != 'failed' && cached['source'] == 'xref' && identity.all? { |key, value| cached[key] == value }
+      if !force && cached && cached['version'] == 2 && cached.key?('outside') && cached.key?('js') && cached.dig('js', 'source') != 'failed' && cached.key?('gems') && cached.dig('gems', 'source') != 'failed' && cached['source'] == 'xref' && identity.all? { |key, value| cached[key] == value }
         puts path
         return 0
       end
 
-      result = analyse(exe, settings, checkout['dir'])
+      result = analyse(exe, settings, checkout['dir'], gem_paths)
       if result.is_a?(String)
         write(path, { 'version' => 2, 'source' => 'failed', 'reason' => result }.merge(identity, 'built_at' => Time.now.utc.iso8601))
         warn result
@@ -69,7 +70,7 @@ module GenerateReviewArtifact
       write(path, { 'version' => 2, 'source' => 'xref' }.merge(identity, 'built_at' => Time.now.utc.iso8601,
                                                                 'walk_errors' => result.dig('stats', 'walk_errors'),
                                                                 'plugins' => result.dig('stats', 'plugins'),
-                                                                'unmapped' => folded['unmapped'], 'edges' => folded['edges'], 'outside' => outside, 'js' => js))
+                                                                'unmapped' => folded['unmapped'], 'edges' => folded['edges'], 'outside' => outside, 'js' => js, 'gems' => gems))
       puts path
       0
     end
@@ -130,6 +131,7 @@ module GenerateReviewArtifact
         'rules' => Array(config.value('relations.rules')).map { File.expand_path(it, start) },
         'js_exe' => config.value('relations.js_exe') && File.expand_path(config.value('relations.js_exe'), start),
         'node' => config.value('relations.node'),
+        'gems_cmd' => Array(config.value('relations.gems_cmd')),
         'timeout' => config.value('relations.timeout')
       }
     end
@@ -196,14 +198,38 @@ module GenerateReviewArtifact
       end
     end
 
-    def analyse(exe, settings, dir)
+    def analyse_gems(settings, dir)
+      return [{ 'source' => 'off' }, nil] if settings['gems_cmd'].empty?
+
+      Dir.mktmpdir('relations-gems') do |tmp|
+        paths = File.join(tmp, 'paths.txt')
+        stdout = File.join(tmp, 'stdout.txt')
+        err = File.join(tmp, 'err.txt')
+        result = execute([*settings['gems_cmd'], dir, '--paths-out', paths], env(settings), err, settings['timeout'], stdout)
+        reason = result.error || (result.timed_out ? "timed out after #{settings['timeout']} s" : nil) || (result.exit.zero? ? nil : failure_reason(err, result.exit, nil))
+        reason ||= "#{settings['gems_cmd'].first} wrote no paths file" unless File.file?(paths)
+        return [{ 'source' => 'failed', 'reason' => reason }, nil] if reason
+
+        text = File.binread(paths)
+        summary = JSON.parse(File.readlines(stdout).map(&:strip).reject(&:empty?).last.to_s)
+        missing = summary.is_a?(Hash) && summary['missing'].is_a?(Array) ? summary['missing'] : []
+        [{ 'source' => 'store', 'paths' => text.lines.size, 'missing' => missing }, text]
+      rescue JSON::ParserError
+        [{ 'source' => 'store', 'paths' => text.lines.size, 'missing' => [] }, text]
+      end
+    end
+
+    def analyse(exe, settings, dir, gem_paths = nil)
       return "#{exe} does not exist" unless File.file?(exe)
 
       Dir.mktmpdir('relations') do |tmp|
         out = File.join(tmp, 'out.json')
         err = File.join(tmp, 'err.txt')
+        gems_file = File.join(tmp, 'gems.txt')
+        File.binwrite(gems_file, gem_paths) if gem_paths
         argv = [settings['ruby'], exe, '--no-plugins', *settings['plugin_paths'].flat_map { ['--plugin-path', it] },
-                *settings['plugins'].flat_map { ['--plugin', it] }, *settings['rules'].flat_map { ['--rules', it] }, dir, out]
+                *settings['plugins'].flat_map { ['--plugin', it] }, *settings['rules'].flat_map { ['--rules', it] },
+                *(gem_paths ? ['--gem-paths', gems_file] : []), dir, out]
         result = execute(argv, env(settings), err, settings['timeout'])
         return result.error if result.error
         return "timed out after #{settings['timeout']} s" if result.timed_out
@@ -218,8 +244,8 @@ module GenerateReviewArtifact
       settings['gem_path'] ? base.merge('GEM_PATH' => settings['gem_path']) : base
     end
 
-    def execute(argv, env, err, timeout)
-      pid = Process.spawn(env, *argv, unsetenv_others: true, in: File::NULL, out: File::NULL, err: [err, 'w'], pgroup: true)
+    def execute(argv, env, err, timeout, stdout = nil)
+      pid = Process.spawn(env, *argv, unsetenv_others: true, in: File::NULL, out: stdout ? [stdout, 'w'] : File::NULL, err: [err, 'w'], pgroup: true)
       deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
       loop do
         done, status = Process.wait2(pid, Process::WNOHANG)

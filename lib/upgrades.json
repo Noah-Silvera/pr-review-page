@@ -33,5 +33,10 @@
     "version": "0.53.0",
     "keys": ["relations.js_exe", "relations.node"],
     "note": "where the js-xref JavaScript analyser is, so the Related fold lists JavaScript imports and calls worked out from the code. Unset, JavaScript files relate only through the Ruby analyser and name matching."
+  },
+  {
+    "version": "0.56.0",
+    "keys": ["relations.gems_cmd"],
+    "note": "a command that writes the directories of the checkout's locked gem sources, so the Ruby analyser can read gem code as context and guess wrongly less often; no relation ever points into a gem. Unset, the analyser reads no gem code."
   }
 ]

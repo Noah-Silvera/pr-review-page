@@ -543,4 +543,123 @@ class RelationsCommandTest < Minitest::Test
     assert_equal 2, js_runs
     assert_equal 'failed', cache['js']['source']
   end
+
+  def gems_cmd(name, body)
+    path = File.join(@tmp, name)
+    File.write(path, "require 'json'\nPATHS_OUT = ARGV[ARGV.index('--paths-out') + 1]\n#{body}")
+    [RbConfig.ruby, path]
+  end
+
+  def gems_ok(lines = %w[/gems/a], stdout: '{"missing":["/gems/gone"]}')
+    gems_cmd('gems_ok.rb', "File.write(PATHS_OUT, #{lines.join("\n").concat("\n").inspect})\nputs 'noise'\nputs #{stdout.inspect}\n")
+  end
+
+  def argv_recorder
+    exe('argv.rb', "require 'json'\nFile.write(ENV_FILE, JSON.generate('argv' => ARGV, 'gems' => (ARGV.include?('--gem-paths') ? File.read(ARGV[ARGV.index('--gem-paths') + 1]) : nil)))\nFile.write(ARGV.last, PAYLOAD_JSON)\n")
+  end
+
+  def recorded = JSON.parse(File.read(@env_file))
+
+  def test_gems_unset_records_off_and_passes_no_gem_paths
+    configure(exe: argv_recorder, ruby: RbConfig.ruby)
+    relate
+
+    assert_equal({ 'source' => 'off' }, cache['gems'])
+    refute_includes recorded['argv'], '--gem-paths'
+  end
+
+  def test_gems_success_hands_the_paths_file_to_the_analyser
+    configure(exe: argv_recorder, ruby: RbConfig.ruby, gems_cmd: gems_ok(%w[/gems/a /gems/b]))
+    relate
+
+    assert_equal({ 'source' => 'store', 'paths' => 2, 'missing' => ['/gems/gone'] }, cache['gems'])
+    assert_includes recorded['argv'], '--gem-paths'
+    assert_equal "/gems/a\n/gems/b\n", recorded['gems']
+  end
+
+  def test_gems_success_without_a_json_last_line_has_no_missing
+    configure(exe: argv_recorder, ruby: RbConfig.ruby, gems_cmd: gems_ok(stdout: 'not json'))
+    relate
+
+    assert_equal({ 'source' => 'store', 'paths' => 1, 'missing' => [] }, cache['gems'])
+  end
+
+  def test_the_gems_command_gets_the_checkout_and_a_paths_out_file
+    cmd = gems_cmd('gems_args.rb', "File.write(PATHS_OUT, \"/g\\n\")\nFile.write(#{File.join(@tmp, 'gems_argv.json').inspect}, JSON.generate(ARGV))\n")
+    configure(exe: @ok, ruby: RbConfig.ruby, gems_cmd: cmd)
+    relate
+
+    argv = JSON.parse(File.read(File.join(@tmp, 'gems_argv.json')))
+    assert_equal [@dir, '--paths-out'], argv.first(2)
+  end
+
+  def test_the_same_gem_paths_are_a_cache_hit_and_other_paths_rerun
+    cmd = gems_cmd('gems_var.rb', "File.write(PATHS_OUT, File.read(#{File.join(@tmp, 'gems_content').inspect}))\n")
+    File.write(File.join(@tmp, 'gems_content'), "/g/a\n")
+    configure(exe: @ok, ruby: RbConfig.ruby, gems_cmd: cmd)
+    relate
+    relate
+
+    assert_equal 1, runs
+
+    File.write(File.join(@tmp, 'gems_content'), "/g/a\n/g/b\n")
+    relate
+
+    assert_equal 2, runs
+    assert_equal 2, cache['gems']['paths']
+  end
+
+  def test_a_failing_gems_command_fails_the_step_only
+    cmd = gems_cmd('gems_fail.rb', "warn 'no bundle'\nexit 3\n")
+    configure(exe: argv_recorder, ruby: RbConfig.ruby, gems_cmd: cmd)
+
+    code, = relate
+
+    assert_equal 0, code
+    assert_equal({ 'source' => 'failed', 'reason' => 'no bundle (exit 3)' }, cache['gems'])
+    assert_equal 'xref', cache['source']
+    refute_includes recorded['argv'], '--gem-paths'
+  end
+
+  def test_a_gems_command_that_writes_no_file_fails_the_step
+    configure(exe: argv_recorder, ruby: RbConfig.ruby, gems_cmd: gems_cmd('gems_none.rb', ''))
+    relate
+
+    assert_equal 'failed', cache['gems']['source']
+    refute_includes recorded['argv'], '--gem-paths'
+  end
+
+  def test_a_gems_command_timeout_fails_the_step
+    configure(exe: @ok, ruby: RbConfig.ruby, timeout: 1, gems_cmd: gems_cmd('gems_slow.rb', "sleep 30\n"))
+    code, = relate
+
+    assert_equal 0, code
+    assert_equal({ 'source' => 'failed', 'reason' => 'timed out after 1 s' }, cache['gems'])
+  end
+
+  def test_a_gems_command_that_cannot_start_fails_the_step
+    configure(exe: @ok, ruby: RbConfig.ruby, gems_cmd: [File.join(@tmp, 'nope')])
+    relate
+
+    assert_match(/could not start/, cache['gems']['reason'])
+  end
+
+  def test_a_cache_with_a_failed_gems_step_is_not_a_hit
+    configure(exe: @ok, ruby: RbConfig.ruby, gems_cmd: gems_cmd('gems_fail2.rb', "exit 1\n"))
+    relate
+    relate
+
+    assert_equal 2, runs
+  end
+
+  def test_a_cache_without_gems_is_not_a_hit
+    configure(exe: @ok, ruby: RbConfig.ruby)
+    relate
+    path = File.join(@state.dir, 'relations.json')
+    File.write(path, JSON.generate(cache.except('gems')))
+    relate
+
+    assert_equal 2, runs
+    assert cache.key?('gems')
+  end
 end

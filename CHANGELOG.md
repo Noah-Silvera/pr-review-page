@@ -3,6 +3,11 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.56.0
+
+- `review-page relations` can give the Ruby analyser the source of the project's locked gems as context, so it guesses wrongly less often. No relation ever points into a gem. If the gem step fails, relations still runs without gem code and the Related header shows "Gem code: not used"; tapping it shows why.
+- Action needed: run `/plugin update`. To turn it on, `review-page config set --repo relations.gems_cmd <command that writes the gem directories>` (it is run as `<command> <checkout> --paths-out <file>`), then run `review-page relations <pr>`.
+
 ## 0.55.0
 
 - Warnings about findings no longer stack as one banner each on every page. The PR overview shows one collapsed row per reason ("9 findings steps do not link the review app"); open it for the finding links and one "Ask for steps on all 9" button. A finding page shows only its own problem, and at most two other notices show above a page, the rest folding into "N more notices".

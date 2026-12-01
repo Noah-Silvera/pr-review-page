@@ -672,7 +672,7 @@ const S = {
   data: null, meta: null, findings: {}, gh: {}, snapshot: null, submit: null,
   db: null, user: null, canEdit: false, threads: {}, rounds: {}, assess: {}, ghReply: {},
   sel: null, navOpen: false, leftFolded: false, rightFolded: false, rtab: 'diff', msgOpen: true, ruledOpen: false, detailsOpen: false, warnOpen: {},
-  diffOpen: {}, diffView: {}, ftab: 'file', relAll: false, relGraph: false, relWhy: {}, relJsWhy: false, relBack: null, outsideText: {}, focusLine: null, composing: null, composeOpening: '', composeTyped: false, composeView: 'edit', replyView: {}, composeShut: null, composeFor: null, cfile: {}, fileQuery: {}, widths: {}, flash: '', errors: [],
+  diffOpen: {}, diffView: {}, ftab: 'file', relAll: false, relGraph: false, relWhy: {}, relJsWhy: false, relGemsWhy: false, relBack: null, outsideText: {}, focusLine: null, composing: null, composeOpening: '', composeTyped: false, composeView: 'edit', replyView: {}, composeShut: null, composeFor: null, cfile: {}, fileQuery: {}, widths: {}, flash: '', errors: [],
   repro: {}, place: {}, reproOpen: false, handledOpen: null, walk: {}, walkOpen: {}, check: {}, rowOpen: {}, prefill: {},
   pushes: {}, pcommit: {}, hideMain: true, tab: null, askOpen: {}, askList: {}, askDraft: {},
 };
@@ -3663,8 +3663,11 @@ function relatedPane(c, path, i) {
       h('div', { class: 'tabs', role: 'group', 'aria-label': 'Which files' }, scope(all, false), scope(all, true)),
       src.walk_errors > 0 ? h('span', { class: 'muted', style: 'font-size: 12px' }, `${src.walk_errors} files only partly read`) : null,
       src.js?.source === 'failed' ? h('button', { class: 'rel-tag', type: 'button', 'aria-expanded': String(S.relJsWhy), 'aria-controls': 'rel-js-why',
-        onclick: () => { S.relJsWhy = !S.relJsWhy; render(); } }, 'JavaScript links: text search only') : null),
+        onclick: () => { S.relJsWhy = !S.relJsWhy; render(); } }, 'JavaScript links: text search only') : null,
+      src.gems?.source === 'failed' ? h('button', { class: 'rel-tag', type: 'button', 'aria-expanded': String(S.relGemsWhy), 'aria-controls': 'rel-gems-why',
+        onclick: () => { S.relGemsWhy = !S.relGemsWhy; render(); } }, 'Gem code: not used') : null),
     src.js?.source === 'failed' && S.relJsWhy ? h('p', { class: 'rel-detail', id: 'rel-js-why' }, `The JavaScript analyser did not run: ${src.js.reason}`) : null,
+    src.gems?.source === 'failed' && S.relGemsWhy ? h('p', { class: 'rel-detail', id: 'rel-gems-why' }, `The gem source step did not run: ${src.gems.reason}`) : null,
     !all.length ? h('p', { class: 'muted pad', style: 'margin: 0' }, 'Nothing the analyser found relates to this file.')
       : !rows.length ? h('p', { class: 'muted pad', style: 'margin: 0' }, 'No related file is in this PR. Pick All to see the rest.') : S.relGraph ? relGraph(c, i, path, rows) : [...groups].map(group));
 }

@@ -30,7 +30,7 @@ module GenerateReviewArtifact
     def self.sourced(data, cache, previous)
       head = data.dig('pr', 'head_sha')
       if cache.is_a?(Hash) && cache['version'] == 2 && cache['source'] == 'xref' && cache['head_sha'] == head && cache['merge_base'] == data.dig('pr', 'merge_base')
-        return [with_regex(cache['edges'], data), cache.slice('head_sha', 'built_at', 'plugins', 'walk_errors', 'outside', 'js').merge('source' => 'xref')]
+        return [with_regex(cache['edges'], data), cache.slice('head_sha', 'built_at', 'plugins', 'walk_errors', 'outside', 'js', 'gems').merge('source' => 'xref')]
       end
       kept = previous&.dig('relations_source')
       return [previous['relations'], kept] if kept&.dig('source') == 'xref' && previous.dig('pr', 'head_sha') == head

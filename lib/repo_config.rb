@@ -36,6 +36,7 @@ module GenerateReviewArtifact
       'relations.rules' => { kind: :strings, default: [], about: 'analyser rules files, each passed as --rules' },
       'relations.js_exe' => { kind: :path, default: nil, about: 'the js-xref CLI (bin/js-xref.mjs) that relations runs for JavaScript import and call edges; unset = no JavaScript analyser' },
       'relations.node' => { kind: :string, default: 'node', about: 'node that runs js-xref' },
+      'relations.gems_cmd' => { kind: :strings, default: [], about: "command that writes the checkout's gem source directories, run as <command...> <checkout> --paths-out <file>; empty = the analyser reads no gem code" },
       'relations.timeout' => { kind: :int, default: 120, about: 'seconds the analyser may take' }
     }.freeze
 
