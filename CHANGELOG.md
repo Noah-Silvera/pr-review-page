@@ -3,6 +3,11 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.55.0
+
+- Warnings about findings no longer stack as one banner each on every page. The PR overview shows one collapsed row per reason ("9 findings steps do not link the review app"); open it for the finding links and one "Ask for steps on all 9" button. A finding page shows only its own problem, and at most two other notices show above a page, the rest folding into "N more notices".
+- Action needed: run `/plugin update`, then rebuild or re-render a review page for the new layout.
+
 ## 0.54.0
 
 - `review-page relations` now notices when the analyser itself changes (its code, its plugins, js-xref, or the gem versions on `relations.gem_path`) and runs again instead of reusing the cached relations. You no longer need `--force` after updating the analyser. Each open review's relations run once more the first time after this update.

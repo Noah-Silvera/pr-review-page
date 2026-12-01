@@ -106,6 +106,18 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_warnings_about_findings_collapse_into_one_row_per_reason_on_the_overview_only
+    result = run_scenario('problems')
+    reason = 'steps do not link the review app https://qa.example/'
+
+    assert_equal [{ 'open' => false, 'summary' => "3 findings #{reason}", 'ids' => %w[#finding-f1 #finding-f2 #finding-f3] }], result['rows']
+    assert_equal ['pushes: rate limited'], result['overviewBanners']
+    assert result['opened']
+    assert_equal({ 'warn' => 0, 'banners' => ['pushes: rate limited', reason] }, result['finding'])
+    assert result['reopened'], 'an opened row closes again after a route change'
+    assert_empty result['errors']
+  end
+
   def test_a_starter_question_fills_the_ask_box_without_sending
     result = run_scenario('starters')
 

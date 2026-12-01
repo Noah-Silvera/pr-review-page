@@ -405,6 +405,19 @@ textarea.input { resize: vertical; line-height: 1.55; }
 textarea.code { font: 400 13px/1.6 var(--font-code); }
 .banner { padding: 10px 14px; border-radius: 8px; font-size: 13px; background: var(--edit-soft); color: var(--edit); }
 .banner.info { background: var(--accent-soft); color: var(--accent-ink); }
+.warn { border-radius: 8px; background: var(--edit-soft); color: var(--edit); font-size: 13px; }
+.warn > summary { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 14px; cursor: pointer; list-style: none; }
+.warn > summary::-webkit-details-marker { display: none; }
+.warn-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.warn-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.warn .chev { flex: none; transition: transform .15s; }
+.warn[open] .chev { transform: rotate(90deg); }
+.warn-body { display: flex; flex-direction: column; gap: 8px; padding: 0 14px 12px; }
+.warn-why { margin: 0; overflow-wrap: anywhere; }
+.warn-ids { display: flex; flex-wrap: wrap; gap: 6px; }
+.warn-ids a { display: inline-flex; align-items: center; min-height: 24px; padding: 0 8px; border-radius: 6px; background: var(--surface); color: var(--accent-ink); font: 600 12px var(--font-code); text-decoration: none; }
+.banner-more > summary { display: flex; align-items: center; min-height: 32px; cursor: pointer; font-size: 13px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .warn .chev { transition: none; } }
 body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
 .pagebar { position: sticky; top: var(--top); z-index: 5; display: flex; align-items: center; gap: 6px; min-height: 44px; box-sizing: border-box; margin: -10px -24px 0; padding: 4px 12px 4px 24px; background: var(--bg); border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); }
 .pb-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -658,7 +671,7 @@ document.documentElement.lang = 'en';
 const S = {
   data: null, meta: null, findings: {}, gh: {}, snapshot: null, submit: null,
   db: null, user: null, canEdit: false, threads: {}, rounds: {}, assess: {}, ghReply: {},
-  sel: null, navOpen: false, leftFolded: false, rightFolded: false, rtab: 'diff', msgOpen: true, ruledOpen: false, detailsOpen: false,
+  sel: null, navOpen: false, leftFolded: false, rightFolded: false, rtab: 'diff', msgOpen: true, ruledOpen: false, detailsOpen: false, warnOpen: {},
   diffOpen: {}, diffView: {}, ftab: 'file', relAll: false, relGraph: false, relWhy: {}, relJsWhy: false, relBack: null, outsideText: {}, focusLine: null, composing: null, composeOpening: '', composeTyped: false, composeView: 'edit', replyView: {}, composeShut: null, composeFor: null, cfile: {}, fileQuery: {}, widths: {}, flash: '', errors: [],
   repro: {}, place: {}, reproOpen: false, handledOpen: null, walk: {}, walkOpen: {}, check: {}, rowOpen: {}, prefill: {},
   pushes: {}, pcommit: {}, hideMain: true, tab: null, askOpen: {}, askList: {}, askDraft: {},
@@ -1145,10 +1158,9 @@ function selectionBar(ctx) {
 const threadList = () => Object.entries(S.threads).map(([id, t]) => ({ id, ...t })).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
 const byStatus = (status) => threadList().filter((t) => t.status === status);
 const now = () => new Date().toISOString();
-function startThread(anchor, text) {
+function startThread(anchor, text, id = 'q-' + Date.now().toString(36)) {
   if (!text.trim()) return flash('Write the question first.');
-  const id = 'q-' + Date.now().toString(36);
-  write(`threads/${id}`, { id, anchor, status: 'held', messages: [{ who: 'reviewer', text: text.trim(), at: now() }], created_at: now() }, 'set')
+  return write(`threads/${id}`, { id, anchor, status: 'held', messages: [{ who: 'reviewer', text: text.trim(), at: now() }], created_at: now() }, 'set')
     .then(() => { S.sel = null; render(); });
 }
 function questionLine(t) {
@@ -1676,12 +1688,50 @@ function banners() {
       S.canEdit ? h('div', { class: 'row', style: 'gap: 8px; margin-top: 8px' },
         h('button', { class: 'btn small', type: 'button', onclick: () => copyPrompt(rebuildPrompt(pr(), short(snap.head_sha), false)) }, svgIcon('copy', 14), 'Copy prompt: Rebuild'),
         h('button', { class: 'btn small', type: 'button', onclick: () => copyPrompt(rebuildPrompt(pr(), short(snap.head_sha), true)) }, svgIcon('copy', 14), 'Copy prompt: Rebuild and review the diff')) : null));
-  const lacking = (p) => Object.keys(S.findings).some((id) => p.startsWith(`${id}: `) && incomplete({ id, ...S.findings[id] }));
-  for (const p of snap?.problems || []) if (!lacking(p)) out.push(h('div', { class: 'banner' }, p));
+  for (const p of problemSplit().loose) out.push(h('div', { class: 'banner' }, p));
   if (!S.canEdit && S.db) out.push(h('div', { class: 'banner info' }, 'You can view this review. Only editors can change findings.'));
   if (!S.db) out.push(h('div', { class: 'banner' }, 'The findings store is not reachable, so findings cannot load.'));
-  return out;
+  return out.length <= MAX_BANNERS ? out
+    : [...out.slice(0, MAX_BANNERS), h('details', { class: 'banner-more' }, h('summary', {}, `${out.length - MAX_BANNERS} more notices`), h('div', { class: 'stack', style: 'gap: 6px' }, out.slice(MAX_BANNERS)))];
 }
+const MAX_BANNERS = 2;
+function problemGroups(problems, isFinding, skip) {
+  const groups = new Map(), loose = [];
+  for (const p of problems) {
+    if (skip(p)) continue;
+    const m = /^(\S+): ([\s\S]+)$/.exec(p);
+    if (!m || !isFinding(m[1])) { loose.push(p); continue; }
+    if (!groups.has(m[2])) groups.set(m[2], { reason: m[2], ids: [] });
+    groups.get(m[2]).ids.push(m[1]);
+  }
+  return { groups: [...groups.values()], loose };
+}
+function problemSplit() {
+  const lacking = (p) => Object.keys(S.findings).some((id) => p.startsWith(`${id}: `) && incomplete({ id, ...S.findings[id] }));
+  return problemGroups(S.snapshot?.problems || [], (id) => id in S.findings, lacking);
+}
+function warnGroup(g) {
+  const fixable = g.ids.map((id) => ({ id, ...S.findings[id] })).filter((f) => stepsProblem(f)?.fixable);
+  const ask = () => Promise.all(fixable.map((f, i) => startThread(findingAnchor(f), stepsAsk(), `q-${Date.now().toString(36)}-${i}`)))
+    .then(() => flash(`Held ${fixable.length} question${fixable.length === 1 ? '' : 's'} for Claude; they go with your next “Copy prompt”.`));
+  const n = g.ids.length;
+  const d = h('details', { class: 'warn', ontoggle: (e) => { S.warnOpen[g.reason] = e.target.open; } },
+    h('summary', {}, h('span', { class: 'warn-dot', 'aria-hidden': 'true' }), h('span', { class: 'warn-t' }, h('b', {}, `${n} finding${n === 1 ? '' : 's'}`), ` ${g.reason}`), svgIcon('chevron', 14, 'chev')),
+    h('div', { class: 'warn-body' },
+      h('p', { class: 'warn-why' }, g.reason),
+      h('div', { class: 'warn-ids' }, g.ids.map((id) => h('a', { href: `#finding-${id}` }, id))),
+      S.canEdit && fixable.length ? h('button', { class: 'btn small', type: 'button', style: 'align-self: flex-start', onclick: ask }, fixable.length === 1 ? `Ask for steps on ${fixable[0].id}` : `Ask for steps on all ${fixable.length}`) : null));
+  if (S.warnOpen[g.reason]) d.open = true;
+  return d;
+}
+const problemRow = () => {
+  const { groups } = problemSplit();
+  return groups.length ? h('div', { class: 'stack', style: 'gap: 6px' }, groups.map(warnGroup)) : null;
+};
+const findingProblemLine = (id) => {
+  const mine = problemSplit().groups.filter((g) => g.ids.includes(id));
+  return mine.length ? h('div', { class: 'banner', role: 'note' }, mine.map((g) => h('div', {}, g.reason))) : null;
+};
 
 const isDropped = (f) => f.decision === 'dropped' && ghState(f) === 'none';
 function plainLine(...texts) {
@@ -2570,10 +2620,10 @@ function findingView(id) {
   const comment = onGithub ? null : commentCard(f, st, locked);
   if (!check) {
     return [bar,
-      ...banners(), head, flowCode, thread, prose, comment, askedRow(f), rowsCard, ...tail()];
+      ...banners(), head, findingProblemLine(id), flowCode, thread, prose, comment, askedRow(f), rowsCard, ...tail()];
   }
   return [bar,
-    ...banners(), head, flowCode, thread, prose, comment, askedRow(f), ...proofSection(f, check, m), callCard(f, m),
+    ...banners(), head, findingProblemLine(id), flowCode, thread, prose, comment, askedRow(f), ...proofSection(f, check, m), callCard(f, m),
     rowsCard, ...tail()];
 }
 function commentState(f, st) {
@@ -3812,7 +3862,7 @@ function reviewView() {
   const header = h('header', { class: 'stack', style: 'gap: 6px' }, h('h1', {}, title), h('p', { class: 'muted', style: 'margin: 0' }, meta),
     pending ? h('p', { class: 'muted', style: 'margin: 0' }, `A pending review with ${pending.comment_count} comment${pending.comment_count === 1 ? '' : 's'} waits on GitHub; only you can see it.`) : null);
   if (dock) rightPanel = h('div', { class: 'pr-send', id: 'pr-send' }, summaryField, seg, approveWarn(true), sendButtons, countLine, afterCopy, reviewsCard());
-  return [pageBar(prHead()), ...banners(),
+  return [pageBar(prHead()), ...banners(), problemRow(),
     header,
     outcome,
     commitsBar,
