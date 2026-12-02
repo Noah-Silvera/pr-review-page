@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.59.0
+
+- On Linux, a server restart whose socket cannot listen on its port again ("Address already in use") no longer leaves the server down: it logs which process holds the port to the journal (`journalctl -t framework-review-page`) and starts the socket and service again, once a second for up to 20 seconds.
+
 ## 0.58.0
 
 - A round whose `round specs` could not check a spec is now recorded as `--specs unchecked`, and the page says "specs not checked" instead of "specs ran". `round record --specs ran` refuses when that round's spec results hold an error.

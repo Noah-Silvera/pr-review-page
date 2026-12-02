@@ -215,6 +215,38 @@ class ServiceTest < Minitest::Test
     assert_equal [%w[systemctl --user restart framework-review-page.socket framework-review-page.service]], @calls
   end
 
+  def test_a_restart_that_cannot_take_the_port_back_logs_who_holds_it_and_starts_again_until_it_can
+    starts = 0
+    healing = lambda do |*args|
+      @calls << args
+      case args
+      in ['systemctl', '--user', 'restart', *] then ['Job failed', Ok.new(false)]
+      in ['ss', *] then ["ESTAB 0 0 127.0.0.1:4567 127.0.0.1:50000 users:((\"stray\",pid=9,fd=3))\n", Ok.new(true)]
+      in ['systemctl', '--user', 'start', *] then starts += 1; ['', Ok.new(starts == 3)]
+      else ['', Ok.new(true)]
+      end
+    end
+    slept = []
+    healer = GenerateReviewArtifact::Service.new(port: 4567, command: [@ruby, @main], platform: :linux, home: @home, runner: healing, sleeper: ->(s) { slept << s })
+
+    assert healer.restart
+    assert_equal ['logger', '-t', 'framework-review-page',
+                  'restart could not listen on 127.0.0.1:4567 again; holding the port: ESTAB 0 0 127.0.0.1:4567 127.0.0.1:50000 users:(("stray",pid=9,fd=3))'],
+                 @calls.find { it.first == 'logger' }
+    assert_equal ['ss', '-Htanp', 'sport = :4567'], @calls[1]
+    assert_equal 3, @calls.count { it[0..2] == %w[systemctl --user reset-failed] }
+    assert_equal [1, 1, 1], slept
+  end
+
+  def test_a_restart_that_never_gets_the_port_back_gives_up_and_says_so
+    failing = ->(*args) { @calls << args; ['', Ok.new(!args.include?('restart') && !args.include?('start'))] }
+    healer = GenerateReviewArtifact::Service.new(port: 4567, command: [@ruby, @main], platform: :linux, home: @home, runner: failing, sleeper: ->(_) {})
+
+    refute healer.restart
+    assert_includes @calls.find { it.first == 'logger' }.last, 'holding the port: nothing ss can see'
+    assert_equal GenerateReviewArtifact::Service::RESTART_TRIES, @calls.count { it[0..2] == %w[systemctl --user start] }
+  end
+
   def test_outdated_is_true_only_for_an_installed_unit_stamped_with_an_older_version
     refute service(version: '0.3.0').outdated?
     service(version: '0.2.0').install

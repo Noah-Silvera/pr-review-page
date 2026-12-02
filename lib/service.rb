@@ -17,6 +17,7 @@ module GenerateReviewArtifact
     PASS_THROUGH = %w[PATH XDG_STATE_HOME XDG_CONFIG_HOME REVIEW_PAGE_SERVER_JSON REVIEW_SITE_BIN].freeze
     KEPT = %w[PATH XDG_STATE_HOME XDG_CONFIG_HOME REVIEW_SITE_BIN].freeze
     STAMP = /^(?:# |<!-- )review-page (\S+)(?: -->)?\n/
+    RESTART_TRIES = 20
 
     def self.run(*args)
       Open3.capture2e(*args)
@@ -24,8 +25,9 @@ module GenerateReviewArtifact
       [e.message, Struct.new(:success?).new(false)]
     end
 
-    def initialize(port:, command:, host: '127.0.0.1', platform: self.class.platform, home: Dir.home, env: ENV.to_h, runner: self.class.method(:run), uid: Process.uid, version: PluginInfo.version)
+    def initialize(port:, command:, host: '127.0.0.1', platform: self.class.platform, home: Dir.home, env: ENV.to_h, runner: self.class.method(:run), uid: Process.uid, version: PluginInfo.version, sleeper: ->(seconds) { sleep seconds })
       @port = port
+      @sleeper = sleeper
       @host = host
       @command = command
       @platform = platform
@@ -244,7 +246,16 @@ module GenerateReviewArtifact
     def restart
       case @platform
       when :linux
-        sh('systemctl', '--user', 'restart', "#{NAME}.socket", "#{NAME}.service")
+        units = ["#{NAME}.socket", "#{NAME}.service"]
+        return true if sh('systemctl', '--user', 'restart', *units)
+
+        holders = @runner.call('ss', '-Htanp', "sport = :#{@port}").first.strip
+        sh('logger', '-t', NAME, "restart could not listen on #{@host}:#{@port} again; holding the port: #{holders.empty? ? 'nothing ss can see' : holders}")
+        return RESTART_TRIES.times.any? {
+          @sleeper.call(1)
+          sh('systemctl', '--user', 'reset-failed', *units)
+          sh('systemctl', '--user', 'start', *units)
+        }
       when :macos
         sh('launchctl', 'bootout', "gui/#{@uid}/#{LABEL}")
         sh('launchctl', 'bootstrap', "gui/#{@uid}", files.keys.first)
