@@ -1455,3 +1455,46 @@ mod watching {
         assert_eq!(wait_exit(&mut s.child, 6).and_then(|st| st.code()), Some(0));
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_socket_handed_over_by_systemd_is_not_inherited_by_the_servers_children() {
+    if Command::new("systemd-socket-activate").arg("--help").output().is_err() {
+        eprintln!("skipped: no systemd-socket-activate");
+        return;
+    }
+    let port = free_port();
+    let dir = std::env::temp_dir().join(format!("review-site-test-{}-{port}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut child = Command::new("systemd-socket-activate")
+        .args(["-l", &format!("127.0.0.1:{port}"), env!("CARGO_BIN_EXE_review-site"), "--bind", &format!("127.0.0.1:{port}"), "--db"])
+        .arg(dir.join("t.sqlite3"))
+        .args(["--allow-host", HOST])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn_serialized()
+        .unwrap();
+    let served = (0..100).any(|_| {
+        std::thread::sleep(Duration::from_millis(50));
+        let mut c = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        c.write_all(format!("GET /healthz HTTP/1.1\r\nHost: {HOST}\r\nConnection: close\r\n\r\n").as_bytes()).unwrap();
+        let mut buf = String::new();
+        c.read_to_string(&mut buf).is_ok() && buf.starts_with("HTTP/1.1 200")
+    });
+    let fds = format!("/proc/{}/fd", child.id());
+    let leaked: Vec<String> = std::fs::read_dir(&fds)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .filter(|e| std::fs::read_link(e.path()).map(|l| l.to_string_lossy().starts_with("socket:")).unwrap_or(false))
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .filter(|fd| {
+            let info = std::fs::read_to_string(format!("/proc/{}/fdinfo/{fd}", child.id())).unwrap();
+            let flags = info.lines().find_map(|l| l.strip_prefix("flags:")).unwrap().trim();
+            u32::from_str_radix(flags, 8).unwrap() & 0o2000000 == 0
+        })
+        .collect();
+    child.kill().ok();
+    child.wait().ok();
+    assert!(served, "the server did not answer on the handed-over socket");
+    assert_eq!(leaked, Vec::<String>::new(), "socket fds without close-on-exec");
+}

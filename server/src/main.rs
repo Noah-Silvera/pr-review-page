@@ -258,7 +258,11 @@ fn inherited_socket() -> Option<TcpListener> {
     if for_us && fds == 1 {
         std::env::remove_var("LISTEN_PID");
         std::env::remove_var("LISTEN_FDS");
-        Some(unsafe { TcpListener::from_raw_fd(3) })
+        let inherited = unsafe { TcpListener::from_raw_fd(3) };
+        Some(match inherited.try_clone() {
+            Ok(cloexec) => cloexec,
+            Err(_) => inherited,
+        })
     } else {
         None
     }
