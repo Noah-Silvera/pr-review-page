@@ -30,7 +30,7 @@ module GenerateReviewArtifact
       'review.finish_command' => { kind: :command, default: nil, about: 'command checkout: run by checkout finish; same placeholders plus {dir}' },
       'relations.cmd' => { kind: :strings, default: [], about: 'relations feed command; run as <command...> --identity and <command...> <checkout> --out <file>; empty = relations refuses' },
       'relations.gems_private' => { kind: :strings, default: %w[sidekiq-pro sidekiq-ent], about: "gems whose files are never put on the page; their Related rows still show; empty = every gem's file can open" },
-      'relations.timeout' => { kind: :int, default: 120, about: 'seconds the relations feed command may take' }
+      'relations.timeout' => { kind: :int, default: 900, about: 'seconds the relations feed command may take' }
     }.freeze
 
     attr_reader :repo

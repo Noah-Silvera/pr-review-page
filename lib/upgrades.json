@@ -53,5 +53,10 @@
     "version": "0.62.0",
     "keys": ["relations.cmd"],
     "note": "optional: a Related tab showing, for each changed line, the code it calls or that calls it, in and outside the pull request. Setting it up is one command, framework-relations setup, from the framework-marketplace plugin (a few seconds, installs the rubydex gem and the JavaScript parser into a cache directory); each review then takes about a minute and up to about 1.5 GB of memory on a large pull request on its first run and is instant from the cache until the head changes. It is static analysis with interim rules: dynamic dispatch and metaprogramming are missed and possible rows are guesses (Stimulus wiring seen in browser specs: 1,232 links, 734 found, 0 wrong, 461 missed). Unset, there is no Related tab and nothing else changes."
+  },
+  {
+    "version": "0.63.0",
+    "keys": ["relations.timeout"],
+    "note": "relations now boot the app once per review (no services are started) to ask Ruby LSP for routes, callbacks and associations, so a first run can take several minutes and relations.timeout now defaults to 900 seconds (it was 120). Set relations.timeout yourself to keep another limit."
   }
 ]

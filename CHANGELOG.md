@@ -3,6 +3,13 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.63.0
+
+- The Related tab says, for each section, how many rows came from Ruby LSP and how many from our rules, for example "12 from Ruby LSP · 30 from our rules"; nothing is shown when no row has a source.
+- Relations now boot the app once per review, with no services started, and ask Ruby LSP for routes, callbacks and associations. A first run installs four pinned gems into the checkout's `tmp/framework-relations/` and can take several minutes, so `relations.timeout` now defaults to 900 seconds (it was 120).
+- When `relations.cmd` is set, a failed feed now stops the review at that point and shows the feed's reason; before, the review went on with name matching. Unset, nothing changes.
+- Update the framework-marketplace plugin to 0.7.0 as well.
+
 ## 0.62.0
 
 - Relations are now an optional step of the guided setup, asked per repository after `review.checkout`, with the cost and the limits spelled out: a one-time `framework-relations setup` (it installs the rubydex gem and the JavaScript parser into a cache directory), then a first run of about a minute and up to about 1.5 GB of memory on a large pull request per review, instant from the cache until the head changes. Unset, there is no Related tab and nothing else changes.

@@ -3337,18 +3337,23 @@ function relatedRows(relations, path, commits) {
     if (!out && !inc) continue;
     const pair = labels[e.kind] || [e.kind, e.kind];
     if (e.to.gem) {
-      rows.push({ dir: 'out', kind: e.kind, other: e.to.path, line: e.to.line ?? null, label: pair[0], why: e.why, fromLine: e.from.line ?? null, sure: false, basis: 'gem', count: e.count, commit: null, inPr: false, gem: e.to.gem, key: `gem:${e.to.gem}/${e.to.path}` });
+      rows.push({ dir: 'out', kind: e.kind, other: e.to.path, line: e.to.line ?? null, label: pair[0], why: e.why, fromLine: e.from.line ?? null, sure: false, basis: 'gem', count: e.count, commit: null, inPr: false, source: e.source, gem: e.to.gem, key: `gem:${e.to.gem}/${e.to.path}` });
       continue;
     }
     for (const dir of [out ? 'out' : null, inc && !(out && e.from.path === e.to.path) ? 'in' : null].filter(Boolean)) {
       const o = dir === 'out';
       const other = o ? e.to : e.from, mine = o ? e.from : e.to;
       const sure = e.sure !== false, commit = commitOf(other.path);
-      rows.push({ dir, kind: e.kind, other: other.path, line: other.line ?? null, label: pair[o ? 0 : 1], why: e.why, fromLine: mine.line ?? null, sure, basis: sure ? null : e.basis ?? null, count: e.count, commit, inPr: commit != null });
+      rows.push({ dir, kind: e.kind, other: other.path, line: other.line ?? null, label: pair[o ? 0 : 1], why: e.why, fromLine: mine.line ?? null, sure, basis: sure ? null : e.basis ?? null, count: e.count, commit, inPr: commit != null, source: e.source });
     }
   }
   const order = (r) => [r.sure ? 0 : 1, r.dir === 'out' ? 0 : 1];
   return rows.sort((a, b) => order(a)[0] - order(b)[0] || order(a)[1] - order(b)[1] || a.label.localeCompare(b.label) || a.other.localeCompare(b.other));
+}
+function relSourceCount(rows) {
+  if (!rows.some((r) => r.source)) return null;
+  const n = (name) => rows.filter((r) => r.source === name).length;
+  return `${n('official')} from Ruby LSP · ${n('interim')} from our rules`;
 }
 function focusLineNow(id) {
   const el = id && document.getElementById(id);
@@ -3670,11 +3675,12 @@ function relatedPane(c, path, i) {
       onclick: () => { S.relWhy[rk] = !S.relWhy[rk]; render(); }}, REL_TAG[r.basis] || 'possible');
     return h('li', { class: 'rel-li maybe' }, h('div', { class: 'rel-line' }, open, tag), shown ? h('p', { class: 'rel-detail', id }, relWhy(r.basis)) : null);
   };
-  const group = ([label, g]) => h('section', { class: 'rel-group' },
+  const group = ([label, g]) => { const counts = relSourceCount([...g.sure, ...g.maybe, ...g.gems]); return h('section', { class: 'rel-group' },
     h('h3', { class: 'eyebrow' }, g.sure.length ? `${label} · ${g.sure.length}` : `${label} · possible only`),
+    counts ? h('p', { class: 'muted rel-source', style: 'margin: 0 0 4px; font-size: 12px' }, counts) : null,
     g.sure.length ? h('ul', { class: 'rel-list' }, g.sure.map(item)) : null,
     g.maybe.length ? [h('div', { class: 'rel-sep' }, `Possible · ${g.maybe.length} · not verified`), h('ul', { class: 'rel-list' }, g.maybe.map(item))] : null,
-    g.gems.length ? h('ul', { class: 'rel-list' }, g.gems.map(item)) : null);
+    g.gems.length ? h('ul', { class: 'rel-list' }, g.gems.map(item)) : null); };
   return h('div', { class: 'rel-pane' },
     h('div', { class: 'rel-head' }, h('div', { class: 'tabs', role: 'group', 'aria-label': 'Related view' }, view(false, 'List'), view(true, 'Graph')),
       h('div', { class: 'tabs', role: 'group', 'aria-label': 'Which files' }, scope(all, false), scope(all, true)),

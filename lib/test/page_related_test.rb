@@ -74,4 +74,27 @@ class PageRelatedTest < Minitest::Test
                     'inPr' => false, 'gem' => 'solidus_core-4.8.1', 'key' => 'gem:solidus_core-4.8.1/app/b.rb' }], out
     assert_empty rows([gem], 'app/b.rb')
   end
+
+  def source_text(rows)
+    skip 'node is not installed' unless system('command -v node > /dev/null 2>&1')
+    function = PAGE[/^function relSourceCount\(.*?^}$/m] or flunk 'function relSourceCount( not found at the start of a line'
+    out, err, status = Open3.capture3('node', '-e', "#{function}\nconsole.log(JSON.stringify(relSourceCount(#{rows.to_json})));")
+    assert status.success?, err
+    JSON.parse(out)
+  end
+
+  def test_a_section_counts_its_rows_by_source
+    rows = [{ 'source' => 'official' }] * 2 + [{ 'source' => 'interim' }] * 3 + [{}]
+    assert_equal '2 from Ruby LSP · 3 from our rules', source_text(rows)
+    assert_equal '0 from Ruby LSP · 1 from our rules', source_text([{ 'source' => 'interim' }])
+  end
+
+  def test_no_count_is_shown_when_no_row_has_a_source
+    assert_nil source_text([{}, {}])
+  end
+
+  def test_a_row_carries_the_source_of_its_edge
+    out = rows([edge('app/a.rb', 'app/b.rb', 'method').merge('source' => 'official'), edge('app/a.rb', 'app/c.rb', 'method')], 'app/a.rb')
+    assert_equal ['official', nil], out.map { it['source'] }
+  end
 end
