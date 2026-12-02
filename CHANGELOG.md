@@ -3,6 +3,11 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.62.0
+
+- Relations are now an optional step of the guided setup, asked per repository after `review.checkout`, with the cost and the limits spelled out: a one-time `framework-relations setup` (it installs the rubydex gem and the JavaScript parser into a cache directory), then a first run of about a minute and up to about 1.5 GB of memory on a large pull request per review, instant from the cache until the head changes. Unset, there is no Related tab and nothing else changes.
+- Optional: to turn relations on, run the framework-marketplace plugin's `relations/exe/framework-relations setup` and then the `review-page config set --repo <owner/name> relations.cmd <launcher>` line it prints. Update the framework-marketplace plugin to 0.6.0 first.
+
 ## 0.61.0
 
 - `review-page relations` no longer runs the code analysers itself: one setting, `relations.cmd`, names a relations feed command, and the review page runs it and reads what it writes. The feed writes each relation in the Language Server Protocol's location shape (`file://` URIs and zero-based ranges), so other language servers' answers can feed the page later. The page shows the same Related rows as before. The command's own identity is part of the cache key, so a changed analyser reruns relations by itself.
