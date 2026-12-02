@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.60.0
+
+- Pins the review page server 0.3.1 release. Processes the server starts no longer inherit its listening socket, so one that outlives the server cannot keep the port taken and stop it from restarting. A running server keeps its old version until it restarts.
+
 ## 0.59.0
 
 - On Linux, a server restart whose socket cannot listen on its port again ("Address already in use") no longer leaves the server down: it logs which process holds the port to the journal (`journalctl -t framework-review-page`) and starts the socket and service again, once a second for up to 20 seconds.
