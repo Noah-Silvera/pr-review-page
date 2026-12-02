@@ -193,6 +193,48 @@ class RoundTest < Minitest::Test
     assert_equal ['not run', 'n/a', 'not run'], (1..3).map { @site.doc(KEY, 'assess', "r2-#{it}")['data']['specs'] }
   end
 
+  def test_unchecked_round_rewrites_specs
+    record_round(specs: 'unchecked', verdicts: [verdict, verdict(thread: 't2', specs: 'n/a'), verdict(thread: 't3', specs: 'not run')])
+
+    assert_equal ['not run', 'n/a', 'not run'], (1..3).map { @site.doc(KEY, 'assess', "r2-#{it}")['data']['specs'] }
+  end
+
+  def test_unchecked_round_stores_the_flag_and_default_reason
+    record_round(specs: 'unchecked')
+
+    assert_equal ['unchecked', false, true, 'round specs could not check them'], round_doc.values_at('specs', 'static', 'unchecked', 'static_reason')
+  end
+
+  def write_round_specs(rows, number: 2)
+    dir = File.join(@state.dir, 'round-specs', number.to_s)
+    FileUtils.mkdir_p(dir)
+    File.write(File.join(dir, 'results.json'), JSON.generate(rows))
+  end
+
+  def test_ran_round_is_refused_when_round_specs_hold_an_error
+    write_round_specs([{ 'path' => 'spec/a_spec.rb', 'result' => 'error' }, { 'path' => 'spec/b_spec.rb', 'result' => 'green' }])
+
+    error = assert_raises(Refused) { record_round }
+
+    assert_match(%r{could not check spec/a_spec\.rb for round 2: record it with --specs unchecked}, error.message)
+    refute_match(/b_spec/, error.message)
+    assert_empty written_paths
+  end
+
+  def test_unchecked_round_is_accepted_when_round_specs_hold_an_error
+    write_round_specs([{ 'path' => 'spec/a_spec.rb', 'result' => 'error' }])
+    record_round(specs: 'unchecked')
+
+    assert_equal 'unchecked', round_doc['specs']
+  end
+
+  def test_ran_round_is_accepted_with_green_results
+    write_round_specs([{ 'path' => 'spec/a_spec.rb', 'result' => 'green' }])
+    record_round
+
+    assert_equal 'ran', round_doc['specs']
+  end
+
   def test_ran_round_keeps_specs
     record_round
 

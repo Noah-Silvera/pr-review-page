@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.58.0
+
+- A round whose `round specs` could not check a spec is now recorded as `--specs unchecked`, and the page says "specs not checked" instead of "specs ran". `round record --specs ran` refuses when that round's spec results hold an error.
+
 ## 0.57.0
 
 - The Related tab now lists calls from a PR file into gem code as possible rows, at the bottom of their kind group and only under All. A row shows the gem and its version, and opens the gem's file at the version Gemfile.lock pins, read only. Licensed gems (`relations.gems_private`, default sidekiq-pro and sidekiq-ent) show their rows but never put their source on the page.

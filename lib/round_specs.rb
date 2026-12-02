@@ -33,7 +33,9 @@ module GenerateReviewArtifact
       out_dir = File.join(@state.dir, 'round-specs', Round.next_round(log).to_s)
       FileUtils.mkdir_p(out_dir)
       runner = ReproRunner.new(vcs:, settings:, work_parent: File.join(out_dir, '.work'))
-      @paths.each_with_index.map { |path, index| row(vcs, runner, path, index, since, head, out_dir) }
+      rows = @paths.each_with_index.map { |path, index| row(vcs, runner, path, index, since, head, out_dir) }
+      File.write(File.join(out_dir, 'results.json'), JSON.generate(rows))
+      rows
     ensure
       FileUtils.rm_rf(File.join(out_dir, '.work')) if out_dir
     end

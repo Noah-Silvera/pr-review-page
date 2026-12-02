@@ -14,8 +14,9 @@ module GenerateReviewArtifact
 
     VERDICTS = ['addressed', 'partly', 'pushed back: sound', 'pushed back: unsound', 'asks you a question', 'untouched', "outdated, can't tell"].freeze
     SPECS = ['red→green', 'still red', 'not run', 'n/a'].freeze
-    MODES = %w[ran static].freeze
+    MODES = %w[ran static unchecked].freeze
     STATIC_REASON = 'no specs were run'.freeze
+    UNCHECKED_REASON = 'round specs could not check them'.freeze
     COUNT_KEYS = { 'addressed' => 'addressed', 'partly' => 'partly', 'pushed back: sound' => 'pushed_back', 'pushed back: unsound' => 'pushed_back',
                    'asks you a question' => 'question', 'untouched' => 'untouched', "outdated, can't tell" => 'outdated' }.freeze
 
@@ -23,6 +24,7 @@ module GenerateReviewArtifact
 
     def record(site, state, number:, specs:, head:, assess:, static_reason: nil, findings: nil, session: nil, linker: nil, terms: LocalTerms.load, clock: -> { Time.now.utc.iso8601 })
       review = review_data(state) || raise(Refused, "no built review for #{state.key}: run build first")
+      refuse_unchecked!(state, number) if specs == 'ran'
       key = Commands.key_for(review)
       verdicts, summary = verdicts_of(assess, specs)
       dismissed = site.docs(key, 'findings').map { it['data'] }
@@ -46,12 +48,26 @@ module GenerateReviewArtifact
              new_findings.map { ["findings/#{it['id']}", it] }
       docs.each { |path, data| create_once(site, key, path, data) }
       now = clock.call
-      round_doc = { 'round' => number, 'specs' => specs, 'static' => specs == 'static', 'static_reason' => specs == 'static' ? (static_reason.to_s.strip.then { it.empty? ? STATIC_REASON : it }) : nil,
+      round_doc = { 'round' => number, 'specs' => specs, 'static' => specs == 'static', 'unchecked' => specs == 'unchecked',
+                    'static_reason' => reason_of(specs, static_reason),
                     'counts' => counts, 'summary' => summary, 'head' => head, 'created_at' => now }
       created = create_once(site, key, "round/#{number}", round_doc)
       update_rounds(state, number:, head:, session:, at: now)
       puts created ? "round #{number}: #{counts.map { |name, n| "#{n} #{name}" }.join(', ')} (specs #{specs})" : "round #{number} already recorded"
       puts "#{site.page_base}/r/#{key}/"
+    end
+
+    def reason_of(specs, text)
+      default = { 'static' => STATIC_REASON, 'unchecked' => UNCHECKED_REASON }[specs]
+      default && text.to_s.strip.then { it.empty? ? default : it }
+    end
+
+    def refuse_unchecked!(state, number)
+      file = File.join(state.dir, 'round-specs', number.to_s, 'results.json')
+      return unless File.exist?(file)
+
+      failed = JSON.parse(File.read(file)).select { it['result'] == 'error' }.map { it['path'] }
+      raise Refused, "round specs could not check #{failed.join(', ')} for round #{number}: record it with --specs unchecked" if failed.any?
     end
 
     def verdicts_of(assess, specs)

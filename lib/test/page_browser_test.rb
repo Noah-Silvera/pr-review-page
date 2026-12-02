@@ -455,6 +455,15 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_an_unchecked_round_says_its_specs_were_not_checked_even_with_the_stack_up
+    result = run_scenario('uncheckedRound')
+
+    assert_equal 'Round 4 · specs not checked', result['title']
+    assert_includes result['banners'], 'Specs were not checked for this round. Round specs could not check them.'
+    refute_includes result['banners'], 'Specs ran for this round.'
+    assert_empty result['errors']
+  end
+
   def test_the_related_tab_shows_only_when_the_analyser_ran_and_says_what_it_found
     result = run_scenario('relatedSource')
 
