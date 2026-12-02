@@ -42,6 +42,7 @@ module GenerateReviewArtifact
         to = { 'gem' => gem }.merge(to) if gem
         row = { 'from' => { 'path' => from_path, 'line' => first['from']['line'] }, 'to' => to,
                 'kind' => kind, 'why' => why(texts, from_path, first['from']['line'], read), 'sure' => !verified.empty?, 'count' => shown.size }
+        row['source'] = sites.any? { it['source'] == 'official' } ? 'official' : 'interim' if sites.any? { it.key?('source') }
         row['basis'] = gem ? 'gem' : (sites.any? { it['via'] == 'runtime' } ? 'runtime' : 'guess') if verified.empty?
         row
       end

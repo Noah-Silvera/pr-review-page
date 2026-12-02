@@ -8,6 +8,7 @@ require 'set'
 require_relative 'github'
 require_relative 'repo_config'
 require_relative 'state'
+require_relative 'lsp_rows'
 require_relative 'checkout_command'
 require_relative 'xref_relations'
 
@@ -28,8 +29,8 @@ module GenerateReviewArtifact
       state = State.new(State.parse_ref(rest.first))
       repo = CheckoutCommand.repo_of(state)
       config = RepoConfig.new(repo, checkout: start)
-      exe = config.value('relations.exe') || raise(Refused, 'relations.exe is not set: point it at the rubydex-xref executable (config set --repo relations.exe <path>)')
-      exe = File.expand_path(exe, start)
+      settings = settings(config)
+      raise Refused, 'relations.cmd is not set: point it at a relations feed command (config set --repo relations.cmd ...)' if settings['cmd'].empty?
 
       checkout = CheckoutCommand.recorded(state)
       raise Refused, "no checkout recorded for #{state.key}: run checkout up first" unless checkout && File.directory?(checkout['dir'].to_s)
@@ -44,33 +45,41 @@ module GenerateReviewArtifact
       files = github.rest_all("pulls/#{number}/files")
       changed = files.map { it['filename'] }
       manifest_lines = added_lines(files.find { it['filename'] == 'package.json' }&.dig('patch'))
-      settings = settings(config, start)
-      gems, gem_paths = analyse_gems(settings, checkout['dir'])
-      identity = { 'head_sha' => head, 'merge_base' => merge_base, 'digest' => digest(settings), 'gems_sha' => gem_paths && Digest::SHA256.hexdigest(gem_paths) }
+      identity = { 'head_sha' => head, 'merge_base' => merge_base }
+      feed_identity, identity_failure = identify(settings)
       path = File.join(state.dir, 'relations.json')
+      if identity_failure
+        write(path, { 'version' => 4, 'source' => 'failed', 'reason' => identity_failure }.merge(identity, 'built_at' => Time.now.utc.iso8601))
+        warn identity_failure
+        return 1
+      end
+
+      identity['digest'] = digest(settings, feed_identity)
       cached = cached(path)
-      if !force && cached && cached['version'] == 3 && cached.key?('outside') && cached.key?('js') && cached.dig('js', 'source') != 'failed' && cached.key?('gems') && cached.dig('gems', 'source') != 'failed' && cached['source'] == 'xref' && identity.all? { |key, value| cached[key] == value }
+      if !force && cached && cached['version'] == 4 && cached.key?('outside') && cached.key?('js') && cached.dig('js', 'source') != 'failed' && cached.key?('gems') && cached.dig('gems', 'source') != 'failed' && cached['source'] == 'xref' && identity.all? { |key, value| cached[key] == value }
         puts path
         return 0
       end
 
-      result = analyse(exe, settings, checkout['dir'], gem_paths)
+      result = feed(settings, checkout['dir'])
       if result.is_a?(String)
-        write(path, { 'version' => 3, 'source' => 'failed', 'reason' => result }.merge(identity, 'built_at' => Time.now.utc.iso8601))
+        write(path, { 'version' => 4, 'source' => 'failed', 'reason' => result }.merge(identity, 'built_at' => Time.now.utc.iso8601))
         warn result
         return 1
       end
 
-      js, js_edges = analyse_js(settings, checkout['dir'])
-      kept = js_edges.reject { it['kind'] == 'js.import' && it.dig('to', 'path') == 'package.json' && !manifest_lines.include?(it.dig('to', 'line')) }
-      js['manifest_dropped'] = js_edges.size - kept.size if js['source'] == 'js-xref'
+      js = result['js'].is_a?(Hash) ? result['js'] : { 'source' => 'off' }
+      gems = result['gems'].is_a?(Hash) ? result['gems'] : { 'source' => 'off' }
+      edges = result['edges']
+      kept = edges.reject { it['kind'] == 'js.import' && it.dig('to', 'path') == 'package.json' && !manifest_lines.include?(it.dig('to', 'line')) }
+      js['manifest_dropped'] = edges.size - kept.size if js['source'] == 'js-xref'
       warn "js-xref: #{js['reason']}" if js['source'] == 'failed'
-      folded = XrefRelations.fold(result['edges'] + kept, changed:, read: ->(file) { read_text(checkout['dir'], file) })
-      outside = write_outside(state.dir, checkout['dir'], folded['edges'], changed, gem_paths, settings['gems_private'])
-      write(path, { 'version' => 3, 'source' => 'xref' }.merge(identity, 'built_at' => Time.now.utc.iso8601,
+      folded = XrefRelations.fold(kept, changed:, read: ->(file) { read_text(checkout['dir'], file) })
+      outside = write_outside(state.dir, checkout['dir'], folded['edges'], changed, Array(gems['dirs']), settings['gems_private'])
+      write(path, { 'version' => 4, 'source' => 'xref' }.merge(identity, 'built_at' => Time.now.utc.iso8601,
                                                                 'walk_errors' => result.dig('stats', 'walk_errors'),
                                                                 'plugins' => result.dig('stats', 'plugins'),
-                                                                'unmapped' => folded['unmapped'], 'edges' => folded['edges'], 'outside' => outside, 'js' => js, 'gems' => gems))
+                                                                'unmapped' => folded['unmapped'], 'dropped' => result['dropped'], 'edges' => folded['edges'], 'outside' => outside, 'js' => js, 'gems' => gems.except('dirs')))
       puts path
       0
     end
@@ -91,7 +100,7 @@ module GenerateReviewArtifact
       lines
     end
 
-    def write_outside(state_dir, dir, edges, changed, gem_paths = nil, gems_private = [])
+    def write_outside(state_dir, dir, edges, changed, gem_dir_list = [], gems_private = [])
       counts = Hash.new(0)
       edges.each do |edge|
         gem = edge['to']['gem']
@@ -102,7 +111,7 @@ module GenerateReviewArtifact
           counts[edge['to']['path']] += 1
         end
       end
-      gem_dirs = gem_paths.to_s.lines.map(&:strip).reject(&:empty?).to_h { [File.basename(it), it] }
+      gem_dirs = gem_dir_list.map(&:to_s).reject(&:empty?).to_h { [File.basename(it), it] }
       texts = {}
       total = 0
       counts.sort_by { |file, count| [-count, file] }.each do |file, _|
@@ -135,129 +144,47 @@ module GenerateReviewArtifact
       FileUtils.rm_rf(old)
     end
 
-    def settings(config, start)
+    def settings(config)
       {
-        'exe' => File.expand_path(config.value('relations.exe'), start),
-        'ruby' => config.value('relations.ruby'),
-        'gem_path' => config.value('relations.gem_path'),
-        'plugin_paths' => Array(config.value('relations.plugin_paths')).map { File.expand_path(it, start) },
-        'plugins' => Array(config.value('relations.plugins')),
-        'rules' => Array(config.value('relations.rules')).map { File.expand_path(it, start) },
-        'js_exe' => config.value('relations.js_exe') && File.expand_path(config.value('relations.js_exe'), start),
-        'node' => config.value('relations.node'),
-        'gems_cmd' => Array(config.value('relations.gems_cmd')),
+        'cmd' => Array(config.value('relations.cmd')),
         'gems_private' => config.value('relations.gems_private'),
         'timeout' => config.value('relations.timeout')
       }
     end
 
-    def digest(settings)
-      rules = settings['rules'].map { File.file?(it) ? Digest::SHA256.file(it).hexdigest : nil }
-      Digest::SHA256.hexdigest(JSON.generate([settings, rules, code_digest(settings), *js_digest(settings)]))
+    def digest(settings, identity)
+      Digest::SHA256.hexdigest(JSON.generate([settings['cmd'], identity, settings['gems_private'], settings['timeout']]))
     end
 
-    def code_digest(settings)
-      roots = [File.dirname(File.dirname(settings['exe'])), *settings['plugin_paths']]
-      roots << File.dirname(File.dirname(settings['js_exe'])) if settings['js_exe']
-      roots = roots.uniq.select { Dir.glob(File.join(it, '{*.gemspec,package.json}')).any? }
-      files = roots.flat_map { Dir.glob(File.join(it, '{lib,exe,bin}/**/*')) } + [settings['exe'], settings['js_exe']].compact
-      pairs = files.uniq.select { File.file?(it) }.sort.map { [it, Digest::SHA256.file(it).hexdigest] }
-      gems = settings['gem_path'].to_s.split(File::PATH_SEPARATOR).flat_map { Dir.glob(File.join(it, 'gems', '*')) }.map { File.basename(it) }.sort
-      Digest::SHA256.hexdigest(JSON.generate([pairs, gems]))
-    end
-
-    def js_digest(settings)
-      js_exe = settings['js_exe']
-      return [] unless js_exe
-
-      lock = File.join(File.dirname(File.dirname(js_exe)), 'package-lock.json')
-      [File.file?(lock) ? Digest::SHA256.file(lock).hexdigest : nil, node_version(settings)]
-    end
-
-    def node_version(settings)
-      out, status = Open3.capture2(env(settings), settings['node'], '--version', unsetenv_others: true, err: File::NULL, stdin_data: '')
-      status.success? ? out.strip : nil
-    rescue SystemCallError
-      nil
-    end
-
-    def analyse_js(settings, dir)
-      js_exe = settings['js_exe']
-      return [{ 'source' => 'off' }, []] unless js_exe
-
-      result = run_js(js_exe, settings, dir)
-      return [{ 'source' => 'failed', 'reason' => result }, []] if result.is_a?(String)
-
-      [{ 'source' => 'js-xref', 'edges' => result['edges'].size }, result['edges']]
-    end
-
-    def run_js(js_exe, settings, dir)
-      return "#{js_exe} does not exist" unless File.file?(js_exe)
-
-      Dir.mktmpdir('relations-js') do |tmp|
-        out = File.join(tmp, 'out.json')
-        err = File.join(tmp, 'err.txt')
-        result = execute([settings['node'], js_exe, dir, out], env(settings), err, settings['timeout'])
-        return result.error if result.error
-        return "timed out after #{settings['timeout']} s" if result.timed_out
-        return failure_reason(err, result.exit, nil) unless result.exit.zero?
-
-        data = parse(out)
-        return data if data.is_a?(String)
-
-        errors = data['errors']
-        return data unless errors.is_a?(Array) && errors.any?
-
-        first = errors.first
-        "could not parse #{errors.size} files, first #{first['path']}: #{first['message']}"[0, 200]
-      end
-    end
-
-    def analyse_gems(settings, dir)
-      return [{ 'source' => 'off' }, nil] if settings['gems_cmd'].empty?
-
-      Dir.mktmpdir('relations-gems') do |tmp|
-        paths = File.join(tmp, 'paths.txt')
+    def identify(settings)
+      Dir.mktmpdir('relations-identity') do |tmp|
         stdout = File.join(tmp, 'stdout.txt')
         err = File.join(tmp, 'err.txt')
-        result = execute([*settings['gems_cmd'], dir, '--paths-out', paths], env(settings), err, settings['timeout'], stdout)
-        reason = result.error || (result.timed_out ? "timed out after #{settings['timeout']} s" : nil) || (result.exit.zero? ? nil : failure_reason(err, result.exit, nil))
-        reason ||= "#{settings['gems_cmd'].first} wrote no paths file" unless File.file?(paths)
-        return [{ 'source' => 'failed', 'reason' => reason }, nil] if reason
-
-        text = File.binread(paths)
-        summary = JSON.parse(File.readlines(stdout).map(&:strip).reject(&:empty?).last.to_s)
-        missing = summary.is_a?(Hash) && summary['missing'].is_a?(Array) ? summary['missing'] : []
-        [{ 'source' => 'store', 'paths' => text.lines.size, 'missing' => missing }, text]
-      rescue JSON::ParserError
-        [{ 'source' => 'store', 'paths' => text.lines.size, 'missing' => [] }, text]
+        result = execute([*settings['cmd'], '--identity'], env, err, settings['timeout'], stdout)
+        reason = result.error || (result.timed_out ? "timed out after #{settings['timeout']} s" : nil) || (result.exit.zero? ? nil : failure_reason(err, result.exit))
+        reason ? [nil, reason] : [File.binread(stdout).force_encoding('UTF-8').scrub.strip, nil]
       end
     end
 
-    def analyse(exe, settings, dir, gem_paths = nil)
-      return "#{exe} does not exist" unless File.file?(exe)
-
+    def feed(settings, dir)
       Dir.mktmpdir('relations') do |tmp|
         out = File.join(tmp, 'out.json')
         err = File.join(tmp, 'err.txt')
-        gems_file = File.join(tmp, 'gems.txt')
-        File.binwrite(gems_file, gem_paths) if gem_paths
-        argv = [settings['ruby'], exe, '--no-plugins', *settings['plugin_paths'].flat_map { ['--plugin-path', it] },
-                *settings['plugins'].flat_map { ['--plugin', it] }, *settings['rules'].flat_map { ['--rules', it] },
-                *(gem_paths ? ['--gem-paths', gems_file, '--gem-edges'] : []), dir, out]
-        result = execute(argv, env(settings), err, settings['timeout'])
+        result = execute([*settings['cmd'], dir, '--out', out], env, err, settings['timeout'])
         return result.error if result.error
         return "timed out after #{settings['timeout']} s" if result.timed_out
         return failure_reason(err, result.exit) unless result.exit.zero?
 
-        parse(out)
+        data = parse(out)
+        next data if data.is_a?(String)
+
+        gems = data['gems'].is_a?(Hash) ? data['gems'] : {}
+        edges, dropped = LspRows.edges(data['edges'], dir, Array(gems['dirs']))
+        data.merge('edges' => edges, 'dropped' => dropped)
       end
     end
 
-    def env(settings)
-      base = ENV.to_h.slice('PATH', 'HOME', 'LANG')
-      settings['gem_path'] ? base.merge('GEM_PATH' => settings['gem_path']) : base
-    end
+    def env = ENV.to_h.slice('PATH', 'HOME', 'LANG')
 
     def execute(argv, env, err, timeout, stdout = nil)
       pid = Process.spawn(env, *argv, unsetenv_others: true, in: File::NULL, out: stdout ? [stdout, 'w'] : File::NULL, err: [err, 'w'], pgroup: true)
@@ -281,9 +208,9 @@ module GenerateReviewArtifact
       Exec.new(nil, false, "could not start #{argv.first}: #{e.message}")
     end
 
-    def failure_reason(err, code, preferred = 'rubydex-xref:')
+    def failure_reason(err, code)
       lines = File.binread(err).force_encoding('UTF-8').scrub.lines.map(&:strip).reject(&:empty?)
-      line = (preferred && lines.reverse.find { it.start_with?(preferred) }) || lines.last
+      line = lines.last
       line ? "#{line[0, 200]} (exit #{code})" : "exited #{code}"
     end
 

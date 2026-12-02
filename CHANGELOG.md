@@ -3,6 +3,12 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.61.0
+
+- `review-page relations` no longer runs the code analysers itself: one setting, `relations.cmd`, names a relations feed command, and the review page runs it and reads what it writes. The feed writes each relation in the Language Server Protocol's location shape (`file://` URIs and zero-based ranges), so other language servers' answers can feed the page later. The page shows the same Related rows as before. The command's own identity is part of the cache key, so a changed analyser reruns relations by itself.
+- Removed settings: `relations.exe`, `relations.ruby`, `relations.gem_path`, `relations.plugin_paths`, `relations.plugins`, `relations.rules`, `relations.js_exe`, `relations.node` and `relations.gems_cmd`. The command's own flags take over what they did. `relations.timeout` and `relations.gems_private` stay.
+- Action needed: run `/plugin update`, then `review-page config set --repo relations.cmd <the framework-relations command from the framework-marketplace plugin>`, then run `review-page relations <pr>` again (each cached relations file reruns once).
+
 ## 0.60.0
 
 - Pins the review page server 0.3.1 release. Processes the server starts no longer inherit its listening socket, so one that outlives the server cannot keep the port taken and stop it from restarting. A running server keeps its old version until it restarts.
