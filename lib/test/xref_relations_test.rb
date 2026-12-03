@@ -18,6 +18,12 @@ class XrefRelationsTest < Minitest::Test
     assert_empty result['unmapped']
   end
 
+  def test_an_official_answer_is_verified_and_an_official_guess_is_possible
+    result = fold([edge('a.rb', 'b.rb', via: 'lsp').merge('source' => 'official'), edge('a.rb', 'c.rb', via: 'guess').merge('source' => 'official')])
+
+    assert_equal [[true, nil, 'official'], [false, 'guess', 'official']], result['edges'].map { it.values_at('sure', 'basis', 'source') }
+  end
+
   def test_guesses_from_measured_rules_are_verified
     result = fold([edge('a.rb', 'b.rb', via: 'guess/receiver'), edge('a.rb', 'c.rb', via: 'guess/unique'), edge('a.rb', 'd.rb', via: 'guess/other')])
 

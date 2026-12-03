@@ -49,7 +49,7 @@ module GenerateReviewArtifact
       { 'edges' => folded.sort_by { [it['from']['path'], "#{it['to']['gem']}/#{it['to']['path']}", it['kind']] }, 'unmapped' => unmapped }
     end
 
-    VERIFIED = [nil, 'index', 'convention', 'guess/receiver', 'guess/unique'].freeze
+    VERIFIED = [nil, 'index', 'convention', 'guess/receiver', 'guess/unique', 'lsp'].freeze
 
     def verified?(edge) = VERIFIED.include?(edge['via'])
 
