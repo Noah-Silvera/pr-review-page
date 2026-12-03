@@ -554,6 +554,10 @@ td.src span { color: var(--hl, inherit); }
 .wrap-lines .code-card .code-scroll td.src { white-space: pre-wrap; word-break: break-all; }
 .code-scroll table.split { table-layout: fixed; width: max(100%, calc(2 * (var(--split-ch) * 1ch + 54px + 18px + 16px))); }
 .wrap-lines .code-scroll table.split { width: 100%; }
+.code-scroll table.fxu { table-layout: fixed; width: max(100%, calc(var(--src-ch) * 1ch + 2 * 54px + 18px + 16px)); }
+.wrap-lines .code-scroll table.fxu { width: 100%; }
+table.fxu col.ln { width: 54px; } table.fxu col.mk { width: 18px; } table.fxu col.src { width: auto; }
+table.fxu td.src { overflow: hidden; }
 table.split col.ln { width: 54px; } table.split col.mk { width: 18px; } table.split col.src { width: auto; }
 table.split td.src { overflow: hidden; }
 table.split td.add { background: var(--ok-soft); } table.split td.add.mk { color: var(--ok); }
@@ -561,7 +565,7 @@ table.split td.rem { background: var(--del-soft); } table.split td.rem.mk { colo
 table.split td.empty { background: var(--surface-2); }
 table.split td.ln.r { border-left: 1px solid var(--line); }
 table.split td.sel { background: var(--sel); } table.split td.sel.ln { color: var(--accent-ink); font-weight: 500; }
-table.split[data-pick="l"] td.r, table.split[data-pick="r"] td.l { user-select: none; }
+.code-scroll[data-pick="l"] table.split td.r, .code-scroll[data-pick="r"] table.split td.l { user-select: none; }
 tr.add { background: var(--ok-soft); } tr.add .mk { color: var(--ok); }
 tr.rem { background: var(--del-soft); } tr.rem .mk { color: var(--del); }
 tr.focus td { box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--accent) 10%, transparent); }
@@ -710,7 +714,7 @@ const S = {
   pushes: {}, pcommit: {}, hideMain: true, tab: null, askOpen: {}, askList: {}, askDraft: {},
 };
 const app = document.getElementById('app');
-const HL = [], HL_TOKENS = new Map();
+const HL = [], HL_IDS = new Map(), HL_TOKENS = new Map();
 let hlObserver = null, hlRequested = false;
 
 function h(tag, attrs, ...kids) {
@@ -1327,14 +1331,22 @@ function codeTable(ctx, rows) {
   ctx.removed = new Map(rows.map((r) => r.left ?? r).filter((r) => r.type === '-').map((r) => [r.old, r.text]));
   const mark = (r) => (r.type === '-' ? hlMark(ctx, 'o', r.old) : hlMark(ctx, 'n', r.n));
   const cols = ctx.split ? '6' : '4';
-  const table = h('table', ctx.split ? { class: 'split', style: `--split-ch: ${rows.reduce((m, r) => Math.max(m, textColumns(r.left?.text || ''), textColumns(r.right?.text || '')), 0)}` } : {});
+  const table = h('table', ctx.split ? { class: 'split', style: `--split-ch: ${rows.reduce((m, r) => Math.max(m, textColumns(r.left?.text || ''), textColumns(r.right?.text || '')), 0)}` }
+    : ctx.fx ? { class: 'fxu', style: `--src-ch: ${rows.reduce((m, r) => Math.max(m, textColumns(r.text || '')), 0)}` } : {});
+  const wrap = h('div', { class: 'code-scroll' }, table);
+  wrap.addEventListener('click', (e) => {
+    const btn = e.target.closest?.('button[data-line-sel], button[data-skip-from]');
+    if (!btn || !wrap.contains(btn)) return;
+    if (btn.dataset.skipFrom != null) ctx.openSkip(+btn.dataset.skipFrom);
+    else selectLine(ctx, +btn.dataset.lineSel, e.shiftKey, btn.dataset.side || 'RIGHT');
+  });
   if (ctx.split) {
-    table.addEventListener('pointerdown', (e) => {
+    wrap.addEventListener('pointerdown', (e) => {
       const side = e.target.closest?.('td.l, td.r')?.className.match(/(?:^|\s)([lr])(?:\s|$)/)?.[1];
-      if (side) table.dataset.pick = side;
+      if (side) wrap.dataset.pick = side;
     });
     table.append(h('colgroup', {}, ['ln', 'mk', 'src', 'ln', 'mk', 'src'].map((c) => h('col', { class: c }))));
-  }
+  } else if (ctx.fx) table.append(h('colgroup', {}, ['ln', 'ln', 'mk', 'src'].map((c) => h('col', { class: c }))));
   const body = h('tbody');
   for (const r of rows) {
     if (r.hunk) { body.append(h('tr', { class: 'hunk' }, h('td', { colspan: cols }, r.hunk))); continue; }
@@ -1342,7 +1354,7 @@ function codeTable(ctx, rows) {
     if (r.skip) {
       const { from, to } = r.skip;
       const label = `⋯ ${from === to ? `line ${from}` : `lines ${from}–${to}`} unchanged`;
-      body.append(h('tr', { class: 'skip' }, h('td', { colspan: cols }, ctx.openSkip ? h('button', { type: 'button', onclick: () => ctx.openSkip(from) }, label) : h('span', {}, label))));
+      body.append(h('tr', { class: 'skip' }, h('td', { colspan: cols }, ctx.openSkip ? h('button', { type: 'button', 'data-skip-from': from }, label) : h('span', {}, label))));
       continue;
     }
     if (ctx.split) {
@@ -1354,11 +1366,11 @@ function codeTable(ctx, rows) {
       const lc = side('l', left?.type === '-' ? 'rem' : left ? '' : 'empty', lSel);
       const rc = side('r', right?.type === '+' ? 'add' : right ? '' : 'empty', rSel);
       const leftCells = !left ? ['ln', 'mk', 'src'].map((c) => h('td', { class: lc(c) }))
-        : [h('td', { class: lc('ln') }, left.type === '-' ? h('button', { id: `lo-${ctx.key}-${left.old}`, 'aria-label': `Select removed line ${left.old}`, title: 'Select to ask or comment on the removed line; shift-click for a range', onclick: (e) => selectLine(ctx, left.old, e.shiftKey, 'LEFT') }, left.old) : left.old),
+        : [h('td', { class: lc('ln') }, left.type === '-' ? h('button', { id: `lo-${ctx.key}-${left.old}`, 'aria-label': `Select removed line ${left.old}`, title: 'Select to ask or comment on the removed line; shift-click for a range', 'data-line-sel': left.old, 'data-side': 'LEFT' }, left.old) : left.old),
           h('td', { class: lc('mk') }, left.type === '-' ? '−' : ''),
           h('td', { class: lc('src'), 'data-hl': hlMark(ctx, 'o', left.old) }, left.text)];
       const rightCells = !right ? ['ln', 'mk', 'src'].map((c) => h('td', { class: rc(c) }))
-        : [h('td', { class: rc('ln') }, ctx.still ? h('span', { id: `ln-${ctx.key}-${right.n}`, tabindex: '-1', style: 'display: block; padding: 0 10px 0 12px; min-width: 32px' }, right.n) : h('button', { id: `ln-${ctx.key}-${right.n}`, 'aria-label': `Select line ${right.n}`, title: 'Select to ask or comment; shift-click for a range', onclick: (e) => selectLine(ctx, right.n, e.shiftKey) }, right.n)),
+        : [h('td', { class: rc('ln') }, ctx.still ? h('span', { id: `ln-${ctx.key}-${right.n}`, tabindex: '-1', style: 'display: block; padding: 0 10px 0 12px; min-width: 32px' }, right.n) : h('button', { id: `ln-${ctx.key}-${right.n}`, 'aria-label': `Select line ${right.n}`, title: 'Select to ask or comment; shift-click for a range', 'data-line-sel': right.n }, right.n)),
           h('td', { class: rc('mk') }, right.type === '+' ? '+' : ''),
           h('td', { class: rc('src'), 'data-hl': hlMark(ctx, 'n', right.n) }, right.text)];
       const cls = [left?.type === '-' || right?.type === '+' ? 'chg' : '', left?.focus || right?.focus ? 'focus' : ''].join(' ');
@@ -1372,19 +1384,25 @@ function codeTable(ctx, rows) {
     const selected = num && S.sel && S.sel.key === ctx.key && (S.sel.side || 'RIGHT') === (gone ? 'LEFT' : 'RIGHT') && num >= S.sel.start && num <= S.sel.end;
     const cls = [r.type === '+' ? 'add' : gone ? 'rem' : '', r.focus ? 'focus' : '', selected ? 'sel' : ''].join(' ');
     body.append(h('tr', { class: cls, 'data-line': n || '' },
-      h('td', { class: 'ln' }, gone ? h('button', { id: `lo-${ctx.key}-${r.old}`, 'aria-label': `Select removed line ${r.old}`, title: 'Select to ask or comment on the removed line; shift-click for a range', onclick: (e) => selectLine(ctx, r.old, e.shiftKey, 'LEFT') }, r.old) : ''),
-      h('td', { class: 'ln' }, n && ctx.still ? h('span', { id: `ln-${ctx.key}-${n}`, tabindex: '-1', style: 'display: block; padding: 0 10px 0 12px; min-width: 32px' }, n) : n ? h('button', { id: `ln-${ctx.key}-${n}`, 'aria-label': `Select line ${n}`, title: 'Select to ask or comment; shift-click for a range', onclick: (e) => selectLine(ctx, n, e.shiftKey) }, n) : ''),
+      h('td', { class: 'ln' }, gone ? h('button', { id: `lo-${ctx.key}-${r.old}`, 'aria-label': `Select removed line ${r.old}`, title: 'Select to ask or comment on the removed line; shift-click for a range', 'data-line-sel': r.old, 'data-side': 'LEFT' }, r.old) : ''),
+      h('td', { class: 'ln' }, n && ctx.still ? h('span', { id: `ln-${ctx.key}-${n}`, tabindex: '-1', style: 'display: block; padding: 0 10px 0 12px; min-width: 32px' }, n) : n ? h('button', { id: `ln-${ctx.key}-${n}`, 'aria-label': `Select line ${n}`, title: 'Select to ask or comment; shift-click for a range', 'data-line-sel': n }, n) : ''),
       h('td', { class: 'mk' }, r.type === '+' ? '+' : r.type === '-' ? '−' : ''),
       h('td', { class: 'src', 'data-hl': mark(r) }, r.text)));
     if (selected && num === S.sel.end) body.append(h('tr', {}, h('td', { colspan: '4', style: 'white-space: normal' }, selectionBar(ctx))));
   }
   table.append(body);
-  return h('div', { class: 'code-scroll' }, table);
+  return wrap;
 }
 function hlMark(ctx, side, line) {
   const lang = langOf(ctx.path);
   if (!lang || ctx.text == null || !line || (side === 'o' && !ctx.patch)) return null;
-  if (ctx.hl == null) ctx.hl = HL.push({ commit: ctx.commit ?? ctx.key, path: ctx.path, lang, text: ctx.text, patch: ctx.patch ?? null }) - 1;
+  if (ctx.hl == null) {
+    const commit = ctx.commit ?? ctx.key, patch = ctx.patch ?? null, key = `${commit}\n${ctx.path}`;
+    const ids = HL_IDS.get(key) || [];
+    HL_IDS.set(key, ids);
+    ctx.hl = ids.find((id) => HL[id].lang === lang && HL[id].text === ctx.text && HL[id].patch === patch);
+    if (ctx.hl == null) ids.push(ctx.hl = HL.push({ commit, path: ctx.path, lang, text: ctx.text, patch }) - 1);
+  }
   return `${ctx.hl}:${side}:${line}`;
 }
 function hlTokens(entry, side) {
@@ -1434,7 +1452,7 @@ function hlWatch() {
 function fileAt(sha, path) {
   return commitOf(sha)?.files.find((x) => x.path === path) || (sha === S.data?.head.sha ? S.data.head.files.find((x) => x.path === path) : null);
 }
-function fileDiff({ key, commit, path, items, thisId, hot, only, threads, split }) {
+function fileDiff({ key, commit, path, items, thisId, hot, only, threads, split, fx }) {
   const patch = fileAt(commit, path)?.patch || null;
   const text = textAt(commit, path) ?? headText(path);
   if (!patch && text == null) return { head: null, body: h('p', { class: 'muted pad', style: 'margin: 0' }, 'This file’s text is not in the review data (binary, too large, or removed).') };
@@ -1461,7 +1479,7 @@ function fileDiff({ key, commit, path, items, thisId, hot, only, threads, split 
   const pick = (v) => h('button', { type: 'button', id: `dv-${key}-${v}`, 'aria-pressed': String((v === 'whole') === whole), onclick: () => { S.diffView[key] = v; render(); } }, v === 'whole' ? 'Whole file' : 'Changes');
   const head = only ? null : patch && text != null ? h('div', { class: 'tabs', role: 'group', 'aria-label': 'Diff view' }, pick('changes'), pick('whole'))
     : !patch ? h('span', { class: 'muted', style: 'font-size: 12px' }, 'GitHub sent no diff for this file') : null;
-  const ctx = { key, path, commit, text, patch, openSkip: text == null ? null : (from) => { S.diffOpen[key] = [...(S.diffOpen[key] || []), from]; render(); document.getElementById(`ln-${key}-${from}`)?.focus(); } };
+  const ctx = { key, path, commit, text, patch, fx, openSkip: text == null ? null : (from) => { S.diffOpen[key] = [...(S.diffOpen[key] || []), from]; render(); document.getElementById(`ln-${key}-${from}`)?.focus(); } };
   const canSplit = closed.some((r) => r.type === '-') && closed.some((r) => r.type === '+');
   const sideBySide = !!split && canSplit;
   return { head, body: sideBySide ? codeTable({ ...ctx, split: true }, splitRows(out)) : codeTable(ctx, out), split: sideBySide, canSplit };
@@ -3366,7 +3384,7 @@ function commitView(i, sha, range, file = null, outside = null) {
   const filePanel = () => {
     const key = `c${c.sha}-${open.path}`;
     const viewed = isViewed(open);
-    const d = fileDiff({ key, commit: c.sha, path: open.path, items: cardItems.get(open.path) || [], thisId: null, threads: threadsOn.get(open.path) || new Map(), split: fx && S.layout !== 'unified' && S.splitFits });
+    const d = fileDiff({ key, commit: c.sha, path: open.path, items: cardItems.get(open.path) || [], thisId: null, threads: threadsOn.get(open.path) || new Map(), split: fx && S.layout !== 'unified' && S.splitFits, fx });
     const ord = listOrder(c), next = c.files[ord[ord.indexOf(c.files.indexOf(open)) + 1]];
     const dock = mode === 'dock';
     const tabs = relOn(sha);
@@ -4577,7 +4595,6 @@ function render() {
   }
   S.splitFits = splitFitsNow();
   frame = {};
-  HL.length = 0;
   const hash = location.hash.slice(1);
   const [whole, rangeText] = hash.split('~');
   const out = splitOutside(whole);
