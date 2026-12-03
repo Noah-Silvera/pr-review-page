@@ -100,6 +100,10 @@ a { color: var(--accent); } a:hover { color: var(--accent-ink); }
 .rpanel .card { border: 0; border-radius: 0; }
 .rpanel .code-card { border-bottom: 1px solid var(--line); }
 .rpanel .code-scroll .thread, .rpanel .code-scroll .selbar { max-width: calc(var(--rw) - 64px); }
+.shell.fx #side, .shell.fx .main, .shell.fx > .body > .lslim, .shell.fx > .body > .grip,.shell.fx .rslim, .shell.fx .pfold { display: none; }
+.shell.fx .rslot { flex: 1; min-width: 0; }
+.shell.fx .rpanel:not(.inl) { width: auto; }
+.shell.fx .rpanel .code-scroll .thread, .shell.fx .rpanel .code-scroll .selbar { max-width: none; }
 .rpanel.inl { position: static; width: auto; height: auto; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; scroll-margin-top: calc(var(--top) + 56px); }
 .rpanel.inl .rpbody { overflow: visible; }
 .rpanel.inl .code-scroll .thread, .rpanel.inl .code-scroll .selbar { max-width: min(900px, calc(100vw - 96px)); }
@@ -805,6 +809,9 @@ function splitOutside(route) {
   return { route, path: null, line: null };
 }
 const outsideNow = () => splitOutside(location.hash.slice(1).split('~')[0]);
+function splitFull(route) {
+  return route.endsWith('/full') ? { route: route.slice(0, -5), full: true } : { route, full: false };
+}
 function splitFile(route) {
   const m = route.match(/^(.*)\/file-(\d+)$/);
   return m ? { route: m[1], file: +m[2] - 1 } : { route, file: null };
@@ -4336,7 +4343,9 @@ function render() {
   const hash = location.hash.slice(1);
   const [whole, rangeText] = hash.split('~');
   const out = splitOutside(whole);
-  const { route, file } = splitFile(out.route);
+  const stripped = splitFull(out.route);
+  const { route, file } = splitFile(stripped.route);
+  S.full = stripped.full && !rangeText && hash.startsWith('commit-') && panelMode() === 'dock';
   const scroll = window.scrollY;
   const active = document.activeElement;
   const focusId = active?.id;
@@ -4371,8 +4380,8 @@ function render() {
   freshRoute = false;
   const closeNav = () => { S.navOpen = false; render(); };
   app.classList.add('full');
-  const docked = rightPanel && !rightPanel.classList.contains('inl') && !S.rightFolded;
-  app.replaceChildren(h('div', { class: `shell${S.leftFolded ? ' lfold' : ''}${S.rightFolded ? ' rfold' : ''}${S.wrap ? ' wrap-lines' : ''}` }, topBar(),
+  const docked = rightPanel && !rightPanel.classList.contains('inl') && !S.rightFolded && !S.full;
+  app.replaceChildren(h('div', { class: `shell${S.leftFolded ? ' lfold' : ''}${S.rightFolded && !S.full ? ' rfold' : ''}${S.full ? ' fx' : ''}${S.wrap ? ' wrap-lines' : ''}` }, topBar(),
     h('div', { class: 'body' },
       h('button', { class: 'lslim', type: 'button', title: 'Show commits and findings', 'aria-label': 'Show commits and findings', 'aria-expanded': String(S.navOpen), 'aria-controls': 'side', onclick: openLeft }, svgIcon('next', 16), h('span', {}, 'Commits and findings')),
       sidebar(nav),
