@@ -745,6 +745,31 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_a_long_file_in_the_files_view_is_drawn_in_aligned_blocks_that_never_cut_a_change_run_and_the_docked_panel_stays_one_table
+    result = run_scenario('blocks')
+
+    assert_equal({ 'blocks' => 0, 'tables' => 1 }, result['docked'])
+    %w[split unified].each do |layout|
+      measure = result[layout]['measure']
+      assert measure['overflowing'], "#{layout}: the fixture does not scroll sideways"
+      refute measure['shownClipped'], "#{layout}: a block is narrower than its table"
+      assert_operator measure['count'], :>=, 4, "#{layout}: too few blocks"
+      assert(measure['tables'].all?(1), "#{layout}: a block holds more than one table")
+      assert_equal 1, measure['widths'].uniq.size, "#{layout}: block tables differ in width #{measure['widths'].uniq}"
+      assert_operator measure['scrollWidth'], :>=, measure['widths'].first, "#{layout}: the scroller does not reach the end of the tables"
+      assert_equal 1, measure['lnWidths'].uniq.size, "#{layout}: line number column differs between first and last block"
+      assert_equal 0, measure['splitRuns'], "#{layout}: a change run is cut between two blocks"
+      assert(measure['codeRows'][0...-1].all? { it >= 50 }, "#{layout}: a block closed before 50 code rows")
+      assert(measure['gaps'].all?(0), "#{layout}: blocks are separated by #{measure['gaps']}")
+      walk = result[layout]['walk']
+      assert_equal 4, walk['starts'].size, "#{layout}: expected four change runs"
+      assert_equal walk['starts'], walk['seen'].first(4), "#{layout}: change down did not visit each run in order"
+      assert_equal(layout == 'split' ? '300' : '280', result[layout]['select']['line'])
+      assert result[layout]['select']['sameBlock'], "#{layout}: the selection bar left its block"
+    end
+    assert_empty result['errors']
+  end
+
   def test_code_is_coloured_in_light_and_dark_from_the_shared_highlighter_or_the_page_copy_and_stays_plain_without_either
     result = run_scenario('colours')
 

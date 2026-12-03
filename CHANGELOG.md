@@ -3,6 +3,11 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.69.0
+
+- The Files view draws a long file much faster. A 3,000-line file now takes about a fifth of its old time side by side and under a third unified. The diff is drawn in blocks the browser skips while they are off screen, so a very fast scroll can briefly show an empty stretch before it fills in.
+- Clicking a line no longer re-colours the whole diff: rows keep their colours from one draw to the next.
+
 ## 0.68.0
 
 - The Files view shows a changed file side by side, removed lines on the left and added lines on the right, with a Unified | Side by side switch above the diff. Side by side is the default and your choice is remembered. It only applies when the diff area is at least 900 px wide; narrower, the file shows unified and your choice is kept for when the window widens. New and deleted files always show unified. Wrap long lines wraps inside each half; with it off, the diff scrolls sideways as one piece.

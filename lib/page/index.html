@@ -541,6 +541,10 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .code-scroll { overflow-x: auto; padding: 4px 0; }
 .code-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .code-scroll table { border-collapse: collapse; min-width: 100%; font: 400 13px/24px var(--font-code); }
+.code-scroll .rblk { content-visibility: auto; }
+.code-scroll .rblk:has(> table.split) { width: max(100%, calc(2 * (var(--split-ch) * 1ch + 54px + 18px + 16px))); }
+.code-scroll .rblk:has(> table.fxu) { width: max(100%, calc(var(--src-ch) * 1ch + 2 * 54px + 18px + 16px)); }
+.wrap-lines .code-scroll .rblk:has(> table) { width: auto; }
 .code-scroll td { padding: 0; white-space: pre; vertical-align: top; }
 .ln { width: 1%; text-align: right; color: var(--muted); user-select: none; }
 .ln button { all: unset; cursor: pointer; display: block; padding: 0 10px 0 12px; min-width: 32px; }
@@ -1331,9 +1335,26 @@ function codeTable(ctx, rows) {
   ctx.removed = new Map(rows.map((r) => r.left ?? r).filter((r) => r.type === '-').map((r) => [r.old, r.text]));
   const mark = (r) => (r.type === '-' ? hlMark(ctx, 'o', r.old) : hlMark(ctx, 'n', r.n));
   const cols = ctx.split ? '6' : '4';
-  const table = h('table', ctx.split ? { class: 'split', style: `--split-ch: ${rows.reduce((m, r) => Math.max(m, textColumns(r.left?.text || ''), textColumns(r.right?.text || '')), 0)}` }
-    : ctx.fx ? { class: 'fxu', style: `--src-ch: ${rows.reduce((m, r) => Math.max(m, textColumns(r.text || '')), 0)}` } : {});
-  const wrap = h('div', { class: 'code-scroll' }, table);
+  const maxCh = ctx.split ? rows.reduce((m, r) => Math.max(m, textColumns(r.left?.text || ''), textColumns(r.right?.text || '')), 0) : ctx.fx ? rows.reduce((m, r) => Math.max(m, textColumns(r.text || '')), 0) : 0;
+  const colgroup = () => h('colgroup', {}, (ctx.split ? ['ln', 'mk', 'src', 'ln', 'mk', 'src'] : ['ln', 'ln', 'mk', 'src']).map((c) => h('col', { class: c })));
+  const newTable = () => {
+    const t = h('table', ctx.split ? { class: 'split', style: ctx.fx ? null : `--split-ch: ${maxCh}` } : ctx.fx ? { class: 'fxu' } : {});
+    if (ctx.split || ctx.fx) t.append(colgroup());
+    return t;
+  };
+  const wrap = h('div', { class: 'code-scroll', style: ctx.fx ? `--${ctx.split ? 'split' : 'src'}-ch: ${maxCh}` : null });
+  const blocks = [];
+  const startBlock = () => {
+    const table = newTable(), tbody = h('tbody');
+    table.append(tbody);
+    const div = h('div', { class: 'rblk' }, table);
+    wrap.append(div);
+    blocks.push({ div, tbody, code: 0 });
+    return blocks.at(-1);
+  };
+  let table = null, body = h('tbody'), cur = null, prevChg = false;
+  if (ctx.fx) body = (cur = startBlock()).tbody;
+  else wrap.append(table = newTable());
   wrap.addEventListener('click', (e) => {
     const btn = e.target.closest?.('button[data-line-sel], button[data-skip-from]');
     if (!btn || !wrap.contains(btn)) return;
@@ -1345,18 +1366,21 @@ function codeTable(ctx, rows) {
       const side = e.target.closest?.('td.l, td.r')?.className.match(/(?:^|\s)([lr])(?:\s|$)/)?.[1];
       if (side) wrap.dataset.pick = side;
     });
-    table.append(h('colgroup', {}, ['ln', 'mk', 'src', 'ln', 'mk', 'src'].map((c) => h('col', { class: c }))));
-  } else if (ctx.fx) table.append(h('colgroup', {}, ['ln', 'ln', 'mk', 'src'].map((c) => h('col', { class: c }))));
-  const body = h('tbody');
+  }
   for (const r of rows) {
-    if (r.hunk) { body.append(h('tr', { class: 'hunk' }, h('td', { colspan: cols }, r.hunk))); continue; }
+    if (r.hunk) { prevChg = false; body.append(h('tr', { class: 'hunk' }, h('td', { colspan: cols }, r.hunk))); continue; }
     if (r.note) { body.append(h('tr', { class: 'note' }, h('td', { colspan: cols }, r.note))); continue; }
     if (r.skip) {
+      prevChg = false;
       const { from, to } = r.skip;
       const label = `⋯ ${from === to ? `line ${from}` : `lines ${from}–${to}`} unchanged`;
       body.append(h('tr', { class: 'skip' }, h('td', { colspan: cols }, ctx.openSkip ? h('button', { type: 'button', 'data-skip-from': from }, label) : h('span', {}, label))));
       continue;
     }
+    const chg = ctx.split ? r.left?.type === '-' || r.right?.type === '+' : r.type === '+' || r.type === '-';
+    if (cur && cur.code >= 50 && !(chg && prevChg)) body = (cur = startBlock()).tbody;
+    if (cur) cur.code++;
+    prevChg = chg;
     if (ctx.split) {
       const { left, right } = r;
       const pickSel = (side, num) => num && S.sel && S.sel.key === ctx.key && (S.sel.side || 'RIGHT') === side && num >= S.sel.start && num <= S.sel.end;
@@ -1390,7 +1414,8 @@ function codeTable(ctx, rows) {
       h('td', { class: 'src', 'data-hl': mark(r) }, r.text)));
     if (selected && num === S.sel.end) body.append(h('tr', {}, h('td', { colspan: '4', style: 'white-space: normal' }, selectionBar(ctx))));
   }
-  table.append(body);
+  if (table) table.append(body);
+  for (const { div, tbody } of blocks) div.style.containIntrinsicSize = `auto ${24 * tbody.rows.length + 96 * tbody.querySelectorAll('tr.note').length}px`;
   return wrap;
 }
 function hlMark(ctx, side, line) {
@@ -3738,11 +3763,11 @@ function relCount(path) {
   return [h('span', { class: 'rel-n' }, String(sure)), maybe ? h('span', { class: 'rel-pill', title: `${maybe} possible, not verified`, 'aria-label': `${maybe} possible, not verified` }, `+${maybe}`) : null];
 }
 function stepChange(dir) {
-  const body = document.querySelector('#c-panel .rpbody'), bar = body?.querySelector('.code-head'), tbody = body?.querySelector('.code-card > .code-scroll tbody');
-  if (!bar || !tbody) return;
+  const body = document.querySelector('#c-panel .rpbody'), bar = body?.querySelector('.code-head'), trs = body ? [...body.querySelectorAll('.code-card > .code-scroll tbody')].flatMap((t) => [...t.rows]) : [];
+  if (!bar || !trs.length) return;
   const edge = bar.getBoundingClientRect().bottom, tol = 4, starts = [];
   let inRun = false;
-  for (const tr of tbody.rows) {
+  for (const tr of trs) {
     if (tr.classList.contains('add') || tr.classList.contains('rem') || tr.classList.contains('chg')) { if (!inRun) starts.push(tr); inRun = true; }
     else if (!(inRun && (tr.classList.contains('note') || (!tr.className && tr.querySelector('.selbar'))))) inRun = false;
   }
