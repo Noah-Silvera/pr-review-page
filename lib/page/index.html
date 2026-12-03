@@ -61,7 +61,7 @@ a { color: var(--accent); } a:hover { color: var(--accent-ink); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .wrap { max-width: 1480px; margin: 0 auto; padding-block: 0 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 .wrap.full { max-width: none; padding: 0; }
-:root { --topbar-h: 60px; --top: calc(env(safe-area-inset-top, 0px) + var(--topbar-h)); --lw: 300px; --rw: 440px; }
+:root { --topbar-h: 60px; --top: calc(env(safe-area-inset-top, 0px) + var(--topbar-h)); --lw: 300px; --rw: 440px; --fxw: 360px; }
 .topbar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 8; height: var(--topbar-h); box-sizing: border-box; display: flex; align-items: center; background: var(--surface); border-bottom: 1px solid var(--line); padding-inline: max(8px, env(safe-area-inset-left, 0px)) max(8px, env(safe-area-inset-right, 0px)); }
 .tb-ph { display: none; align-items: center; gap: 4px; width: 100%; min-width: 0; }
 .tb-dk { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; }
@@ -107,7 +107,7 @@ a { color: var(--accent); } a:hover { color: var(--accent-ink); }
 .shell.fx .rpanel:not(.inl) { width: auto; }
 .rpanel.fxp { flex-direction: row; }
 .fx-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.fx-side { flex: none; width: 360px; display: flex; flex-direction: column; box-sizing: border-box; border-left: 1px solid var(--line); background: var(--surface); }
+.fx-side { flex: none; width: var(--fxw); display: flex; flex-direction: column; box-sizing: border-box; border-left: 1px solid var(--line); background: var(--surface); }
 .fx-side .ov-find { width: calc(100% - 24px); margin: 12px; }
 .shell.fx .rpanel .code-scroll .thread, .shell.fx .rpanel .code-scroll .selbar { max-width: none; }
 .shell.fx .code-card { overflow: clip; }
@@ -705,7 +705,7 @@ const S = {
   data: null, meta: null, findings: {}, gh: {}, snapshot: null, submit: null,
   db: null, user: null, canEdit: false, threads: {}, rounds: {}, assess: {}, ghReply: {},
   sel: null, navOpen: false, leftFolded: false, rightFolded: false, rtab: 'diff', msgOpen: true, ruledOpen: false, detailsOpen: false, warnOpen: {},
-  diffOpen: {}, diffView: {}, ftab: 'file', fxTab: 'files', relAll: false, relGraph: false, relWhy: {}, relJsWhy: false, relGemsWhy: false, relBack: null, outsideText: {}, focusLine: null, composing: null, composeOpening: '', composeTyped: false, composeView: 'edit', replyView: {}, composeShut: null, composeFor: null, cfile: {}, fileQuery: {}, widths: {}, flash: '', errors: [],
+  diffOpen: {}, diffView: {}, ftab: 'file', fxTab: 'files', layout: 'split', splitFits: true, relAll: false, relGraph: false, relWhy: {}, relJsWhy: false, relGemsWhy: false, relBack: null, outsideText: {}, focusLine: null, composing: null, composeOpening: '', composeTyped: false, composeView: 'edit', replyView: {}, composeShut: null, composeFor: null, cfile: {}, fileQuery: {}, widths: {}, flash: '', errors: [],
   repro: {}, place: {}, reproOpen: false, handledOpen: null, walk: {}, walkOpen: {}, check: {}, rowOpen: {}, prefill: {},
   pushes: {}, pcommit: {}, hideMain: true, tab: null, askOpen: {}, askList: {}, askDraft: {},
 };
@@ -1317,11 +1317,17 @@ function newFindingFromSelection(note, label = 'suggestion') {
   });
 }
 
+function textColumns(text) {
+  let cols = 0;
+  for (const ch of text) cols = ch === '\t' ? cols + 8 - (cols % 8) : cols + 1;
+  return cols;
+}
+
 function codeTable(ctx, rows) {
   ctx.removed = new Map(rows.map((r) => r.left ?? r).filter((r) => r.type === '-').map((r) => [r.old, r.text]));
   const mark = (r) => (r.type === '-' ? hlMark(ctx, 'o', r.old) : hlMark(ctx, 'n', r.n));
   const cols = ctx.split ? '6' : '4';
-  const table = h('table', ctx.split ? { class: 'split', style: `--split-ch: ${rows.reduce((m, r) => Math.max(m, r.left?.text.length || 0, r.right?.text.length || 0), 0)}` } : {});
+  const table = h('table', ctx.split ? { class: 'split', style: `--split-ch: ${rows.reduce((m, r) => Math.max(m, textColumns(r.left?.text || ''), textColumns(r.right?.text || '')), 0)}` } : {});
   if (ctx.split) {
     table.addEventListener('pointerdown', (e) => {
       const side = e.target.closest?.('td.l, td.r')?.className.match(/(?:^|\s)([lr])(?:\s|$)/)?.[1];
@@ -1456,8 +1462,9 @@ function fileDiff({ key, commit, path, items, thisId, hot, only, threads, split 
   const head = only ? null : patch && text != null ? h('div', { class: 'tabs', role: 'group', 'aria-label': 'Diff view' }, pick('changes'), pick('whole'))
     : !patch ? h('span', { class: 'muted', style: 'font-size: 12px' }, 'GitHub sent no diff for this file') : null;
   const ctx = { key, path, commit, text, patch, openSkip: text == null ? null : (from) => { S.diffOpen[key] = [...(S.diffOpen[key] || []), from]; render(); document.getElementById(`ln-${key}-${from}`)?.focus(); } };
-  const sideBySide = !!split && closed.some((r) => r.type === '-') && closed.some((r) => r.type === '+');
-  return { head, body: sideBySide ? codeTable({ ...ctx, split: true }, splitRows(out)) : codeTable(ctx, out), split: sideBySide };
+  const canSplit = closed.some((r) => r.type === '-') && closed.some((r) => r.type === '+');
+  const sideBySide = !!split && canSplit;
+  return { head, body: sideBySide ? codeTable({ ...ctx, split: true }, splitRows(out)) : codeTable(ctx, out), split: sideBySide, canSplit };
 }
 function diffCard(x, c) {
   if (c.kind === 'this') {
@@ -3359,7 +3366,7 @@ function commitView(i, sha, range, file = null, outside = null) {
   const filePanel = () => {
     const key = `c${c.sha}-${open.path}`;
     const viewed = isViewed(open);
-    const d = fileDiff({ key, commit: c.sha, path: open.path, items: cardItems.get(open.path) || [], thisId: null, threads: threadsOn.get(open.path) || new Map(), split: fx });
+    const d = fileDiff({ key, commit: c.sha, path: open.path, items: cardItems.get(open.path) || [], thisId: null, threads: threadsOn.get(open.path) || new Map(), split: fx && S.layout !== 'unified' && S.splitFits });
     const ord = listOrder(c), next = c.files[ord[ord.indexOf(c.files.indexOf(open)) + 1]];
     const dock = mode === 'dock';
     const tabs = relOn(sha);
@@ -3378,6 +3385,7 @@ function commitView(i, sha, range, file = null, outside = null) {
         h('section', { class: 'card code-card' },
           h('div', { class: 'code-head' },
             h('div', { class: 'row', style: 'gap: 4px 14px; font-size: 13px' }, d.head,
+              fx && S.splitFits && d.canSplit ? layoutSwitch() : null,
               h('a', { href: fileUrl(c.sha, open.path), target: '_blank', rel: 'noopener' }, 'File at commit ↗'),
               S.canEdit && !dock ? h('label', { style: 'display: flex; gap: 6px; align-items: center; min-height: 32px' },
                 h('input', { type: 'checkbox', checked: viewed, onchange: () => toggleViewed(open, c.sha) }), 'Viewed') : null,
@@ -3727,7 +3735,7 @@ function stepChange(dir) {
 }
 function fxTabs(path, files, related) {
   const tab = related && S.fxTab === 'related' ? 'related' : 'files';
-  const pick = (key) => { S.fxTab = key; render(); document.getElementById(`fxtab-${key}`)?.focus(); };
+  const pick = (key) => { S.fxTab = key; saveLocal(FX_TAB_KEY, key); render(); document.getElementById(`fxtab-${key}`)?.focus(); };
   const keys = (e) => { if (related && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) { e.preventDefault(); pick(e.key === 'Home' || e.key === 'ArrowLeft' ? 'files' : 'related'); } };
   const btn = (key, icon, label, ...extra) => h('button', { class: 'ptab', type: 'button', role: 'tab', id: `fxtab-${key}`, 'aria-selected': String(tab === key), 'aria-controls': 'fxtab-panel',
     tabindex: tab === key ? '0' : '-1', onclick: () => pick(key), onkeydown: keys }, svgIcon(icon, 14), label, ...extra);
@@ -4431,7 +4439,15 @@ function changesView(text) {
 const LEFT_FOLDED_KEY = 'review-page:left-folded';
 const WRAP_KEY = 'review-page:wrap';
 const FTAB_KEY = 'review-page:file-tab';
+const FX_TAB_KEY = 'review-page:fx-tab';
+const LAYOUT_KEY = 'review-page:layout';
+const SPLIT_MIN_W = 900;
+const splitFitsNow = () => document.documentElement.clientWidth - parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fxw')) >= SPLIT_MIN_W;
 const RELGRAPH_KEY = 'review-page:related-graph';
+const layoutSwitch = () => {
+  const pick = (v, label) => h('button', { type: 'button', id: `layout-${v}`, 'aria-pressed': String((S.layout === 'unified') === (v === 'unified')), onclick: () => { S.layout = v; saveLocal(LAYOUT_KEY, v); render(); } }, label);
+  return h('div', { class: 'tabs', role: 'group', 'aria-label': 'Diff layout' }, pick('unified', 'Unified'), pick('split', 'Side by side'));
+};
 const wrapToggle = () => h('label', { style: 'display: flex; gap: 6px; align-items: center; min-height: 32px' },
   h('input', { type: 'checkbox', checked: !!S.wrap, onchange: (e) => { S.wrap = e.target.checked; saveLocal(WRAP_KEY, S.wrap ? '1' : '0'); render(); } }), 'Wrap long lines');
 const WIDTHS_KEY = 'review-page:widths';
@@ -4559,6 +4575,7 @@ function render() {
       h('button', { class: 'btn small', onclick: () => location.reload() }, 'Reload')));
     return;
   }
+  S.splitFits = splitFitsNow();
   frame = {};
   HL.length = 0;
   const hash = location.hash.slice(1);
@@ -4628,7 +4645,7 @@ function render() {
   frame = null;
 }
 for (const query of ['(min-width: 600px)', '(min-width: 1024px)']) window.matchMedia(query).addEventListener('change', render);
-window.addEventListener('resize', applyWidths);
+window.addEventListener('resize', () => { applyWidths(); if (S.data && S.full && splitFitsNow() !== S.splitFits) render(); });
 let lastHash = location.hash;
 let fxReturn = null;
 const isFullHash = (hash) => /^#commit-\d+\/file-\d+\/full$/.test(hash);
@@ -4683,6 +4700,8 @@ async function boot() {
   try { S.leftFolded = localStorage.getItem(LEFT_FOLDED_KEY) === '1'; } catch { S.leftFolded = false; }
   try { S.wrap = localStorage.getItem(WRAP_KEY) === '1'; } catch { S.wrap = false; }
   try { S.ftab = localStorage.getItem(FTAB_KEY) === 'related' ? 'related' : 'file'; } catch { S.ftab = 'file'; }
+  try { S.fxTab = localStorage.getItem(FX_TAB_KEY) === 'related' ? 'related' : 'files'; } catch { S.fxTab = 'files'; }
+  try { S.layout = localStorage.getItem(LAYOUT_KEY) === 'unified' ? 'unified' : 'split'; } catch { S.layout = 'split'; }
   try { S.relGraph = localStorage.getItem(RELGRAPH_KEY) === '1'; } catch { S.relGraph = false; }
   try { S.rightFolded = localStorage.getItem(RIGHT_FOLDED_KEY) === '1'; } catch { S.rightFolded = false; }
   try { const w = JSON.parse(localStorage.getItem(WIDTHS_KEY) || '{}'); S.widths = { l: +w.l || undefined, r: +w.r || undefined }; } catch { S.widths = {}; }

@@ -5,9 +5,9 @@ require 'json'
 class PageSplitTest < Minitest::Test
   PAGE = File.read(File.expand_path('../page/index.html', __dir__))
 
-  def run_js(call, with_diff_rows: false)
+  def run_js(call, with_diff_rows: false, names: nil)
     skip 'node is not installed' unless system('command -v node > /dev/null 2>&1')
-    names = with_diff_rows ? %w[diffRows splitRows] : %w[splitRows]
+    names ||= with_diff_rows ? %w[diffRows splitRows] : %w[splitRows]
     source = names.map { |name| PAGE[/^function #{name}\(.*?^}$/m] or flunk "function #{name}( not found at the start of a line" }.join("\n")
     out, err, status = Open3.capture3('node', '-e', "#{source}\nconsole.log(JSON.stringify(#{call}));")
     assert status.success?, err
@@ -71,5 +71,10 @@ class PageSplitTest < Minitest::Test
     expected += [[4, 5], [5, 6], [6, 7], [7, 8], [8, 9]].map { |o, n| [[o, n], [o, n]] }
     expected += [[[9, nil], [nil, 10]], 'skip']
     assert_equal expected, pairs
+  end
+
+  def test_text_columns_counts_tab_stops
+    columns = ['abc', "\tx", "ab\tc", "\t\t", ''].map { |text| run_js("textColumns(#{text.to_json})", names: %w[textColumns]) }
+    assert_equal [3, 9, 9, 16, 0], columns
   end
 end
