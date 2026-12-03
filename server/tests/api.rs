@@ -25,6 +25,7 @@ struct Resp {
     status: u16,
     head: String,
     body: String,
+    bytes: Vec<u8>,
 }
 
 impl Resp {
@@ -101,10 +102,11 @@ fn raw(s: &Srv, method: &str, path: &str, headers: &[(&str, &str)], body: &str) 
     c.write_all(req.as_bytes()).unwrap();
     let mut buf = Vec::new();
     c.read_to_end(&mut buf).unwrap();
-    let text = String::from_utf8_lossy(&buf).to_string();
-    let (head, body) = text.split_once("\r\n\r\n").unwrap();
+    let split = buf.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+    let head = String::from_utf8_lossy(&buf[..split]).to_string();
+    let bytes = buf[split + 4..].to_vec();
     let status = head.split(' ').nth(1).unwrap().parse().unwrap();
-    Resp { status, head: head.to_string(), body: body.to_string() }
+    Resp { status, head, body: String::from_utf8_lossy(&bytes).to_string(), bytes }
 }
 
 fn get(s: &Srv, path: &str) -> Resp {
@@ -1497,4 +1499,84 @@ fn a_socket_handed_over_by_systemd_is_not_inherited_by_the_servers_children() {
     child.wait().ok();
     assert!(served, "the server did not answer on the handed-over socket");
     assert_eq!(leaked, Vec::<String>::new(), "socket fds without close-on-exec");
+}
+
+const SHIKI: &str = "shiki-0123456789abcdef.js";
+
+fn shiki_source() -> String {
+    "export const token = 'repetitive';\n".repeat(200)
+}
+
+fn put_hashed_page(s: &Srv) {
+    let r = send(
+        s,
+        "PUT",
+        &format!("{PAGE}/page"),
+        json!({ "files": { "index.html": "<h1>hi</h1>", SHIKI: shiki_source() } }),
+    );
+    assert_eq!(r.status, 201, "{}", r.body);
+}
+
+fn get_accepting(s: &Srv, path: &str, accept: &str) -> Resp {
+    raw(s, "GET", path, &[("Host", HOST), ("Accept-Encoding", accept)], "")
+}
+
+#[test]
+fn hashed_file_is_cached_forever_while_index_stays_uncached() {
+    let s = start();
+    put_hashed_page(&s);
+    let r = get(&s, &format!("/r/octo/repo/7/{SHIKI}"));
+    assert_eq!(r.status, 200);
+    assert_eq!(r.header("cache-control").as_deref(), Some("public, max-age=31536000, immutable"));
+    assert_eq!(r.header("vary").as_deref(), Some("Accept-Encoding"));
+    let index = get(&s, "/r/octo/repo/7/");
+    assert_eq!(index.header("cache-control").as_deref(), Some("no-store"));
+    assert_eq!(index.header("vary"), None);
+}
+
+#[test]
+fn hashed_file_is_gzipped_when_accepted_and_plain_otherwise() {
+    let s = start();
+    put_hashed_page(&s);
+    let path = format!("/r/octo/repo/7/{SHIKI}");
+    let r = get_accepting(&s, &path, "br, GZIP");
+    assert_eq!(r.status, 200);
+    assert_eq!(r.header("content-encoding").as_deref(), Some("gzip"));
+    assert_eq!(r.header("content-type").as_deref(), Some("text/javascript; charset=utf-8"));
+    assert!(r.bytes.len() < shiki_source().len() / 4);
+    let mut plain = String::new();
+    flate2::read::GzDecoder::new(&r.bytes[..]).read_to_string(&mut plain).unwrap();
+    assert_eq!(plain, shiki_source());
+    for r in [get(&s, &path), get_accepting(&s, &path, "gzip;q=0")] {
+        assert_eq!(r.header("content-encoding"), None);
+        assert_eq!(r.body, shiki_source());
+    }
+}
+
+#[test]
+fn unhashed_file_is_never_gzipped_and_a_dropped_hashed_file_is_gone() {
+    let s = start();
+    let r = send(
+        &s,
+        "PUT",
+        &format!("{PAGE}/page"),
+        json!({ "files": { "index.html": "x", "app.js": shiki_source(), SHIKI: shiki_source() } }),
+    );
+    assert_eq!(r.status, 201, "{}", r.body);
+    let plain = get_accepting(&s, "/r/octo/repo/7/app.js", "gzip");
+    assert_eq!(plain.header("content-encoding"), None);
+    assert_eq!(plain.header("cache-control").as_deref(), Some("no-store"));
+    assert_eq!(plain.body, shiki_source());
+    let r = send(&s, "PUT", &format!("{PAGE}/page"), json!({ "files": { "index.html": "x" }, "replace": true }));
+    assert_eq!(r.status, 200, "{}", r.body);
+    assert_eq!(get_accepting(&s, &format!("/r/octo/repo/7/{SHIKI}"), "gzip").status, 404);
+    assert_eq!(get_accepting(&s, &format!("/r/octo/repo/7/{SHIKI}.gz"), "gzip").status, 404);
+}
+
+#[test]
+fn page_listing_shows_the_hashed_file_without_its_gzip_twin() {
+    let s = start();
+    put_hashed_page(&s);
+    let r = get(&s, &format!("{PAGE}/page"));
+    assert_eq!(r.json()["files"], json!(["index.html", SHIKI]));
 }

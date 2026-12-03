@@ -3,7 +3,8 @@ mod watch;
 
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Map, Value};
-use std::io::{Cursor, Read};
+use flate2::{write::GzEncoder, Compression};
+use std::io::{Cursor, Read, Write};
 use std::net::{SocketAddr, TcpListener};
 use std::process::exit;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -75,11 +76,13 @@ struct Out {
     body: Vec<u8>,
     ctype: String,
     location: Option<String>,
+    immutable: bool,
+    gzip: bool,
 }
 
 impl Out {
     fn json(status: u16, v: Value) -> Out {
-        Out { status, body: v.to_string().into_bytes(), ctype: "application/json".into(), location: None }
+        Out { status, body: v.to_string().into_bytes(), ctype: "application/json".into(), location: None, immutable: false, gzip: false }
     }
 }
 
@@ -371,11 +374,20 @@ fn respond(req: Request, out: Out) {
     let h = |k: &str, v: &str| Header::from_bytes(k.as_bytes(), v.as_bytes()).unwrap();
     let mut r = Response::new(
         tiny_http::StatusCode(out.status),
-        vec![h("Content-Type", &out.ctype), h("Cache-Control", "no-store")],
+        vec![
+            h("Content-Type", &out.ctype),
+            h("Cache-Control", if out.immutable { "public, max-age=31536000, immutable" } else { "no-store" }),
+        ],
         Cursor::new(out.body.clone()),
         Some(out.body.len()),
         None,
     );
+    if out.immutable {
+        r.add_header(h("Vary", "Accept-Encoding"));
+    }
+    if out.gzip {
+        r.add_header(h("Content-Encoding", "gzip"));
+    }
     if let Some(l) = out.location {
         r.add_header(h("Location", &l));
     }
@@ -446,7 +458,7 @@ fn route(req: &Request, conn: &Connection, body: &[u8]) -> Res {
     let method = req.method();
     let not_found = || ApiErr::new(404, "not_found", "not found");
     match (method, segs.as_slice()) {
-        (Method::Get, ["", "healthz"]) => Ok(Out { status: 200, body: b"ok".to_vec(), ctype: "text/plain".into(), location: None }),
+        (Method::Get, ["", "healthz"]) => Ok(Out { status: 200, body: b"ok".to_vec(), ctype: "text/plain".into(), location: None, immutable: false, gzip: false }),
         (Method::Get, ["", ""]) => dashboard(conn, query),
         (Method::Get, ["", "settings"]) => settings_page(conn),
         (Method::Get, ["", "api", "settings"]) => get_settings(conn),
@@ -466,9 +478,9 @@ fn route(req: &Request, conn: &Connection, body: &[u8]) -> Res {
         (Method::Get, ["", "r", owner, repo, n, rest @ ..]) => {
             let key = make_key(owner, repo, n)?;
             match rest {
-                [] => Ok(Out { status: 301, body: Vec::new(), ctype: "text/plain".into(), location: Some(format!("{path}/")) }),
-                [""] => static_file(conn, &key, "index.html"),
-                [file] => static_file(conn, &key, file),
+                [] => Ok(Out { status: 301, body: Vec::new(), ctype: "text/plain".into(), location: Some(format!("{path}/")), immutable: false, gzip: false }),
+                [""] => static_file(conn, &key, "index.html", false),
+                [file] => static_file(conn, &key, file, accepts_gzip(header(req, "Accept-Encoding").as_deref())),
                 _ => Err(not_found()),
             }
         }
@@ -486,7 +498,8 @@ fn page_exists(conn: &Connection, key: &str) -> Result<bool, ApiErr> {
 fn page_files(conn: &Connection, key: &str) -> Result<Vec<String>, ApiErr> {
     let mut st = conn.prepare("SELECT path FROM page_files WHERE key=?1 ORDER BY path")?;
     let rows = st.query_map([key], |r| r.get::<_, String>(0))?;
-    Ok(rows.collect::<Result<_, _>>()?)
+    let paths: Vec<String> = rows.collect::<Result<_, _>>()?;
+    Ok(paths.into_iter().filter(|p| !p.strip_suffix(".gz").is_some_and(hashed)).collect())
 }
 
 fn page_json(conn: &Connection, key: &str) -> Result<Value, ApiErr> {
@@ -544,6 +557,15 @@ fn put_page(conn: &Connection, key: &str, body: &[u8]) -> Res {
                 "INSERT INTO page_files(key, path, content) VALUES(?1, ?2, ?3)",
                 params![key, path, content.as_str().unwrap_or("").as_bytes()],
             )?;
+            if hashed(path) {
+                let mut enc = GzEncoder::new(Vec::new(), Compression::best());
+                enc.write_all(content.as_str().unwrap_or("").as_bytes()).map_err(|_| ApiErr::new(500, "internal", "gzip failed"))?;
+                let twin = enc.finish().map_err(|_| ApiErr::new(500, "internal", "gzip failed"))?;
+                conn.execute(
+                    "INSERT INTO page_files(key, path, content) VALUES(?1, ?2, ?3)",
+                    params![key, format!("{path}.gz"), twin],
+                )?;
+            }
         }
         Ok(!exists)
     })?;
@@ -1324,7 +1346,7 @@ fn dashboard(conn: &Connection, query: &str) -> Res {
     let page = format!(
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>PR Reviews</title><link rel=\"preconnect\" href=\"https://fonts.googleapis.com\"><link href=\"https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap\" rel=\"stylesheet\"><style>{DASH_CSS}</style></head><body><header><h1>Reviews</h1><form role=\"search\" method=\"get\" action=\"/\"><label class=\"sr\" for=\"q\">Search titles, authors and numbers</label><input type=\"search\" id=\"q\" name=\"q\" value=\"{value}\" placeholder=\"Search\">{clear}</form></header><main>{lists}{archived}{commits}<p class=\"foot\"><a href=\"/settings\">Settings</a></p></main></body></html>"
     );
-    Ok(Out { status: 200, body: page.into_bytes(), ctype: "text/html; charset=utf-8".into(), location: None })
+    Ok(Out { status: 200, body: page.into_bytes(), ctype: "text/html; charset=utf-8".into(), location: None, immutable: false, gzip: false })
 }
 
 const SETTINGS_KEYS: [&str; 8] = ["repro_on_request", "repro_attempts", "repro_eager", "watch_on", "dispatch_on", "dispatch_rounds", "dispatch_reviews_per_day", "dispatch_rounds_per_day"];
@@ -1457,10 +1479,31 @@ load();
 fn settings_page(conn: &Connection) -> Res {
     let status = format!("{}{}", backup::status_html(conn), watch::status_html(conn));
     let page = SETTINGS_PAGE.replace("<!--status-->", &status);
-    Ok(Out { status: 200, body: page.into_bytes(), ctype: "text/html; charset=utf-8".into(), location: None })
+    Ok(Out { status: 200, body: page.into_bytes(), ctype: "text/html; charset=utf-8".into(), location: None, immutable: false, gzip: false })
 }
 
-fn static_file(conn: &Connection, key: &str, path: &str) -> Res {
+fn hashed(path: &str) -> bool {
+    let Some((stem, ext)) = path.rsplit_once('.') else { return false };
+    if ext.is_empty() || ext == "gz" {
+        return false;
+    }
+    let Some((name, hex)) = stem.rsplit_once('-') else { return false };
+    !name.is_empty() && hex.len() == 16 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn accepts_gzip(value: Option<&str>) -> bool {
+    value.is_some_and(|v| {
+        v.split(',').any(|item| {
+            let mut parts = item.split(';');
+            parts.next().is_some_and(|t| t.trim().eq_ignore_ascii_case("gzip"))
+                && !parts.any(|p| {
+                    p.trim().to_ascii_lowercase().strip_prefix("q=").and_then(|q| q.trim().parse::<f32>().ok()) == Some(0.0)
+                })
+        })
+    })
+}
+
+fn static_file(conn: &Connection, key: &str, path: &str, gzip_ok: bool) -> Res {
     let not_found = || ApiErr::new(404, "not_found", "file not found");
     if !file_ok(path) {
         return Err(not_found());
@@ -1481,14 +1524,48 @@ fn static_file(conn: &Connection, key: &str, path: &str) -> Res {
         Some("png") => "image/png",
         _ => "application/octet-stream",
     };
-    content
-        .map(|body| Out { status: 200, body, ctype: ctype.into(), location: None })
-        .ok_or_else(not_found)
+    let immutable = hashed(path);
+    let mut out = content
+        .map(|body| Out { status: 200, body, ctype: ctype.into(), location: None, immutable, gzip: false })
+        .ok_or_else(not_found)?;
+    if immutable && gzip_ok {
+        let twin: Option<Vec<u8>> = conn
+            .query_row(
+                "SELECT content FROM page_files WHERE key=?1 AND path=?2",
+                params![key, format!("{path}.gz")],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(body) = twin {
+            out.body = body;
+            out.gzip = true;
+        }
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hashed_names_carry_sixteen_lowercase_hex_before_a_real_extension() {
+        assert!(hashed("shiki-0123456789abcdef.js"));
+        assert!(!hashed("shiki-0123456789abcde.js"));
+        assert!(!hashed("shiki-0123456789abcdef0.js"));
+        assert!(!hashed("shiki-0123456789ABCDEF.js"));
+        assert!(!hashed("shiki-0123456789abcdef"));
+        assert!(!hashed("shiki-0123456789abcdef.js.gz"));
+        assert!(!hashed("-0123456789abcdef.js"));
+    }
+
+    #[test]
+    fn gzip_is_accepted_by_token_unless_its_quality_is_zero() {
+        assert!(accepts_gzip(Some("br, GZip;q=0.5")));
+        assert!(!accepts_gzip(Some("gzip;q=0")));
+        assert!(!accepts_gzip(Some("deflate")));
+        assert!(!accepts_gzip(None));
+    }
 
     #[test]
     fn a_page_is_archived_when_its_pull_request_closed_or_the_viewer_is_no_longer_asked() {
