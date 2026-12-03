@@ -548,6 +548,9 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .ln button:hover, .code-scroll tr:hover .ln button { color: var(--accent-ink); background: var(--accent-soft); border-radius: 4px; }
 .mk { width: 18px; text-align: center; color: var(--muted); user-select: none; }
 .src { padding-right: 16px; }
+td.src span { color: var(--hl, inherit); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) td.src span { color: var(--hd, inherit); } }
+:root[data-theme="dark"] td.src span { color: var(--hd, inherit); }
 .wrap-lines .code-card .code-scroll td.src { white-space: pre-wrap; word-break: break-all; }
 tr.add { background: var(--ok-soft); } tr.add .mk { color: var(--ok); }
 tr.rem { background: var(--del-soft); } tr.rem .mk { color: var(--del); }
@@ -697,6 +700,8 @@ const S = {
   pushes: {}, pcommit: {}, hideMain: true, tab: null, askOpen: {}, askList: {}, askDraft: {},
 };
 const app = document.getElementById('app');
+const HL = [], HL_TOKENS = new Map();
+let hlObserver = null, hlRequested = false;
 
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -1304,6 +1309,7 @@ function newFindingFromSelection(note, label = 'suggestion') {
 
 function codeTable(ctx, rows) {
   ctx.removed = new Map(rows.filter((r) => r.type === '-').map((r) => [r.old, r.text]));
+  const mark = (r) => (r.type === '-' ? hlMark(ctx, 'o', r.old) : hlMark(ctx, 'n', r.n));
   const table = h('table');
   const body = h('tbody');
   for (const r of rows) {
@@ -1324,11 +1330,56 @@ function codeTable(ctx, rows) {
       h('td', { class: 'ln' }, gone ? h('button', { id: `lo-${ctx.key}-${r.old}`, 'aria-label': `Select removed line ${r.old}`, title: 'Select to ask or comment on the removed line; shift-click for a range', onclick: (e) => selectLine(ctx, r.old, e.shiftKey, 'LEFT') }, r.old) : ''),
       h('td', { class: 'ln' }, n && ctx.still ? h('span', { id: `ln-${ctx.key}-${n}`, tabindex: '-1', style: 'display: block; padding: 0 10px 0 12px; min-width: 32px' }, n) : n ? h('button', { id: `ln-${ctx.key}-${n}`, 'aria-label': `Select line ${n}`, title: 'Select to ask or comment; shift-click for a range', onclick: (e) => selectLine(ctx, n, e.shiftKey) }, n) : ''),
       h('td', { class: 'mk' }, r.type === '+' ? '+' : r.type === '-' ? '−' : ''),
-      h('td', { class: 'src' }, r.text)));
+      h('td', { class: 'src', 'data-hl': mark(r) }, r.text)));
     if (selected && num === S.sel.end) body.append(h('tr', {}, h('td', { colspan: '4', style: 'white-space: normal' }, selectionBar(ctx))));
   }
   table.append(body);
   return h('div', { class: 'code-scroll' }, table);
+}
+function hlMark(ctx, side, line) {
+  const lang = langOf(ctx.path);
+  if (!lang || ctx.text == null || !line || (side === 'o' && !ctx.patch)) return null;
+  if (ctx.hl == null) ctx.hl = HL.push({ commit: ctx.commit ?? ctx.key, path: ctx.path, lang, text: ctx.text, patch: ctx.patch ?? null }) - 1;
+  return `${ctx.hl}:${side}:${line}`;
+}
+function hlTokens(entry, side) {
+  const key = `${entry.commit}\n${entry.path}\n${side}`;
+  if (!HL_TOKENS.has(key)) {
+    const text = side === 'new' ? entry.text : oldText(entry.patch, entry.text);
+    HL_TOKENS.set(key, text == null ? null : S.hl.tokens(text, entry.lang));
+  }
+  return HL_TOKENS.get(key);
+}
+function hlColour(cell) {
+  const [id, side, line] = cell.dataset.hl.split(':');
+  const entry = HL[+id];
+  const tokens = entry && hlTokens(entry, side === 'o' ? 'old' : 'new');
+  const runs = tokens && colourCell(tokens[+line - 1], cell.textContent);
+  if (!runs) return;
+  cell.replaceChildren(...runs.map(([content, light, dark]) => h('span', { style: [light && `--hl:${light}`, dark && `--hd:${dark}`].filter(Boolean).join(';') || null }, content)));
+  cell.classList.add('hl');
+}
+function hlWatch() {
+  hlObserver?.disconnect();
+  hlObserver = null;
+  const cells = [...document.querySelectorAll('td.src[data-hl]:not(.hl)')];
+  if (!cells.length) return;
+  if (!S.hl) {
+    const src = document.querySelector('meta[name="review-highlighter"]')?.content;
+    if (src && !hlRequested) {
+      hlRequested = true;
+      document.head.append(h('script', { src, onload: () => { S.hl = window.ReviewShiki || null; if (S.hl) hlWatch(); } }));
+    }
+    return;
+  }
+  hlObserver = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (!e.isIntersecting || !e.target.isConnected) continue;
+      hlColour(e.target);
+      hlObserver.unobserve(e.target);
+    }
+  }, { rootMargin: '100% 0px' });
+  for (const cell of cells) hlObserver.observe(cell);
 }
 function fileAt(sha, path) {
   return commitOf(sha)?.files.find((x) => x.path === path) || (sha === S.data?.head.sha ? S.data.head.files.find((x) => x.path === path) : null);
@@ -1360,7 +1411,7 @@ function fileDiff({ key, commit, path, items, thisId, hot, only, threads }) {
   const pick = (v) => h('button', { type: 'button', id: `dv-${key}-${v}`, 'aria-pressed': String((v === 'whole') === whole), onclick: () => { S.diffView[key] = v; render(); } }, v === 'whole' ? 'Whole file' : 'Changes');
   const head = only ? null : patch && text != null ? h('div', { class: 'tabs', role: 'group', 'aria-label': 'Diff view' }, pick('changes'), pick('whole'))
     : !patch ? h('span', { class: 'muted', style: 'font-size: 12px' }, 'GitHub sent no diff for this file') : null;
-  const ctx = { key, path, commit, text, openSkip: text == null ? null : (from) => { S.diffOpen[key] = [...(S.diffOpen[key] || []), from]; render(); document.getElementById(`ln-${key}-${from}`)?.focus(); } };
+  const ctx = { key, path, commit, text, patch, openSkip: text == null ? null : (from) => { S.diffOpen[key] = [...(S.diffOpen[key] || []), from]; render(); document.getElementById(`ln-${key}-${from}`)?.focus(); } };
   return { head, body: codeTable(ctx, out) };
 }
 function diffCard(x, c) {
@@ -1455,6 +1506,47 @@ function rangeDiffRows(patch, text, marked, open, whole) {
     else out.push({ skip: { from: ends[0].from, to: ends[1].to } });
   }
   return out;
+}
+const LANG_BY_EXT = { rb: 'ruby', rake: 'ruby', gemspec: 'ruby', erb: 'erb', js: 'javascript', mjs: 'javascript', cjs: 'javascript', yml: 'yaml', yaml: 'yaml', scss: 'scss', css: 'css', json: 'json', html: 'html', htm: 'html', md: 'markdown', sh: 'shellscript', bash: 'shellscript', sql: 'sql' };
+function langOf(path) {
+  const name = String(path || '').split('/').pop();
+  if (name === 'Gemfile' || name === 'Rakefile') return 'ruby';
+  const dot = name.lastIndexOf('.');
+  return dot < 0 ? null : LANG_BY_EXT[name.slice(dot + 1).toLowerCase()] ?? null;
+}
+function oldText(patch, text) {
+  const hunks = [];
+  for (const row of String(patch || '').split('\n')) {
+    const m = row.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/);
+    if (m) { hunks.push({ at: +m[1], count: m[2] == null ? 1 : +m[2], rows: [] }); continue; }
+    if (hunks.length && row && !row.startsWith('\\')) hunks.at(-1).rows.push(row);
+  }
+  const out = [];
+  if (text == null) {
+    if (!hunks.length || hunks.some((hunk) => hunk.count !== 0)) return null;
+    for (const hunk of hunks) for (const row of hunk.rows) if (row.startsWith('-')) out.push(row.slice(1));
+    return out.join('\n');
+  }
+  const lines = String(text).split('\n');
+  if (lines.at(-1) === '') lines.pop();
+  let pos = 0;
+  for (const hunk of hunks) {
+    const from = hunk.count === 0 ? hunk.at : hunk.at - 1;
+    if (from < pos || from > lines.length) return null;
+    out.push(...lines.slice(pos, from));
+    pos = from;
+    for (const row of hunk.rows) {
+      if (row.startsWith('-')) { out.push(row.slice(1)); continue; }
+      if (pos >= lines.length || lines[pos] !== row.slice(1)) return null;
+      if (!row.startsWith('+')) out.push(lines[pos]);
+      pos++;
+    }
+  }
+  out.push(...lines.slice(pos));
+  return out.join('\n');
+}
+function colourCell(runs, text) {
+  return Array.isArray(runs) && runs.map((run) => run[0]).join('') === text ? runs : null;
 }
 function rowsAround(rows, from, to, reach, side) {
   const numOf = (r) => side === 'LEFT' ? (r.type === '-' ? r.old : undefined) : r.n;
@@ -2468,6 +2560,7 @@ function codeView(href, f) {
   const whole = S.codeWhole || ref.start == null;
   const spot = ref.start == null ? ref.path : `${ref.path} : ${ref.start}${ref.end !== ref.start ? `–${ref.end}` : ''}`;
   const sym = symbolAt(text, ref.start);
+  const hlCtx = { key: `code-${ref.sha ?? ref.blob}`, path: ref.path, commit: ref.sha ?? null, text };
   const where = refWhere(ref.sha, pr().head_sha, (S.data.commits || []).map((c) => c.sha));
   const size = (on, label) => h('button', { type: 'button', 'aria-pressed': String(whole === on), onclick: () => { S.codeWhole = on; render(); } }, label);
   const ask = () => { S.prefill = { ...S.prefill, [f.id]: linesAsk(ref) }; S.askOpen[f.id] = 'new'; showAsk(f); };
@@ -2482,7 +2575,7 @@ function codeView(href, f) {
     h('div', { class: 'code-scroll', tabindex: '0', role: 'region', 'aria-label': spot }, h('table', {}, h('tbody', {},
       codeWindow(text, ref.start, ref.end, whole ? Infinity : 12).map((r) => h('tr', { class: r.mark ? 'focus' : '' },
         h('td', { class: 'ln' }, h('span', { style: 'padding: 0 10px 0 12px' }, r.n)),
-        h('td', { class: 'src' }, r.text)))))),
+        h('td', { class: 'src', 'data-hl': hlMark(hlCtx, 'n', r.n) }, r.text)))))),
     f && S.canEdit ? h('div', { class: 'code-foot' }, h('button', { class: 'btn ask small', type: 'button', onclick: ask }, svgIcon('ask', 14), 'Ask about these lines')) : null);
 }
 function sidePanel(code, ask, repro, mode, f) {
@@ -4142,7 +4235,7 @@ function interdiffView(from, to, scope) {
     const key = `rg-${side}-${short(to)}-${k}`;
     const text = f.blob ? S.data.blobs[f.blob] ?? null : null;
     const rows = rangeDiffRows(f.patch, text, marked, new Set(S.diffOpen[key] || []), S.diffView[`rg-${short(to)}-${k}`] === 'whole');
-    const ctx = { key, path: file.path, commit: sha, text, openSkip: text == null ? null : (at) => { S.diffOpen[key] = [...(S.diffOpen[key] || []), at]; render(); document.getElementById(`ln-${key}-${at}`)?.focus(); } };
+    const ctx = { key, path: file.path, commit: sha, text, patch: f.patch, openSkip: text == null ? null : (at) => { S.diffOpen[key] = [...(S.diffOpen[key] || []), at]; render(); document.getElementById(`ln-${key}-${at}`)?.focus(); } };
     return [h('p', { class: 'rg-part' }, side === 'new' ? 'New version' : 'Only in the old version'), codeTable(ctx, rows)];
   };
   const cards = d.files.map((file, k) => {
@@ -4400,6 +4493,7 @@ function render() {
     return;
   }
   frame = {};
+  HL.length = 0;
   const hash = location.hash.slice(1);
   const [whole, rangeText] = hash.split('~');
   const out = splitOutside(whole);
@@ -4463,6 +4557,7 @@ function render() {
   window.scrollTo(0, scroll);
   centerThisCard();
   if (S.focusLine) { const id = S.focusLine; S.focusLine = null; focusLineNow(id); }
+  hlWatch();
   frame = null;
 }
 for (const query of ['(min-width: 600px)', '(min-width: 1024px)']) window.matchMedia(query).addEventListener('change', render);
