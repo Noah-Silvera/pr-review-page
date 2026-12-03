@@ -79,6 +79,23 @@ class FindingsReanchorTest < Minitest::Test
     assert_equal 1, @site.writes.size
   end
 
+  def test_the_highlighter_file_the_stored_page_names_is_sent_again
+    meta = '<meta name="review-highlighter" content="shiki-0123456789abcdef.js">'
+    @site.put_page(KEY, { 'index.html' => "<html>#{meta}</html>", 'review-data.json' => JSON.generate(review_data), 'shiki-0123456789abcdef.js' => 'bundle' }, replace: true)
+    seed('f1')
+    reanchor
+
+    assert_equal 'bundle', @site.file(KEY, 'shiki-0123456789abcdef.js')
+    assert_includes @site.file(KEY, 'index.html'), meta
+  end
+
+  def test_a_stored_page_without_the_highlighter_meta_is_still_pruned
+    seed('f1')
+    reanchor
+
+    assert_equal %w[index.html review-data.json], @site.pages[KEY].keys.sort
+  end
+
   def test_a_line_no_pr_commit_added_falls_back_to_the_newest_touching_commit
     data = review_data('blobs' => { 'head-a' => "one\ntwo\ntarget\nfour\nbase_tail\n", 'old-a' => '' })
     data['commits'] = [data['commits'][0].merge('files' => [{ 'path' => 'a.rb', 'blob' => 'head-a', 'patch' => "@@ -1,1 +1,2 @@\n one\n+two", 'status' => 'modified' }])]

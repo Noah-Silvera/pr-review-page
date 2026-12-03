@@ -1,6 +1,7 @@
 require 'minitest/autorun'
 require 'tmpdir'
 require 'json'
+require 'digest'
 require_relative '../commands'
 require_relative 'fake_github'
 require_relative 'fake_site'
@@ -437,7 +438,7 @@ class CommandsTest < Minitest::Test
       capture_io { Commands.publish_page(site, KEY) }
     end
 
-    assert_equal %w[index.html rel-fedcba9876543210.txt review-data.json], site.pages[KEY].keys.sort
+    assert_equal ['index.html', 'rel-fedcba9876543210.txt', 'review-data.json', shiki_name], site.pages[KEY].keys.sort
     assert_equal 'class Y; end', site.pages[KEY]['rel-fedcba9876543210.txt']
     assert_equal({ 'src/y.rb' => 'rel-fedcba9876543210.txt' }, JSON.parse(site.pages[KEY]['review-data.json']).dig('relations_source', 'outside'))
   end
@@ -738,6 +739,48 @@ class CommandsTest < Minitest::Test
     refute_includes page, '<!-- vendor -->'
     refute_match %r{<script src=}, page
     vendored.each { assert_operator page.index(File.read(it)), :<, page.index("const S = {\n  data: null") }
+  end
+
+  def shiki_name = "shiki-#{Digest::SHA256.hexdigest(File.read(File.join(Commands::PAGE_DIR, 'lazy', 'shiki.js')))[0, 16]}.js"
+
+  def test_built_page_names_the_highlighter_without_inlining_it
+    page = Commands.render_page('pr' => { 'number' => 7 })
+
+    assert_includes page, %(<meta name="review-highlighter" content="#{shiki_name}">)
+    refute_includes page, '<!-- highlighter -->'
+    refute_includes page, File.read(File.join(Commands::PAGE_DIR, 'lazy', 'shiki.js'))
+  end
+
+  def test_publish_sends_only_the_highlighter_file_the_built_page_names
+    site = FakeSite.new
+    Dir.mktmpdir do |dir|
+      build_dir(dir)
+      File.write(File.join(dir, 'build', 'index.html'), '<head><meta name="review-highlighter" content="shiki-0123456789abcdef.js"></head>')
+      File.write(File.join(dir, 'build', 'shiki-0123456789abcdef.js'), 'bundle')
+      File.write(File.join(dir, 'build', 'shiki-fedcba9876543210.js'), 'stale')
+      capture_io { Commands.publish(site, dir, github:) }
+
+      assert_equal 'bundle', site.pages[KEY]['shiki-0123456789abcdef.js']
+      refute site.pages[KEY].key?('shiki-fedcba9876543210.js')
+    end
+  end
+
+  def test_publish_works_from_a_build_without_a_highlighter_file
+    site = FakeSite.new
+    Dir.mktmpdir do |dir|
+      build_dir(dir)
+      capture_io { Commands.publish(site, dir, github:) }
+
+      assert_equal %w[index.html review-data.json], site.pages[KEY].keys.sort
+    end
+  end
+
+  def test_page_only_sends_the_highlighter_file
+    site = seeded_site
+    site.put_page(KEY, { 'index.html' => '<html>old</html>', 'review-data.json' => JSON.generate(META) }, replace: true)
+    capture_io { Commands.publish_page(site, KEY) }
+
+    assert_equal File.read(File.join(Commands::PAGE_DIR, 'lazy', 'shiki.js')), site.pages[KEY][shiki_name]
   end
 
   def with_state_home

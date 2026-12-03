@@ -191,6 +191,7 @@ begin
     data = result['review_data']
     File.write(File.join(out, 'review-data.json'), JSON.generate(data))
     File.write(File.join(out, 'index.html'), GenerateReviewArtifact::Commands.render_page(data))
+    GenerateReviewArtifact::Commands.highlighter.each { |name, content| File.write(File.join(out, name), content) }
     count = GenerateReviewArtifact::Commands.write_docs(out, result['docs'])
     puts "built ##{data['pr']['number']} at #{data['head']['sha'][0, 10]}: #{data['commits'].size} commits, " \
          "#{data['head']['files'].size} files, #{data['blobs'].size} texts, #{count} db docs"

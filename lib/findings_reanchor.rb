@@ -61,9 +61,15 @@ module GenerateReviewArtifact
 
       unless dry_run
         index = site.file(key, 'index.html') || raise(Refused, "no index.html on #{key}; publish the page again")
-        site.put_page(key, { 'index.html' => index, 'review-data.json' => JSON.generate(pruned) }, replace: true)
+        site.put_page(key, { 'index.html' => index, 'review-data.json' => JSON.generate(pruned) }.merge(stored_highlighter(site, key, index)), replace: true)
       end
       puts "#{'dry run: ' if dry_run}dropped #{dropped} rewritten commit#{'s' unless dropped == 1} nothing on the page refers to"
+    end
+
+    def stored_highlighter(site, key, index)
+      name = Commands.highlighter_name(index)
+      content = name && site.file(key, name)
+      content ? { name => content } : {}
     end
 
     def plan(doc, data, link, github)
