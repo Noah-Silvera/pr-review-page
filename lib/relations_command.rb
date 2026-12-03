@@ -61,7 +61,7 @@ module GenerateReviewArtifact
         return 0
       end
 
-      result = feed(settings, checkout['dir'])
+      result = feed(settings, checkout['dir'], changed)
       if result.is_a?(String)
         write(path, { 'version' => 4, 'source' => 'failed', 'reason' => result }.merge(identity, 'built_at' => Time.now.utc.iso8601))
         warn result
@@ -166,11 +166,13 @@ module GenerateReviewArtifact
       end
     end
 
-    def feed(settings, dir)
+    def feed(settings, dir, changed)
       Dir.mktmpdir('relations') do |tmp|
         out = File.join(tmp, 'out.json')
         err = File.join(tmp, 'err.txt')
-        result = execute([*settings['cmd'], dir, '--out', out], env, err, settings['timeout'])
+        list = File.join(tmp, 'changed.txt')
+        File.write(list, changed.map { "#{it}\n" }.join)
+        result = execute([*settings['cmd'], dir, '--changed', list, '--out', out], env, err, settings['timeout'])
         return result.error if result.error
         return "timed out after #{settings['timeout']} s" if result.timed_out
         return failure_reason(err, result.exit) unless result.exit.zero?

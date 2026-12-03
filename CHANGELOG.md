@@ -3,6 +3,12 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.64.0
+
+- Action needed: update the framework-marketplace plugin to 0.10.0 or later as well. The review page now passes the pull request's changed files to the relations feed, and an older feed refuses the new option.
+- The Related tab shows Ruby LSP's answers as verified rows. Before, they showed as possible guesses.
+- Relations now cover method calls and constants in the pull request's files, answered by Ruby LSP. A call it cannot pin to one method on a known receiver shows as possible; a call with more than five candidates shows nothing.
+
 ## 0.63.0
 
 - The Related tab says, for each section, how many rows came from Ruby LSP and how many from our rules, for example "12 from Ruby LSP · 30 from our rules"; nothing is shown when no row has a source.

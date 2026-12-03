@@ -53,7 +53,8 @@ class RelationsCommandTest < Minitest::Test
         exit 0
       end
       File.write(#{@runs.inspect}, 'x', mode: 'a')
-      File.write(#{@env_file.inspect}, JSON.generate('env' => ENV.to_h, 'argv' => ARGV))
+      list = ARGV.index('--changed') && File.read(ARGV[ARGV.index('--changed') + 1])
+      File.write(#{@env_file.inspect}, JSON.generate('env' => ENV.to_h, 'argv' => ARGV, 'changed' => list))
       sleep spec['sleep'] if spec['sleep']
       Array(spec['stderr']).each { warn it }
       exit spec['exit'] if spec['exit']
@@ -186,20 +187,22 @@ class RelationsCommandTest < Minitest::Test
     assert_equal [], Dir.glob("#{@state.dir}/relations.json.*")
   end
 
-  def test_the_feed_is_run_with_the_checkout_and_an_out_file
+  def test_the_feed_is_run_with_the_checkout_the_changed_files_and_an_out_file
     configure
     relate
 
     argv = recorded['argv']
-    assert_equal [@dir, '--out'], argv.first(2)
-    assert_equal 3, argv.size
+    assert_equal [@dir, '--changed'], argv.first(2)
+    assert_equal '--out', argv[3]
+    assert_equal 5, argv.size
+    assert_equal "app/a.rb\n", recorded['changed']
   end
 
   def test_the_cmd_may_carry_its_own_arguments
     configure(cmd: [*@cmd, '--rules', 'x.yml'])
     relate
 
-    assert_equal ['--rules', 'x.yml', @dir, '--out'], recorded['argv'].first(4)
+    assert_equal ['--rules', 'x.yml', @dir, '--changed'], recorded['argv'].first(4)
   end
 
   def test_a_second_run_is_a_cache_hit
