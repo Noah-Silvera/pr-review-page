@@ -109,6 +109,9 @@ a { color: var(--accent); } a:hover { color: var(--accent-ink); }
 .fx-side { flex: none; width: 360px; display: flex; flex-direction: column; box-sizing: border-box; border-left: 1px solid var(--line); background: var(--surface); }
 .fx-side .ov-find { width: calc(100% - 24px); margin: 12px; }
 .shell.fx .rpanel .code-scroll .thread, .shell.fx .rpanel .code-scroll .selbar { max-width: none; }
+.shell.fx .code-card { overflow: clip; }
+.shell.fx .code-head { position: sticky; top: 0; z-index: 3; }
+.shell.fx .code-head .fx-steps { display: flex; gap: 2px; }
 .rpanel.inl { position: static; width: auto; height: auto; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; scroll-margin-top: calc(var(--top) + 56px); }
 .rpanel.inl .rpbody { overflow: visible; }
 .rpanel.inl .code-scroll .thread, .rpanel.inl .code-scroll .selbar { max-width: min(900px, calc(100vw - 96px)); }
@@ -3218,13 +3221,16 @@ function commitView(i, sha, range, file = null, outside = null) {
               S.canEdit && !dock ? h('label', { style: 'display: flex; gap: 6px; align-items: center; min-height: 32px' },
                 h('input', { type: 'checkbox', checked: viewed, onchange: () => toggleViewed(open, c.sha) }), 'Viewed') : null,
               changedHere.has(open.path) ? changedTag(dock) : null,
-              wrapToggle())),
+              wrapToggle()),
+            fx && d.body.classList?.contains('code-scroll') ? h('div', { class: 'fx-steps' },
+              h('button', { class: 'icbtn', type: 'button', id: 'fx-prev-change', title: 'Previous change', 'aria-label': 'Previous change', onclick: () => stepChange(-1) }, svgIcon('up', 16)),
+              h('button', { class: 'icbtn', type: 'button', id: 'fx-next-change', title: 'Next change', 'aria-label': 'Next change', onclick: () => stepChange(1) }, svgIcon('down', 16))) : null),
           (outdated.get(open.path) || []).map(outdatedCard),
           d.body),
         S.canEdit ? h('p', { class: 'muted cp-note' }, 'Click a line number to comment on it or ask Claude; shift-click another to cover a range.') : null,
         next && !fx ? h('button', { class: 'btn cp-next', type: 'button', id: 'c-next', onclick: () => pickFile(c, next.path) }, `Next file: ${next.path.split('/').pop()}`) : null]);
     return h(dock ? 'div' : 'section', { class: `rpanel${dock ? '' : ' inl'}${fx ? ' fxp' : ''}`, id: 'c-panel' },
-      fx ? [h('div', { class: 'fx-main' }, ptabs, rpbody), fxSide()] : [ptabs, rpbody]);
+      fx ? [h('div', { class: 'fx-main' }, rpbody), fxSide()] : [ptabs, rpbody]);
   };
   const n = S.data.commits.length;
   const label = sha ? `Rewritten commit ${short(c.sha)}` : `Commit ${i} of ${n}`;
@@ -3543,6 +3549,20 @@ function relCount(path) {
   const rows = relatedRows(S.data.relations, path, S.data.commits).filter((r) => r.inPr);
   const sure = rows.filter((r) => r.sure).length, maybe = rows.length - sure;
   return [h('span', { class: 'rel-n' }, String(sure)), maybe ? h('span', { class: 'rel-pill', title: `${maybe} possible, not verified`, 'aria-label': `${maybe} possible, not verified` }, `+${maybe}`) : null];
+}
+function stepChange(dir) {
+  const body = document.querySelector('#c-panel .rpbody'), bar = body?.querySelector('.code-head'), tbody = body?.querySelector('.code-card > .code-scroll tbody');
+  if (!bar || !tbody) return;
+  const edge = bar.getBoundingClientRect().bottom, tol = 4, starts = [];
+  let inRun = false;
+  for (const tr of tbody.rows) {
+    if (tr.classList.contains('add') || tr.classList.contains('rem')) { if (!inRun) starts.push(tr); inRun = true; }
+    else if (!(inRun && (tr.classList.contains('note') || (!tr.className && tr.querySelector('.selbar'))))) inRun = false;
+  }
+  const tops = starts.map((tr) => tr.getBoundingClientRect().top);
+  const at = dir > 0 ? tops.findIndex((t) => t > edge + tol) : tops.findLastIndex((t) => t < edge - tol);
+  if (at < 0) return;
+  body.scrollBy({ top: tops[at] - edge, behavior: 'instant' });
 }
 function fxTabs(path, files, related) {
   const tab = related && S.fxTab === 'related' ? 'related' : 'files';
