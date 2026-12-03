@@ -3,6 +3,11 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.67.0
+
+- Code is coloured in diffs and file views, with the GitHub light and dark themes, for Ruby, ERB, HTML, JavaScript, JSON, YAML, CSS, SCSS, Markdown, shell and SQL. Rows are drawn plain first and take their colours right after the first draw, starting with the lines on screen. A file whose text the page does not have stays plain.
+- Action needed: update the review server to 0.4.0 or later. From 0.4.0 on it gzips the highlighter and tells the browser to keep it, so a repeat visit loads nothing. An older server sends it uncompressed on every visit.
+
 ## 0.66.0
 
 - A commit's file can open across the whole page: the expand icon beside the side panel's fold button, or `f`, opens the Files view, with the diff at full width and a sidebar holding the commit's files (with their Viewed eyes) and the Related tab. Picking a file in the sidebar switches to it in place. The back arrow, `Esc` or the browser's Back returns to the commit page where you left it. Below 1024 px wide the link opens the usual file page.

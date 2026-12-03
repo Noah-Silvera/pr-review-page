@@ -709,6 +709,26 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_code_is_coloured_in_light_and_dark_keeps_selection_working_and_stays_plain_without_the_highlighter
+    result = run_scenario('colours')
+
+    ['+', '-', ''].each do |kind|
+      row = result['light'].find { it['kind'] == kind && it['coloured'] && it['spans'] > 1 }
+      refute_nil row, "no coloured #{kind.inspect} row in the light scheme"
+      index = row['colours'].index { it != row['base'] }
+      refute_nil index, "no span of the #{kind.inspect} row differs from the cell colour"
+      dark = result['dark'].find { it['text'] == row['text'] && it['kind'] == kind }
+      refute_equal row['colours'][index], dark['colours'][index], "the #{kind.inspect} row has the same span colour in the dark scheme"
+    end
+    first = result['light'].first
+    assert_equal first['text'], result['comment']['data']['line_text']
+    assert_equal 1, result['comment']['data']['line']
+    assert_empty result['lightErrors'] + result['darkErrors']
+    assert_equal result['light'].map { it['text'] }, result['plain'].map { it['text'] }
+    assert result['plain'].none? { it['coloured'] || it['spans'].positive? }, 'rows were coloured without the highlighter'
+    assert_empty result['plainErrors']
+  end
+
   def test_a_stale_page_lists_comments_from_others_and_flags_unposted_work
     result = run_scenario('toCheck')
 
