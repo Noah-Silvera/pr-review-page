@@ -101,9 +101,13 @@ a { color: var(--accent); } a:hover { color: var(--accent-ink); }
 .rpanel .card { border: 0; border-radius: 0; }
 .rpanel .code-card { border-bottom: 1px solid var(--line); }
 .rpanel .code-scroll .thread, .rpanel .code-scroll .selbar { max-width: calc(var(--rw) - 64px); }
-.shell.fx #side, .shell.fx .main, .shell.fx > .body > .lslim, .shell.fx > .body > .grip,.shell.fx .rslim, .shell.fx .pfold { display: none; }
+.shell.fx #side, .shell.fx .main, .shell.fx > .body > .lslim, .shell.fx > .body > .grip, .shell.fx .rslim, .shell.fx .pfold { display: none; }
 .shell.fx .rslot { flex: 1; min-width: 0; }
 .shell.fx .rpanel:not(.inl) { width: auto; }
+.rpanel.fxp { flex-direction: row; }
+.fx-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.fx-side { flex: none; width: 360px; display: flex; flex-direction: column; box-sizing: border-box; border-left: 1px solid var(--line); background: var(--surface); }
+.fx-side .ov-find { width: calc(100% - 24px); margin: 12px; }
 .shell.fx .rpanel .code-scroll .thread, .shell.fx .rpanel .code-scroll .selbar { max-width: none; }
 .rpanel.inl { position: static; width: auto; height: auto; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; scroll-margin-top: calc(var(--top) + 56px); }
 .rpanel.inl .rpbody { overflow: visible; }
@@ -684,7 +688,7 @@ const S = {
   data: null, meta: null, findings: {}, gh: {}, snapshot: null, submit: null,
   db: null, user: null, canEdit: false, threads: {}, rounds: {}, assess: {}, ghReply: {},
   sel: null, navOpen: false, leftFolded: false, rightFolded: false, rtab: 'diff', msgOpen: true, ruledOpen: false, detailsOpen: false, warnOpen: {},
-  diffOpen: {}, diffView: {}, ftab: 'file', relAll: false, relGraph: false, relWhy: {}, relJsWhy: false, relGemsWhy: false, relBack: null, outsideText: {}, focusLine: null, composing: null, composeOpening: '', composeTyped: false, composeView: 'edit', replyView: {}, composeShut: null, composeFor: null, cfile: {}, fileQuery: {}, widths: {}, flash: '', errors: [],
+  diffOpen: {}, diffView: {}, ftab: 'file', fxTab: 'files', relAll: false, relGraph: false, relWhy: {}, relJsWhy: false, relGemsWhy: false, relBack: null, outsideText: {}, focusLine: null, composing: null, composeOpening: '', composeTyped: false, composeView: 'edit', replyView: {}, composeShut: null, composeFor: null, cfile: {}, fileQuery: {}, widths: {}, flash: '', errors: [],
   repro: {}, place: {}, reproOpen: false, handledOpen: null, walk: {}, walkOpen: {}, check: {}, rowOpen: {}, prefill: {},
   pushes: {}, pcommit: {}, hideMain: true, tab: null, askOpen: {}, askList: {}, askDraft: {},
 };
@@ -3195,17 +3199,17 @@ function commitView(i, sha, range, file = null, outside = null) {
     const ord = listOrder(c), next = c.files[ord[ord.indexOf(c.files.indexOf(open)) + 1]];
     const dock = mode === 'dock';
     const tabs = relOn(sha);
+    const rt = tabs && !fx;
     const tab = S.ftab === 'related' ? 'related' : 'file';
     const head = h('h2', { class: 'cp-h', id: 'c-panel-h', tabindex: '-1' }, svgIcon(generated(open.path) ? 'box' : 'file', 14), pathView(open.path), h('span', { class: 'pill' }, open.status));
-    return h(dock ? 'div' : 'section', { class: `rpanel${dock ? '' : ' inl'}`, id: 'c-panel' },
-      h('div', { class: 'ptabs' },
-        tabs ? relTabs(open.path) : head,
+    const ptabs = h('div', { class: 'ptabs' },
+        rt ? relTabs(open.path) : head,
         dock && !S.full && fullHref(c.sha, open.path) ? h('a', { class: 'icbtn pfull', href: fullHref(c.sha, open.path), title: 'Open the Files view (f)', 'aria-label': 'Open the Files view' }, svgIcon('expand', 16)) : null,
-        dock ? h('button', { class: 'icbtn pfold', type: 'button', title: 'Fold the panel', 'aria-label': 'Fold the side panel', onclick: () => foldRight(true) }, svgIcon('next', 16)) : null),
-      h('div', { class: 'rpbody', ...(tabs ? { role: 'tabpanel', id: 'ftab-panel', 'aria-labelledby': `ftab-${tab}` } : { role: 'region', 'aria-labelledby': 'c-panel-h' }), tabindex: '0', 'data-keep-scroll': tabs ? `${key}-${tab}` : key },
-        tabs && tab === 'file' ? relBackChip(c, i, open.path) : null,
-        tabs ? h('div', { class: 'cp-name' }, head) : null,
-        tabs && tab === 'related' ? relatedPane(c, open.path, i) : [
+        dock && !fx ? h('button', { class: 'icbtn pfold', type: 'button', title: 'Fold the panel', 'aria-label': 'Fold the side panel', onclick: () => foldRight(true) }, svgIcon('next', 16)) : null);
+    const rpbody = h('div', { class: 'rpbody', ...(rt ? { role: 'tabpanel', id: 'ftab-panel', 'aria-labelledby': `ftab-${tab}` } : { role: 'region', 'aria-labelledby': 'c-panel-h' }), tabindex: '0', 'data-keep-scroll': rt ? `${key}-${tab}` : key },
+        rt && tab === 'file' ? relBackChip(c, i, open.path) : null,
+        rt ? h('div', { class: 'cp-name' }, head) : null,
+        rt && tab === 'related' ? relatedPane(c, open.path, i) : [
         tabs ? relNote(i, open.path) : null,
         h('section', { class: 'card code-card' },
           h('div', { class: 'code-head' },
@@ -3218,7 +3222,9 @@ function commitView(i, sha, range, file = null, outside = null) {
           (outdated.get(open.path) || []).map(outdatedCard),
           d.body),
         S.canEdit ? h('p', { class: 'muted cp-note' }, 'Click a line number to comment on it or ask Claude; shift-click another to cover a range.') : null,
-        next ? h('button', { class: 'btn cp-next', type: 'button', id: 'c-next', onclick: () => pickFile(c, next.path) }, `Next file: ${next.path.split('/').pop()}`) : null]));
+        next && !fx ? h('button', { class: 'btn cp-next', type: 'button', id: 'c-next', onclick: () => pickFile(c, next.path) }, `Next file: ${next.path.split('/').pop()}`) : null]);
+    return h(dock ? 'div' : 'section', { class: `rpanel${dock ? '' : ' inl'}${fx ? ' fxp' : ''}`, id: 'c-panel' },
+      fx ? [h('div', { class: 'fx-main' }, ptabs, rpbody), fxSide()] : [ptabs, rpbody]);
   };
   const n = S.data.commits.length;
   const label = sha ? `Rewritten commit ${short(c.sha)}` : `Commit ${i} of ${n}`;
@@ -3259,6 +3265,14 @@ function commitView(i, sha, range, file = null, outside = null) {
     .filter((_, j) => fuzzyMatch(c.files[order[j]].path, query));
   const findFile = c.files.length > 5 ? h('input', { class: 'ov-find', id: `ov-find-${c.sha}`, type: 'search', placeholder: 'Find a file', autocomplete: 'off', spellcheck: 'false',
     'aria-label': 'Find a file in this commit', value: query || null, oninput: (e) => { S.fileQuery[c.sha] = e.target.value; render(); } }) : null;
+  const fxSide = () => {
+    const related = relOn(sha), tab = related && S.fxTab === 'related' ? 'related' : 'files';
+    return h('aside', { class: 'fx-side', 'aria-label': 'Files and related files' },
+      fxTabs(open.path, c.files.length, related),
+      h('div', { class: 'rpbody', role: 'tabpanel', id: 'fxtab-panel', 'aria-labelledby': `fxtab-${tab}`, tabindex: '0', 'data-keep-scroll': `fx-${c.sha}-${tab}` },
+        tab === 'related' ? relatedPane(c, open.path, i)
+          : [findFile, h('div', { class: 'card ov-list' }, fileRows.length ? fileRows : [h('p', { class: 'ov-none' }, 'No file matches.')])]));
+  };
   const dropped = list().filter((f) => placedHere(f, 'findings') && isDropped(f));
   const readTile = !S.canEdit || !read?.total ? null : read.seen < read.total ? actionTile('you', 'eye', 'Mark read', () => markRead(c))
     : h('button', { class: 'bb you on', type: 'button', 'aria-label': 'Read, mark unread', title: 'Mark this commit unread', onclick: () => markUnread(c) }, h('span', { class: 'tile' }, svgIcon('eye', 18)), 'Read');
@@ -3266,11 +3280,14 @@ function commitView(i, sha, range, file = null, outside = null) {
   const prevC = sha ? null : S.data.commits[i - 2], nextC = sha ? null : S.data.commits[i];
   const tabs = commitTabs(c, range);
   const tab = tabs.find((t) => t.key === S.tab) || tabs.find((t) => t.key === (range ? 'range' : 'whole'));
+  const fx = S.full && mode === 'dock' && tab.key === 'whole' && open && !(outside && !sha);
   const panel = tab.key === 'whole' && open && mode !== 'phone' ? (outside && !sha ? outsidePanel(c, i, outside) : filePanel()) : null;
   if (mode === 'dock') rightPanel = panel;
   const diffLink = mode === 'phone' && tab.key === 'whole' && open ? h('a', { class: 'btn primary cp-read', href: `${base}/file-${c.files.indexOf(open) + 1}` }, svgIcon('diff', 16), 'Read the diff') : null;
-  return [pageBar({ title: sha ? 'Removed commit' : label, sub: `${short(c.sha)} · ${c.files.length} ${c.files.length === 1 ? 'file' : 'files'}`, back: REVIEW_BACK, nav: 'This commit', icons: 'lr',
-    prev: sha || mode !== 'phone' ? null : { href: i > 1 ? `#commit-${i - 1}` : null, label: 'Previous commit' }, next: sha || mode !== 'phone' ? null : { href: i < n ? `#commit-${i + 1}` : null, label: 'Next commit' } }), ...banners(),
+  const bar = pageBar({ title: sha ? 'Removed commit' : label, sub: `${short(c.sha)} · ${c.files.length} ${c.files.length === 1 ? 'file' : 'files'}`, back: REVIEW_BACK, nav: 'This commit', icons: 'lr',
+    prev: sha || mode !== 'phone' ? null : { href: i > 1 ? `#commit-${i - 1}` : null, label: 'Previous commit' }, next: sha || mode !== 'phone' ? null : { href: i < n ? `#commit-${i + 1}` : null, label: 'Next commit' } });
+  if (fx) return [bar];
+  return [bar, ...banners(),
     sha ? h('div', { class: 'banner info' }, 'A force-push removed this commit from the pull request. It stays here while something on the page still refers to it.') : null,
     h('header', { class: 'stack', style: 'gap: 10px' },
       h('h1', {}, c.title),
@@ -3338,6 +3355,7 @@ function pickFile(c, path, keepBack) {
   const here = outsideNow();
   if (here.path != null) history.pushState(null, '', `#${here.route}`);
   S.cfile[c.sha] = path;
+  if (S.full && fullHref(c.sha, path)) { history.replaceState(null, '', fullHref(c.sha, path)); lastHash = seeded = location.hash; }
   S.navOpen = false;
   S.sel = null;
   render();
@@ -3406,7 +3424,7 @@ function visitFile(c, i, commit, path, keepBack) {
     pickFile(c, path, keepBack);
   } else {
     S.cfile[target.sha] = path;
-    location.hash = `#commit-${commit}`;
+    location.hash = (S.full && fullHref(target.sha, path)) || `#commit-${commit}`;
   }
 }
 function openRelated(c, i, path, row) {
@@ -3514,15 +3532,26 @@ function relNote(i, path) {
   return h('p', { class: 'rel-note', id: 'rel-note' }, `Possible link, not verified: ${b.note.detail} From ${b.note.from}${b.note.line ? `:${b.note.line}` : ''}: ${b.note.why}`);
 }
 function relTabs(path) {
-  const rows = relatedRows(S.data.relations, path, S.data.commits).filter((r) => r.inPr);
-  const sure = rows.filter((r) => r.sure).length, maybe = rows.length - sure;
   const tab = S.ftab === 'related' ? 'related' : 'file';
   const pick = (key) => { S.ftab = key; saveLocal(FTAB_KEY, key); render(); document.getElementById(`ftab-${key}`)?.focus(); };
   const keys = (e) => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) { e.preventDefault(); pick(e.key === 'Home' || e.key === 'ArrowLeft' ? 'file' : 'related'); } };
   const btn = (key, icon, label, ...extra) => h('button', { class: 'ptab', type: 'button', role: 'tab', id: `ftab-${key}`, 'aria-selected': String(tab === key), 'aria-controls': 'ftab-panel',
     tabindex: tab === key ? '0' : '-1', onclick: () => pick(key), onkeydown: keys }, svgIcon(icon, 14), label, ...extra);
-  const count = [h('span', { class: 'rel-n' }, String(sure)), maybe ? h('span', { class: 'rel-pill', title: `${maybe} possible, not verified`, 'aria-label': `${maybe} possible, not verified` }, `+${maybe}`) : null];
-  return h('div', { class: 'ptablist', role: 'tablist', 'aria-label': 'File view' }, btn('file', 'file', 'File'), btn('related', 'link', 'Related ', count));
+  return h('div', { class: 'ptablist', role: 'tablist', 'aria-label': 'File view' }, btn('file', 'file', 'File'), btn('related', 'link', 'Related ', relCount(path)));
+}
+function relCount(path) {
+  const rows = relatedRows(S.data.relations, path, S.data.commits).filter((r) => r.inPr);
+  const sure = rows.filter((r) => r.sure).length, maybe = rows.length - sure;
+  return [h('span', { class: 'rel-n' }, String(sure)), maybe ? h('span', { class: 'rel-pill', title: `${maybe} possible, not verified`, 'aria-label': `${maybe} possible, not verified` }, `+${maybe}`) : null];
+}
+function fxTabs(path, files, related) {
+  const tab = related && S.fxTab === 'related' ? 'related' : 'files';
+  const pick = (key) => { S.fxTab = key; render(); document.getElementById(`fxtab-${key}`)?.focus(); };
+  const keys = (e) => { if (related && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) { e.preventDefault(); pick(e.key === 'Home' || e.key === 'ArrowLeft' ? 'files' : 'related'); } };
+  const btn = (key, icon, label, ...extra) => h('button', { class: 'ptab', type: 'button', role: 'tab', id: `fxtab-${key}`, 'aria-selected': String(tab === key), 'aria-controls': 'fxtab-panel',
+    tabindex: tab === key ? '0' : '-1', onclick: () => pick(key), onkeydown: keys }, svgIcon(icon, 14), label, ...extra);
+  return h('div', { class: 'ptabs' }, h('div', { class: 'ptablist', role: 'tablist', 'aria-label': 'Files and related files' },
+    btn('files', 'file', `Files · ${files}`), related ? btn('related', 'link', 'Related ', relCount(path)) : null));
 }
 function relGraphLayout(rows, path, opts) {
   const { width, measure, max = 40, code = 'monospace', ui = 'sans-serif' } = opts;
