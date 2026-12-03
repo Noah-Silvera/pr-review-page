@@ -3,6 +3,11 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.68.0
+
+- The Files view shows a changed file side by side, removed lines on the left and added lines on the right, with a Unified | Side by side switch above the diff. Side by side is the default and your choice is remembered. It only applies when the diff area is at least 900 px wide; narrower, the file shows unified and your choice is kept for when the window widens. New and deleted files always show unified. Wrap long lines wraps inside each half; with it off, the diff scrolls sideways as one piece.
+- The Files view remembers its sidebar tab (Files or Related) between visits.
+
 ## 0.67.0
 
 - Code is coloured in diffs and file views, with the GitHub light and dark themes, for Ruby, ERB, HTML, JavaScript, JSON, YAML, CSS, SCSS, Markdown, shell and SQL. Rows are drawn plain first and take their colours right after the first draw, starting with the lines on screen. A file whose text the page does not have stays plain.

@@ -709,6 +709,42 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_the_files_view_draws_a_changed_file_split_side_by_side_by_default_and_the_switch_and_the_width_fall_back_to_unified
+    result = run_scenario('split')
+
+    assert result['start']['split'] && result['start']['switch'], 'the Files view did not open side by side with the switch'
+    assert_equal 'true', result['start']['pressed']
+    assert_equal [['    total = amount', '    total = amount * 2'], ['    log("charged")', '    log("charged #{total}")']], result['pair'].map { [it['left'], it['right']] }
+    assert(result['pair'].all? { it['chg'] })
+    assert_equal %w[row row note chg note chg row row row], result['rows'].map { it.strip.empty? ? 'row' : it }
+    assert(result['card'].all? { it['card'] }, 'a note row does not hold its card')
+    assert_equal '    total = amount * 2', result['card'].last['prev']
+    assert_equal({ '3' => 'lo-cc1-app.rb-3', '4' => 'lo-cc1-app.rb-4' }, result['leftCells'].to_h { [it['text'], it['button']] }.compact)
+    assert_equal 'LEFT', result['comment']['data']['side']
+    assert_equal 3, result['comment']['data']['line']
+    assert_equal '    total = amount', result['comment']['data']['line_text']
+    assert_operator result['topAfter'], :>, result['topBefore'], 'Next change did not scroll the diff'
+    assert result['changeStep']['chg'], "Next change stopped on #{result['changeStep']['text'].inspect}"
+    assert_equal 'l', result['pickLeft']['pick']
+    assert_equal 'none', result['pickLeft']['otherSelect']
+    refute_equal 'none', result['pickLeft']['ownSelect']
+    assert_equal 'r', result['pickRight']['pick']
+    assert_equal 'none', result['pickRight']['otherSelect']
+    refute_equal 'none', result['pickRight']['ownSelect']
+    refute result['unified']['state']['split']
+    assert_equal 'unified', result['unified']['stored']
+    assert_equal 'true', result['unified']['pressed']
+    refute result['reloaded']['state']['split'], 'the unified choice did not survive a reload'
+    assert_equal 'unified', result['reloaded']['stored']
+    assert result['restored']['state']['split']
+    assert_equal 'split', result['restored']['stored']
+    refute result['narrow']['state']['split'], 'a narrow diff area still drew side by side'
+    refute result['narrow']['state']['switch'], 'a narrow diff area still showed the switch'
+    assert_equal 'split', result['narrow']['stored']
+    assert result['wide']['state']['split'] && result['wide']['state']['switch'], 'widening did not bring side by side back'
+    assert_empty result['errors']
+  end
+
   def test_code_is_coloured_in_light_and_dark_from_the_shared_highlighter_or_the_page_copy_and_stays_plain_without_either
     result = run_scenario('colours')
 
