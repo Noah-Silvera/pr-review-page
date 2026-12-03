@@ -16,6 +16,7 @@ const MAX_BODY: u64 = 20 * 1024 * 1024;
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS pages(key TEXT PRIMARY KEY, created TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS page_files(key TEXT NOT NULL, path TEXT NOT NULL, content BLOB NOT NULL, PRIMARY KEY(key, path));
+CREATE TABLE IF NOT EXISTS assets(path TEXT PRIMARY KEY, content BLOB NOT NULL, gz BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS docs(key TEXT NOT NULL, collection TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, version INTEGER NOT NULL, PRIMARY KEY(key, collection, id));
 CREATE TABLE IF NOT EXISTS changes(seq INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT NOT NULL, collection TEXT NOT NULL, id TEXT NOT NULL, deleted INTEGER NOT NULL, version INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS changes_key_seq ON changes(key, seq);
@@ -462,6 +463,7 @@ fn route(req: &Request, conn: &Connection, body: &[u8]) -> Res {
         (Method::Get, ["", ""]) => dashboard(conn, query),
         (Method::Get, ["", "settings"]) => settings_page(conn),
         (Method::Get, ["", "api", "settings"]) => get_settings(conn),
+        (Method::Get, ["", "a", file]) => asset(conn, file, accepts_gzip(header(req, "Accept-Encoding").as_deref())),
         (Method::Put, ["", "api", "settings"]) => put_settings(conn, body),
         (m, ["", "api", owner, repo, n, rest @ ..]) => {
             let key = make_key(owner, repo, n)?;
@@ -498,8 +500,7 @@ fn page_exists(conn: &Connection, key: &str) -> Result<bool, ApiErr> {
 fn page_files(conn: &Connection, key: &str) -> Result<Vec<String>, ApiErr> {
     let mut st = conn.prepare("SELECT path FROM page_files WHERE key=?1 ORDER BY path")?;
     let rows = st.query_map([key], |r| r.get::<_, String>(0))?;
-    let paths: Vec<String> = rows.collect::<Result<_, _>>()?;
-    Ok(paths.into_iter().filter(|p| !p.strip_suffix(".gz").is_some_and(hashed)).collect())
+    Ok(rows.collect::<Result<_, _>>()?)
 }
 
 fn page_json(conn: &Connection, key: &str) -> Result<Value, ApiErr> {
@@ -553,18 +554,14 @@ fn put_page(conn: &Connection, key: &str, body: &[u8]) -> Res {
             conn.execute("INSERT INTO pages(key, created) VALUES(?1, strftime('%Y-%m-%dT%H:%M:%SZ','now'))", [key])?;
         }
         for (path, content) in files {
-            conn.execute(
-                "INSERT INTO page_files(key, path, content) VALUES(?1, ?2, ?3)",
-                params![key, path, content.as_str().unwrap_or("").as_bytes()],
-            )?;
-            if hashed(path) {
+            let bytes = content.as_str().unwrap_or("").as_bytes();
+            if !hashed(path) {
+                conn.execute("INSERT INTO page_files(key, path, content) VALUES(?1, ?2, ?3)", params![key, path, bytes])?;
+            } else if conn.query_row("SELECT 1 FROM assets WHERE path=?1", [path], |_| Ok(())).optional()?.is_none() {
                 let mut enc = GzEncoder::new(Vec::new(), Compression::best());
-                enc.write_all(content.as_str().unwrap_or("").as_bytes()).map_err(|_| ApiErr::new(500, "internal", "gzip failed"))?;
-                let twin = enc.finish().map_err(|_| ApiErr::new(500, "internal", "gzip failed"))?;
-                conn.execute(
-                    "INSERT INTO page_files(key, path, content) VALUES(?1, ?2, ?3)",
-                    params![key, format!("{path}.gz"), twin],
-                )?;
+                enc.write_all(bytes).map_err(|_| ApiErr::new(500, "internal", "gzip failed"))?;
+                let gz = enc.finish().map_err(|_| ApiErr::new(500, "internal", "gzip failed"))?;
+                conn.execute("INSERT INTO assets(path, content, gz) VALUES(?1, ?2, ?3)", params![path, bytes, gz])?;
             }
         }
         Ok(!exists)
@@ -1508,6 +1505,9 @@ fn static_file(conn: &Connection, key: &str, path: &str, gzip_ok: bool) -> Res {
     if !file_ok(path) {
         return Err(not_found());
     }
+    if hashed(path) {
+        return asset(conn, path, gzip_ok);
+    }
     let content: Option<Vec<u8>> = conn
         .query_row(
             "SELECT content FROM page_files WHERE key=?1 AND path=?2",
@@ -1515,7 +1515,25 @@ fn static_file(conn: &Connection, key: &str, path: &str, gzip_ok: bool) -> Res {
             |r| r.get(0),
         )
         .optional()?;
-    let ctype = match path.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).as_deref() {
+    content
+        .map(|body| Out { status: 200, body, ctype: content_type(path).into(), location: None, immutable: false, gzip: false })
+        .ok_or_else(not_found)
+}
+
+fn asset(conn: &Connection, path: &str, gzip_ok: bool) -> Res {
+    if !hashed(path) || !file_ok(path) {
+        return Err(ApiErr::new(404, "not_found", "file not found"));
+    }
+    let column = if gzip_ok { "gz" } else { "content" };
+    let body: Vec<u8> = conn
+        .query_row(&format!("SELECT {column} FROM assets WHERE path=?1"), [path], |r| r.get(0))
+        .optional()?
+        .ok_or_else(|| ApiErr::new(404, "not_found", "file not found"))?;
+    Ok(Out { status: 200, body, ctype: content_type(path).into(), location: None, immutable: true, gzip: gzip_ok })
+}
+
+fn content_type(path: &str) -> &'static str {
+    match path.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).as_deref() {
         Some("html") => "text/html; charset=utf-8",
         Some("json") => "application/json",
         Some("js") => "text/javascript; charset=utf-8",
@@ -1523,25 +1541,7 @@ fn static_file(conn: &Connection, key: &str, path: &str, gzip_ok: bool) -> Res {
         Some("svg") => "image/svg+xml",
         Some("png") => "image/png",
         _ => "application/octet-stream",
-    };
-    let immutable = hashed(path);
-    let mut out = content
-        .map(|body| Out { status: 200, body, ctype: ctype.into(), location: None, immutable, gzip: false })
-        .ok_or_else(not_found)?;
-    if immutable && gzip_ok {
-        let twin: Option<Vec<u8>> = conn
-            .query_row(
-                "SELECT content FROM page_files WHERE key=?1 AND path=?2",
-                params![key, format!("{path}.gz")],
-                |r| r.get(0),
-            )
-            .optional()?;
-        if let Some(body) = twin {
-            out.body = body;
-            out.gzip = true;
-        }
     }
-    Ok(out)
 }
 
 #[cfg(test)]

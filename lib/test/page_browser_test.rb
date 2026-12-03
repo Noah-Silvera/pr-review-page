@@ -709,7 +709,7 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
-  def test_code_is_coloured_in_light_and_dark_keeps_selection_working_and_stays_plain_without_the_highlighter
+  def test_code_is_coloured_in_light_and_dark_from_the_shared_highlighter_or_the_page_copy_and_stays_plain_without_either
     result = run_scenario('colours')
 
     ['+', '-', ''].each do |kind|
@@ -724,6 +724,12 @@ class PageBrowserTest < Minitest::Test
     assert_equal first['text'], result['comment']['data']['line_text']
     assert_equal 1, result['comment']['data']['line']
     assert_empty result['lightErrors'] + result['darkErrors']
+    assert_equal 1, result['lightLoaded'].size, result['lightLoaded'].inspect
+    assert_match %r{\A/a/shiki-\h{16}\.js\z}, result['lightLoaded'].first
+    assert_equal ['/a/', '/r/acme/shop/7/'], result['fallbackLoaded'].map { it[%r{\A/(a|r/acme/shop/7)/}] }
+    assert_equal result['light'].map { [it['text'], it['coloured']] }, result['fallback'].map { [it['text'], it['coloured']] }
+    assert_empty result['fallbackErrors']
+    assert_equal ['/a/', '/r/acme/shop/7/'], result['plainLoaded'].map { it[%r{\A/(a|r/acme/shop/7)/}] }
     assert_equal result['light'].map { it['text'] }, result['plain'].map { it['text'] }
     assert result['plain'].none? { it['coloured'] || it['spans'].positive? }, 'rows were coloured without the highlighter'
     assert_empty result['plainErrors']

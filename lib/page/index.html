@@ -1359,6 +1359,10 @@ function hlColour(cell) {
   cell.replaceChildren(...runs.map(([content, light, dark]) => h('span', { style: [light && `--hl:${light}`, dark && `--hd:${dark}`].filter(Boolean).join(';') || null }, content)));
   cell.classList.add('hl');
 }
+function hlLoad([src, ...rest]) {
+  if (!src) return;
+  document.head.append(h('script', { src, onload: () => { S.hl = window.ReviewShiki || null; if (S.hl) hlWatch(); }, onerror: () => hlLoad(rest) }));
+}
 function hlWatch() {
   hlObserver?.disconnect();
   hlObserver = null;
@@ -1368,7 +1372,8 @@ function hlWatch() {
     const src = document.querySelector('meta[name="review-highlighter"]')?.content;
     if (src && !hlRequested) {
       hlRequested = true;
-      document.head.append(h('script', { src, onload: () => { S.hl = window.ReviewShiki || null; if (S.hl) hlWatch(); } }));
+      const at = location.pathname.match(/^(.*?)\/r\/[^/]+\/[^/]+\/[^/]+\//);
+      hlLoad(at ? [`${at[1]}/a/${src}`, src] : [src]);
     }
     return;
   }

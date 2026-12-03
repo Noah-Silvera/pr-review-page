@@ -1554,7 +1554,7 @@ fn hashed_file_is_gzipped_when_accepted_and_plain_otherwise() {
 }
 
 #[test]
-fn unhashed_file_is_never_gzipped_and_a_dropped_hashed_file_is_gone() {
+fn unhashed_file_is_never_gzipped_and_a_hashed_file_outlives_the_page_that_sent_it() {
     let s = start();
     let r = send(
         &s,
@@ -1569,14 +1569,51 @@ fn unhashed_file_is_never_gzipped_and_a_dropped_hashed_file_is_gone() {
     assert_eq!(plain.body, shiki_source());
     let r = send(&s, "PUT", &format!("{PAGE}/page"), json!({ "files": { "index.html": "x" }, "replace": true }));
     assert_eq!(r.status, 200, "{}", r.body);
-    assert_eq!(get_accepting(&s, &format!("/r/octo/repo/7/{SHIKI}"), "gzip").status, 404);
+    assert_eq!(get(&s, &format!("/r/octo/repo/7/{SHIKI}")).body, shiki_source());
+    assert_eq!(get(&s, &format!("/a/{SHIKI}")).body, shiki_source());
     assert_eq!(get_accepting(&s, &format!("/r/octo/repo/7/{SHIKI}.gz"), "gzip").status, 404);
 }
 
 #[test]
-fn page_listing_shows_the_hashed_file_without_its_gzip_twin() {
+fn page_listing_shows_only_the_page_own_files() {
     let s = start();
     put_hashed_page(&s);
     let r = get(&s, &format!("{PAGE}/page"));
-    assert_eq!(r.json()["files"], json!(["index.html", SHIKI]));
+    assert_eq!(r.json()["files"], json!(["index.html"]));
+}
+
+#[test]
+fn shared_address_serves_a_hashed_file_cached_forever_and_gzipped_when_accepted() {
+    let s = start();
+    put_hashed_page(&s);
+    let r = get_accepting(&s, &format!("/a/{SHIKI}"), "gzip");
+    assert_eq!(r.status, 200);
+    assert_eq!(r.header("cache-control").as_deref(), Some("public, max-age=31536000, immutable"));
+    assert_eq!(r.header("vary").as_deref(), Some("Accept-Encoding"));
+    assert_eq!(r.header("content-encoding").as_deref(), Some("gzip"));
+    assert_eq!(r.header("content-type").as_deref(), Some("text/javascript; charset=utf-8"));
+    let mut plain = String::new();
+    flate2::read::GzDecoder::new(&r.bytes[..]).read_to_string(&mut plain).unwrap();
+    assert_eq!(plain, shiki_source());
+    let r = get(&s, &format!("/a/{SHIKI}"));
+    assert_eq!(r.header("content-encoding"), None);
+    assert_eq!(r.body, shiki_source());
+}
+
+#[test]
+fn shared_address_keeps_the_first_copy_of_a_name_and_serves_nothing_else() {
+    let s = start();
+    put_hashed_page(&s);
+    let r = send(
+        &s,
+        "PUT",
+        "/api/octo/repo/8/page",
+        json!({ "files": { "index.html": "<h1>other</h1>", SHIKI: "changed" } }),
+    );
+    assert_eq!(r.status, 201, "{}", r.body);
+    assert_eq!(get(&s, &format!("/a/{SHIKI}")).body, shiki_source());
+    assert_eq!(get(&s, &format!("/r/octo/repo/8/{SHIKI}")).body, shiki_source());
+    for path in ["/a/shiki-fedcba9876543210.js", "/a/index.html", "/a/", "/a/x/y"] {
+        assert_eq!(get(&s, path).status, 404, "{path}");
+    }
 }

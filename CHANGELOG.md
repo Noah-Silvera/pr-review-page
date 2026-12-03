@@ -6,7 +6,7 @@ updating; entries without one need nothing from you.
 ## 0.67.0
 
 - Code is coloured in diffs and file views, with the GitHub light and dark themes, for Ruby, ERB, HTML, JavaScript, JSON, YAML, CSS, SCSS, Markdown, shell and SQL. Rows are drawn plain first and take their colours right after the first draw, starting with the lines on screen. A file whose text the page does not have stays plain.
-- Action needed: update the review server to 0.4.0 or later. From 0.4.0 on it gzips the highlighter and tells the browser to keep it, so a repeat visit loads nothing. An older server sends it uncompressed on every visit.
+- Action needed: update the review server to 0.4.0 or later. From 0.4.0 on it serves the highlighter gzipped from one address shared by every review page and tells the browser to keep it, so the browser downloads it once rather than once per page and visit. An older server still colours the code but sends the highlighter uncompressed on every visit.
 
 ## 0.66.0
 
