@@ -552,6 +552,16 @@ td.src span { color: var(--hl, inherit); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) td.src span { color: var(--hd, inherit); } }
 :root[data-theme="dark"] td.src span { color: var(--hd, inherit); }
 .wrap-lines .code-card .code-scroll td.src { white-space: pre-wrap; word-break: break-all; }
+.code-scroll table.split { table-layout: fixed; width: max(100%, calc(2 * (var(--split-ch) * 1ch + 54px + 18px + 16px))); }
+.wrap-lines .code-scroll table.split { width: 100%; }
+table.split col.ln { width: 54px; } table.split col.mk { width: 18px; } table.split col.src { width: auto; }
+table.split td.src { overflow: hidden; }
+table.split td.add { background: var(--ok-soft); } table.split td.add.mk { color: var(--ok); }
+table.split td.rem { background: var(--del-soft); } table.split td.rem.mk { color: var(--del); }
+table.split td.empty { background: var(--surface-2); }
+table.split td.ln.r { border-left: 1px solid var(--line); }
+table.split td.sel { background: var(--sel); } table.split td.sel.ln { color: var(--accent-ink); font-weight: 500; }
+table.split[data-pick="l"] td.r, table.split[data-pick="r"] td.l { user-select: none; }
 tr.add { background: var(--ok-soft); } tr.add .mk { color: var(--ok); }
 tr.rem { background: var(--del-soft); } tr.rem .mk { color: var(--del); }
 tr.focus td { box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--accent) 10%, transparent); }
@@ -1308,17 +1318,46 @@ function newFindingFromSelection(note, label = 'suggestion') {
 }
 
 function codeTable(ctx, rows) {
-  ctx.removed = new Map(rows.filter((r) => r.type === '-').map((r) => [r.old, r.text]));
+  ctx.removed = new Map(rows.map((r) => r.left ?? r).filter((r) => r.type === '-').map((r) => [r.old, r.text]));
   const mark = (r) => (r.type === '-' ? hlMark(ctx, 'o', r.old) : hlMark(ctx, 'n', r.n));
-  const table = h('table');
+  const cols = ctx.split ? '6' : '4';
+  const table = h('table', ctx.split ? { class: 'split', style: `--split-ch: ${rows.reduce((m, r) => Math.max(m, r.left?.text.length || 0, r.right?.text.length || 0), 0)}` } : {});
+  if (ctx.split) {
+    table.addEventListener('pointerdown', (e) => {
+      const side = e.target.closest?.('td.l, td.r')?.className.match(/(?:^|\s)([lr])(?:\s|$)/)?.[1];
+      if (side) table.dataset.pick = side;
+    });
+    table.append(h('colgroup', {}, ['ln', 'mk', 'src', 'ln', 'mk', 'src'].map((c) => h('col', { class: c }))));
+  }
   const body = h('tbody');
   for (const r of rows) {
-    if (r.hunk) { body.append(h('tr', { class: 'hunk' }, h('td', { colspan: '4' }, r.hunk))); continue; }
-    if (r.note) { body.append(h('tr', { class: 'note' }, h('td', { colspan: '4' }, r.note))); continue; }
+    if (r.hunk) { body.append(h('tr', { class: 'hunk' }, h('td', { colspan: cols }, r.hunk))); continue; }
+    if (r.note) { body.append(h('tr', { class: 'note' }, h('td', { colspan: cols }, r.note))); continue; }
     if (r.skip) {
       const { from, to } = r.skip;
       const label = `⋯ ${from === to ? `line ${from}` : `lines ${from}–${to}`} unchanged`;
-      body.append(h('tr', { class: 'skip' }, h('td', { colspan: '4' }, ctx.openSkip ? h('button', { type: 'button', onclick: () => ctx.openSkip(from) }, label) : h('span', {}, label))));
+      body.append(h('tr', { class: 'skip' }, h('td', { colspan: cols }, ctx.openSkip ? h('button', { type: 'button', onclick: () => ctx.openSkip(from) }, label) : h('span', {}, label))));
+      continue;
+    }
+    if (ctx.split) {
+      const { left, right } = r;
+      const pickSel = (side, num) => num && S.sel && S.sel.key === ctx.key && (S.sel.side || 'RIGHT') === side && num >= S.sel.start && num <= S.sel.end;
+      const lSel = left?.type === '-' && pickSel('LEFT', left.old);
+      const rSel = right && pickSel('RIGHT', right.n);
+      const side = (cls, kind, sel) => (c) => `${c} ${cls} ${kind}${sel ? ' sel' : ''}`;
+      const lc = side('l', left?.type === '-' ? 'rem' : left ? '' : 'empty', lSel);
+      const rc = side('r', right?.type === '+' ? 'add' : right ? '' : 'empty', rSel);
+      const leftCells = !left ? ['ln', 'mk', 'src'].map((c) => h('td', { class: lc(c) }))
+        : [h('td', { class: lc('ln') }, left.type === '-' ? h('button', { id: `lo-${ctx.key}-${left.old}`, 'aria-label': `Select removed line ${left.old}`, title: 'Select to ask or comment on the removed line; shift-click for a range', onclick: (e) => selectLine(ctx, left.old, e.shiftKey, 'LEFT') }, left.old) : left.old),
+          h('td', { class: lc('mk') }, left.type === '-' ? '−' : ''),
+          h('td', { class: lc('src'), 'data-hl': hlMark(ctx, 'o', left.old) }, left.text)];
+      const rightCells = !right ? ['ln', 'mk', 'src'].map((c) => h('td', { class: rc(c) }))
+        : [h('td', { class: rc('ln') }, ctx.still ? h('span', { id: `ln-${ctx.key}-${right.n}`, tabindex: '-1', style: 'display: block; padding: 0 10px 0 12px; min-width: 32px' }, right.n) : h('button', { id: `ln-${ctx.key}-${right.n}`, 'aria-label': `Select line ${right.n}`, title: 'Select to ask or comment; shift-click for a range', onclick: (e) => selectLine(ctx, right.n, e.shiftKey) }, right.n)),
+          h('td', { class: rc('mk') }, right.type === '+' ? '+' : ''),
+          h('td', { class: rc('src'), 'data-hl': hlMark(ctx, 'n', right.n) }, right.text)];
+      const cls = [left?.type === '-' || right?.type === '+' ? 'chg' : '', left?.focus || right?.focus ? 'focus' : ''].join(' ');
+      body.append(h('tr', { class: cls, 'data-line': right?.n || '' }, ...leftCells, ...rightCells));
+      if ((lSel && left.old === S.sel.end) || (rSel && right.n === S.sel.end)) body.append(h('tr', {}, h('td', { colspan: '6', style: 'white-space: normal' }, selectionBar(ctx))));
       continue;
     }
     const n = r.n;
@@ -1389,7 +1428,7 @@ function hlWatch() {
 function fileAt(sha, path) {
   return commitOf(sha)?.files.find((x) => x.path === path) || (sha === S.data?.head.sha ? S.data.head.files.find((x) => x.path === path) : null);
 }
-function fileDiff({ key, commit, path, items, thisId, hot, only, threads }) {
+function fileDiff({ key, commit, path, items, thisId, hot, only, threads, split }) {
   const patch = fileAt(commit, path)?.patch || null;
   const text = textAt(commit, path) ?? headText(path);
   if (!patch && text == null) return { head: null, body: h('p', { class: 'muted pad', style: 'margin: 0' }, 'This file’s text is not in the review data (binary, too large, or removed).') };
@@ -1417,7 +1456,8 @@ function fileDiff({ key, commit, path, items, thisId, hot, only, threads }) {
   const head = only ? null : patch && text != null ? h('div', { class: 'tabs', role: 'group', 'aria-label': 'Diff view' }, pick('changes'), pick('whole'))
     : !patch ? h('span', { class: 'muted', style: 'font-size: 12px' }, 'GitHub sent no diff for this file') : null;
   const ctx = { key, path, commit, text, patch, openSkip: text == null ? null : (from) => { S.diffOpen[key] = [...(S.diffOpen[key] || []), from]; render(); document.getElementById(`ln-${key}-${from}`)?.focus(); } };
-  return { head, body: codeTable(ctx, out) };
+  const sideBySide = !!split && closed.some((r) => r.type === '-') && closed.some((r) => r.type === '+');
+  return { head, body: sideBySide ? codeTable({ ...ctx, split: true }, splitRows(out)) : codeTable(ctx, out), split: sideBySide };
 }
 function diffCard(x, c) {
   if (c.kind === 'this') {
@@ -1479,7 +1519,7 @@ function diffRows(patch, text, open) {
   let o = 0, n = 0, next = 1;
   const gap = (to) => {
     if (to < next) return;
-    if (lines && open?.has(next)) for (let k = next; k <= to; k++) rows.push({ type: '', n: k, text: lines[k - 1] ?? '' });
+    if (lines && open?.has(next)) for (let k = next; k <= to; k++) rows.push({ type: '', n: k, old: k + (o - n), text: lines[k - 1] ?? '' });
     else rows.push({ skip: { from: next, to } });
   };
   for (const row of String(patch || '').split('\n')) {
@@ -1488,7 +1528,7 @@ function diffRows(patch, text, open) {
     if (!row || row.startsWith('\\')) continue;
     if (row.startsWith('-')) { rows.push({ type: '-', old: o++, text: row.slice(1) }); continue; }
     const type = row.startsWith('+') ? '+' : '';
-    rows.push({ type, n, text: row.slice(1) });
+    rows.push(type ? { type, n, text: row.slice(1) } : { type, n, old: o, text: row.slice(1) });
     if (!type) o++;
     next = ++n;
   }
@@ -1510,6 +1550,28 @@ function rangeDiffRows(patch, text, marked, open, whole) {
     if (text != null && open?.has(ends[0].from)) out.push(...rows.slice(a, i + 1));
     else out.push({ skip: { from: ends[0].from, to: ends[1].to } });
   }
+  return out;
+}
+function splitRows(rows) {
+  const out = [];
+  let dels = [], adds = [], held = [];
+  const flush = () => {
+    for (let i = 0; i < Math.max(dels.length, adds.length); i++) out.push({ left: dels[i] ?? null, right: adds[i] ?? null });
+    out.push(...held);
+    dels = []; adds = []; held = [];
+  };
+  for (const r of rows) {
+    if (r.type === '-') {
+      if (adds.length) flush();
+      dels.push(r);
+    } else if (r.type === '+') adds.push(r);
+    else if (r.note !== undefined) (dels.length || adds.length ? held : out).push(r);
+    else {
+      flush();
+      out.push(r.hunk !== undefined || r.skip ? r : { left: r, right: r });
+    }
+  }
+  flush();
   return out;
 }
 const LANG_BY_EXT = { rb: 'ruby', rake: 'ruby', gemspec: 'ruby', erb: 'erb', js: 'javascript', mjs: 'javascript', cjs: 'javascript', yml: 'yaml', yaml: 'yaml', scss: 'scss', css: 'css', json: 'json', html: 'html', htm: 'html', md: 'markdown', sh: 'shellscript', bash: 'shellscript', sql: 'sql' };
@@ -3297,7 +3359,7 @@ function commitView(i, sha, range, file = null, outside = null) {
   const filePanel = () => {
     const key = `c${c.sha}-${open.path}`;
     const viewed = isViewed(open);
-    const d = fileDiff({ key, commit: c.sha, path: open.path, items: cardItems.get(open.path) || [], thisId: null, threads: threadsOn.get(open.path) || new Map() });
+    const d = fileDiff({ key, commit: c.sha, path: open.path, items: cardItems.get(open.path) || [], thisId: null, threads: threadsOn.get(open.path) || new Map(), split: fx });
     const ord = listOrder(c), next = c.files[ord[ord.indexOf(c.files.indexOf(open)) + 1]];
     const dock = mode === 'dock';
     const tabs = relOn(sha);
@@ -3655,7 +3717,7 @@ function stepChange(dir) {
   const edge = bar.getBoundingClientRect().bottom, tol = 4, starts = [];
   let inRun = false;
   for (const tr of tbody.rows) {
-    if (tr.classList.contains('add') || tr.classList.contains('rem')) { if (!inRun) starts.push(tr); inRun = true; }
+    if (tr.classList.contains('add') || tr.classList.contains('rem') || tr.classList.contains('chg')) { if (!inRun) starts.push(tr); inRun = true; }
     else if (!(inRun && (tr.classList.contains('note') || (!tr.className && tr.querySelector('.selbar'))))) inRun = false;
   }
   const tops = starts.map((tr) => tr.getBoundingClientRect().top);

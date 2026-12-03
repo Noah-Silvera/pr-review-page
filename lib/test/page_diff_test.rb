@@ -147,6 +147,13 @@ class PageDiffTest < Minitest::Test
     assert PAGE.include?("'Read the whole diff'"), 'Read the whole diff link'
   end
 
+  def test_context_rows_and_opened_stretches_carry_their_old_numbers
+    patch = "@@ -2,2 +2,4 @@\n c2\n+a\n+b\n c3\n@@ -8,2 +10,2 @@\n c8\n-x\n+y"
+    rows = diff_rows(patch, TEXT, [1, 6, 12])
+    context = rows.select { it['type'] == '' }.map { [it['n'], it['old']] }
+    assert_equal [[1, 1], [2, 2], [5, 3], [6, 4], [7, 5], [8, 6], [9, 7], [10, 8], [12, 10], [13, 11], [14, 12]], context
+  end
+
   def test_a_new_file_has_no_stretch_and_a_removed_file_keeps_its_old_numbers
     assert_equal %w[+1 +2], shape(diff_rows("@@ -0,0 +1,2 @@\n+a\n+b", "a\nb"))
     assert_equal %w[-1 -2], shape(diff_rows("@@ -1,2 +0,0 @@\n-a\n-b", nil))
