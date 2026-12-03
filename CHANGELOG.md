@@ -3,6 +3,11 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.66.0
+
+- A commit's file can open across the whole page: the expand icon beside the side panel's fold button, or `f`, opens the Files view, with the diff at full width and a sidebar holding the commit's files (with their Viewed eyes) and the Related tab. Picking a file in the sidebar switches to it in place. The back arrow, `Esc` or the browser's Back returns to the commit page where you left it. Below 1024 px wide the link opens the usual file page.
+- In the Files view the Changes / Whole file, File at commit and Wrap bar stays at the top while the diff scrolls, with Previous change and Next change buttons that jump between runs of added and removed lines.
+
 ## 0.65.0
 
 - The Related tab ends with a "May be missing from this tab" list: the kinds of relation the feed is known to miss for that file type, each with a link to the upstream issue or pull request that would fix it and its state. Needs framework-marketplace 0.13.0; with an older feed the list is not shown.

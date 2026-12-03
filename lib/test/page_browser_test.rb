@@ -687,6 +687,28 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_the_files_view_opens_a_file_across_the_page_changes_file_from_its_sidebar_and_esc_returns_to_the_commit_as_it_was
+    result = run_scenario('filesView')
+
+    assert_equal '#commit-1', result['hashBefore']
+    assert_operator result['scrollBefore'], :>, 0
+    assert result['sideBefore'] && result['mainBefore'], 'the commit page is not showing its list and body'
+    assert_match %r{\A#commit-1/file-\d+/full\z}, result['fullHash']
+    assert_includes result['fullClass'].split, 'fx'
+    refute result['sideInFull'], 'the left column is still showing in the Files view'
+    refute result['mainInFull'], 'the page body is still showing in the Files view'
+    assert_operator result['topAfter'], :>, result['topBefore'], 'Next change did not scroll the diff'
+    assert_operator result['fileRows'], :>=, 2
+    assert_match %r{\A#commit-1/file-\d+/full\z}, result['otherHash']
+    refute_equal result['fullHash'], result['otherHash']
+    assert_includes result['otherClass'].split, 'fx'
+    assert_equal '#commit-1', result['hashAfter']
+    refute_includes result['classAfter'].split, 'fx'
+    assert result['sideAfter'] && result['mainAfter'], 'Esc did not bring back the commit page'
+    assert_equal result['scrollBefore'], result['scrollAfter']
+    assert_empty result['errors']
+  end
+
   def test_a_stale_page_lists_comments_from_others_and_flags_unposted_work
     result = run_scenario('toCheck')
 
