@@ -660,6 +660,22 @@ class RelationsCommandTest < Minitest::Test
     assert_equal({ 'app/b.rb' => 'official', 'app/c.rb' => 'interim' }, cache['edges'].to_h { [it['to']['path'], it['source']] })
   end
 
+  def test_the_official_gap_notes_are_kept_in_the_cache
+    note = { 'id' => 'erb-route-helpers', 'groups' => ['Routes to'], 'ext' => ['.erb'], 'text' => 'Route helpers called from ERB get no answer.', 'fix' => nil, 'state' => 'none found' }
+    feed(output: { 'stats' => {}, 'edges' => [edge('app/a.rb', 'app/b.rb', source: 'official')], 'official' => { 'gaps' => [note] } })
+    configure
+    relate
+
+    assert_equal [note], cache['gaps']
+  end
+
+  def test_a_feed_without_the_official_leg_keeps_no_gap_notes
+    configure
+    relate
+
+    assert_equal [], cache['gaps']
+  end
+
   def test_rows_have_no_source_when_no_edge_has_one
     configure
     relate

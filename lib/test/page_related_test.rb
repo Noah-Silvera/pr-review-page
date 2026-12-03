@@ -75,6 +75,36 @@ class PageRelatedTest < Minitest::Test
     assert_empty rows([gem], 'app/b.rb')
   end
 
+  def gap_notes(gaps, path)
+    skip 'node is not installed' unless system('command -v node > /dev/null 2>&1')
+    function = PAGE[/^function relGapNotes\(.*?^}$/m] or flunk 'function relGapNotes( not found at the start of a line'
+    out, err, status = Open3.capture3('node', '-e', "#{function}\nconsole.log(JSON.stringify(relGapNotes(#{gaps.to_json}, #{path.to_json})));")
+    assert status.success?, err
+    JSON.parse(out)
+  end
+
+  GAPS = [{ 'id' => 'calls-over-cap', 'groups' => ['Calls', 'Called from'], 'ext' => %w[.rb .erb], 'text' => 'Left out.', 'fix' => 'https://github.com/Shopify/rubydex/pull/959', 'state' => 'planned' },
+          { 'id' => 'erb-route-helpers', 'groups' => ['Routes to'], 'ext' => ['.erb'], 'text' => 'No answer.', 'fix' => 'https://github.com/Shopify/ruby-lsp-rails/issues/685', 'state' => 'none found' },
+          { 'id' => 'git-gem-targets', 'groups' => ['Calls'], 'ext' => ['.rb'], 'text' => 'Git gems.', 'fix' => nil, 'state' => 'ours to fix' }].freeze
+
+  def test_gap_notes_are_the_ones_for_the_file_extension
+    assert_equal %w[calls-over-cap git-gem-targets], gap_notes(GAPS, 'app/models/a.rb').map { it['id'] }
+    assert_equal %w[calls-over-cap erb-route-helpers], gap_notes(GAPS, 'app/views/a/_form.html.erb').map { it['id'] }
+    assert_empty gap_notes(GAPS, 'app/javascript/a.js')
+    assert_empty gap_notes(nil, 'app/models/a.rb')
+  end
+
+  def test_a_gap_note_names_its_groups_and_its_fix_as_a_short_reference
+    over = gap_notes(GAPS, 'app/models/a.rb').first
+    assert_equal({ 'id' => 'calls-over-cap', 'groups' => 'Calls · Called from', 'text' => 'Left out.', 'fix' => { 'url' => 'https://github.com/Shopify/rubydex/pull/959', 'label' => 'rubydex#959' }, 'state' => 'planned' }, over)
+    assert_equal 'ruby-lsp-rails#685', gap_notes(GAPS, 'a.erb').last.dig('fix', 'label')
+    assert_nil gap_notes(GAPS, 'a.rb').last['fix']
+  end
+
+  def test_a_fix_that_is_not_an_https_link_is_not_linked
+    assert_nil gap_notes([GAPS.first.merge('fix' => 'javascript:alert(1)')], 'a.rb').first['fix']
+  end
+
   def source_text(rows)
     skip 'node is not installed' unless system('command -v node > /dev/null 2>&1')
     function = PAGE[/^function relSourceCount\(.*?^}$/m] or flunk 'function relSourceCount( not found at the start of a line'

@@ -294,6 +294,12 @@ body.resizing { cursor: col-resize; user-select: none; }
 .rel-tag.static { display: inline-flex; align-items: center; cursor: default; }
 .rel-tag[aria-expanded="true"] { background: var(--amber-line); color: var(--surface); }
 .rel-detail { margin: 0; padding: 0 16px 10px 14px; font-size: 12px; color: var(--fg-2); }
+.rel-gaps { margin-top: 12px; padding: 12px 16px 14px; border-top: 1px solid var(--line); }
+.rel-gaps > .eyebrow { margin: 0 0 8px; }
+.rel-gap-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--fg-2); }
+.rel-gap-list li { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.rel-gap-groups { font-size: 12px; font-weight: 600; color: var(--fg); }
+.rel-gap-fix { font-size: 12px; color: var(--muted); }
 .rel-pill { display: inline-block; padding: 0 6px; border: 1px dashed var(--amber-line); border-radius: 999px; background: var(--amber-soft); font: 600 11px/16px var(--font-ui); color: var(--amber-ink); }
 .rel-graph { padding: 8px 16px 16px; }
 .rel-svg { display: block; width: 100%; height: auto; margin: 0 auto; }
@@ -3355,6 +3361,18 @@ function relSourceCount(rows) {
   const n = (name) => rows.filter((r) => r.source === name).length;
   return `${n('official')} from Ruby LSP · ${n('interim')} from our rules`;
 }
+function relGapNotes(gaps, path) {
+  const ref = (url) => { const m = url.match(/^https:\/\/github\.com\/[^/]+\/([^/]+)\/(?:pull|issues)\/(\d+)/); return m ? `${m[1]}#${m[2]}` : url.replace(/^https:\/\//, ''); };
+  return (gaps || []).filter((g) => (g.ext || []).some((e) => path.endsWith(e)))
+    .map((g) => ({ id: g.id, groups: (g.groups || []).join(' · '), text: g.text, fix: /^https:\/\//.test(g.fix || '') ? { url: g.fix, label: ref(g.fix) } : null, state: g.state || null }));
+}
+function relGaps(path) {
+  const notes = relGapNotes(S.data.relations_source?.gaps, path);
+  if (!notes.length) return null;
+  return h('section', { class: 'rel-gaps', 'aria-labelledby': 'rel-gaps-h' }, h('h3', { class: 'eyebrow', id: 'rel-gaps-h' }, 'May be missing from this tab'),
+    h('ul', { class: 'rel-gap-list' }, notes.map((g) => h('li', {}, h('span', { class: 'rel-gap-groups' }, g.groups), h('span', {}, g.text),
+      h('span', { class: 'rel-gap-fix' }, 'Fix: ', g.fix ? [h('a', { href: g.fix.url, target: '_blank', rel: 'noopener' }, `${g.fix.label} ↗`), g.state ? ` · ${g.state}` : null] : g.state || 'none filed')))));
+}
 function focusLineNow(id) {
   const el = id && document.getElementById(id);
   if (!el) return;
@@ -3692,7 +3710,8 @@ function relatedPane(c, path, i) {
     src.js?.source === 'failed' && S.relJsWhy ? h('p', { class: 'rel-detail', id: 'rel-js-why' }, `The JavaScript analyser did not run: ${src.js.reason}`) : null,
     src.gems?.source === 'failed' && S.relGemsWhy ? h('p', { class: 'rel-detail', id: 'rel-gems-why' }, `The gem source step did not run: ${src.gems.reason}`) : null,
     !all.length ? h('p', { class: 'muted pad', style: 'margin: 0' }, 'Nothing the analyser found relates to this file.')
-      : !rows.length ? h('p', { class: 'muted pad', style: 'margin: 0' }, 'No related file is in this PR. Pick All to see the rest.') : S.relGraph ? relGraph(c, i, path, rows.filter((r) => !r.gem)) : [...groups].map(group));
+      : !rows.length ? h('p', { class: 'muted pad', style: 'margin: 0' }, 'No related file is in this PR. Pick All to see the rest.') : S.relGraph ? relGraph(c, i, path, rows.filter((r) => !r.gem)) : [...groups].map(group),
+    relGaps(path));
 }
 
 const droppedList = (items) => h('ul', { style: 'margin: 12px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px' },

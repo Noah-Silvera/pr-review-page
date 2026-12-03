@@ -49,6 +49,13 @@ class RelationsSourcedTest < Minitest::Test
     assert_equal({ 'source' => 'failed', 'reason' => 'x' }, source['gems'])
   end
 
+  def test_the_gap_notes_of_the_cache_are_carried_in_the_source
+    note = { 'id' => 'calls-over-cap', 'groups' => ['Calls'], 'ext' => ['.rb'], 'text' => 'x', 'fix' => nil, 'state' => 'planned' }
+    _, source = Relations.sourced(data, cache('gaps' => [note]), nil)
+
+    assert_equal [note], source['gaps']
+  end
+
   def test_regex_only_rows_are_merged_as_possible_with_a_regex_basis
     edges, = Relations.sourced(data, cache, nil)
 

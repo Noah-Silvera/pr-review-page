@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.65.0
+
+- The Related tab ends with a "May be missing from this tab" list: the kinds of relation the feed is known to miss for that file type, each with a link to the upstream issue or pull request that would fix it and its state. Needs framework-marketplace 0.13.0; with an older feed the list is not shown.
+
 ## 0.64.0
 
 - Action needed: update the framework-marketplace plugin to 0.10.0 or later as well. The review page now passes the pull request's changed files to the relations feed, and an older feed refuses the new option.

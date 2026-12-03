@@ -494,6 +494,19 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['failedErrors'] + result['okErrors']
   end
 
+  def test_the_related_tab_ends_with_the_gaps_for_the_file_type_and_their_fixes
+    result = run_scenario('relatedGaps')
+
+    assert_equal 'May be missing from this tab', result['notes']['heading']
+    assert_equal ['Calls · Called from Calls whose method name matches more than five definitions are left out. Fix: rubydex#959 ↗ · planned upstream',
+                  'Calls · Uses Answers that land in a gem installed from git are left out. Fix: ours to fix'], result['notes']['items']
+    assert_equal [['rubydex#959 ↗', 'https://github.com/Shopify/rubydex/pull/959', '_blank']], result['notes']['links']
+    assert result['notes']['afterRows']
+    assert_nil result['none']
+    refute result['notesOverflow'], 'the gap block scrolls sideways on a phone'
+    assert_empty result['notesErrors'] + result['noneErrors']
+  end
+
   def test_the_related_tab_lists_files_by_kind_with_possible_rows_apart_and_a_row_opens_the_file_with_a_way_back
     result = run_scenario('related')
 

@@ -79,7 +79,7 @@ module GenerateReviewArtifact
       write(path, { 'version' => 4, 'source' => 'xref' }.merge(identity, 'built_at' => Time.now.utc.iso8601,
                                                                 'walk_errors' => result.dig('stats', 'walk_errors'),
                                                                 'plugins' => result.dig('stats', 'plugins'),
-                                                                'unmapped' => folded['unmapped'], 'dropped' => result['dropped'], 'edges' => folded['edges'], 'outside' => outside, 'js' => js, 'gems' => gems.except('dirs')))
+                                                                'unmapped' => folded['unmapped'], 'dropped' => result['dropped'], 'edges' => folded['edges'], 'outside' => outside, 'js' => js, 'gems' => gems.except('dirs'), 'gaps' => Array(result.dig('official', 'gaps'))))
       puts path
       0
     end
