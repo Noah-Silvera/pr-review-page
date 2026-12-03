@@ -1,9 +1,9 @@
 {
   "repo": "Noah-Silvera/pr-review-page",
   "tag_prefix": "review-page-server-v",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "sha256": {
-    "x86_64-unknown-linux-musl": "ef1a445e722fc47eb7f8d9a398dfd24310b9441ce5d4430f7b9ff01d623000de",
-    "aarch64-unknown-linux-musl": "9497512dabb03faf3b08c12352e47db40fd66cfb45bdd8e2215d7f881dacaea5"
+    "x86_64-unknown-linux-musl": "f7951ef1e19c3083a80185a82402921eb1b628e1d3985e777d599ea3b335194d",
+    "aarch64-unknown-linux-musl": "bd599d99d74dfdd26ec6f77cd56f7511507b68211b84bf6132941400f0ea20d4"
   }
 }
