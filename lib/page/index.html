@@ -1335,7 +1335,7 @@ function textColumns(text) {
 }
 
 const BLOCKS = new Map(), BLOCK_CODE = new WeakMap();
-let blocksCode = 0, PENDING = [], FILL_GEN = 0;
+let blocksCode = 0, PENDING = [], PREDRAW = [], PREJOBS = [], FILL_GEN = 0;
 function blockKey(ctx, rows, hl) {
   const cell = (c) => c && [c.type, c.n, c.old, c.text];
   const fp = (r) => (r.hunk ? ['h', r.hunk] : r.skip ? ['s', r.skip.from, r.skip.to] : ctx.split ? [cell(r.left), cell(r.right)] : cell(r));
@@ -1466,6 +1466,7 @@ function codeTable(ctx, rows) {
   groups.forEach((g, i) => {
     if (!g.rows.some((r) => r.note || r.focus || r.left?.focus || r.right?.focus || isSel(r))) g.key = blockKey(ctx, g.rows, ctx.hl ?? null);
     const hit = g.key && BLOCKS.get(g.key);
+    if (ctx.predraw) { if (g.key && !hit) PREJOBS.push({ key: g.key, code: g.code, build: () => make(g) }); return; }
     if (hit) { BLOCKS.delete(g.key); BLOCKS.set(g.key, hit); wrap.append(hit); }
     else wrap.append(!g.key || i < 2 ? make(g) : placeholder(g));
   });
@@ -1570,19 +1571,33 @@ function drawNear() {
     drawPending(hit);
   }
 }
+function predrawNext() {
+  const job = PREJOBS.shift();
+  if (!job) {
+    const plan = PREDRAW.shift();
+    if (plan) plan();
+    return !!plan;
+  }
+  if (blocksCode + job.code > 20000) { PREDRAW = []; PREJOBS = []; return false; }
+  if (!BLOCKS.has(job.key)) job.build();
+  return true;
+}
 function fillIdle(gen) {
   const idle = window.requestIdleCallback ? (f) => requestIdleCallback(f) : (f) => setTimeout(() => { const end = performance.now() + 6; f({ timeRemaining: () => end - performance.now() }); }, 16);
   const step = (deadline) => {
-    if (gen !== FILL_GEN || !PENDING.length) return;
-    const sc = document.querySelector('#c-panel .rpbody');
-    if (!sc) return;
-    const box = sc.getBoundingClientRect();
-    const order = PENDING.filter((p) => p.el.isConnected).map((p) => {
-      const r = p.el.getBoundingClientRect();
-      return { p, rank: r.bottom > box.top ? [0, Math.max(0, r.top - box.bottom)] : [1, box.top - r.bottom] };
-    }).sort((a, b) => a.rank[0] - b.rank[0] || a.rank[1] - b.rank[1]);
-    while (order.length && deadline.timeRemaining() > 1) drawPending(order.shift().p);
-    if (PENDING.length) idle(step);
+    if (gen !== FILL_GEN) return;
+    if (PENDING.length) {
+      const sc = document.querySelector('#c-panel .rpbody');
+      if (!sc) return;
+      const box = sc.getBoundingClientRect();
+      const order = PENDING.filter((p) => p.el.isConnected).map((p) => {
+        const r = p.el.getBoundingClientRect();
+        return { p, rank: r.bottom > box.top ? [0, Math.max(0, r.top - box.bottom)] : [1, box.top - r.bottom] };
+      }).sort((a, b) => a.rank[0] - b.rank[0] || a.rank[1] - b.rank[1]);
+      while (order.length && deadline.timeRemaining() > 1) drawPending(order.shift().p);
+    }
+    while (!PENDING.length && deadline.timeRemaining() > 1 && predrawNext());
+    if (PENDING.length || PREDRAW.length || PREJOBS.length) idle(step);
   };
   idle(step);
 }
@@ -1599,7 +1614,7 @@ function lineEl(id) {
 function fileAt(sha, path) {
   return commitOf(sha)?.files.find((x) => x.path === path) || (sha === S.data?.head.sha ? S.data.head.files.find((x) => x.path === path) : null);
 }
-function fileDiff({ key, commit, path, items, thisId, hot, only, threads, split, fx }) {
+function fileDiff({ key, commit, path, items, thisId, hot, only, threads, split, fx, predraw }) {
   const patch = fileAt(commit, path)?.patch || null;
   const text = textAt(commit, path) ?? headText(path);
   if (!patch && text == null) return { head: null, body: h('p', { class: 'muted pad', style: 'margin: 0' }, 'This file’s text is not in the review data (binary, too large, or removed).') };
@@ -1626,7 +1641,7 @@ function fileDiff({ key, commit, path, items, thisId, hot, only, threads, split,
   const pick = (v) => h('button', { type: 'button', id: `dv-${key}-${v}`, 'aria-pressed': String((v === 'whole') === whole), onclick: () => { S.diffView[key] = v; render(); } }, v === 'whole' ? 'Whole file' : 'Changes');
   const head = only ? null : patch && text != null ? h('div', { class: 'tabs', role: 'group', 'aria-label': 'Diff view' }, pick('changes'), pick('whole'))
     : !patch ? h('span', { class: 'muted', style: 'font-size: 12px' }, 'GitHub sent no diff for this file') : null;
-  const ctx = { key, path, commit, text, patch, fx, openSkip: text == null ? null : (from) => { S.diffOpen[key] = [...(S.diffOpen[key] || []), from]; render(); lineEl(`ln-${key}-${from}`)?.focus(); } };
+  const ctx = { key, path, commit, text, patch, fx, predraw, openSkip: text == null ? null : (from) => { S.diffOpen[key] = [...(S.diffOpen[key] || []), from]; render(); lineEl(`ln-${key}-${from}`)?.focus(); } };
   const canSplit = closed.some((r) => r.type === '-') && closed.some((r) => r.type === '+');
   const sideBySide = !!split && canSplit;
   return { head, body: sideBySide ? codeTable({ ...ctx, split: true }, splitRows(out)) : codeTable(ctx, out), split: sideBySide, canSplit };
@@ -3531,8 +3546,10 @@ function commitView(i, sha, range, file = null, outside = null) {
   const filePanel = () => {
     const key = `c${c.sha}-${open.path}`;
     const viewed = isViewed(open);
-    const d = fileDiff({ key, commit: c.sha, path: open.path, items: cardItems.get(open.path) || [], thisId: null, threads: threadsOn.get(open.path) || new Map(), split: fx && S.layout !== 'unified' && S.splitFits, fx });
-    const ord = listOrder(c), next = c.files[ord[ord.indexOf(c.files.indexOf(open)) + 1]];
+    const split = fx && S.layout !== 'unified' && S.splitFits;
+    const d = fileDiff({ key, commit: c.sha, path: open.path, items: cardItems.get(open.path) || [], thisId: null, threads: threadsOn.get(open.path) || new Map(), split, fx });
+    const ord = listOrder(c), at = ord.indexOf(c.files.indexOf(open)), next = c.files[ord[at + 1]];
+    if (fx) PREDRAW = [...ord.slice(at + 1), ...ord.slice(0, at)].map((k) => c.files[k]).map((f) => () => fileDiff({ key: `c${c.sha}-${f.path}`, commit: c.sha, path: f.path, items: cardItems.get(f.path) || [], thisId: null, threads: threadsOn.get(f.path) || new Map(), split, fx, predraw: true }));
     const dock = mode === 'dock';
     const tabs = relOn(sha);
     const rt = tabs && !fx;
@@ -4755,6 +4772,8 @@ function render() {
   S.splitFits = splitFitsNow();
   FILL_GEN++;
   PENDING = [];
+  PREDRAW = [];
+  PREJOBS = [];
   frame = {};
   const hash = location.hash.slice(1);
   const [whole, rangeText] = hash.split('~');
@@ -4822,7 +4841,7 @@ function render() {
   centerThisCard();
   if (S.focusLine) { const id = S.focusLine; S.focusLine = null; focusLineNow(id); }
   hlWatch();
-  if (PENDING.length) fillIdle(FILL_GEN);
+  if (PENDING.length || PREDRAW.length) fillIdle(FILL_GEN);
   frame = null;
 }
 for (const query of ['(min-width: 600px)', '(min-width: 1024px)']) window.matchMedia(query).addEventListener('change', render);

@@ -810,6 +810,27 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_the_files_view_builds_the_commits_other_files_in_idle_time_without_evicting_the_open_one
+    result = run_scenario('predraw')
+
+    %w[split unified].each do |layout|
+      pre = result[layout]
+      assert pre['now']['onFile2'], "#{layout}: the switch did not reach the second file"
+      assert_equal 0, pre['now']['rph'], "#{layout}: the second file still had placeholders right after the switch"
+      assert_operator pre['now']['blocks'], :>, 1, "#{layout}: the second file drew no blocks"
+      assert_operator pre['cold']['rph'], :>, 0, "#{layout}: without pre-drawing the switch left no placeholders, so the check above proves nothing"
+      assert_equal 0, pre['now']['hl'], "#{layout}: the second file was coloured before the highlighter had its tokens"
+      assert_operator pre['later']['visible'], :>, 0, "#{layout}: no code on the first screen after the switch"
+      assert_equal pre['later']['visible'], pre['later']['coloured'], "#{layout}: code on the first screen was not coloured"
+    end
+    cap = result['capped']
+    assert_equal cap['first'], cap['kept']['kept'], 'pre-drawing evicted blocks of the open file'
+    assert_equal 0, cap['kept']['rph']
+    assert_operator cap['drawn']['rph'], :>, 0, 'the second file was cached whole, so the cap was never reached'
+    assert_operator cap['drawn']['blocks'] - cap['drawn']['rph'], :>, 250, 'pre-drawing stopped long before the cap'
+    assert_empty result['errors']
+  end
+
   def test_code_is_coloured_in_light_and_dark_from_the_shared_highlighter_or_the_page_copy_and_stays_plain_without_either
     result = run_scenario('colours')
 
