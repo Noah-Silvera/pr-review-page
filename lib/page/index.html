@@ -541,7 +541,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .code-scroll { overflow-x: auto; padding: 4px 0; }
 .code-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .code-scroll table { border-collapse: collapse; min-width: 100%; font: 400 13px/24px var(--font-code); }
-.code-scroll .rblk { content-visibility: auto; }
+.code-scroll .rblk { content-visibility: auto; font: 400 13px/24px var(--font-code); }
 .code-scroll .rblk:has(> table.split) { width: max(100%, calc(2 * (var(--split-ch) * 1ch + 54px + 18px + 16px))); }
 .code-scroll .rblk:has(> table.fxu) { width: max(100%, calc(var(--src-ch) * 1ch + 2 * 54px + 18px + 16px)); }
 .wrap-lines .code-scroll .rblk:has(> table) { width: auto; }
@@ -567,6 +567,7 @@ table.fxu col.ln { width: 54px; } table.fxu col.mk { width: 18px; } table.fxu co
 table.fxu td.src { overflow: hidden; }
 table.split col.ln { width: 54px; } table.split col.mk { width: 18px; } table.split col.src { width: auto; }
 table.split td.src { overflow: hidden; }
+table.split td.src.lw { white-space: pre-wrap; word-break: break-all; }
 table.split td.add { background: var(--ok-soft); } table.split td.add.mk { color: var(--ok); }
 table.split td.rem { background: var(--del-soft); } table.split td.rem.mk { color: var(--del); }
 table.split td.empty { background: var(--surface-2); }
@@ -1339,7 +1340,7 @@ let blocksCode = 0, PENDING = [], PREDRAW = [], PREJOBS = [], FILL_GEN = 0;
 function blockKey(ctx, rows, hl) {
   const cell = (c) => c && [c.type, c.n, c.old, c.text];
   const fp = (r) => (r.hunk ? ['h', r.hunk] : r.skip ? ['s', r.skip.from, r.skip.to] : ctx.split ? [cell(r.left), cell(r.right)] : cell(r));
-  return JSON.stringify([ctx.key, !!ctx.split, !!ctx.still, !!ctx.openSkip, hl, rows.map(fp)]);
+  return JSON.stringify([ctx.key, !!ctx.split, !!ctx.still, !!ctx.openSkip, ctx.splitCh ?? null, hl, rows.map(fp)]);
 }
 function blockStore(key, div, code) {
   BLOCKS.set(key, div);
@@ -1356,13 +1357,19 @@ function codeTable(ctx, rows) {
   const mark = (r) => (r.type === '-' ? hlMark(ctx, 'o', r.old) : hlMark(ctx, 'n', r.n));
   const cols = ctx.split ? '6' : '4';
   const maxCh = ctx.split ? rows.reduce((m, r) => Math.max(m, textColumns(r.left?.text || ''), textColumns(r.right?.text || '')), 0) : ctx.fx ? rows.reduce((m, r) => Math.max(m, textColumns(r.text || '')), 0) : 0;
+  if (ctx.split && ctx.fx) {
+    const lens = rows.flatMap((r) => [r.left?.text, r.right?.text]).filter(Boolean).map(textColumns).sort((a, b) => a - b);
+    const cut = Math.max(lens.length ? lens[Math.ceil(lens.length * 0.99) - 1] : 0, 120);
+    ctx.splitCh = Math.max(1, lens.findLast((n) => n <= cut) ?? 0);
+  }
+  const longCell = (c) => ctx.splitCh != null && c && textColumns(c.text) > ctx.splitCh ? ' lw' : '';
   const colgroup = () => h('colgroup', {}, (ctx.split ? ['ln', 'mk', 'src', 'ln', 'mk', 'src'] : ['ln', 'ln', 'mk', 'src']).map((c) => h('col', { class: c })));
   const newTable = () => {
     const t = h('table', ctx.split ? { class: 'split', style: ctx.fx ? null : `--split-ch: ${maxCh}` } : ctx.fx ? { class: 'fxu' } : {});
     if (ctx.split || ctx.fx) t.append(colgroup());
     return t;
   };
-  const wrap = h('div', { class: 'code-scroll', style: ctx.fx ? `--${ctx.split ? 'split' : 'src'}-ch: ${maxCh}` : null });
+  const wrap = h('div', { class: 'code-scroll', style: ctx.fx ? `--${ctx.split ? 'split' : 'src'}-ch: ${ctx.split ? ctx.splitCh : maxCh}` : null });
   wrap.addEventListener('click', (e) => {
     const btn = e.target.closest?.('button[data-line-sel], button[data-skip-from]');
     if (!btn || !wrap.contains(btn)) return;
@@ -1397,11 +1404,11 @@ function codeTable(ctx, rows) {
         const leftCells = !left ? ['ln', 'mk', 'src'].map((c) => h('td', { class: lc(c) }))
           : [h('td', { class: lc('ln') }, left.type === '-' ? h('button', { id: `lo-${ctx.key}-${left.old}`, 'aria-label': `Select removed line ${left.old}`, title: 'Select to ask or comment on the removed line; shift-click for a range', 'data-line-sel': left.old, 'data-side': 'LEFT' }, left.old) : left.old),
             h('td', { class: lc('mk') }, left.type === '-' ? '−' : ''),
-            h('td', { class: lc('src'), 'data-hl': hlMark(ctx, 'o', left.old) }, left.text)];
+            h('td', { class: lc('src') + longCell(left), 'data-hl': hlMark(ctx, 'o', left.old) }, left.text)];
         const rightCells = !right ? ['ln', 'mk', 'src'].map((c) => h('td', { class: rc(c) }))
           : [h('td', { class: rc('ln') }, ctx.still ? h('span', { id: `ln-${ctx.key}-${right.n}`, tabindex: '-1', style: 'display: block; padding: 0 10px 0 12px; min-width: 32px' }, right.n) : h('button', { id: `ln-${ctx.key}-${right.n}`, 'aria-label': `Select line ${right.n}`, title: 'Select to ask or comment; shift-click for a range', 'data-line-sel': right.n }, right.n)),
             h('td', { class: rc('mk') }, right.type === '+' ? '+' : ''),
-            h('td', { class: rc('src'), 'data-hl': hlMark(ctx, 'n', right.n) }, right.text)];
+            h('td', { class: rc('src') + longCell(right), 'data-hl': hlMark(ctx, 'n', right.n) }, right.text)];
         const cls = [left?.type === '-' || right?.type === '+' ? 'chg' : '', left?.focus || right?.focus ? 'focus' : ''].join(' ');
         body.append(h('tr', { class: cls, 'data-line': right?.n || '' }, ...leftCells, ...rightCells));
         if ((lSel && left.old === S.sel.end) || (rSel && right.n === S.sel.end)) body.append(h('tr', {}, h('td', { colspan: '6', style: 'white-space: normal' }, selectionBar(ctx))));
@@ -1458,7 +1465,7 @@ function codeTable(ctx, rows) {
     const news = g.rows.map((r) => (ctx.split ? r.right?.n : r.type === '-' ? null : r.n)).filter(Boolean);
     const olds = g.rows.map((r) => (ctx.split ? (r.left?.type === '-' ? r.left.old : null) : r.type === '-' ? r.old : null)).filter(Boolean);
     const el = h('div', { class: `rblk rph ${ctx.split ? 'rph-s' : 'rph-u'}`, 'data-from': news.at(0), 'data-to': news.at(-1), 'data-ofrom': olds.at(0), 'data-oto': olds.at(-1) });
-    el.style.height = `${24 * g.rows.length}px`;
+    el.style.height = `${g.rows.reduce((t, r) => t + (ctx.split ? 24 * Math.max(1, Math.ceil(textColumns(r.left?.text || '') / ctx.splitCh), Math.ceil(textColumns(r.right?.text || '') / ctx.splitCh)) : 24), 0)}px`;
     PENDING.push({ el, build: () => make(g) });
     return el;
   };

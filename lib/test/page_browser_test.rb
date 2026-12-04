@@ -770,6 +770,45 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_side_by_side_without_wrapping_sizes_each_half_to_the_typical_line_and_wraps_only_the_lines_wider_than_that
+    result = run_scenario('longlines')
+    ctx_line, add_line = result['texts'].values_at('ctx', 'add')
+
+    start = result['start']
+    max_block = 2 * (120 * start['ch'] + 54 + 18 + 16) + 2
+    assert start['rightLn'] && start['rightLn'] < start['scrollerRight'], "the right half is off screen: #{start['rightLn']} vs #{start['scrollerRight']}"
+    assert_operator start['blockWidth'], :<=, max_block, 'the block is wider than two halves of 120 columns'
+    [start, result['late']].each do |m|
+      assert_operator m['blockWidth'], :<=, max_block
+      assert_equal 1, m['splitWidths'].size
+    end
+
+    { 'start' => ctx_line, 'late' => add_line }.each do |at, line|
+      cell = result[at]['longCells'].find { it['text'] == line }
+      assert cell, "#{at}: the long line is not whole in the DOM"
+      assert cell['lw'], "#{at}: the long cell lacks the lw class"
+      assert_operator cell['h'], :>, 24
+      assert_includes result[at]['lw'], line
+      assert(result[at]['lw'].all? { [ctx_line, add_line].include?(it) }, "#{at}: a cell that is not a long line has the lw class")
+      assert_operator result[at]['tallCount'], :<=, 2, "#{at}: more than the long rows are taller than 24 px"
+      assert result[at]['tallAreLong']
+      assert result[at]['others24'], "#{at}: another row is not 24 px"
+    end
+
+    wrap_on = result['wrapOn']
+    assert_equal wrap_on['scrollerWidth'], wrap_on['blockWidth'].round, 'with wrap on the block no longer fits the view'
+    refute wrap_on['overflowing'], 'with wrap on the diff still scrolls sideways'
+    assert_includes wrap_on['longCells'].map { it['text'] }, ctx_line
+    assert(wrap_on['longCells'].all? { it['h'] > 24 })
+
+    unified = result['unified']
+    assert_equal 0, unified['unifiedLw']
+    assert_equal 0, unified['lw'].size
+    assert unified['overflowing'], 'unified without wrapping no longer scrolls sideways'
+    assert_operator unified['blockWidth'], :>, unified['scrollerWidth']
+    assert_empty result['errors']
+  end
+
   def test_the_files_view_draws_what_is_near_first_keeps_built_blocks_across_renders_and_fills_the_rest_in_idle_time
     result = run_scenario('progressive')
 

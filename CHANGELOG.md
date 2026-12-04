@@ -3,6 +3,11 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.71.0
+
+- Side by side with Wrap long lines off no longer pushes the right half off screen when a file has one very long line. A line longer than 120 columns and longer than 99% of the file's lines now wraps inside its half; each half is as wide as the longest of the other lines, which still scroll sideways as one piece.
+- The Files view's diff is no longer wider than its longest line needs; its width was measured in the page's text font rather than the code font.
+
 ## 0.70.0
 
 - The Files view draws the first screen of a long file at once and the rest while the page is idle, already coloured, so a 3,000-line file shows coloured code in about a tenth of a second. Search in the page and long selections see only what is drawn until the fill finishes, under a second on such a file.

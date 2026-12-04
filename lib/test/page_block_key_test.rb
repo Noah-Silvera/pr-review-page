@@ -90,4 +90,10 @@ class PageBlockKeyTest < Minitest::Test
     refute_equal(*keys(ctx, split, ctx, right))
     assert_equal(*keys(ctx, split, ctx, split))
   end
+
+  def test_a_different_split_width_gives_a_new_key
+    ctx = CTX.merge(split: true, splitCh: 120)
+    refute_equal(*keys(ctx, split, ctx.merge(splitCh: 130), split))
+    assert_equal(*keys(ctx, split, ctx.dup, split))
+  end
 end
