@@ -122,6 +122,18 @@ a { color: var(--accent); } a:hover { color: var(--accent-ink); }
 .rv-body .code-scroll .dcard-w, .rv-body .code-scroll .dcard { max-width: calc(100cqw - 24px); }
 .rv-mid { align-self: center; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0 4px; text-align: center; overflow-wrap: anywhere; color: var(--muted); font: 600 11px var(--font-ui); }
 .rv-mid b { font: 400 22px/1 var(--font-ui); color: var(--fg-2); }
+.shell.rvp .topbar { display: none; }
+.rvp-bar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 8; display: flex; align-items: center; gap: 8px; margin: -10px -16px 0; padding: 10px 12px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.rvp-t { flex: 1; min-width: 0; }
+.rvp-t1 { margin: 0; font: 600 16px/1.25 var(--font-ui); overflow-wrap: anywhere; }
+.rvp-t1 span { display: block; }
+.rvp-t2 { font: 400 12.5px var(--font-ui); color: var(--muted); }
+.rvp-bar .icbtn { flex: none; border: 1px solid var(--line); border-radius: 8px; }
+.rvp-bar .icbtn:disabled { opacity: .4; }
+.rel-view.stacked { display: flex; flex-direction: column; flex: none; padding: 12px 0 0; background: none; }
+.rel-view.stacked .rv-pane { flex: none; height: max(220px, calc((100dvh - 170px) / 2)); }
+.rel-view.stacked .rv-mid { flex-direction: row; justify-content: center; gap: 10px; padding: 6px 0; }
+.shell.rvp .body > .main { padding-bottom: 12px; }
 .rel-row.on { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
 .rel-svg .rg-node.picked .rg-box { fill: var(--sel); stroke: var(--accent); stroke-width: 2.5; }
 .fx-side { flex: none; width: var(--fxw); display: flex; flex-direction: column; box-sizing: border-box; border-left: 1px solid var(--line); background: var(--surface); }
@@ -2061,7 +2073,7 @@ function changeLabel(row) {
 const changeChip = (row) => h('span', { class: `pill ${{ new: 'chip-fixed', rewritten: 'chip-partly', dropped: 'chip-notfixed' }[row.kind] || 'chip-gone'}` }, changeLabel(row));
 
 /* ---------- views ---------- */
-let pageHead = null;
+let pageHead = null, phoneRel = false;
 const REVIEW_BACK = { href: '#review', label: 'Your review' };
 function prHead() {
   const p = pr(), n = S.data.commits.length;
@@ -3733,13 +3745,17 @@ function fileView(c, k, base, where, { cardItems, threadsOn, outdated, onFile, c
   const ord = listOrder(c), at = ord.indexOf(k), prevK = ord[at - 1], nextK = ord[at + 1], next = c.files[nextK];
   const m = onFile.get(file.path)?.length || 0;
   const name = (x) => x.path.split('/').pop();
-  const tabs = !!relIndex && relOn(false), related = S.ftab === 'related';
+  const tabs = !!relIndex && relOn(false);
+  if (tabs) fxSeed(true, PH_TAB);
+  const addr = fxAddress(tabs, PH_TAB), related = tabs && addr.side === 'related';
+  const page = related && addr.rel ? relationPage(c, relIndex, file, fxRelBox(file.path, PH_TAB), addr, cardItems) : null;
+  if (page) return page;
   return [pageBar({ title: name(file), sub: `File ${at + 1} of ${c.files.length} · ${where} · ${m} ${m === 1 ? 'finding' : 'findings'}`, back: { href: base, label: 'the commit' }, nav: 'Files in this commit', icons: 'lr',
     prev: { href: prevK != null ? `${base}/file-${prevK + 1}` : null, label: 'Previous file' }, next: { href: next ? `${base}/file-${nextK + 1}` : null, label: 'Next file' } }), ...banners(),
     tabs && !related ? relBackChip(c, relIndex, file.path) : null,
     h('h1', { class: 'fp-h1', title: file.path }, name(file)),
-    tabs ? h('div', { class: 'ptabs fp-tabs' }, relTabs(file.path)) : null,
-    tabs && related ? h('div', { id: 'ftab-panel', role: 'tabpanel', 'aria-labelledby': 'ftab-related' }, h('div', { class: 'card' }, relatedPane(c, file.path, relIndex))) : [
+    tabs ? h('div', { class: 'ptabs fp-tabs' }, relTabs(file.path, true)) : null,
+    tabs && related ? h('div', { id: 'ftab-panel', role: 'tabpanel', 'aria-labelledby': 'ftab-related' }, h('div', { class: 'card' }, relatedPane(c, file.path, relIndex, fxRelOpts(file.path, PH_TAB)))) : [
     tabs ? relNote(relIndex, file.path) : null,
     h('section', { class: `card code-card${S.wrap ? ' wrap-lines' : ''}` },
       h('div', { class: 'code-head', style: viewed ? 'border-bottom: 0' : null },
@@ -3753,6 +3769,24 @@ function fileView(c, k, base, where, { cardItems, threadsOn, outdated, onFile, c
       (outdated.get(file.path) || []).map(outdatedCard),
       d.body)],
     next ? h('a', { class: 'btn', href: `${base}/file-${nextK + 1}` }, `Next file: ${name(next)}`) : h('a', { class: 'btn', href: base }, 'Back to the commit')];
+}
+
+function relationPage(c, i, file, box, addr, cardItems) {
+  if (!box) return null;
+  const rows = relatedRows(S.data.relations, file.path, S.data.commits), gem = box.rows.some((r) => r.gem);
+  const order = (list) => relBoxes(list.filter((r) => gem || !r.gem), file.path).filter((b) => relPickable(b.path, b.inPr));
+  let seq = order(addr.scope === 'all' ? rows : rows.filter((r) => r.inPr));
+  if (!seq.some((b) => b.path === box.path)) seq = order(rows);
+  const at = seq.findIndex((b) => b.path === box.path);
+  if (at < 0) return null;
+  phoneRel = true;
+  const step = (to, id, label, icon) => h('button', { class: 'icbtn', type: 'button', id, 'aria-label': label, title: label, disabled: !to, onclick: () => fxReplace({ rel: to.path }) }, svgIcon(icon, 18));
+  return [h('div', { class: 'rvp-bar' },
+    h('button', { class: 'icbtn', type: 'button', id: 'rvp-back', 'aria-label': 'Back to Related', title: 'Back to Related', onclick: () => clearRel('graph') }, svgIcon('back', 18)),
+    h('div', { class: 'rvp-t' }, h('h1', { class: 'rvp-t1' }, box.words.charAt(0).toUpperCase() + box.words.slice(1), h('span', {}, outsidePath(box.path).split('/').pop())),
+      h('div', { class: 'rvp-t2' }, `Relation ${at + 1} of ${seq.length}`)),
+    step(seq[at - 1], 'rvp-prev', 'Previous relation', 'up'), step(seq[at + 1], 'rvp-next', 'Next relation', 'down')),
+    relationView(c, file.path, box, cardItems, true)];
 }
 
 function commitFileDefault(c, onFile) {
@@ -3934,16 +3968,18 @@ function goOutsideFull(e, href, path, line) {
   S.focusLine = line ? `ln-${outsideKey(path)}-${line}` : null;
   location.hash = href;
 }
-function relationView(c, path, box, cardItems) {
+function relationView(c, path, box, cardItems, stacked) {
   const ends = relationEnds(box, path);
+  if (stacked) ends.arrow = { '↔': '↕', '→': '↓', '←': '↑' }[ends.arrow];
   const rsha = box.inPr ? S.data.commits[box.row.commit - 1].sha : null;
   const pane = (which, end, sha) => {
     const inPr = which === 'left' || end.inPr;
     const gem = inPr ? null : gemOf(end.path), shown = inPr ? end.path : outsidePath(end.path);
     const name = shown.split('/').pop(), dir = shown.split('/').slice(0, -1).join('/'), at = end.line ? `${name}:${end.line}` : name;
-    const href = inPr ? fullHref(sha, end.path) : null;
-    const outHref = !inPr && outsideName(end.path) ? withParams(outsideFullHref(commitIndex(c.sha) + 1, end.path, end.line).slice(1), { side: 'files' }) : null;
-    const head = href ? h('a', { href: withParams(href.slice(1), { side: 'files' }), onclick: () => aimAtLine(sha, end.path, end.line) }, at)
+    const href = inPr ? (stacked ? fileHref(sha, end.path) : fullHref(sha, end.path)) : null;
+    const outRoute = stacked ? `#commit-${commitIndex(c.sha) + 1}/outside-${encodeURIComponent(end.path)}${end.line ? `:${end.line}` : ''}` : outsideFullHref(commitIndex(c.sha) + 1, end.path, end.line);
+    const outHref = !inPr && outsideName(end.path) ? withParams(outRoute.slice(1), { side: stacked ? null : 'files' }) : null;
+    const head = href ? h('a', { href: withParams(href.slice(1), stacked ? { tab: 'file' } : { side: 'files' }), onclick: () => aimAtLine(sha, end.path, end.line) }, at)
       : outHref ? h('a', { href: outHref, onclick: (e) => goOutsideFull(e, outHref, end.path, end.line) }, at) : h('span', { class: 'rv-name' }, at);
     const content = inPr
       ? fileDiff({ key: `rv-${which[0]}-c${sha}-${end.path}`, commit: sha, path: end.path, items: sha === c.sha ? cardItems.get(end.path) || [] : [], thisId: null,
@@ -3956,7 +3992,7 @@ function relationView(c, path, box, cardItems) {
       h('div', { class: 'rv-body', tabindex: '0', role: 'region', 'aria-label': `Code of ${name}`, 'data-keep-scroll': key,
         onscroll: (e) => { S.rvScroll[key] = e.target.scrollTop; drawNear(); } }, content));
   };
-  return h('div', { class: 'rel-view' }, pane('left', ends.left, c.sha),
+  return h('div', { class: `rel-view${stacked ? ' stacked' : ''}` }, pane('left', ends.left, c.sha),
     h('div', { class: 'rv-mid', title: ends.words }, h('b', { 'aria-hidden': 'true' }, ends.arrow), h('span', {}, ends.words)),
     pane('right', ends.right, rsha));
 }
@@ -3965,13 +4001,14 @@ function rvPlace() {
     const key = body.dataset.keepScroll;
     if (S.rvScroll[key] != null) { body.scrollTop = S.rvScroll[key]; continue; }
     const row = body.querySelector('tr.focus');
-    if (row) body.scrollTop = Math.max(0, row.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop - body.clientHeight / 3);
+    if (!row) continue;
+    body.scrollTop = Math.max(0, row.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop - body.clientHeight / 3);
     S.rvScroll[key] = body.scrollTop;
   }
 }
 function relBackChip(c, i, path) {
   const b = S.relBack;
-  if (!b || S.ftab !== 'file' || b.to.commit !== i || b.to.path !== path) return null;
+  if (!b || panelMode() === 'phone' || S.ftab !== 'file' || b.to.commit !== i || b.to.path !== path) return null;
   const sha = S.data.commits[b.commit - 1].sha;
   const go = (e) => {
     S.relBack = null;
@@ -3980,16 +4017,21 @@ function relBackChip(c, i, path) {
     e.preventDefault();
     visitFile(S.data.commits[b.commit - 1], i, b.commit, b.path);
   };
-  return h('a', { class: 'rel-back', id: 'rel-back', href: panelMode() === 'phone' ? fileHref(sha, b.path) : `#commit-${b.commit}`, onclick: go }, `← Back to Related of ${b.name}`);
+  return h('a', { class: 'rel-back', id: 'rel-back', href: `#commit-${b.commit}`, onclick: go }, `← Back to Related of ${b.name}`);
 }
 function relNote(i, path) {
   const b = S.relBack;
   if (!b?.note || S.ftab !== 'file' || b.to.commit !== i || b.to.path !== path) return null;
   return h('p', { class: 'rel-note', id: 'rel-note' }, `Possible link, not verified: ${b.note.detail} From ${b.note.from}${b.note.line ? `:${b.note.line}` : ''}: ${b.note.why}`);
 }
-function relTabs(path) {
-  const tab = S.ftab === 'related' ? 'related' : 'file';
-  const pick = (key) => { S.ftab = key; saveLocal(FTAB_KEY, key); render(); document.getElementById(`ftab-${key}`)?.focus(); };
+function relTabs(path, phone) {
+  const tab = phone ? fxAddress(true, PH_TAB).side : S.ftab === 'related' ? 'related' : 'file';
+  const pick = (key) => {
+    S.ftab = key;
+    saveLocal(FTAB_KEY, key);
+    if (phone) fxReplace(key === 'file' ? { tab: key, rel: null } : { tab: key }); else render();
+    document.getElementById(`ftab-${key}`)?.focus();
+  };
   const keys = (e) => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) { e.preventDefault(); pick(e.key === 'Home' || e.key === 'ArrowLeft' ? 'file' : 'related'); } };
   const btn = (key, icon, label, ...extra) => h('button', { class: 'ptab', type: 'button', role: 'tab', id: `ftab-${key}`, 'aria-selected': String(tab === key), 'aria-controls': 'ftab-panel',
     tabindex: tab === key ? '0' : '-1', onclick: () => pick(key), onkeydown: keys }, svgIcon(icon, 14), label, ...extra);
@@ -4026,17 +4068,19 @@ function stepChange(dir) {
   if (at < 0) return;
   body.scrollBy({ top: tops[at] - edge, behavior: 'instant' });
 }
-function fxAddress(related) {
+const FX_SIDE = { name: 'side', first: 'files', dflt: () => (S.fxTab === 'related' ? 'related' : 'files') };
+const PH_TAB = { name: 'tab', first: 'file', dflt: () => (S.ftab === 'related' ? 'related' : 'file') };
+function fxAddress(related, P = FX_SIDE) {
   const { path, params } = routeOf(location.hash);
-  const side = related ? (['files', 'related'].includes(params.side) ? params.side : S.fxTab === 'related' ? 'related' : 'files') : 'files';
+  const side = related ? ([P.first, 'related'].includes(params[P.name]) ? params[P.name] : P.dflt()) : P.first;
   return { path, params, side, view: ['list', 'graph'].includes(params.view) ? params.view : S.relGraph ? 'graph' : 'list',
     scope: ['this', 'all'].includes(params.scope) ? params.scope : 'this', rel: params.rel || null };
 }
-function fxSeed(related) {
-  const a = fxAddress(related), p = a.params;
-  const sideOk = ['files', 'related'].includes(p.side), viewOk = ['list', 'graph'].includes(p.view) && ['this', 'all'].includes(p.scope);
-  if (!related || (sideOk && (a.side === 'files' || viewOk))) return;
-  history.replaceState(history.state, '', withParams(a.path, { ...p, side: a.side, ...(a.side === 'related' ? { view: a.view, scope: a.scope } : {}) }));
+function fxSeed(related, P = FX_SIDE) {
+  const a = fxAddress(related, P), p = a.params;
+  const sideOk = [P.first, 'related'].includes(p[P.name]), viewOk = ['list', 'graph'].includes(p.view) && ['this', 'all'].includes(p.scope);
+  if (!related || (sideOk && (a.side === P.first || viewOk))) return;
+  history.replaceState(history.state, '', withParams(a.path, { ...p, [P.name]: a.side, ...(a.side === 'related' ? { view: a.view, scope: a.scope } : {}) }));
   lastHash = seeded = location.hash;
 }
 function fxReplace(changes) {
@@ -4045,19 +4089,20 @@ function fxReplace(changes) {
   lastHash = seeded = location.hash;
   render();
 }
-function fxPick(key, extra) {
+function fxPick(key, extra, from = 'diff') {
   const { path, params } = routeOf(location.hash);
   const next = { ...params, ...extra, rel: key };
   if (params.rel) history.replaceState(history.state, '', withParams(path, next));
   else {
-    history.replaceState({ ...(history.state || {}), scroll: document.querySelector('.fx-main .rpbody')?.scrollTop ?? 0 }, '');
-    history.pushState({ from: 'diff' }, '', withParams(path, next));
+    history.replaceState({ ...(history.state || {}), scroll: from === 'graph' ? window.scrollY : document.querySelector('.fx-main .rpbody')?.scrollTop ?? 0 }, '');
+    history.pushState({ from }, '', withParams(path, next));
   }
   lastHash = seeded = location.hash;
   render();
+  if (from === 'graph' && !params.rel) window.scrollTo(0, 0);
 }
-function clearRel() {
-  if (history.state?.from === 'diff') { history.back(); return; }
+function clearRel(from = 'diff') {
+  if (history.state?.from === from) { history.back(); return; }
   const { path, params } = routeOf(location.hash);
   history.replaceState(history.state, '', withParams(path, { ...params, rel: null }));
   lastHash = seeded = location.hash;
@@ -4073,21 +4118,21 @@ function openGraphHref(sha, path) {
   const scope = relFirstBox(path, 'this') ? 'this' : 'all', first = relFirstBox(path, scope);
   return base && first ? withParams(base.slice(1), { side: 'related', view: 'graph', scope, rel: first.path }) : null;
 }
-function fxRelOpts(path) {
-  const a = fxAddress(true);
+function fxRelOpts(path, P = FX_SIDE) {
+  const a = fxAddress(true, P), from = P === PH_TAB ? 'graph' : 'diff';
   return { view: a.view, scope: a.scope, picked: a.rel,
-    onPick: (key) => fxPick(key),
+    onPick: (key) => fxPick(key, null, from),
     onScope: (scope) => fxReplace({ scope }),
     onView: (view) => {
       S.relGraph = view === 'graph';
       saveLocal(RELGRAPH_KEY, S.relGraph ? '1' : '0');
-      if (view !== 'graph' || a.rel) return fxReplace({ view });
+      if (view !== 'graph' || a.rel || P === PH_TAB) return fxReplace({ view });
       const first = relFirstBox(path, a.scope);
       if (first) fxPick(first.path, { view }); else fxReplace({ view });
     } };
 }
-function fxRelBox(path) {
-  const a = fxAddress(true);
+function fxRelBox(path, P = FX_SIDE) {
+  const a = fxAddress(true, P);
   return a.rel ? relBoxes(relatedRows(S.data.relations, path, S.data.commits), path).find((b) => b.path === a.rel) || null : null;
 }
 function fxTabs(path, files, related) {
@@ -4966,6 +5011,7 @@ function render() {
   const kept = freshRoute ? [] : [...document.querySelectorAll('[data-keep-scroll]')].map((x) => [x.dataset.keepScroll, x.scrollTop]);
   rightPanel = null;
   pageHead = null;
+  phoneRel = false;
   const nav = { commit: null, finding: null, rewritten: null };
   if (hash.startsWith('finding-')) {
     const [fid, sub] = hash.slice(8).split('/');
@@ -4992,7 +5038,7 @@ function render() {
   const closeNav = () => { S.navOpen = false; render(); };
   app.classList.add('full');
   const docked = rightPanel && !rightPanel.classList.contains('inl') && !S.rightFolded && !S.full;
-  app.replaceChildren(h('div', { class: `shell${S.leftFolded ? ' lfold' : ''}${S.rightFolded && !S.full ? ' rfold' : ''}${S.full ? ' fx' : ''}${S.wrap ? ' wrap-lines' : ''}` }, topBar(),
+  app.replaceChildren(h('div', { class: `shell${S.leftFolded ? ' lfold' : ''}${S.rightFolded && !S.full ? ' rfold' : ''}${S.full ? ' fx' : ''}${phoneRel ? ' rvp' : ''}${S.wrap ? ' wrap-lines' : ''}` }, topBar(),
     h('div', { class: 'body' },
       h('button', { class: 'lslim', type: 'button', title: 'Show commits and findings', 'aria-label': 'Show commits and findings', 'aria-expanded': String(S.navOpen), 'aria-controls': 'side', onclick: openLeft }, svgIcon('next', 16), h('span', {}, 'Commits and findings')),
       sidebar(nav),
@@ -5056,7 +5102,7 @@ document.addEventListener('click', (e) => {
   e.preventDefault();
   showCode(a.getAttribute('href'));
 });
-window.addEventListener('hashchange', () => { const prevHash = lastHash, prevY = window.scrollY, restore = fxReturn && isFullHash(prevHash) && location.hash === fxReturn.hash ? fxReturn : null; S.sel = null; S.navOpen = false; S.composing = null; S.composeView = 'edit'; S.replyView = {}; S.composeShut = null; S.composeFor = null; S.tab = null; S.rtab = 'diff'; S.codeRef = null; freshRoute = true; centered = null; const pending = S.focusLine, back = history.state?.scroll; render(); const pane = typeof back === 'number' && S.full && document.querySelector('.fx-main .rpbody:not(.rv-host)'); if (pane) { pane.scrollTop = back; drawNear(); } if (!isFullHash(prevHash) && isFullHash(location.hash)) fxReturn = { hash: prevHash, y: prevY }; else if (isFullHash(prevHash) && !isFullHash(location.hash)) fxReturn = null; if (restore) window.scrollTo(0, restore.y); else if (location.hash !== lastHash && !pending && !pane) window.scrollTo(0, 0); centerThisCard(); lastHash = location.hash; const then = S.then; S.then = null; if (then) runThen(then); const st = S.showThread; S.showThread = null; if (st) showThread(st); });
+window.addEventListener('hashchange', () => { const prevHash = lastHash, prevY = window.scrollY, restore = fxReturn && isFullHash(prevHash) && location.hash === fxReturn.hash ? fxReturn : null; S.sel = null; S.navOpen = false; S.composing = null; S.composeView = 'edit'; S.replyView = {}; S.composeShut = null; S.composeFor = null; S.tab = null; S.rtab = 'diff'; S.codeRef = null; freshRoute = true; centered = null; const pending = S.focusLine, back = history.state?.scroll; render(); const phoneBack = typeof back === 'number' && history.state?.from == null && panelMode() === 'phone' && !phoneRel; if (phoneBack) window.scrollTo(0, back); const pane = phoneBack || (typeof back === 'number' && S.full && document.querySelector('.fx-main .rpbody:not(.rv-host)')); if (pane && pane !== true) { pane.scrollTop = back; drawNear(); } if (!isFullHash(prevHash) && isFullHash(location.hash)) fxReturn = { hash: prevHash, y: prevY }; else if (isFullHash(prevHash) && !isFullHash(location.hash)) fxReturn = null; if (restore) window.scrollTo(0, restore.y); else if (location.hash !== lastHash && !pending && !pane) window.scrollTo(0, 0); centerThisCard(); lastHash = location.hash; const then = S.then; S.then = null; if (then) runThen(then); const st = S.showThread; S.showThread = null; if (st) showThread(st); });
 
 let pendingRender = 0;
 function soon() {

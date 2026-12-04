@@ -546,8 +546,11 @@ class PageBrowserTest < Minitest::Test
     assert_equal 'fp-h1', result['phoneBetween'][0]
     assert_equal 3, result['phoneRows'].size
     assert_operator result['phoneWidth'][0], :<=, result['phoneWidth'][1]
-    assert_equal({ 'hash' => '#commit-2/file-1', 'focused' => 'ln-cc2-lib/log.rb-3', 'title' => 'lib/log.rb', 'back' => '← Back to Related of app.rb', 'tab' => %w[ftab-file] }, result['phoneRoute'])
-    assert_equal({ 'hash' => '#commit-1/file-1', 'tab' => %w[ftab-related], 'title' => 'app.rb' }, result['phoneBack'])
+    phone = result['phoneRoute']
+    assert_equal ['#commit-1/file-1?tab=related&view=list&scope=this&rel=lib%2Flog.rb', 'Uses ×2 · tests log.rb', 'Relation 1 of 2', false, [false, false, false], '↕uses ×2 · tests'],
+                 phone.values_at('hash', 'title', 'count', 'back', 'chrome', 'arrow')
+    assert_equal [['app.rb:3', true], ['log.rb:3lib/', true]], phone['panes'].map { [it['head'], it['visible']] }
+    assert_equal({ 'hash' => '#commit-1/file-1?tab=related&view=list&scope=this', 'tab' => %w[ftab-related], 'title' => 'app.rb' }, result['phoneBack'])
     assert_operator result['phoneWidthOpen'][0], :<=, result['phoneWidthOpen'][1]
     assert_empty result['errors']
   end
@@ -570,11 +573,16 @@ class PageBrowserTest < Minitest::Test
     assert_equal({ 'hash' => '#commit-1', 'outside' => false }, result['pickedByHand'])
     assert_equal [['config/missing.rb', 'button'], ['lib/gone.rb', 'button'], ['lib/log.rb', 'button'], ['spec/x_spec.rb', nil]], result['graph']
     assert_equal({ 'rel' => 'config/missing.rb', 'right' => 'missing.rb:150 config/ Not in this PR · read only', 'picked' => ['config/missing.rb'] }, result['graphOpened'])
-    assert_equal({ 'hash' => '#commit-1/outside-config%2Fmissing.rb:150', 'title' => 'config/missing.rb', 'back' => '← Back to Related of app.rb', 'shaded' => %w[150] }, result['phoneOpened'].except('fits'))
-    assert_operator result['phoneOpened']['fits'][0], :<=, result['phoneOpened']['fits'][1]
+    opened = result['phoneOpened']
+    assert_equal ['#commit-1/file-1?tab=related&view=list&scope=all&rel=config%2Fmissing.rb', 'Route missing.rb', 'Relation 2 of 3', false, [false, false, false]],
+                 opened.values_at('hash', 'title', 'count', 'back', 'chrome')
+    assert_equal [['app.rb:1', true], ['missing.rb:150config/Not in this PR · read only', true]], opened['panes'].map { [it['head'], it['visible']] }
+    assert_operator opened['fits'][0], :<=, opened['fits'][1]
+    assert_equal({ 'hash' => '#commit-1/outside-config%2Fmissing.rb:150', 'title' => 'config/missing.rb', 'back' => false, 'shaded' => %w[150] }, result['phoneLinked'].except('fits'))
+    assert_operator result['phoneLinked']['fits'][0], :<=, result['phoneLinked']['fits'][1]
     assert_equal({ 'hash' => '#commit-1/outside-config%2Fmissing.rb:150', 'title' => 'config/missing.rb', 'shaded' => %w[150], 'back' => false }, result['phoneReloaded'].except('fits', 'where'))
     assert_operator result['phoneReloaded']['fits'][0], :<=, result['phoneReloaded']['fits'][1]
-    assert_equal({ 'hash' => '#commit-1/file-1', 'tab' => %w[ftab-related], 'title' => 'app.rb' }, result['phoneBack'])
+    assert_equal({ 'hash' => '#commit-1/file-1?tab=related&view=list&scope=all', 'tab' => %w[ftab-related], 'title' => 'app.rb' }, result['phoneBack'])
     assert_empty result['errors']
   end
 
@@ -599,8 +607,9 @@ class PageBrowserTest < Minitest::Test
                    'dir' => 'lib/ spree/', 'back' => '← Back to Related of app.rb', 'relNote' => false, 'lines' => 20 }, result['opened'])
     assert_equal({ 'tab' => %w[ftab-related], 'panel' => 'app.rb' }, result['backed'])
     assert_equal ['lib/gone.rb', 'lib/log.rb'], result['graph']
-    assert_equal '#commit-1/outside-gem%3Asolidus_core-4.8.1%2Flib%2Fspree%2Fcore.rb:7', result['phoneOpened']['hash']
-    assert_equal ['lib/spree/core.rb', 'Gem code, not in this repo: solidus_core 4.8.1 as Gemfile.lock pins it. Read only.'], result['phoneOpened'].values_at('title', 'note')
+    assert_equal ['#commit-1/file-1?tab=related&view=list&scope=all&rel=gem%3Asolidus_core-4.8.1%2Flib%2Fspree%2Fcore.rb', 'Possible · calls ×2 core.rb', 'Relation 2 of 3', false],
+                 result['phoneOpened'].values_at('hash', 'title', 'count', 'back')
+    assert_equal [['app.rb:2', true], ['core.rb:7solidus_core 4.8.1 · lib/spree/Not in this PR · read only', true]], result['phoneOpened']['panes'].map { [it['head'], it['visible']] }
     assert_operator result['phoneOpened']['fits'][0], :<=, result['phoneOpened']['fits'][1]
     assert_empty result['errors']
   end
@@ -640,7 +649,8 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['phoneAll']['stray']
     assert_operator result['phoneThisPr']['fits'][0], :<=, result['phoneThisPr']['fits'][1]
     assert_operator result['phoneAll']['fits'][0], :<=, result['phoneAll']['fits'][1]
-    assert_equal({ 'hash' => '#commit-2/file-1', 'back' => '← Back to Related of app.rb' }, result['phoneOpened'])
+    assert_equal ['#commit-1/file-1?tab=related&view=graph&scope=all&rel=lib%2Flog.rb', 'Uses ×2 · tests log.rb', 'Relation 1 of 2', false],
+                 result['phoneOpened'].values_at('hash', 'title', 'count', 'back')
     assert_empty result['errors']
   end
 
@@ -650,9 +660,42 @@ class PageBrowserTest < Minitest::Test
     assert_equal 'ln-cc2-lib/log.rb-150', result['wide']['focused']
     assert_operator result['wide']['top'], :>=, 0
     assert_operator result['wide']['top'], :<, result['wide']['height']
-    assert_equal 'ln-cc2-lib/log.rb-150', result['phone']['focused']
-    assert_operator result['phone']['top'], :>=, 0
-    assert_operator result['phone']['top'], :<, result['phone']['height']
+    assert_equal [true, true], result['phone']['panes'].map { it['visible'] }
+    assert_empty result['errors']
+  end
+
+  def test_on_a_phone_a_related_pick_opens_a_relation_page_with_everything_in_the_address
+    result = run_scenario('phoneRelation')
+
+    assert_equal '#commit-1/file-1?tab=file', result['entered']
+    assert_equal({ 'hash' => '#commit-1/file-1?tab=related&view=graph&scope=this', 'tab' => %w[ftab-related], 'view' => ['List:false', 'Graph:true', 'This PR · 2:true', 'All · 2:false'] }, result['seeded'])
+    assert_equal({ 'hash' => '#commit-1/file-1?tab=related&view=list&scope=this', 'tab' => %w[ftab-related] }, result['related'])
+    assert_equal '#commit-1/file-1?tab=related&view=graph&scope=this', result['graph']['hash']
+    assert_equal %w[related 1], result['graph']['stored']
+    opened = result['opened']
+    assert_equal ['#commit-1/file-1?tab=related&view=graph&scope=this&rel=lib%2Flog.rb', 'Uses ×2 · tests log.rb', 'Relation 1 of 2', '↕uses ×2 · tests'], opened.values_at('hash', 'title', 'count', 'arrow')
+    assert_equal [false, false, false], opened['chrome'], 'the relation page still draws the file header, the tabs or a diff head'
+    refute opened['back']
+    assert_equal [['app.rb:3', true], ['log.rb:3lib/', true]], opened['panes'].map { [it['head'], it['visible']] }
+    assert_equal 1, opened['grew']
+    assert_equal 'graph', opened['from']
+    assert_equal [0, 'sticky'], opened['bar']
+    assert_equal ['rvp-back:Back to Related:false', 'rvp-prev:Previous relation:true', 'rvp-next:Next relation:false'], opened['buttons']
+    assert_operator opened['sideways'][0], :<=, opened['sideways'][1]
+    down = result['down']
+    assert_equal ['#commit-1/file-1?tab=related&view=graph&scope=this&rel=Gemfile.lock', 'Possible · calls Gemfile.lock', 'Relation 2 of 2', '↓possible · calls'], down.values_at('hash', 'title', 'count', 'arrow')
+    assert_equal [true, true], [down['same'], down['changed']]
+    assert_equal [true, true], down['panes'].map { it['visible'] }
+    assert_equal ['rvp-back:false', 'rvp-prev:false', 'rvp-next:true'], down['buttons']
+    assert_equal({ 'hash' => '#commit-1/file-1?tab=related&view=graph&scope=this&rel=lib%2Flog.rb', 'same' => true }, result['up'])
+    assert_equal({ 'hash' => '#commit-1/file-1?tab=related&view=graph&scope=this', 'view' => ['List:false', 'Graph:true', 'This PR · 2:true', 'All · 2:false'], 'svg' => true, 'tab' => %w[ftab-related] }, result['back'])
+    fresh = result['fresh']
+    assert_equal [opened['hash'], 'Relation 1 of 2'], fresh.values_at('hash', 'count')
+    assert_equal [true, true], fresh['panes'].map { it['visible'] }
+    assert_equal [[nil, nil], []], fresh.values_at('stored', 'keys')
+    assert_equal({ 'hash' => '#commit-1/file-1?tab=related&view=graph&scope=this', 'same' => true, 'bar' => false, 'svg' => true }, result['freshBack'])
+    assert_equal({ 'bar' => false, 'tab' => %w[ftab-related], 'tabs' => true }, result['stale'])
+    assert_equal ['#commit-1/file-1?tab=related&view=list&scope=this&rel=lib%2Flog.rb', 'Relation 1 of 2'], result['listRow'].values_at('hash', 'count')
     assert_empty result['errors']
   end
 
