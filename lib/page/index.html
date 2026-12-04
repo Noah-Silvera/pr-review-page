@@ -844,7 +844,12 @@ function splitOutside(route) {
   try { if (m) return { route: m[1], path: decodeURIComponent(m[2]), line: m[3] ? +m[3] : null }; } catch { return { route, path: null, line: null }; }
   return { route, path: null, line: null };
 }
-const outsideNow = () => splitOutside(location.hash.slice(1).split('~')[0]);
+const outsideNow = () => splitOutside(routeOf(location.hash).path.split('~')[0]);
+function routeOf(hash) {
+  const raw = String(hash || '').replace(/^#/, ''), q = raw.indexOf('?');
+  if (q < 0) return { path: raw, params: {} };
+  return { path: raw.slice(0, q), params: Object.fromEntries(new URLSearchParams(raw.slice(q + 1))) };
+}
 function splitFull(route) {
   return route.endsWith('/full') ? { route: route.slice(0, -5), full: true } : { route, full: false };
 }
@@ -2552,7 +2557,7 @@ function sidebar(active) {
             'aria-label': `Find a file in commit ${i + 1}`, value: S.fileQuery[c.sha] || null, oninput: (e) => { S.fileQuery[c.sha] = e.target.value; render(); } }) : null,
           files.map((file, k) => fuzzyMatch(file.path, S.fileQuery[c.sha]) ? h('button', { class: 'side-file', type: 'button', title: file.path,
           onclick: () => {
-            const route = splitFile(location.hash.slice(1).split('~')[0]).route;
+            const route = splitFile(routeOf(location.hash).path.split('~')[0]).route;
             if (panelMode() === 'phone') location.hash = `#commit-${i + 1}/file-${k + 1}`;
             else if (route === `commit-${i + 1}`) pickFile(c, file.path);
             else if (route.startsWith('finding-')) showFile(c, file.path); else { S.cfile[c.sha] = file.path; location.hash = `#commit-${i + 1}`; }
@@ -4782,7 +4787,7 @@ function render() {
   PREDRAW = [];
   PREJOBS = [];
   frame = {};
-  const hash = location.hash.slice(1);
+  const hash = routeOf(location.hash).path;
   const [whole, rangeText] = hash.split('~');
   const out = splitOutside(whole);
   const stripped = splitFull(out.route);
@@ -4855,8 +4860,8 @@ for (const query of ['(min-width: 600px)', '(min-width: 1024px)']) window.matchM
 window.addEventListener('resize', () => { applyWidths(); if (S.data && S.full && splitFitsNow() !== S.splitFits) render(); });
 let lastHash = location.hash;
 let fxReturn = null;
-const isFullHash = (hash) => /^#commit-\d+\/file-\d+\/full$/.test(hash);
-const commitRouteOf = (hash) => hash.replace(/\/file-\d+\/full$/, '');
+const isFullHash = (hash) => /^commit-\d+\/file-\d+\/full$/.test(routeOf(hash).path);
+const commitRouteOf = (hash) => `#${routeOf(hash).path.replace(/\/file-\d+\/full$/, '')}`;
 function leaveFull(e) {
   if (e) e.preventDefault();
   const to = commitRouteOf(location.hash);
