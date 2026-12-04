@@ -4890,7 +4890,7 @@ const SPLIT_MIN_W = 900;
 const splitFitsNow = () => document.documentElement.clientWidth - parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fxw')) >= SPLIT_MIN_W;
 const RELGRAPH_KEY = 'review-page:related-graph';
 const layoutSwitch = (disabled) => {
-  const pick = (v, label) => h('button', { type: 'button', disabled: disabled || null, id: `layout-${v}`, 'aria-pressed': String((S.layout === 'unified') === (v === 'unified')), onclick: () => { S.layout = v; saveLocal(LAYOUT_KEY, v); render(); } }, label);
+  const pick = (v, label) => h('button', { type: 'button', disabled: disabled || null, id: `layout-${v}`, 'aria-pressed': String((disabled || S.layout === 'unified') === (v === 'unified')), onclick: () => { S.layout = v; saveLocal(LAYOUT_KEY, v); render(); } }, label);
   return h('div', { class: 'tabs', role: 'group', 'aria-label': 'Diff layout' }, pick('unified', 'Unified'), pick('split', 'Side by side'));
 };
 const wrapToggle = () => h('label', { style: 'display: flex; gap: 6px; align-items: center; min-height: 32px' },

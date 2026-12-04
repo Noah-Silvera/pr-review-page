@@ -831,6 +831,7 @@ class PageBrowserTest < Minitest::Test
       assert v['focusVisible'], 'the focused line is not on screen'
       assert_equal [['Changes', false, true], ['Whole file', true, false]], v['view']
       assert_equal [true, true], v['layout']
+      assert_equal [true, false], v['layoutPressed'], 'the disabled layout switch does not show Unified pressed'
       assert_equal 0, v['buttons'], 'line numbers are buttons'
       assert_equal 'missing.rb config/ Not in this PR · read only', v['header']
       assert_equal 0, v['current']
