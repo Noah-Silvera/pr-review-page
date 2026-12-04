@@ -3,6 +3,12 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.70.0
+
+- The Files view draws the first screen of a long file at once and the rest while the page is idle, already coloured, so a 3,000-line file shows coloured code in about a tenth of a second. Search in the page and long selections see only what is drawn until the fill finishes, under a second on such a file.
+- Clicking a line in the Files view redraws only the part of the file that changed, in a third of the time or less on a long file, and side by side no longer jumps when you click.
+- Once the open file is drawn, the commit's other files are drawn in the background, so the next file opens without a wait. Their colours appear when they come on screen.
+
 ## 0.69.0
 
 - The Files view draws a long file much faster. A 3,000-line file now takes about a fifth of its old time side by side and under a third unified. The diff is drawn in blocks the browser skips while they are off screen, so a very fast scroll can briefly show an empty stretch before it fills in.
