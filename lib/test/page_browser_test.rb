@@ -751,6 +751,37 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_an_outside_file_opens_in_the_files_view_from_the_relation_view_and_by_address_and_is_read_only
+    result = run_scenario('outsideFull')
+
+    assert_equal '#commit-1/outside-config%2Fmissing.rb:20/full?side=files', result['address']
+    [result['opened'], result['direct']].each do |v|
+      assert v['fx'], 'the Files view did not open'
+      assert_equal '20', v['focusLine']
+      assert v['focusVisible'], 'the focused line is not on screen'
+      assert_equal [['Changes', false, true], ['Whole file', true, false]], v['view']
+      assert_equal [true, true], v['layout']
+      assert_equal 0, v['buttons'], 'line numbers are buttons'
+      assert_equal 'missing.rb config/ Not in this PR · read only', v['header']
+      assert_equal 0, v['current']
+      refute v['hasRel']
+      assert_equal 40, v['rows']
+    end
+    assert_equal ['Files · 2'], result['opened']['tabs']
+    assert_equal '#commit-1/file-1/full?side=related&view=list&scope=all&rel=config%2Fmissing.rb', result['backToRel']
+    assert_equal({ 'hash' => '#commit-1', 'fx' => false }, result['left'])
+    big = result['big']
+    assert_equal '2500', big['focusLine']
+    assert big['focusVisible']
+    assert_operator big['blocks'], :>, 1, 'a 3,000 line outside file was not drawn in blocks'
+    assert_equal 3000, big['rows']
+    assert_equal 'Not in this PR · read only', result['gem']['header'].sub(%r{\A.*rails 7\.1\.0 }, '')
+    assert_match(/rails 7\.1\.0/, result['gem']['header'])
+    assert_equal '#commit-1', result['gemLeft']
+    assert_equal '#commit-1', result['backArrow']
+    assert_empty result['errors']
+  end
+
   def test_the_files_view_draws_a_changed_file_split_side_by_side_by_default_and_the_switch_and_the_width_fall_back_to_unified
     result = run_scenario('split')
 

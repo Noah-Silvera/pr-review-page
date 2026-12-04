@@ -11,7 +11,8 @@ class PageRouteTest < Minitest::Test
   def run_node(expression)
     skip 'node is not installed' unless system('command -v node > /dev/null 2>&1')
     sources = [PAGE[/^function routeOf\(.*?^}$/m], PAGE[/^function withParams\(.*?^}$/m],
-               PAGE[/^const isFullHash = .*;$/], PAGE[/^const commitRouteOf = .*;$/]]
+               PAGE[/^const isFullHash = .*;$/], PAGE[/^const commitRouteOf = .*;$/],
+               PAGE[/^function splitOutside\(.*?^}$/m], PAGE[/^function splitFull\(.*?^}$/m], PAGE[/^function outsideFullHref\(.*?^}$/m]]
     flunk 'a route function was not found at the start of a line' if sources.any?(&:nil?)
     out, err, status = Open3.capture3('node', '-e', "#{sources.join("\n")}\nconsole.log(JSON.stringify(#{expression}));")
     assert status.success?, err
@@ -65,5 +66,27 @@ class PageRouteTest < Minitest::Test
     assert_equal false, run_node('isFullHash("#commit-2/file-1?side=related")')
     assert_equal '#commit-2', run_node('commitRouteOf("#commit-2/file-1/full?side=related")')
     assert_equal '#commit-2/file-1', run_node('commitRouteOf("#commit-2/file-1?side=related&view=graph")')
+  end
+
+  def test_an_outside_file_route_with_full_parses_to_its_path_and_line_with_and_without_params
+    now = ->(hash) { run_node("(() => { const f = splitFull(routeOf(#{hash.to_json}).path); return { full: f.full, ...splitOutside(f.route) }; })()") }
+    assert_equal({ 'full' => true, 'route' => 'commit-2', 'path' => 'lib/x.rb', 'line' => 12 }, now.call('#commit-2/outside-lib%2Fx.rb:12/full'))
+    assert_equal({ 'full' => true, 'route' => 'commit-2', 'path' => 'lib/x.rb', 'line' => 12 }, now.call('#commit-2/outside-lib%2Fx.rb:12/full?side=files'))
+    assert_equal({ 'full' => true, 'route' => 'commit-2', 'path' => 'lib/x.rb', 'line' => nil }, now.call('#commit-2/outside-lib%2Fx.rb/full'))
+    assert_equal({ 'full' => true, 'route' => 'commit-2', 'path' => 'gem:rails-7.1/lib/y.rb', 'line' => 3 }, now.call('#commit-2/outside-gem%3Arails-7.1%2Flib%2Fy.rb:3/full?side=files'))
+    assert_equal({ 'full' => false, 'route' => 'commit-2', 'path' => 'lib/x.rb', 'line' => 12 }, now.call('#commit-2/outside-lib%2Fx.rb:12'))
+  end
+
+  def test_outside_full_href_builds_the_route_the_parser_reads
+    assert_equal '#commit-2/outside-lib%2Fx.rb:12/full', run_node('outsideFullHref(2, "lib/x.rb", 12)')
+    assert_equal '#commit-2/outside-gem%3Arails-7.1%2Flib%2Fy.rb/full', run_node('outsideFullHref(2, "gem:rails-7.1/lib/y.rb", null)')
+  end
+
+  def test_is_full_hash_and_commit_route_of_accept_an_outside_file_route
+    assert_equal true, run_node('isFullHash("#commit-2/outside-lib%2Fx.rb:12/full")')
+    assert_equal true, run_node('isFullHash("#commit-2/outside-gem%3Aa%2Fb.rb/full?side=files")')
+    assert_equal false, run_node('isFullHash("#commit-2/outside-lib%2Fx.rb:12")')
+    assert_equal '#commit-2', run_node('commitRouteOf("#commit-2/outside-lib%2Fx.rb:12/full?side=files")')
+    assert_equal '#commit-2/outside-lib%2Fx.rb:12', run_node('commitRouteOf("#commit-2/outside-lib%2Fx.rb:12")')
   end
 end

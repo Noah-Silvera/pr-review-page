@@ -123,7 +123,7 @@ class PageDiffTest < Minitest::Test
   end
 
   def test_the_open_file_row_is_marked_current_and_the_stacked_file_cards_are_gone
-    assert PAGE.include?("'aria-current': file.path === open?.path ? 'true' : null"), 'aria-current on the open file row'
+    assert PAGE.include?("'aria-current': !outFull && file.path === open?.path ? 'true' : null"), 'aria-current on the open file row'
     refute PAGE.include?('S.wholeFile'), 'S.wholeFile'
     refute PAGE.include?('fileTarget'), 'fileTarget'
   end
