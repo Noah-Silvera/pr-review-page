@@ -6,7 +6,7 @@ updating; entries without one need nothing from you.
 ## 0.72.0
 
 - Picking a related file in the Files view shows the relation: the line that links the two files on the left and the line it points to on the right, both scrolled to that line, with an arrow between them. List and Graph, This PR and All, and the picked relation are all part of the page address, so a copied link opens the same state.
-- A related file outside the PR opens in the Files view, where you can read it and step back to the relation with Esc.
+- A related file outside the PR opens in the Files view, where you can read it and step back to the relation with the back arrow. Esc leaves the Files view in one step from anywhere in it.
 - The graph moved from the desktop commit page to the Files view. The commit page keeps an "Open graph" link that opens the Files view on the graph.
 - On a phone, tapping a related file opens a relation page with ↑ and ↓ to move between the related files. Tablets are unchanged.
 - Opening a big file no longer freezes the page while its colours are worked out; they fill in a slice at a time.

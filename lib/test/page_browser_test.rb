@@ -815,6 +815,7 @@ class PageBrowserTest < Minitest::Test
     assert_equal [true, ['lib/log.rb'], ['List:false', 'Graph:true']], landed.values_at('fx', 'picked', 'view')
     assert_equal ['app.rb:3', 'log.rb:3'], landed['heads']
     assert_equal [nil, nil], landed['stored'], 'Open graph stored a choice'
+    assert_equal '#commit-1', result['graphLeft'], 'Esc on the opened relation did not leave the Files view in one step'
     assert_equal({ 'button' => false, 'tabs' => true }, result['noRelated'])
     assert_equal({ 'button' => false, 'switches' => 1 }, result['inline'])
     assert result['inlineGraph'], 'the inline Graph switch no longer draws the graph'

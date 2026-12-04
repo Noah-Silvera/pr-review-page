@@ -3824,11 +3824,11 @@ function commitFileDefault(c, onFile) {
 function pickFile(c, path, keepBack) {
   if (!keepBack) S.relBack = null;
   const here = outsideNow();
-  if (here.path != null) history.pushState(null, '', `#${here.route}`);
+  if (here.path != null) { history.pushState(null, '', `#${here.route}`); fxMark(); }
   S.cfile[c.sha] = path;
   if (S.full && fullHref(c.sha, path)) {
     const { side, view, scope } = routeOf(location.hash).params;
-    history.replaceState(null, '', withParams(fullHref(c.sha, path).slice(1), { side, view, scope }));
+    history.replaceState({ fx: history.state?.fx }, '', withParams(fullHref(c.sha, path).slice(1), { side, view, scope }));
     lastHash = seeded = location.hash;
   }
   S.navOpen = false;
@@ -4125,6 +4125,7 @@ function fxPick(key, extra, from = 'diff') {
   else {
     history.replaceState({ ...(history.state || {}), scroll: from === 'graph' ? window.scrollY : document.querySelector('.fx-main .rpbody')?.scrollTop ?? 0 }, '');
     history.pushState({ from }, '', withParams(path, next));
+    fxMark();
   }
   lastHash = seeded = location.hash;
   render();
@@ -5101,13 +5102,21 @@ for (const query of ['(min-width: 600px)', '(min-width: 1024px)']) window.matchM
 window.addEventListener('resize', () => { applyWidths(); if (S.data && S.full && splitFitsNow() !== S.splitFits) render(); });
 let lastHash = location.hash;
 let fxReturn = null;
+let fxDepth = 0;
 const isFullHash = (hash) => /^commit-\d+\/(file-\d+|outside-[^/]+)\/full$/.test(routeOf(hash).path);
+function fxMark() {
+  if (!isFullHash(location.hash)) { fxDepth = 0; return; }
+  const had = history.state?.fx;
+  fxDepth = typeof had === 'number' ? had : fxDepth + 1;
+  if (had !== fxDepth) history.replaceState({ ...(history.state || {}), fx: fxDepth }, '');
+}
+fxMark();
 const commitRouteOf = (hash) => `#${routeOf(hash).path.replace(/\/(file-\d+|outside-[^/]+)\/full$/, '')}`;
-function leaveFull(e) {
+function leaveFull(e, all) {
   if (e) e.preventDefault();
-  if (routeOf(location.hash).params.rel) { clearRel(); return; }
+  if (!all && routeOf(location.hash).params.rel) { clearRel(); return; }
   const to = commitRouteOf(location.hash);
-  if (fxReturn && fxReturn.hash.replace(/\/file-\d+$/, '') === to) history.back();
+  if (fxReturn && fxReturn.hash.replace(/\/file-\d+$/, '') === to) history.go(all ? -fxDepth : -1);
   else location.hash = to;
 }
 const inTextField = (el) => !!el && (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable);
@@ -5124,7 +5133,7 @@ window.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || inTextField(e.target)) return;
   const full = e.key === 'f' && document.querySelector('.pfull');
   if (full) { e.preventDefault(); location.hash = full.getAttribute('href'); }
-  else if (e.key === 'Escape' && S.full && isFullHash(location.hash)) { e.preventDefault(); leaveFull(); }
+  else if (e.key === 'Escape' && S.full && isFullHash(location.hash)) { e.preventDefault(); leaveFull(null, true); }
 });
 document.addEventListener('click', (e) => {
   const a = e.target.closest?.('.plain a[href]');
@@ -5132,7 +5141,7 @@ document.addEventListener('click', (e) => {
   e.preventDefault();
   showCode(a.getAttribute('href'));
 });
-window.addEventListener('hashchange', () => { const prevHash = lastHash, prevY = window.scrollY, restore = fxReturn && isFullHash(prevHash) && location.hash === fxReturn.hash ? fxReturn : null; S.sel = null; S.navOpen = false; S.composing = null; S.composeView = 'edit'; S.replyView = {}; S.composeShut = null; S.composeFor = null; S.tab = null; S.rtab = 'diff'; S.codeRef = null; freshRoute = true; centered = null; const pending = S.focusLine, back = history.state?.scroll; render(); const phoneBack = typeof back === 'number' && history.state?.from == null && panelMode() === 'phone' && !phoneRel; if (phoneBack) window.scrollTo(0, back); const pane = phoneBack || (typeof back === 'number' && S.full && document.querySelector('.fx-main .rpbody:not(.rv-host)')); if (pane && pane !== true) { pane.scrollTop = back; drawNear(); } if (!isFullHash(prevHash) && isFullHash(location.hash)) fxReturn = { hash: prevHash, y: prevY }; else if (isFullHash(prevHash) && !isFullHash(location.hash)) fxReturn = null; if (restore) window.scrollTo(0, restore.y); else if (location.hash !== lastHash && !pending && !pane) window.scrollTo(0, 0); centerThisCard(); lastHash = location.hash; const then = S.then; S.then = null; if (then) runThen(then); const st = S.showThread; S.showThread = null; if (st) showThread(st); });
+window.addEventListener('hashchange', () => { fxMark(); const prevHash = lastHash, prevY = window.scrollY, restore = fxReturn && isFullHash(prevHash) && location.hash === fxReturn.hash ? fxReturn : null; S.sel = null; S.navOpen = false; S.composing = null; S.composeView = 'edit'; S.replyView = {}; S.composeShut = null; S.composeFor = null; S.tab = null; S.rtab = 'diff'; S.codeRef = null; freshRoute = true; centered = null; const pending = S.focusLine, back = history.state?.scroll; render(); const phoneBack = typeof back === 'number' && history.state?.from == null && panelMode() === 'phone' && !phoneRel; if (phoneBack) window.scrollTo(0, back); const pane = phoneBack || (typeof back === 'number' && S.full && document.querySelector('.fx-main .rpbody:not(.rv-host)')); if (pane && pane !== true) { pane.scrollTop = back; drawNear(); } if (!isFullHash(prevHash) && isFullHash(location.hash)) fxReturn = { hash: prevHash, y: prevY }; else if (isFullHash(prevHash) && !isFullHash(location.hash)) fxReturn = null; if (restore) window.scrollTo(0, restore.y); else if (location.hash !== lastHash && !pending && !pane) window.scrollTo(0, 0); centerThisCard(); lastHash = location.hash; const then = S.then; S.then = null; if (then) runThen(then); const st = S.showThread; S.showThread = null; if (st) showThread(st); });
 
 let pendingRender = 0;
 function soon() {
