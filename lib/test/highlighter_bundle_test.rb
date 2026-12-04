@@ -75,4 +75,17 @@ class HighlighterBundleTest < Minitest::Test
   def test_an_unknown_language_returns_null
     assert_nil tokens('IDENTIFICATION DIVISION.', 'cobol')
   end
+
+  def test_tokenizing_in_chunks_carrying_the_grammar_state_matches_tokenizing_the_whole_text
+    skip 'node is not installed' unless system('command -v node > /dev/null 2>&1')
+    text = Array.new(12) { "x = <<~EOS\n  heredoc\nEOS\n=begin\ncomment\n=end\n#{RUBY}" }.join("\n")
+    script = "globalThis.window = globalThis; require(#{JSON.generate(BUNDLE)});" \
+             "const S = window.ReviewShiki, text = #{JSON.generate(text)}, lines = text.split('\\n'), out = [];" \
+             "let state = null; for (let i = 0; i < lines.length; i += 7) { const r = S.tokenChunk(lines.slice(i, i + 7).join('\\n'), 'ruby', state); state = r.state; out.push(...r.lines); }" \
+             "console.log(JSON.stringify([out, S.tokens(text, 'ruby')]));"
+    out, err, status = Open3.capture3('node', '-e', script)
+    assert status.success?, err
+    chunked, whole = JSON.parse(out)
+    assert_equal whole, chunked
+  end
 end

@@ -753,7 +753,7 @@ const S = {
   pushes: {}, pcommit: {}, hideMain: true, tab: null, askOpen: {}, askList: {}, askDraft: {},
 };
 const app = document.getElementById('app');
-const HL = [], HL_IDS = new Map(), HL_TOKENS = new Map();
+const HL = [], HL_IDS = new Map(), HL_TOKENS = new Map(), HL_WAIT = new Set();
 let hlObserver = null, hlRequested = false;
 
 function h(tag, attrs, ...kids) {
@@ -1542,14 +1542,43 @@ function hlTokens(entry, side) {
   const key = `${entry.commit}\n${entry.path}\n${side}`;
   if (!HL_TOKENS.has(key)) {
     const text = side === 'new' ? entry.text : oldText(entry.patch, entry.text);
-    HL_TOKENS.set(key, text == null ? null : S.hl.tokens(text, entry.lang));
+    const lines = [];
+    lines.more = { text, pos: 0, lang: entry.lang, state: null };
+    HL_TOKENS.set(key, text == null ? null : lines);
+    if (text != null) hlPump(lines);
+    if (lines.none) HL_TOKENS.set(key, null);
   }
   return HL_TOKENS.get(key);
 }
-function hlColour(cell) {
+function hlPump(lines) {
+  const more = lines.more, end = performance.now() + 12;
+  while (more.pos != null && performance.now() < end) {
+    let to = more.pos;
+    for (let i = 0; i < 50 && to >= 0; i++) to = more.text.indexOf('\n', i ? to + 1 : to);
+    const part = more.text.slice(more.pos, to < 0 ? undefined : to);
+    const done = S.hl.tokenChunk(part, more.lang, more.state);
+    if (!done) { lines.none = true; more.pos = null; break; }
+    lines.push(...done.lines);
+    more.state = done.state;
+    more.pos = to < 0 ? null : to + 1;
+  }
+  if (more.pos == null) delete lines.more;
+  else setTimeout(() => hlPump(lines), 0);
+  if (lines.length) hlFlush();
+}
+function hlFlush() {
+  for (const cell of HL_WAIT) {
+    if (!cell.isConnected) { HL_WAIT.delete(cell); continue; }
+    const [id, side, line] = cell.dataset.hl.split(':');
+    const tokens = HL_TOKENS.get(`${HL[+id].commit}\n${HL[+id].path}\n${side === 'o' ? 'old' : 'new'}`);
+    if (tokens && (tokens[+line - 1] || !tokens.more)) { HL_WAIT.delete(cell); hlColour(cell); }
+  }
+}
+function hlColour(cell, wait) {
   const [id, side, line] = cell.dataset.hl.split(':');
   const entry = HL[+id];
   const tokens = entry && hlTokens(entry, side === 'o' ? 'old' : 'new');
+  if (tokens?.more && !tokens[+line - 1]) { if (wait) HL_WAIT.add(cell); return; }
   const runs = tokens && colourCell(tokens[+line - 1], cell.textContent);
   if (!runs) return;
   cell.replaceChildren(...runs.map(([content, light, dark]) => h('span', { style: [light && `--hl:${light}`, dark && `--hd:${dark}`].filter(Boolean).join(';') || null }, content)));
@@ -1588,7 +1617,7 @@ function hlMakeObserver() {
   return new IntersectionObserver((entries) => {
     for (const e of entries) {
       if (!e.isIntersecting || !e.target.isConnected) continue;
-      hlColour(e.target);
+      hlColour(e.target, true);
       hlObserver.unobserve(e.target);
     }
   }, { rootMargin: '100% 0px' });
