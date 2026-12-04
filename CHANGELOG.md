@@ -3,6 +3,14 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.72.0
+
+- Picking a related file in the Files view shows the relation: the line that links the two files on the left and the line it points to on the right, both scrolled to that line, with an arrow between them. List and Graph, This PR and All, and the picked relation are all part of the page address, so a copied link opens the same state.
+- A related file outside the PR opens in the Files view, where you can read it and step back to the relation with Esc.
+- The graph moved from the desktop commit page to the Files view. The commit page keeps an "Open graph" link that opens the Files view on the graph.
+- On a phone, tapping a related file opens a relation page with ↑ and ↓ to move between the related files. Tablets are unchanged.
+- Opening a big file no longer freezes the page while its colours are worked out; they fill in a slice at a time.
+
 ## 0.71.0
 
 - Side by side with Wrap long lines off no longer pushes the right half off screen when a file has one very long line. A line longer than 120 columns and longer than 99% of the file's lines now wraps inside its half; each half is as wide as the longest of the other lines, which still scroll sideways as one piece.
