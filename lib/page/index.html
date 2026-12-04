@@ -3803,7 +3803,7 @@ function fileView(c, k, base, where, { cardItems, threadsOn, outdated, onFile, c
 function relationPage(c, i, file, box, addr, cardItems) {
   if (!box) return null;
   const rows = relatedRows(S.data.relations, file.path, S.data.commits), gem = box.rows.some((r) => r.gem);
-  const order = (list) => relBoxes(list.filter((r) => gem || !r.gem), file.path).filter((b) => relPickable(b.path, b.inPr));
+  const order = (list) => relDrawn(relBoxes(list.filter((r) => gem || !r.gem), file.path)).filter((b) => relPickable(b.path, b.inPr));
   let seq = order(addr.scope === 'all' ? rows : rows.filter((r) => r.inPr));
   if (!seq.some((b) => b.path === box.path)) seq = order(rows);
   const at = seq.findIndex((b) => b.path === box.path);
@@ -4140,7 +4140,7 @@ function clearRel(from = 'diff') {
 const relPickable = (key, inPr) => !!inPr || !!outsideName(key);
 function relFirstBox(path, scope) {
   const all = relatedRows(S.data.relations, path, S.data.commits);
-  return relBoxes((scope === 'all' ? all : all.filter((r) => r.inPr)).filter((r) => !r.gem), path).find((b) => relPickable(b.path, b.inPr)) || null;
+  return relDrawn(relBoxes((scope === 'all' ? all : all.filter((r) => r.inPr)).filter((r) => !r.gem), path)).find((b) => relPickable(b.path, b.inPr)) || null;
 }
 function openGraphHref(sha, path) {
   const base = fullHref(sha, path);
@@ -4193,6 +4193,7 @@ function relBoxes(rows, path) {
       total: n.rows.reduce((a, r) => a + (r.count || 1), 0) };
   }).sort((a, b) => Number(b.sure) - Number(a.sure) || Number(b.inPr) - Number(a.inPr) || b.total - a.total || a.path.localeCompare(b.path));
 }
+const relDrawn = (boxes) => [...boxes.filter((b) => b.band === 'in'), ...boxes.filter((b) => b.band === 'out')];
 function relationEnds(box, path) {
   const row = box.row;
   return { left: { path, line: row.fromLine ?? null }, right: { path: box.path, line: row.line ?? null, inPr: box.inPr },

@@ -654,6 +654,15 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_the_relation_order_is_the_drawn_order_files_pointing_here_first_then_the_files_this_one_points_to
+    result = run_scenario('relationOrder')
+
+    assert_equal ['lib/log.rb', 'Gemfile.lock'], result['drawn']
+    assert_equal 'lib/log.rb', result['first']
+    assert_equal 'Relation 2 of 2', result['phoneCount']
+    assert_empty result['errors']
+  end
+
   def test_a_related_target_far_outside_the_patch_is_drawn_and_on_screen_after_the_click
     result = run_scenario('relatedFar')
 
