@@ -770,6 +770,46 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_the_files_view_draws_what_is_near_first_keeps_built_blocks_across_renders_and_fills_the_rest_in_idle_time
+    result = run_scenario('progressive')
+
+    assert_equal({ 'blocks' => 0, 'rph' => 0, 'tables' => 1 }, result['docked'])
+    assert_operator result['enter']['rph'], :>, 0, 'nothing was left to fill after entering'
+    assert_operator result['enter']['firstGap'], :>=, 0, 'a placeholder sits inside the first screens'
+    assert_operator result['enter']['fillMs'], :<, 8000
+    assert_operator result['enterUnified']['rph'], :>, 0
+    %w[split unified].each do |layout|
+      assert_equal 0, result[layout]['lines']['count'], "#{layout}: lines missing after the fill #{result[layout]['lines']['missing']}"
+      %w[off on].each do |wrap|
+        pick = result[layout][wrap]
+        assert_operator pick['drift'], :<=, 2, "#{layout}, wrap #{wrap}: the click moved the scroller by #{pick['drift']}"
+        assert_equal '2500', pick['barAfter'], "#{layout}, wrap #{wrap}: the selection bar is not under line 2500"
+        assert_equal pick['total'], pick['same']['count'], "#{layout}, wrap #{wrap}: the block count changed"
+        assert_equal 0, pick['same']['strangers'], "#{layout}, wrap #{wrap}: a block other than the clicked one or one holding a card was rebuilt"
+        assert pick['same']['holdsFresh'], "#{layout}, wrap #{wrap}: the clicked block was not rebuilt"
+        assert_equal 0, pick['same']['rph'], "#{layout}, wrap #{wrap}: placeholders came back"
+      end
+    end
+    assert_equal 'value_1000 = CHANGED|value_1000 = CHANGED', result['stale']['text']
+    fold = result['fold']
+    refute fold['before'], 'the folded lines were drawn before the fold opened'
+    assert fold['focused'], 'the opened fold did not focus its first line'
+    assert_equal 0, fold['shown']['missing']
+    opened = fold['from'] + 2 - 6
+    assert_equal "value_#{opened} = compute(#{opened})|value_#{opened} = compute(#{opened})", fold['shown']['text']
+    refute fold['shown']['still']
+    assert_equal 'ln-cc1-app.rb-2900', result['linked']['focused']
+    assert result['linked']['onScreen'], 'the linked line is not on screen'
+    assert_operator result['linked']['rph'], :>, 0
+    assert result['anchored']['line'], 'no line was drawn while filling'
+    assert_operator result['anchored']['worst'], :<=, 2, 'the scroller lost its place while blocks above it were drawn'
+    stepped = result['stepped']
+    assert_equal [100, 700, 1300, 1900, 2500, 2900].map { "old_#{it}_0 = 0|new_#{it}_0 = 0" }, stepped['heads'].first(6)
+    assert(stepped['tops'].first(6).each_cons(2).all? { |a, b| b > a }, "change down did not move forward each press #{stepped['tops']}")
+    assert_operator stepped['rphs'].first, :>, 0
+    assert_empty result['errors']
+  end
+
   def test_code_is_coloured_in_light_and_dark_from_the_shared_highlighter_or_the_page_copy_and_stays_plain_without_either
     result = run_scenario('colours')
 

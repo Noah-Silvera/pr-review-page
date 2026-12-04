@@ -545,6 +545,9 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .code-scroll .rblk:has(> table.split) { width: max(100%, calc(2 * (var(--split-ch) * 1ch + 54px + 18px + 16px))); }
 .code-scroll .rblk:has(> table.fxu) { width: max(100%, calc(var(--src-ch) * 1ch + 2 * 54px + 18px + 16px)); }
 .wrap-lines .code-scroll .rblk:has(> table) { width: auto; }
+.code-scroll .rph-s { width: max(100%, calc(2 * (var(--split-ch) * 1ch + 54px + 18px + 16px))); }
+.code-scroll .rph-u { width: max(100%, calc(var(--src-ch) * 1ch + 2 * 54px + 18px + 16px)); }
+.wrap-lines .code-scroll .rph { width: auto; }
 .code-scroll td { padding: 0; white-space: pre; vertical-align: top; }
 .ln { width: 1%; text-align: right; color: var(--muted); user-select: none; }
 .ln button { all: unset; cursor: pointer; display: block; padding: 0 10px 0 12px; min-width: 32px; }
@@ -1331,6 +1334,23 @@ function textColumns(text) {
   return cols;
 }
 
+const BLOCKS = new Map(), BLOCK_CODE = new WeakMap();
+let blocksCode = 0, PENDING = [], FILL_GEN = 0;
+function blockKey(ctx, rows, hl) {
+  const cell = (c) => c && [c.type, c.n, c.old, c.text];
+  const fp = (r) => (r.hunk ? ['h', r.hunk] : r.skip ? ['s', r.skip.from, r.skip.to] : ctx.split ? [cell(r.left), cell(r.right)] : cell(r));
+  return JSON.stringify([ctx.key, !!ctx.split, !!ctx.still, !!ctx.openSkip, hl, rows.map(fp)]);
+}
+function blockStore(key, div, code) {
+  BLOCKS.set(key, div);
+  BLOCK_CODE.set(div, code);
+  blocksCode += code;
+  while (blocksCode > 20000 && BLOCKS.size > 1) {
+    const [oldest, old] = BLOCKS.entries().next().value;
+    BLOCKS.delete(oldest);
+    blocksCode -= BLOCK_CODE.get(old);
+  }
+}
 function codeTable(ctx, rows) {
   ctx.removed = new Map(rows.map((r) => r.left ?? r).filter((r) => r.type === '-').map((r) => [r.old, r.text]));
   const mark = (r) => (r.type === '-' ? hlMark(ctx, 'o', r.old) : hlMark(ctx, 'n', r.n));
@@ -1343,18 +1363,6 @@ function codeTable(ctx, rows) {
     return t;
   };
   const wrap = h('div', { class: 'code-scroll', style: ctx.fx ? `--${ctx.split ? 'split' : 'src'}-ch: ${maxCh}` : null });
-  const blocks = [];
-  const startBlock = () => {
-    const table = newTable(), tbody = h('tbody');
-    table.append(tbody);
-    const div = h('div', { class: 'rblk' }, table);
-    wrap.append(div);
-    blocks.push({ div, tbody, code: 0 });
-    return blocks.at(-1);
-  };
-  let table = null, body = h('tbody'), cur = null, prevChg = false;
-  if (ctx.fx) body = (cur = startBlock()).tbody;
-  else wrap.append(table = newTable());
   wrap.addEventListener('click', (e) => {
     const btn = e.target.closest?.('button[data-line-sel], button[data-skip-from]');
     if (!btn || !wrap.contains(btn)) return;
@@ -1367,55 +1375,100 @@ function codeTable(ctx, rows) {
       if (side) wrap.dataset.pick = side;
     });
   }
-  for (const r of rows) {
-    if (r.hunk) { prevChg = false; body.append(h('tr', { class: 'hunk' }, h('td', { colspan: cols }, r.hunk))); continue; }
-    if (r.note) { body.append(h('tr', { class: 'note' }, h('td', { colspan: cols }, r.note))); continue; }
-    if (r.skip) {
-      prevChg = false;
-      const { from, to } = r.skip;
-      const label = `⋯ ${from === to ? `line ${from}` : `lines ${from}–${to}`} unchanged`;
-      body.append(h('tr', { class: 'skip' }, h('td', { colspan: cols }, ctx.openSkip ? h('button', { type: 'button', 'data-skip-from': from }, label) : h('span', {}, label))));
-      continue;
+  const pickSel = (side, num) => num && S.sel && S.sel.key === ctx.key && (S.sel.side || 'RIGHT') === side && num >= S.sel.start && num <= S.sel.end;
+  const isSel = (r) => (ctx.split ? !!((r.left?.type === '-' && pickSel('LEFT', r.left.old)) || (r.right && pickSel('RIGHT', r.right.n))) : !!pickSel(r.type === '-' ? 'LEFT' : 'RIGHT', r.type === '-' ? r.old : r.n));
+  const drawRows = (body, list) => {
+    for (const r of list) {
+      if (r.hunk) { body.append(h('tr', { class: 'hunk' }, h('td', { colspan: cols }, r.hunk))); continue; }
+      if (r.note) { body.append(h('tr', { class: 'note' }, h('td', { colspan: cols }, r.note))); continue; }
+      if (r.skip) {
+        const { from, to } = r.skip;
+        const label = `⋯ ${from === to ? `line ${from}` : `lines ${from}–${to}`} unchanged`;
+        body.append(h('tr', { class: 'skip' }, h('td', { colspan: cols }, ctx.openSkip ? h('button', { type: 'button', 'data-skip-from': from }, label) : h('span', {}, label))));
+        continue;
+      }
+      if (ctx.split) {
+        const { left, right } = r;
+        const lSel = left?.type === '-' && pickSel('LEFT', left.old);
+        const rSel = right && pickSel('RIGHT', right.n);
+        const side = (cls, kind, sel) => (c) => `${c} ${cls} ${kind}${sel ? ' sel' : ''}`;
+        const lc = side('l', left?.type === '-' ? 'rem' : left ? '' : 'empty', lSel);
+        const rc = side('r', right?.type === '+' ? 'add' : right ? '' : 'empty', rSel);
+        const leftCells = !left ? ['ln', 'mk', 'src'].map((c) => h('td', { class: lc(c) }))
+          : [h('td', { class: lc('ln') }, left.type === '-' ? h('button', { id: `lo-${ctx.key}-${left.old}`, 'aria-label': `Select removed line ${left.old}`, title: 'Select to ask or comment on the removed line; shift-click for a range', 'data-line-sel': left.old, 'data-side': 'LEFT' }, left.old) : left.old),
+            h('td', { class: lc('mk') }, left.type === '-' ? '−' : ''),
+            h('td', { class: lc('src'), 'data-hl': hlMark(ctx, 'o', left.old) }, left.text)];
+        const rightCells = !right ? ['ln', 'mk', 'src'].map((c) => h('td', { class: rc(c) }))
+          : [h('td', { class: rc('ln') }, ctx.still ? h('span', { id: `ln-${ctx.key}-${right.n}`, tabindex: '-1', style: 'display: block; padding: 0 10px 0 12px; min-width: 32px' }, right.n) : h('button', { id: `ln-${ctx.key}-${right.n}`, 'aria-label': `Select line ${right.n}`, title: 'Select to ask or comment; shift-click for a range', 'data-line-sel': right.n }, right.n)),
+            h('td', { class: rc('mk') }, right.type === '+' ? '+' : ''),
+            h('td', { class: rc('src'), 'data-hl': hlMark(ctx, 'n', right.n) }, right.text)];
+        const cls = [left?.type === '-' || right?.type === '+' ? 'chg' : '', left?.focus || right?.focus ? 'focus' : ''].join(' ');
+        body.append(h('tr', { class: cls, 'data-line': right?.n || '' }, ...leftCells, ...rightCells));
+        if ((lSel && left.old === S.sel.end) || (rSel && right.n === S.sel.end)) body.append(h('tr', {}, h('td', { colspan: '6', style: 'white-space: normal' }, selectionBar(ctx))));
+        continue;
+      }
+      const n = r.n;
+      const gone = r.type === '-';
+      const num = gone ? r.old : n;
+      const selected = num && S.sel && S.sel.key === ctx.key && (S.sel.side || 'RIGHT') === (gone ? 'LEFT' : 'RIGHT') && num >= S.sel.start && num <= S.sel.end;
+      const cls = [r.type === '+' ? 'add' : gone ? 'rem' : '', r.focus ? 'focus' : '', selected ? 'sel' : ''].join(' ');
+      body.append(h('tr', { class: cls, 'data-line': n || '' },
+        h('td', { class: 'ln' }, gone ? h('button', { id: `lo-${ctx.key}-${r.old}`, 'aria-label': `Select removed line ${r.old}`, title: 'Select to ask or comment on the removed line; shift-click for a range', 'data-line-sel': r.old, 'data-side': 'LEFT' }, r.old) : ''),
+        h('td', { class: 'ln' }, n && ctx.still ? h('span', { id: `ln-${ctx.key}-${n}`, tabindex: '-1', style: 'display: block; padding: 0 10px 0 12px; min-width: 32px' }, n) : n ? h('button', { id: `ln-${ctx.key}-${n}`, 'aria-label': `Select line ${n}`, title: 'Select to ask or comment; shift-click for a range', 'data-line-sel': n }, n) : ''),
+        h('td', { class: 'mk' }, r.type === '+' ? '+' : r.type === '-' ? '−' : ''),
+        h('td', { class: 'src', 'data-hl': mark(r) }, r.text)));
+      if (selected && num === S.sel.end) body.append(h('tr', {}, h('td', { colspan: '4', style: 'white-space: normal' }, selectionBar(ctx))));
     }
-    const chg = ctx.split ? r.left?.type === '-' || r.right?.type === '+' : r.type === '+' || r.type === '-';
-    if (cur && cur.code >= 50 && !(chg && prevChg)) body = (cur = startBlock()).tbody;
-    if (cur) cur.code++;
-    prevChg = chg;
-    if (ctx.split) {
-      const { left, right } = r;
-      const pickSel = (side, num) => num && S.sel && S.sel.key === ctx.key && (S.sel.side || 'RIGHT') === side && num >= S.sel.start && num <= S.sel.end;
-      const lSel = left?.type === '-' && pickSel('LEFT', left.old);
-      const rSel = right && pickSel('RIGHT', right.n);
-      const side = (cls, kind, sel) => (c) => `${c} ${cls} ${kind}${sel ? ' sel' : ''}`;
-      const lc = side('l', left?.type === '-' ? 'rem' : left ? '' : 'empty', lSel);
-      const rc = side('r', right?.type === '+' ? 'add' : right ? '' : 'empty', rSel);
-      const leftCells = !left ? ['ln', 'mk', 'src'].map((c) => h('td', { class: lc(c) }))
-        : [h('td', { class: lc('ln') }, left.type === '-' ? h('button', { id: `lo-${ctx.key}-${left.old}`, 'aria-label': `Select removed line ${left.old}`, title: 'Select to ask or comment on the removed line; shift-click for a range', 'data-line-sel': left.old, 'data-side': 'LEFT' }, left.old) : left.old),
-          h('td', { class: lc('mk') }, left.type === '-' ? '−' : ''),
-          h('td', { class: lc('src'), 'data-hl': hlMark(ctx, 'o', left.old) }, left.text)];
-      const rightCells = !right ? ['ln', 'mk', 'src'].map((c) => h('td', { class: rc(c) }))
-        : [h('td', { class: rc('ln') }, ctx.still ? h('span', { id: `ln-${ctx.key}-${right.n}`, tabindex: '-1', style: 'display: block; padding: 0 10px 0 12px; min-width: 32px' }, right.n) : h('button', { id: `ln-${ctx.key}-${right.n}`, 'aria-label': `Select line ${right.n}`, title: 'Select to ask or comment; shift-click for a range', 'data-line-sel': right.n }, right.n)),
-          h('td', { class: rc('mk') }, right.type === '+' ? '+' : ''),
-          h('td', { class: rc('src'), 'data-hl': hlMark(ctx, 'n', right.n) }, right.text)];
-      const cls = [left?.type === '-' || right?.type === '+' ? 'chg' : '', left?.focus || right?.focus ? 'focus' : ''].join(' ');
-      body.append(h('tr', { class: cls, 'data-line': right?.n || '' }, ...leftCells, ...rightCells));
-      if ((lSel && left.old === S.sel.end) || (rSel && right.n === S.sel.end)) body.append(h('tr', {}, h('td', { colspan: '6', style: 'white-space: normal' }, selectionBar(ctx))));
-      continue;
-    }
-    const n = r.n;
-    const gone = r.type === '-';
-    const num = gone ? r.old : n;
-    const selected = num && S.sel && S.sel.key === ctx.key && (S.sel.side || 'RIGHT') === (gone ? 'LEFT' : 'RIGHT') && num >= S.sel.start && num <= S.sel.end;
-    const cls = [r.type === '+' ? 'add' : gone ? 'rem' : '', r.focus ? 'focus' : '', selected ? 'sel' : ''].join(' ');
-    body.append(h('tr', { class: cls, 'data-line': n || '' },
-      h('td', { class: 'ln' }, gone ? h('button', { id: `lo-${ctx.key}-${r.old}`, 'aria-label': `Select removed line ${r.old}`, title: 'Select to ask or comment on the removed line; shift-click for a range', 'data-line-sel': r.old, 'data-side': 'LEFT' }, r.old) : ''),
-      h('td', { class: 'ln' }, n && ctx.still ? h('span', { id: `ln-${ctx.key}-${n}`, tabindex: '-1', style: 'display: block; padding: 0 10px 0 12px; min-width: 32px' }, n) : n ? h('button', { id: `ln-${ctx.key}-${n}`, 'aria-label': `Select line ${n}`, title: 'Select to ask or comment; shift-click for a range', 'data-line-sel': n }, n) : ''),
-      h('td', { class: 'mk' }, r.type === '+' ? '+' : r.type === '-' ? '−' : ''),
-      h('td', { class: 'src', 'data-hl': mark(r) }, r.text)));
-    if (selected && num === S.sel.end) body.append(h('tr', {}, h('td', { colspan: '4', style: 'white-space: normal' }, selectionBar(ctx))));
+  };
+  if (!ctx.fx) {
+    const table = newTable(), body = h('tbody');
+    drawRows(body, rows);
+    table.append(body);
+    wrap.append(table);
+    return wrap;
   }
-  if (table) table.append(body);
-  for (const { div, tbody } of blocks) div.style.containIntrinsicSize = `auto ${24 * tbody.rows.length + 96 * tbody.querySelectorAll('tr.note').length}px`;
+  const groups = [{ rows: [], code: 0 }];
+  let prevChg = false;
+  for (const r of rows) {
+    const cur = groups.at(-1);
+    if (r.hunk || r.skip) prevChg = false;
+    if (!r.hunk && !r.note && !r.skip) {
+      const chg = ctx.split ? r.left?.type === '-' || r.right?.type === '+' : r.type === '+' || r.type === '-';
+      if (cur.code >= 50 && !(chg && prevChg)) groups.push({ rows: [], code: 0 });
+      groups.at(-1).code++;
+      prevChg = chg;
+    }
+    groups.at(-1).rows.push(r);
+  }
+  const buildBlock = (g) => {
+    const table = newTable(), tbody = h('tbody');
+    table.append(tbody);
+    drawRows(tbody, g.rows);
+    const div = h('div', { class: 'rblk' }, table);
+    div.style.containIntrinsicSize = `auto ${24 * tbody.rows.length + 96 * tbody.querySelectorAll('tr.note').length}px`;
+    hlColourBlock(div);
+    return div;
+  };
+  const make = (g) => {
+    const div = buildBlock(g);
+    if (g.key && !BLOCKS.has(g.key)) blockStore(g.key, div, g.code);
+    return div;
+  };
+  const placeholder = (g) => {
+    const news = g.rows.map((r) => (ctx.split ? r.right?.n : r.type === '-' ? null : r.n)).filter(Boolean);
+    const olds = g.rows.map((r) => (ctx.split ? (r.left?.type === '-' ? r.left.old : null) : r.type === '-' ? r.old : null)).filter(Boolean);
+    const el = h('div', { class: `rblk rph ${ctx.split ? 'rph-s' : 'rph-u'}`, 'data-from': news.at(0), 'data-to': news.at(-1), 'data-ofrom': olds.at(0), 'data-oto': olds.at(-1) });
+    el.style.height = `${24 * g.rows.length}px`;
+    PENDING.push({ el, build: () => make(g) });
+    return el;
+  };
+  hlMark(ctx, 'n', 1);
+  groups.forEach((g, i) => {
+    if (!g.rows.some((r) => r.note || r.focus || r.left?.focus || r.right?.focus || isSel(r))) g.key = blockKey(ctx, g.rows, ctx.hl ?? null);
+    const hit = g.key && BLOCKS.get(g.key);
+    if (hit) { BLOCKS.delete(g.key); BLOCKS.set(g.key, hit); wrap.append(hit); }
+    else wrap.append(!g.key || i < 2 ? make(g) : placeholder(g));
+  });
   return wrap;
 }
 function hlMark(ctx, side, line) {
@@ -1447,6 +1500,14 @@ function hlColour(cell) {
   cell.replaceChildren(...runs.map(([content, light, dark]) => h('span', { style: [light && `--hl:${light}`, dark && `--hd:${dark}`].filter(Boolean).join(';') || null }, content)));
   cell.classList.add('hl');
 }
+function hlColourBlock(block) {
+  if (!S.hl) return;
+  for (const cell of block.querySelectorAll('td.src[data-hl]')) {
+    const [id, side] = cell.dataset.hl.split(':');
+    const entry = HL[+id];
+    if (entry && HL_TOKENS.get(`${entry.commit}\n${entry.path}\n${side === 'o' ? 'old' : 'new'}`)) hlColour(cell);
+  }
+}
 function hlLoad([src, ...rest]) {
   if (!src) return;
   document.head.append(h('script', { src, onload: () => { S.hl = window.ReviewShiki || null; if (S.hl) hlWatch(); }, onerror: () => hlLoad(rest) }));
@@ -1465,14 +1526,75 @@ function hlWatch() {
     }
     return;
   }
-  hlObserver = new IntersectionObserver((entries) => {
+  hlObserver = hlMakeObserver();
+  for (const cell of cells) hlObserver.observe(cell);
+}
+function hlMakeObserver() {
+  return new IntersectionObserver((entries) => {
     for (const e of entries) {
       if (!e.isIntersecting || !e.target.isConnected) continue;
       hlColour(e.target);
       hlObserver.unobserve(e.target);
     }
   }, { rootMargin: '100% 0px' });
+}
+function hlObserveBlock(block) {
+  if (!S.hl) return;
+  const cells = [...block.querySelectorAll('td.src[data-hl]:not(.hl)')];
+  if (!cells.length) return;
+  hlObserver ??= hlMakeObserver();
   for (const cell of cells) hlObserver.observe(cell);
+}
+function drawPending(p) {
+  const at = PENDING.indexOf(p);
+  if (at >= 0) PENDING.splice(at, 1);
+  if (!p.el.isConnected) return null;
+  const block = p.build();
+  p.el.replaceWith(block);
+  hlObserveBlock(block);
+  return block;
+}
+function holdScroll() {
+  const sc = S.full && document.querySelector('#c-panel .rpbody');
+  if (!sc) return;
+  sc.style.overflowAnchor = 'none';
+  requestAnimationFrame(() => requestAnimationFrame(() => { sc.style.overflowAnchor = ''; }));
+}
+function drawNear() {
+  const sc = document.querySelector('#c-panel .rpbody');
+  if (!sc || !PENDING.length) return;
+  for (;;) {
+    const box = sc.getBoundingClientRect();
+    const hit = PENDING.find((p) => { const r = p.el.getBoundingClientRect(); return p.el.isConnected && r.bottom > box.top && r.top < box.bottom + sc.clientHeight; });
+    if (!hit) break;
+    drawPending(hit);
+  }
+}
+function fillIdle(gen) {
+  const idle = window.requestIdleCallback ? (f) => requestIdleCallback(f) : (f) => setTimeout(() => { const end = performance.now() + 6; f({ timeRemaining: () => end - performance.now() }); }, 16);
+  const step = (deadline) => {
+    if (gen !== FILL_GEN || !PENDING.length) return;
+    const sc = document.querySelector('#c-panel .rpbody');
+    if (!sc) return;
+    const box = sc.getBoundingClientRect();
+    const order = PENDING.filter((p) => p.el.isConnected).map((p) => {
+      const r = p.el.getBoundingClientRect();
+      return { p, rank: r.bottom > box.top ? [0, Math.max(0, r.top - box.bottom)] : [1, box.top - r.bottom] };
+    }).sort((a, b) => a.rank[0] - b.rank[0] || a.rank[1] - b.rank[1]);
+    while (order.length && deadline.timeRemaining() > 1) drawPending(order.shift().p);
+    if (PENDING.length) idle(step);
+  };
+  idle(step);
+}
+function lineEl(id) {
+  const el = id && document.getElementById(id);
+  if (el || !id) return el;
+  const m = id.match(/^(ln|lo)-.*-(\d+)$/);
+  if (!m) return null;
+  const [from, to] = m[1] === 'ln' ? ['from', 'to'] : ['ofrom', 'oto'];
+  const p = PENDING.find((x) => x.el.dataset[from] != null && +m[2] >= +x.el.dataset[from] && +m[2] <= +x.el.dataset[to]);
+  if (p) drawPending(p);
+  return document.getElementById(id);
 }
 function fileAt(sha, path) {
   return commitOf(sha)?.files.find((x) => x.path === path) || (sha === S.data?.head.sha ? S.data.head.files.find((x) => x.path === path) : null);
@@ -1504,7 +1626,7 @@ function fileDiff({ key, commit, path, items, thisId, hot, only, threads, split,
   const pick = (v) => h('button', { type: 'button', id: `dv-${key}-${v}`, 'aria-pressed': String((v === 'whole') === whole), onclick: () => { S.diffView[key] = v; render(); } }, v === 'whole' ? 'Whole file' : 'Changes');
   const head = only ? null : patch && text != null ? h('div', { class: 'tabs', role: 'group', 'aria-label': 'Diff view' }, pick('changes'), pick('whole'))
     : !patch ? h('span', { class: 'muted', style: 'font-size: 12px' }, 'GitHub sent no diff for this file') : null;
-  const ctx = { key, path, commit, text, patch, fx, openSkip: text == null ? null : (from) => { S.diffOpen[key] = [...(S.diffOpen[key] || []), from]; render(); document.getElementById(`ln-${key}-${from}`)?.focus(); } };
+  const ctx = { key, path, commit, text, patch, fx, openSkip: text == null ? null : (from) => { S.diffOpen[key] = [...(S.diffOpen[key] || []), from]; render(); lineEl(`ln-${key}-${from}`)?.focus(); } };
   const canSplit = closed.some((r) => r.type === '-') && closed.some((r) => r.type === '+');
   const sideBySide = !!split && canSplit;
   return { head, body: sideBySide ? codeTable({ ...ctx, split: true }, splitRows(out)) : codeTable(ctx, out), split: sideBySide, canSplit };
@@ -3624,7 +3746,7 @@ function relGaps(path) {
       h('span', { class: 'rel-gap-fix' }, 'Fix: ', g.fix ? [h('a', { href: g.fix.url, target: '_blank', rel: 'noopener' }, `${g.fix.label} ↗`), g.state ? ` · ${g.state}` : null] : g.state || 'none filed')))));
 }
 function focusLineNow(id) {
-  const el = id && document.getElementById(id);
+  const el = lineEl(id);
   if (!el) return;
   el.focus({ preventScroll: true });
   el.scrollIntoView({ block: 'center' });
@@ -3763,16 +3885,28 @@ function relCount(path) {
   return [h('span', { class: 'rel-n' }, String(sure)), maybe ? h('span', { class: 'rel-pill', title: `${maybe} possible, not verified`, 'aria-label': `${maybe} possible, not verified` }, `+${maybe}`) : null];
 }
 function stepChange(dir) {
-  const body = document.querySelector('#c-panel .rpbody'), bar = body?.querySelector('.code-head'), trs = body ? [...body.querySelectorAll('.code-card > .code-scroll tbody')].flatMap((t) => [...t.rows]) : [];
-  if (!bar || !trs.length) return;
-  const edge = bar.getBoundingClientRect().bottom, tol = 4, starts = [];
-  let inRun = false;
-  for (const tr of trs) {
-    if (tr.classList.contains('add') || tr.classList.contains('rem') || tr.classList.contains('chg')) { if (!inRun) starts.push(tr); inRun = true; }
-    else if (!(inRun && (tr.classList.contains('note') || (!tr.className && tr.querySelector('.selbar'))))) inRun = false;
+  const body = document.querySelector('#c-panel .rpbody'), bar = body?.querySelector('.code-head');
+  if (!bar) return;
+  const edge = bar.getBoundingClientRect().bottom, tol = 4;
+  const look = () => {
+    const trs = [...body.querySelectorAll('.code-card > .code-scroll tbody')].flatMap((t) => [...t.rows]), starts = [];
+    let inRun = false;
+    for (const tr of trs) {
+      if (tr.classList.contains('add') || tr.classList.contains('rem') || tr.classList.contains('chg')) { if (!inRun) starts.push(tr); inRun = true; }
+      else if (!(inRun && (tr.classList.contains('note') || (!tr.className && tr.querySelector('.selbar'))))) inRun = false;
+    }
+    const tops = starts.map((tr) => tr.getBoundingClientRect().top);
+    return { tops, at: dir > 0 ? tops.findIndex((t) => t > edge + tol) : tops.findLastIndex((t) => t < edge - tol) };
+  };
+  let { tops, at } = look();
+  const ahead = () => PENDING.filter((p) => {
+    const r = p.el.getBoundingClientRect();
+    return p.el.isConnected && (dir > 0 ? r.bottom > edge + tol && (at < 0 || r.top < tops[at]) : r.top < edge - tol && (at < 0 || r.bottom > tops[at]));
+  });
+  for (let more = ahead(); more.length; more = ahead()) {
+    for (const p of more) drawPending(p);
+    ({ tops, at } = look());
   }
-  const tops = starts.map((tr) => tr.getBoundingClientRect().top);
-  const at = dir > 0 ? tops.findIndex((t) => t > edge + tol) : tops.findLastIndex((t) => t < edge - tol);
   if (at < 0) return;
   body.scrollBy({ top: tops[at] - edge, behavior: 'instant' });
 }
@@ -4619,6 +4753,8 @@ function render() {
     return;
   }
   S.splitFits = splitFitsNow();
+  FILL_GEN++;
+  PENDING = [];
   frame = {};
   const hash = location.hash.slice(1);
   const [whole, rangeText] = hash.split('~');
@@ -4632,6 +4768,7 @@ function render() {
   const typed = active && /^(TEXTAREA|INPUT)$/.test(active.tagName) && !['radio', 'checkbox'].includes(active.type)
     ? { value: active.value, start: active.selectionStart, end: active.selectionEnd } : null;
   let view;
+  const kept = freshRoute ? [] : [...document.querySelectorAll('[data-keep-scroll]')].map((x) => [x.dataset.keepScroll, x.scrollTop]);
   rightPanel = null;
   pageHead = null;
   const nav = { commit: null, finding: null, rewritten: null };
@@ -4656,7 +4793,6 @@ function render() {
     view = commitView(nav.commit, null, parseRange(rangeText), file, out.path == null ? null : out);
   } else view = reviewView();
   const sideScroll = document.getElementById('side')?.scrollTop || 0;
-  const kept = freshRoute ? [] : [...document.querySelectorAll('[data-keep-scroll]')].map((x) => [x.dataset.keepScroll, x.scrollTop]);
   freshRoute = false;
   const closeNav = () => { S.navOpen = false; render(); };
   app.classList.add('full');
@@ -4674,6 +4810,8 @@ function render() {
   const side = document.getElementById('side');
   if (side) side.scrollTop = sideScroll;
   for (const [k, top] of kept) { const x = document.querySelector(`[data-keep-scroll="${k}"]`); if (x) x.scrollTop = top; }
+  holdScroll();
+  drawNear();
   const el = focusId && document.getElementById(focusId);
   if (el) {
     el.focus({ preventScroll: true });
@@ -4684,6 +4822,7 @@ function render() {
   centerThisCard();
   if (S.focusLine) { const id = S.focusLine; S.focusLine = null; focusLineNow(id); }
   hlWatch();
+  if (PENDING.length) fillIdle(FILL_GEN);
   frame = null;
 }
 for (const query of ['(min-width: 600px)', '(min-width: 1024px)']) window.matchMedia(query).addEventListener('change', render);
