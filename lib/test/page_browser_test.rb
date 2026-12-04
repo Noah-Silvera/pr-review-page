@@ -569,7 +569,7 @@ class PageBrowserTest < Minitest::Test
     assert_match(/\APossible link, not verified:/, result['failed']['note'])
     assert_equal({ 'hash' => '#commit-1', 'outside' => false }, result['pickedByHand'])
     assert_equal [['config/missing.rb', 'button'], ['lib/gone.rb', 'button'], ['lib/log.rb', 'button'], ['spec/x_spec.rb', nil]], result['graph']
-    assert_equal '#commit-1/outside-config%2Fmissing.rb:150', result['graphOpened']
+    assert_equal({ 'rel' => 'config/missing.rb', 'right' => 'missing.rb:150 config/ Not in this PR · read only', 'picked' => ['config/missing.rb'] }, result['graphOpened'])
     assert_equal({ 'hash' => '#commit-1/outside-config%2Fmissing.rb:150', 'title' => 'config/missing.rb', 'back' => '← Back to Related of app.rb', 'shaded' => %w[150] }, result['phoneOpened'].except('fits'))
     assert_operator result['phoneOpened']['fits'][0], :<=, result['phoneOpened']['fits'][1]
     assert_equal({ 'hash' => '#commit-1/outside-config%2Fmissing.rb:150', 'title' => 'config/missing.rb', 'shaded' => %w[150], 'back' => false }, result['phoneReloaded'].except('fits', 'where'))
@@ -608,10 +608,10 @@ class PageBrowserTest < Minitest::Test
   def test_the_related_tab_draws_a_graph_of_the_files_around_this_one_and_a_node_opens_the_file_with_a_way_back
     result = run_scenario('relatedGraph')
 
-    assert_equal({ 'view' => ['List:true', 'Graph:false'], 'svg' => false, 'rows' => 3 }, result['listFirst'])
+    assert_equal({ 'view' => [], 'svg' => false, 'rows' => 3 }, result['listFirst'])
     graph = result['graph']
     assert_equal ['List:false', 'Graph:true'], graph['view']
-    assert_equal '1', graph['stored']
+    assert_nil graph['stored'], 'Open graph stored the viewer\'s own choice'
     refute graph['list'], 'the list is still drawn beside the graph'
     assert_equal 'Files related to app.rb', graph['label']
     assert_equal %w[lib/log.rb Gemfile.lock], graph['nodes'].map { it['path'] }
@@ -630,9 +630,9 @@ class PageBrowserTest < Minitest::Test
     assert_equal [false, false, false, true, true], all['edges'].map { it['dashed'] }
     assert_empty all['stray']
     assert_equal({ 'view' => ['List:false', 'Graph:true'], 'svg' => true }, result['reloaded'])
-    assert_equal({ 'panel' => 'Gemfile.lock', 'tab' => %w[ftab-file], 'back' => '← Back to Related of app.rb', 'note' => true }, result['clicked'])
-    assert_equal({ 'tab' => %w[ftab-related], 'view' => ['List:false', 'Graph:true'] }, result['backToGraph'])
-    assert_equal({ 'panel' => 'lib/log.rb', 'tab' => %w[ftab-file], 'back' => '← Back to Related of app.rb' }, result['entered'])
+    assert_equal({ 'hash' => '#commit-1/file-1/full', 'rel' => 'Gemfile.lock', 'heads' => ['app.rb:3', 'Gemfile.lock:2'], 'picked' => ['Gemfile.lock'] }, result['clicked'])
+    assert_equal({ 'hash' => '#commit-1/file-1/full', 'rel' => 'lib/log.rb', 'heads' => ['app.rb:3', 'log.rb:3'], 'picked' => ['lib/log.rb'] }, result['entered'])
+    assert_equal({ 'rel' => nil, 'view' => ['List:false', 'Graph:true'], 'svg' => true, 'relView' => false }, result['backToGraph'])
     assert_equal({ 'view' => ['List:true', 'Graph:false'], 'svg' => false }, result['backToList'])
     assert_equal 2, result['phoneThisPr']['nodes']
     assert_equal 5, result['phoneAll']['nodes']
@@ -748,6 +748,24 @@ class PageBrowserTest < Minitest::Test
     refute result['stale']['relView'], 'a rel that matches no file showed a relation'
     assert_equal '#commit-1/file-1/full?side=files', result['link']['hash']
     assert_equal 'ln-cc1-app.rb-3', result['link']['focused']
+    assert_empty result['errors']
+  end
+
+  def test_open_graph_sits_on_the_docked_commit_page_in_place_of_the_graph_switch_and_lands_in_the_files_view_on_the_first_box
+    result = run_scenario('openGraph')
+
+    href = '#commit-1/file-1/full?side=related&view=graph&scope=this&rel=lib%2Flog.rb'
+    assert_equal({ 'tag' => 'A', 'href' => href, 'name' => 'Open graph', 'cls' => 'btn small' }, result['fileTab'])
+    assert_equal({ 'link' => result['fileTab'], 'switches' => 0, 'rows' => 1, 'svg' => false }, result['relatedTab'])
+    assert_equal({ 'switches' => 0, 'svg' => false, 'rows' => 1 }, result['storedGraph'], 'a stored Graph choice drew the graph on the docked commit page')
+    landed = result['landed']
+    assert_equal href, landed['hash']
+    assert_equal [true, ['lib/log.rb'], ['List:false', 'Graph:true']], landed.values_at('fx', 'picked', 'view')
+    assert_equal ['app.rb:3', 'log.rb:3'], landed['heads']
+    assert_equal [nil, nil], landed['stored'], 'Open graph stored a choice'
+    assert_equal({ 'button' => false, 'tabs' => true }, result['noRelated'])
+    assert_equal({ 'button' => false, 'switches' => 1 }, result['inline'])
+    assert result['inlineGraph'], 'the inline Graph switch no longer draws the graph'
     assert_empty result['errors']
   end
 
