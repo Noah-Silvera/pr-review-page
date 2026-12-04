@@ -709,6 +709,48 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_picking_a_related_file_in_the_files_view_shows_the_relation_in_the_address_and_history_and_esc_brings_the_diff_back_as_it_was
+    result = run_scenario('relationView')
+
+    assert_equal '#commit-1/file-1/full?side=files', result['entered']
+    assert_equal({ 'side' => 'related', 'view' => 'list', 'scope' => 'this' }, result['related'])
+    assert_equal 'related', result['storedTab']
+    pick = result['pick']
+    assert_equal({ 'side' => 'related', 'view' => 'list', 'scope' => 'this', 'rel' => 'lib/log.rb' }, pick['params'])
+    left, right = pick['panes']
+    assert_equal ['app.rb:3', 'log.rb:60'], [left['head'], right['head']]
+    assert_equal 'lib/', right['dir']
+    assert right['focusVisible'] && left['focusVisible'], 'a pane did not show its focused line'
+    assert_equal 'log 60', right['focusText']
+    assert right['focusFrac'].between?(20, 45), "focus line at #{right['focusFrac']}% of the pane"
+    assert_equal %w[20px 12px], [right['lineHeight'], right['fontSize']]
+    assert_equal 'auto', right['overflowY']
+    assert_operator left['cards'], :>, 0
+    assert_equal [0, 0], [left['acts'], right['acts']]
+    assert_equal [0, 0], [left['buttons'], right['buttons']]
+    assert_equal '↔ uses ×2 · tests', pick['mid']
+    assert_equal %w[true true], [pick['current'].first.first, pick['current'].last.first]
+    assert_equal 1, pick['lengthDelta']
+    assert pick['diffGone'] && pick['sideStill'], 'the relation did not replace the diff beside the Related list'
+    assert_equal 'Gemfile.lock', result['second']['params']['rel']
+    assert_equal ['app.rb:1', 'Gemfile.lock:2'], result['second']['panes'].map { it['head'] }
+    assert_equal 1, result['second']['lengthDelta'], 'a second pick added a history entry'
+    assert_equal({ 'hash' => '#commit-1/file-1/full?side=related&view=list&scope=this', 'scroll' => result['scrollBefore'], 'relView' => false }, result['back'])
+    assert_equal '#commit-1', result['left']
+    assert_equal '#commit-1/file-1/full?side=related&view=list&scope=this', result['reenter']
+    assert_equal({ 'side' => 'related', 'view' => 'graph', 'scope' => 'this', 'rel' => 'lib/log.rb' }, result['graph']['params'])
+    assert_equal ['lib/log.rb'], result['graph']['picked']
+    assert_equal ['1', '2.5px'], [result['graph']['stored'], result['graph']['stroke']]
+    assert_equal 'list', result['list']['params']['view']
+    assert result['list']['relView'], 'switching to List dropped the relation'
+    assert_equal ['app.rb:3', 'log.rb:60'], result['fresh']['pairs']
+    assert_equal [nil, nil], result['fresh']['storage'], 'opening an address wrote the viewer\'s own choices'
+    refute result['stale']['relView'], 'a rel that matches no file showed a relation'
+    assert_equal '#commit-1/file-1/full?side=files', result['link']['hash']
+    assert_equal 'ln-cc1-app.rb-3', result['link']['focused']
+    assert_empty result['errors']
+  end
+
   def test_the_files_view_draws_a_changed_file_split_side_by_side_by_default_and_the_switch_and_the_width_fall_back_to_unified
     result = run_scenario('split')
 
@@ -837,8 +879,8 @@ class PageBrowserTest < Minitest::Test
     opened = fold['from'] + 2 - 6
     assert_equal "value_#{opened} = compute(#{opened})|value_#{opened} = compute(#{opened})", fold['shown']['text']
     refute fold['shown']['still']
-    assert_equal 'ln-cc1-app.rb-2900', result['linked']['focused']
-    assert result['linked']['onScreen'], 'the linked line is not on screen'
+    assert_equal 'ln-rv-r-cc1-app.rb-2900', result['linked']['focused']
+    assert result['linked']['onScreen'], 'the linked line is not on screen in its pane'
     assert_operator result['linked']['rph'], :>, 0
     assert result['anchored']['line'], 'no line was drawn while filling'
     assert_operator result['anchored']['worst'], :<=, 2, 'the scroller lost its place while blocks above it were drawn'

@@ -10,7 +10,7 @@ class PageRouteTest < Minitest::Test
 
   def run_node(expression)
     skip 'node is not installed' unless system('command -v node > /dev/null 2>&1')
-    sources = [PAGE[/^function routeOf\(.*?^}$/m],
+    sources = [PAGE[/^function routeOf\(.*?^}$/m], PAGE[/^function withParams\(.*?^}$/m],
                PAGE[/^const isFullHash = .*;$/], PAGE[/^const commitRouteOf = .*;$/]]
     flunk 'a route function was not found at the start of a line' if sources.any?(&:nil?)
     out, err, status = Open3.capture3('node', '-e', "#{sources.join("\n")}\nconsole.log(JSON.stringify(#{expression}));")
@@ -32,6 +32,23 @@ class PageRouteTest < Minitest::Test
     assert_equal({ 'path' => 'commit-2~1..3', 'params' => { 'side' => 'related', 'view' => 'graph' } }, run_node('routeOf("#commit-2~1..3?side=related&view=graph")'))
     assert_equal({ 'path' => 'commit-2', 'params' => {} }, run_node('routeOf("#commit-2?")'))
     assert_equal({ 'path' => 'commit-2', 'params' => { 'rel' => 'a?b' } }, run_node('routeOf("#commit-2?rel=a%3Fb")'))
+  end
+
+  def test_with_params_round_trips_awkward_values
+    values = ['a/b', 'a:b', 'a,b', 'a?b', 'a&b', 'a#b', 'a~b', 'a=b', '50%', 'a b', 'app/models/a.rb:6,7?x=1&y=2#z~3 %']
+    values.each do |v|
+      out = run_node("routeOf(withParams('commit-2/file-1/full', { rel: #{v.to_json}, side: 'related' }))")
+      assert_equal({ 'path' => 'commit-2/file-1/full', 'params' => { 'side' => 'related', 'rel' => v } }, out, v)
+    end
+  end
+
+  def test_with_params_orders_keys_drops_empty_values_and_adds_no_question_mark_for_none
+    assert_equal '#commit-2?side=a&tab=b&view=c&scope=d&rel=e&alpha=2&zeta=1',
+                 run_node("withParams('commit-2', { alpha: '2', rel: 'e', zeta: '1', scope: 'd', view: 'c', tab: 'b', side: 'a' })")
+    assert_equal '#commit-2?view=graph', run_node("withParams('commit-2', { side: null, tab: undefined, view: 'graph', scope: '' })")
+    assert_equal '#commit-2', run_node("withParams('commit-2', { side: '', tab: null })")
+    assert_equal '#commit-2', run_node("withParams('commit-2', {})")
+    assert_equal '#commit-2', run_node("withParams('commit-2')")
   end
 
   def test_is_full_hash_and_commit_route_of_behave_as_before_without_params

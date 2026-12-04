@@ -107,6 +107,23 @@ a { color: var(--accent); } a:hover { color: var(--accent-ink); }
 .shell.fx .rpanel:not(.inl) { width: auto; }
 .rpanel.fxp { flex-direction: row; }
 .fx-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.fx-main .rpbody.rv-host { display: flex; flex-direction: column; overflow: hidden; }
+.rel-view { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 72px minmax(0, 1fr); padding: 14px 16px; box-sizing: border-box; background: var(--bg); }
+.rv-pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.rv-ph { flex: none; display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; padding: 9px 12px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
+.rv-ph a, .rv-ph .rv-name { font: 600 13px var(--font-code); }
+.rv-ph a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.rv-ph .rv-dir { font: 400 12px var(--font-code); color: var(--muted); }
+.rv-ph .rv-tag { margin-left: auto; font: 500 11.5px var(--font-ui); color: var(--muted); }
+.rv-body { flex: 1; min-height: 0; overflow: auto; overflow-anchor: none; container-type: inline-size; }
+.rv-body:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rv-body .code-scroll { overflow: visible; }
+.rv-body .code-scroll .rblk, .rv-body .code-scroll table { font-size: 12px; line-height: 20px; }
+.rv-body .code-scroll .dcard-w, .rv-body .code-scroll .dcard { max-width: calc(100cqw - 24px); }
+.rv-mid { align-self: center; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0 4px; text-align: center; overflow-wrap: anywhere; color: var(--muted); font: 600 11px var(--font-ui); }
+.rv-mid b { font: 400 22px/1 var(--font-ui); color: var(--fg-2); }
+.rel-row.on { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.rel-svg .rg-node.picked .rg-box { fill: var(--sel); stroke: var(--accent); stroke-width: 2.5; }
 .fx-side { flex: none; width: var(--fxw); display: flex; flex-direction: column; box-sizing: border-box; border-left: 1px solid var(--line); background: var(--surface); }
 .fx-side .ov-find { width: calc(100% - 24px); margin: 12px; }
 .shell.fx .rpanel .code-scroll .thread, .shell.fx .rpanel .code-scroll .selbar { max-width: none; }
@@ -717,7 +734,7 @@ const S = {
   data: null, meta: null, findings: {}, gh: {}, snapshot: null, submit: null,
   db: null, user: null, canEdit: false, threads: {}, rounds: {}, assess: {}, ghReply: {},
   sel: null, navOpen: false, leftFolded: false, rightFolded: false, rtab: 'diff', msgOpen: true, ruledOpen: false, detailsOpen: false, warnOpen: {},
-  diffOpen: {}, diffView: {}, ftab: 'file', fxTab: 'files', layout: 'split', splitFits: true, relAll: false, relGraph: false, relWhy: {}, relJsWhy: false, relGemsWhy: false, relBack: null, outsideText: {}, focusLine: null, composing: null, composeOpening: '', composeTyped: false, composeView: 'edit', replyView: {}, composeShut: null, composeFor: null, cfile: {}, fileQuery: {}, widths: {}, flash: '', errors: [],
+  diffOpen: {}, diffView: {}, ftab: 'file', fxTab: 'files', layout: 'split', splitFits: true, relAll: false, relGraph: false, rvScroll: {}, relWhy: {}, relJsWhy: false, relGemsWhy: false, relBack: null, outsideText: {}, focusLine: null, composing: null, composeOpening: '', composeTyped: false, composeView: 'edit', replyView: {}, composeShut: null, composeFor: null, cfile: {}, fileQuery: {}, widths: {}, flash: '', errors: [],
   repro: {}, place: {}, reproOpen: false, handledOpen: null, walk: {}, walkOpen: {}, check: {}, rowOpen: {}, prefill: {},
   pushes: {}, pcommit: {}, hideMain: true, tab: null, askOpen: {}, askList: {}, askDraft: {},
 };
@@ -849,6 +866,14 @@ function routeOf(hash) {
   const raw = String(hash || '').replace(/^#/, ''), q = raw.indexOf('?');
   if (q < 0) return { path: raw, params: {} };
   return { path: raw.slice(0, q), params: Object.fromEntries(new URLSearchParams(raw.slice(q + 1))) };
+}
+function withParams(path, params) {
+  const order = ['side', 'tab', 'view', 'scope', 'rel'], p = params || {};
+  const keys = [...order.filter((k) => k in p), ...Object.keys(p).filter((k) => !order.includes(k))];
+  const q = new URLSearchParams();
+  for (const k of keys) if (p[k] != null && p[k] !== '') q.append(k, p[k]);
+  const s = q.toString();
+  return `#${path}${s ? `?${s}` : ''}`;
 }
 function splitFull(route) {
   return route.endsWith('/full') ? { route: route.slice(0, -5), full: true } : { route, full: false };
@@ -1407,7 +1432,7 @@ function codeTable(ctx, rows) {
         const lc = side('l', left?.type === '-' ? 'rem' : left ? '' : 'empty', lSel);
         const rc = side('r', right?.type === '+' ? 'add' : right ? '' : 'empty', rSel);
         const leftCells = !left ? ['ln', 'mk', 'src'].map((c) => h('td', { class: lc(c) }))
-          : [h('td', { class: lc('ln') }, left.type === '-' ? h('button', { id: `lo-${ctx.key}-${left.old}`, 'aria-label': `Select removed line ${left.old}`, title: 'Select to ask or comment on the removed line; shift-click for a range', 'data-line-sel': left.old, 'data-side': 'LEFT' }, left.old) : left.old),
+          : [h('td', { class: lc('ln') }, left.type === '-' ? (ctx.still ? h('span', { id: `lo-${ctx.key}-${left.old}`, tabindex: '-1', style: 'display: block; padding: 0 10px 0 12px; min-width: 32px' }, left.old) : h('button', { id: `lo-${ctx.key}-${left.old}`, 'aria-label': `Select removed line ${left.old}`, title: 'Select to ask or comment on the removed line; shift-click for a range', 'data-line-sel': left.old, 'data-side': 'LEFT' }, left.old)) : left.old),
             h('td', { class: lc('mk') }, left.type === '-' ? '−' : ''),
             h('td', { class: lc('src') + longCell(left), 'data-hl': hlMark(ctx, 'o', left.old) }, left.text)];
         const rightCells = !right ? ['ln', 'mk', 'src'].map((c) => h('td', { class: rc(c) }))
@@ -1425,7 +1450,7 @@ function codeTable(ctx, rows) {
       const selected = num && S.sel && S.sel.key === ctx.key && (S.sel.side || 'RIGHT') === (gone ? 'LEFT' : 'RIGHT') && num >= S.sel.start && num <= S.sel.end;
       const cls = [r.type === '+' ? 'add' : gone ? 'rem' : '', r.focus ? 'focus' : '', selected ? 'sel' : ''].join(' ');
       body.append(h('tr', { class: cls, 'data-line': n || '' },
-        h('td', { class: 'ln' }, gone ? h('button', { id: `lo-${ctx.key}-${r.old}`, 'aria-label': `Select removed line ${r.old}`, title: 'Select to ask or comment on the removed line; shift-click for a range', 'data-line-sel': r.old, 'data-side': 'LEFT' }, r.old) : ''),
+        h('td', { class: 'ln' }, gone ? (ctx.still ? h('span', { id: `lo-${ctx.key}-${r.old}`, tabindex: '-1', style: 'display: block; padding: 0 10px 0 12px; min-width: 32px' }, r.old) : h('button', { id: `lo-${ctx.key}-${r.old}`, 'aria-label': `Select removed line ${r.old}`, title: 'Select to ask or comment on the removed line; shift-click for a range', 'data-line-sel': r.old, 'data-side': 'LEFT' }, r.old)) : ''),
         h('td', { class: 'ln' }, n && ctx.still ? h('span', { id: `ln-${ctx.key}-${n}`, tabindex: '-1', style: 'display: block; padding: 0 10px 0 12px; min-width: 32px' }, n) : n ? h('button', { id: `ln-${ctx.key}-${n}`, 'aria-label': `Select line ${n}`, title: 'Select to ask or comment; shift-click for a range', 'data-line-sel': n }, n) : ''),
         h('td', { class: 'mk' }, r.type === '+' ? '+' : r.type === '-' ? '−' : ''),
         h('td', { class: 'src', 'data-hl': mark(r) }, r.text)));
@@ -1457,7 +1482,7 @@ function codeTable(ctx, rows) {
     table.append(tbody);
     drawRows(tbody, g.rows);
     const div = h('div', { class: 'rblk' }, table);
-    div.style.containIntrinsicSize = `auto ${24 * tbody.rows.length + 96 * tbody.querySelectorAll('tr.note').length}px`;
+    div.style.containIntrinsicSize = `auto ${(ctx.rowH || 24) * tbody.rows.length + 96 * tbody.querySelectorAll('tr.note').length}px`;
     hlColourBlock(div);
     return div;
   };
@@ -1470,7 +1495,7 @@ function codeTable(ctx, rows) {
     const news = g.rows.map((r) => (ctx.split ? r.right?.n : r.type === '-' ? null : r.n)).filter(Boolean);
     const olds = g.rows.map((r) => (ctx.split ? (r.left?.type === '-' ? r.left.old : null) : r.type === '-' ? r.old : null)).filter(Boolean);
     const el = h('div', { class: `rblk rph ${ctx.split ? 'rph-s' : 'rph-u'}`, 'data-from': news.at(0), 'data-to': news.at(-1), 'data-ofrom': olds.at(0), 'data-oto': olds.at(-1) });
-    el.style.height = `${g.rows.reduce((t, r) => t + (ctx.split ? 24 * Math.max(1, Math.ceil(textColumns(r.left?.text || '') / ctx.splitCh), Math.ceil(textColumns(r.right?.text || '') / ctx.splitCh)) : 24), 0)}px`;
+    el.style.height = `${g.rows.reduce((t, r) => t + (ctx.split ? 24 * Math.max(1, Math.ceil(textColumns(r.left?.text || '') / ctx.splitCh), Math.ceil(textColumns(r.right?.text || '') / ctx.splitCh)) : ctx.rowH || 24), 0)}px`;
     PENDING.push({ el, build: () => make(g) });
     return el;
   };
@@ -1573,12 +1598,16 @@ function holdScroll() {
   sc.style.overflowAnchor = 'none';
   requestAnimationFrame(() => requestAnimationFrame(() => { sc.style.overflowAnchor = ''; }));
 }
+const scrollerOf = (p) => p.el.closest('.rv-body') || p.el.closest('.rpbody');
 function drawNear() {
-  const sc = document.querySelector('#c-panel .rpbody');
-  if (!sc || !PENDING.length) return;
+  if (!PENDING.length) return;
   for (;;) {
-    const box = sc.getBoundingClientRect();
-    const hit = PENDING.find((p) => { const r = p.el.getBoundingClientRect(); return p.el.isConnected && r.bottom > box.top && r.top < box.bottom + sc.clientHeight; });
+    const hit = PENDING.find((p) => {
+      const sc = p.el.isConnected && scrollerOf(p);
+      if (!sc) return false;
+      const box = sc.getBoundingClientRect(), r = p.el.getBoundingClientRect();
+      return r.bottom > box.top && r.top < box.bottom + sc.clientHeight;
+    });
     if (!hit) break;
     drawPending(hit);
   }
@@ -1599,13 +1628,11 @@ function fillIdle(gen) {
   const step = (deadline) => {
     if (gen !== FILL_GEN) return;
     if (PENDING.length) {
-      const sc = document.querySelector('#c-panel .rpbody');
-      if (!sc) return;
-      const box = sc.getBoundingClientRect();
-      const order = PENDING.filter((p) => p.el.isConnected).map((p) => {
-        const r = p.el.getBoundingClientRect();
+      const order = PENDING.filter((p) => p.el.isConnected && scrollerOf(p)).map((p) => {
+        const box = scrollerOf(p).getBoundingClientRect(), r = p.el.getBoundingClientRect();
         return { p, rank: r.bottom > box.top ? [0, Math.max(0, r.top - box.bottom)] : [1, box.top - r.bottom] };
       }).sort((a, b) => a.rank[0] - b.rank[0] || a.rank[1] - b.rank[1]);
+      if (!order.length) return;
       while (order.length && deadline.timeRemaining() > 1) drawPending(order.shift().p);
     }
     while (!PENDING.length && deadline.timeRemaining() > 1 && predrawNext());
@@ -1626,20 +1653,20 @@ function lineEl(id) {
 function fileAt(sha, path) {
   return commitOf(sha)?.files.find((x) => x.path === path) || (sha === S.data?.head.sha ? S.data.head.files.find((x) => x.path === path) : null);
 }
-function fileDiff({ key, commit, path, items, thisId, hot, only, threads, split, fx, predraw }) {
+function fileDiff({ key, commit, path, items, thisId, hot, only, threads, split, fx, predraw, still, changesOnly, noThreads, titleOnly, rowH }) {
   const patch = fileAt(commit, path)?.patch || null;
   const text = textAt(commit, path) ?? headText(path);
   if (!patch && text == null) return { head: null, body: h('p', { class: 'muted pad', style: 'margin: 0' }, 'This file’s text is not in the review data (binary, too large, or removed).') };
   const cards = cardsByLine(items, thisId);
   const byId = new Map(items.map((x) => [x.id, x]));
-  const whole = text != null && (!patch || S.diffView[key] === 'whole');
+  const whole = text != null && (!patch || (!changesOnly && S.diffView[key] === 'whole'));
   const closed = diffRows(patch, text, new Set());
   const marked = (only ? [] : [...cards.keys()].filter((n) => typeof n === 'number')).concat(hot && hot[2] !== 'LEFT' ? [hot[0]] : []);
   const open = new Set(closed.filter((r) => r.skip && (whole || marked.some((n) => n >= r.skip.from && n <= r.skip.to))).map((r) => r.skip.from));
   for (const from of S.diffOpen[key] || []) open.add(from);
   let rows = diffRows(patch, text, open);
   if (only && hot) rows = rowsAround(rows, hot[0], hot[1], 4, hot[2]);
-  const card = (c) => ({ note: diffCard(byId.get(c.id), c) });
+  const card = (c) => ({ note: diffCard(byId.get(c.id), c, titleOnly) });
   const out = only ? [] : (cards.get(null) || []).map(card);
   for (const r of rows) {
     const gone = r.type === '-';
@@ -1647,18 +1674,18 @@ function fileDiff({ key, commit, path, items, thisId, hot, only, threads, split,
     const inHot = hot && (hot[2] === 'LEFT') === gone && (gone ? r.old : r.n) >= hot[0] && (gone ? r.old : r.n) <= hot[1];
     out.push(at && hot ? { ...r, focus: !!inHot } : r);
     if (!at) continue;
-    for (const t of threads ? threads.get(at) || [] : threadsAt(commit, path, at)) out.push({ note: threadView(t) });
+    for (const t of noThreads ? [] : threads ? threads.get(at) || [] : threadsAt(commit, path, at)) out.push({ note: threadView(t) });
     for (const c of only ? [] : cards.get(at) || []) out.push(card(c));
   }
   const pick = (v) => h('button', { type: 'button', id: `dv-${key}-${v}`, 'aria-pressed': String((v === 'whole') === whole), onclick: () => { S.diffView[key] = v; render(); } }, v === 'whole' ? 'Whole file' : 'Changes');
-  const head = only ? null : patch && text != null ? h('div', { class: 'tabs', role: 'group', 'aria-label': 'Diff view' }, pick('changes'), pick('whole'))
+  const head = only || changesOnly ? null : patch && text != null ? h('div', { class: 'tabs', role: 'group', 'aria-label': 'Diff view' }, pick('changes'), pick('whole'))
     : !patch ? h('span', { class: 'muted', style: 'font-size: 12px' }, 'GitHub sent no diff for this file') : null;
-  const ctx = { key, path, commit, text, patch, fx, predraw, openSkip: text == null ? null : (from) => { S.diffOpen[key] = [...(S.diffOpen[key] || []), from]; render(); lineEl(`ln-${key}-${from}`)?.focus(); } };
+  const ctx = { key, path, commit, text, patch, fx, predraw, still, rowH, openSkip: text == null ? null : (from) => { S.diffOpen[key] = [...(S.diffOpen[key] || []), from]; render(); lineEl(`ln-${key}-${from}`)?.focus(); } };
   const canSplit = closed.some((r) => r.type === '-') && closed.some((r) => r.type === '+');
   const sideBySide = !!split && canSplit;
   return { head, body: sideBySide ? codeTable({ ...ctx, split: true }, splitRows(out)) : codeTable(ctx, out), split: sideBySide, canSplit };
 }
-function diffCard(x, c) {
+function diffCard(x, c, titleOnly) {
   if (c.kind === 'this') {
     return h('div', { class: 'dcard this', id: 'dcard-this' }, kindMark(markOf(x)),
       h('span', { class: 'dcard-t' }, h('strong', {}, 'This finding'), c.also.length ? ` · ${c.also.join(', ')} raised it too` : null),
@@ -1666,7 +1693,7 @@ function diffCard(x, c) {
   }
   const link = h('a', { class: 'dcard', href: `#finding-${x.id}` }, kindMark(markOf(x)), h('span', { class: 'dcard-t', id: `dct-${x.id}` }, subjectLine(x)), svgIcon('chevron', 16));
   const acts = S.canEdit ? cardActions(x, status(x).key, !!S.gh[x.id]?.resolved, theirs(x)) : [];
-  if (!acts.length) return link;
+  if (!acts.length || titleOnly) return link;
   return h('div', { class: 'dcard-w' }, link,
     h('div', { class: 'dcard-acts', role: 'group', 'aria-labelledby': `dct-${x.id}` }, acts.map((k) => h('button', { type: 'button', id: `dca-${x.id}-${k}`,
       disabled: k === 'unpark' && needsComment(x), title: k === 'unpark' && needsComment(x) ? WRITE_FIRST : null, onclick: () => cardAct(x, k) }, svgIcon(CARD_ACT[k][0], 14), CARD_ACT[k][1]))));
@@ -3559,7 +3586,9 @@ function commitView(i, sha, range, file = null, outside = null) {
     const key = `c${c.sha}-${open.path}`;
     const viewed = isViewed(open);
     const split = fx && S.layout !== 'unified' && S.splitFits;
-    const d = fileDiff({ key, commit: c.sha, path: open.path, items: cardItems.get(open.path) || [], thisId: null, threads: threadsOn.get(open.path) || new Map(), split, fx });
+    if (fx) fxSeed(relOn(sha));
+    const rv = fx && relOn(sha) ? fxRelBox(open.path) : null;
+    const d = rv ? null : fileDiff({ key, commit: c.sha, path: open.path, items: cardItems.get(open.path) || [], thisId: null, threads: threadsOn.get(open.path) || new Map(), split, fx });
     const ord = listOrder(c), at = ord.indexOf(c.files.indexOf(open)), next = c.files[ord[at + 1]];
     if (fx) PREDRAW = [...ord.slice(at + 1), ...ord.slice(0, at)].map((k) => c.files[k]).map((f) => () => fileDiff({ key: `c${c.sha}-${f.path}`, commit: c.sha, path: f.path, items: cardItems.get(f.path) || [], thisId: null, threads: threadsOn.get(f.path) || new Map(), split, fx, predraw: true }));
     const dock = mode === 'dock';
@@ -3571,10 +3600,10 @@ function commitView(i, sha, range, file = null, outside = null) {
         rt ? relTabs(open.path) : head,
         dock && !S.full && fullHref(c.sha, open.path) ? h('a', { class: 'icbtn pfull', href: fullHref(c.sha, open.path), title: 'Open the Files view (f)', 'aria-label': 'Open the Files view' }, svgIcon('expand', 16)) : null,
         dock && !fx ? h('button', { class: 'icbtn pfold', type: 'button', title: 'Fold the panel', 'aria-label': 'Fold the side panel', onclick: () => foldRight(true) }, svgIcon('next', 16)) : null);
-    const rpbody = h('div', { class: 'rpbody', ...(rt ? { role: 'tabpanel', id: 'ftab-panel', 'aria-labelledby': `ftab-${tab}` } : { role: 'region', 'aria-labelledby': 'c-panel-h' }), tabindex: '0', 'data-keep-scroll': rt ? `${key}-${tab}` : key },
+    const rpbody = h('div', { class: `rpbody${rv ? ' rv-host' : ''}`, ...(rt ? { role: 'tabpanel', id: 'ftab-panel', 'aria-labelledby': `ftab-${tab}` } : { role: 'region', 'aria-labelledby': 'c-panel-h' }), tabindex: '0', 'data-keep-scroll': rv ? `fx-${c.sha}-rel` : rt ? `${key}-${tab}` : key },
         rt && tab === 'file' ? relBackChip(c, i, open.path) : null,
         rt ? h('div', { class: 'cp-name' }, head) : null,
-        rt && tab === 'related' ? relatedPane(c, open.path, i) : [
+        rv ? relationView(c, open.path, rv, cardItems) : rt && tab === 'related' ? relatedPane(c, open.path, i) : [
         tabs ? relNote(i, open.path) : null,
         h('section', { class: 'card code-card' },
           h('div', { class: 'code-head' },
@@ -3635,11 +3664,11 @@ function commitView(i, sha, range, file = null, outside = null) {
   const findFile = c.files.length > 5 ? h('input', { class: 'ov-find', id: `ov-find-${c.sha}`, type: 'search', placeholder: 'Find a file', autocomplete: 'off', spellcheck: 'false',
     'aria-label': 'Find a file in this commit', value: query || null, oninput: (e) => { S.fileQuery[c.sha] = e.target.value; render(); } }) : null;
   const fxSide = () => {
-    const related = relOn(sha), tab = related && S.fxTab === 'related' ? 'related' : 'files';
+    const related = relOn(sha), tab = fxAddress(related).side;
     return h('aside', { class: 'fx-side', 'aria-label': 'Files and related files' },
       fxTabs(open.path, c.files.length, related),
       h('div', { class: 'rpbody', role: 'tabpanel', id: 'fxtab-panel', 'aria-labelledby': `fxtab-${tab}`, tabindex: '0', 'data-keep-scroll': `fx-${c.sha}-${tab}` },
-        tab === 'related' ? relatedPane(c, open.path, i)
+        tab === 'related' ? relatedPane(c, open.path, i, fxRelOpts(open.path))
           : [findFile, h('div', { class: 'card ov-list' }, fileRows.length ? fileRows : [h('p', { class: 'ov-none' }, 'No file matches.')])]));
   };
   const dropped = list().filter((f) => placedHere(f, 'findings') && isDropped(f));
@@ -3724,7 +3753,11 @@ function pickFile(c, path, keepBack) {
   const here = outsideNow();
   if (here.path != null) history.pushState(null, '', `#${here.route}`);
   S.cfile[c.sha] = path;
-  if (S.full && fullHref(c.sha, path)) { history.replaceState(null, '', fullHref(c.sha, path)); lastHash = seeded = location.hash; }
+  if (S.full && fullHref(c.sha, path)) {
+    const { side, view, scope } = routeOf(location.hash).params;
+    history.replaceState(null, '', withParams(fullHref(c.sha, path).slice(1), { side, view, scope }));
+    lastHash = seeded = location.hash;
+  }
   S.navOpen = false;
   S.sel = null;
   render();
@@ -3796,15 +3829,18 @@ function visitFile(c, i, commit, path, keepBack) {
     location.hash = (S.full && fullHref(target.sha, path)) || `#commit-${commit}`;
   }
 }
+function aimAtLine(sha, path, line) {
+  const key = `c${sha}-${path}`;
+  S.focusLine = null;
+  if (line) {
+    const skip = diffRows(fileAt(sha, path)?.patch || null, textAt(sha, path) ?? headText(path), new Set()).find((r) => r.skip && line >= r.skip.from && line <= r.skip.to);
+    if (skip) S.diffOpen[key] = [...(S.diffOpen[key] || []), skip.skip.from];
+    S.focusLine = `ln-${key}-${line}`;
+  }
+}
 function openRelated(c, i, path, row) {
   const target = S.data.commits[row.commit - 1];
-  const key = `c${target.sha}-${row.other}`;
-  S.focusLine = null;
-  if (row.line) {
-    const skip = diffRows(fileAt(target.sha, row.other)?.patch || null, textAt(target.sha, row.other) ?? headText(row.other), new Set()).find((r) => r.skip && row.line >= r.skip.from && row.line <= r.skip.to);
-    if (skip) S.diffOpen[key] = [...(S.diffOpen[key] || []), skip.skip.from];
-    S.focusLine = `ln-${key}-${row.line}`;
-  }
+  aimAtLine(target.sha, row.other, row.line);
   const focus = S.focusLine;
   S.ftab = 'file';
   S.relBack = relBackOf(i, path, row, { commit: row.commit, path: row.other });
@@ -3843,17 +3879,18 @@ function outsideText(name, path) {
   }).catch(() => { mine.state = 'failed'; mine.status = 'network error'; }).then(done);
   return mine;
 }
-function outsideCard(path, line) {
-  const name = outsideName(path), gem = gemOf(path), shown = outsidePath(path), file = shown.split('/').pop();
+function outsideBody(path, line, extra) {
+  const name = outsideName(path), shown = outsidePath(path), file = shown.split('/').pop();
   const got = name ? outsideText(name, path) : null;
-  let body;
-  if (!name) body = h('p', { class: 'muted pad', style: 'margin: 0' }, 'This file is not on the page.');
-  else if (got.state === 'loading') body = h('p', { class: 'muted pad', style: 'margin: 0', role: 'status' }, `Loading ${file}…`);
-  else if (got.state === 'failed') body = h('p', { class: 'muted pad', style: 'margin: 0', role: 'alert' }, `Could not load this file. (${got.status})`);
-  else {
-    const rows = diffRows(null, got.text, new Set([1])).map((r) => (r.n && r.n === line ? { ...r, focus: true } : r));
-    body = codeTable({ key: outsideKey(path), path: shown, commit: null, text: got.text, still: true }, rows);
-  }
+  if (!name) return h('p', { class: 'muted pad', style: 'margin: 0' }, 'This file is not on the page.');
+  if (got.state === 'loading') return h('p', { class: 'muted pad', style: 'margin: 0', role: 'status' }, `Loading ${file}…`);
+  if (got.state === 'failed') return h('p', { class: 'muted pad', style: 'margin: 0', role: 'alert' }, `Could not load this file. (${got.status})`);
+  const rows = diffRows(null, got.text, new Set([1])).map((r) => (r.n && r.n === line ? { ...r, focus: true } : r));
+  return codeTable({ key: outsideKey(path), path: shown, commit: null, text: got.text, still: true, ...extra }, rows);
+}
+function outsideCard(path, line) {
+  const gem = gemOf(path), shown = outsidePath(path);
+  const body = outsideBody(path, line);
   return h('section', { class: `card code-card${S.wrap ? ' wrap-lines' : ''}` },
     h('div', { class: 'code-head' }, pathView(shown, { folderOnly: true, class: 'fp-dir' }),
       h('div', { class: 'row', style: 'gap: 4px 14px; font-size: 13px' }, gem ? null : [h('span', { class: 'muted', style: 'font-size: 12px' }, 'Not in this PR · whole file at head'),
@@ -3881,6 +3918,39 @@ function outsidePanel(c, i, out) {
       dock ? h('button', { class: 'icbtn pfold', type: 'button', title: 'Fold the panel', 'aria-label': 'Fold the side panel', onclick: () => foldRight(true) }, svgIcon('next', 16)) : null),
     h('div', { class: 'rpbody', role: 'region', 'aria-labelledby': 'c-panel-h', tabindex: '0', 'data-keep-scroll': outsideKey(out.path) },
       relBackChip(c, i, out.path), relNote(i, out.path), gemNote(out.path), outsideCard(out.path, out.line)));
+}
+function relationView(c, path, box, cardItems) {
+  const ends = relationEnds(box, path);
+  const rsha = box.inPr ? S.data.commits[box.row.commit - 1].sha : null;
+  const pane = (which, end, sha) => {
+    const inPr = which === 'left' || end.inPr;
+    const gem = inPr ? null : gemOf(end.path), shown = inPr ? end.path : outsidePath(end.path);
+    const name = shown.split('/').pop(), dir = shown.split('/').slice(0, -1).join('/'), at = end.line ? `${name}:${end.line}` : name;
+    const href = inPr ? fullHref(sha, end.path) : null;
+    const head = href ? h('a', { href: withParams(href.slice(1), { side: 'files' }), onclick: () => aimAtLine(sha, end.path, end.line) }, at) : h('span', { class: 'rv-name' }, at);
+    const content = inPr
+      ? fileDiff({ key: `rv-${which[0]}-c${sha}-${end.path}`, commit: sha, path: end.path, items: sha === c.sha ? cardItems.get(end.path) || [] : [], thisId: null,
+        hot: end.line ? [end.line, end.line, 'RIGHT'] : null, still: true, changesOnly: true, noThreads: true, titleOnly: true, fx: true, rowH: 20 }).body
+      : outsideBody(end.path, end.line, { key: `rv-r-${outsideKey(end.path)}`, fx: true, rowH: 20 });
+    const key = `rv-${which}-${box.path}`;
+    return h('section', { class: `rv-pane rv-${which}`, 'aria-label': `${which === 'left' ? 'This file' : 'Related file'}: ${shown}` },
+      h('div', { class: 'rv-ph' }, head, dir || gem ? h('span', { class: 'rv-dir' }, `${gem ? `${gemLabel(gem.gem)} · ` : ''}${dir ? `${dir}/` : ''}`) : null,
+        inPr ? null : h('span', { class: 'rv-tag' }, 'Not in this PR · read only')),
+      h('div', { class: 'rv-body', tabindex: '0', role: 'region', 'aria-label': `Code of ${name}`, 'data-keep-scroll': key,
+        onscroll: (e) => { S.rvScroll[key] = e.target.scrollTop; drawNear(); } }, content));
+  };
+  return h('div', { class: 'rel-view' }, pane('left', ends.left, c.sha),
+    h('div', { class: 'rv-mid', title: ends.words }, h('b', { 'aria-hidden': 'true' }, ends.arrow), h('span', {}, ends.words)),
+    pane('right', ends.right, rsha));
+}
+function rvPlace() {
+  for (const body of document.querySelectorAll('.rv-body')) {
+    const key = body.dataset.keepScroll;
+    if (S.rvScroll[key] != null) { body.scrollTop = S.rvScroll[key]; continue; }
+    const row = body.querySelector('tr.focus');
+    if (row) body.scrollTop = Math.max(0, row.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop - body.clientHeight / 3);
+    S.rvScroll[key] = body.scrollTop;
+  }
 }
 function relBackChip(c, i, path) {
   const b = S.relBack;
@@ -3939,36 +4009,101 @@ function stepChange(dir) {
   if (at < 0) return;
   body.scrollBy({ top: tops[at] - edge, behavior: 'instant' });
 }
+function fxAddress(related) {
+  const { path, params } = routeOf(location.hash);
+  const side = related ? (['files', 'related'].includes(params.side) ? params.side : S.fxTab === 'related' ? 'related' : 'files') : 'files';
+  return { path, params, side, view: ['list', 'graph'].includes(params.view) ? params.view : S.relGraph ? 'graph' : 'list',
+    scope: ['this', 'all'].includes(params.scope) ? params.scope : 'this', rel: params.rel || null };
+}
+function fxSeed(related) {
+  const a = fxAddress(related), p = a.params;
+  const sideOk = ['files', 'related'].includes(p.side), viewOk = ['list', 'graph'].includes(p.view) && ['this', 'all'].includes(p.scope);
+  if (!related || (sideOk && (a.side === 'files' || viewOk))) return;
+  history.replaceState(history.state, '', withParams(a.path, { ...p, side: a.side, ...(a.side === 'related' ? { view: a.view, scope: a.scope } : {}) }));
+  lastHash = seeded = location.hash;
+}
+function fxReplace(changes) {
+  const { path, params } = routeOf(location.hash);
+  history.replaceState(history.state, '', withParams(path, { ...params, ...changes }));
+  lastHash = seeded = location.hash;
+  render();
+}
+function fxPick(key, extra) {
+  const { path, params } = routeOf(location.hash);
+  const next = { ...params, ...extra, rel: key };
+  if (params.rel) history.replaceState(history.state, '', withParams(path, next));
+  else {
+    history.replaceState({ ...(history.state || {}), scroll: document.querySelector('.fx-main .rpbody')?.scrollTop ?? 0 }, '');
+    history.pushState({ from: 'diff' }, '', withParams(path, next));
+  }
+  lastHash = seeded = location.hash;
+  render();
+}
+function clearRel() {
+  if (history.state?.from === 'diff') { history.back(); return; }
+  const { path, params } = routeOf(location.hash);
+  history.replaceState(history.state, '', withParams(path, { ...params, rel: null }));
+  lastHash = seeded = location.hash;
+  render();
+}
+const relPickable = (key, inPr) => !!inPr || !!outsideName(key);
+function fxRelOpts(path) {
+  const a = fxAddress(true);
+  return { view: a.view, scope: a.scope, picked: a.rel,
+    onPick: (key) => fxPick(key),
+    onScope: (scope) => fxReplace({ scope }),
+    onView: (view) => {
+      S.relGraph = view === 'graph';
+      saveLocal(RELGRAPH_KEY, S.relGraph ? '1' : '0');
+      if (view !== 'graph' || a.rel) return fxReplace({ view });
+      const all = relatedRows(S.data.relations, path, S.data.commits);
+      const first = relBoxes((a.scope === 'all' ? all : all.filter((r) => r.inPr)).filter((r) => !r.gem), path).find((b) => relPickable(b.path, b.inPr));
+      if (first) fxPick(first.path, { view }); else fxReplace({ view });
+    } };
+}
+function fxRelBox(path) {
+  const a = fxAddress(true);
+  return a.rel ? relBoxes(relatedRows(S.data.relations, path, S.data.commits), path).find((b) => b.path === a.rel) || null : null;
+}
 function fxTabs(path, files, related) {
-  const tab = related && S.fxTab === 'related' ? 'related' : 'files';
-  const pick = (key) => { S.fxTab = key; saveLocal(FX_TAB_KEY, key); render(); document.getElementById(`fxtab-${key}`)?.focus(); };
+  const tab = fxAddress(related).side;
+  const pick = (key) => { S.fxTab = key; saveLocal(FX_TAB_KEY, key); fxReplace(key === 'files' ? { side: key, rel: null } : { side: key }); document.getElementById(`fxtab-${key}`)?.focus(); };
   const keys = (e) => { if (related && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) { e.preventDefault(); pick(e.key === 'Home' || e.key === 'ArrowLeft' ? 'files' : 'related'); } };
   const btn = (key, icon, label, ...extra) => h('button', { class: 'ptab', type: 'button', role: 'tab', id: `fxtab-${key}`, 'aria-selected': String(tab === key), 'aria-controls': 'fxtab-panel',
     tabindex: tab === key ? '0' : '-1', onclick: () => pick(key), onkeydown: keys }, svgIcon(icon, 14), label, ...extra);
   return h('div', { class: 'ptabs' }, h('div', { class: 'ptablist', role: 'tablist', 'aria-label': 'Files and related files' },
     btn('files', 'file', `Files · ${files}`), related ? btn('related', 'link', 'Related ', relCount(path)) : null));
 }
-function relGraphLayout(rows, path, opts) {
-  const { width, measure, max = 40, code = 'monospace', ui = 'sans-serif' } = opts;
+function relBoxes(rows, path) {
   const words = { constant: 'uses', method: 'calls', renders: 'renders', tests: 'tests', partial: 'partial', i18n: 'text', route: 'route', config: 'config', factory: 'factory', association: 'association', template: 'template', stimulus: 'stimulus', import: 'imports' };
-  const base = (p) => p.split('/').pop();
-  const dirOf = (p) => { const d = p.split('/').slice(0, -1).join('/'); return d ? `${d}/` : ''; };
   const byPath = new Map();
   for (const r of rows) {
+    const key = r.key || r.other;
     if (r.other === path) continue;
-    if (!byPath.has(r.other)) byPath.set(r.other, { path: r.other, rows: [], out: false, inc: false, inPr: r.inPr });
-    const n = byPath.get(r.other);
+    if (!byPath.has(key)) byPath.set(key, { path: key, rows: [], out: false, inc: false, inPr: r.inPr });
+    const n = byPath.get(key);
     n.rows.push(r);
     if (r.dir === 'out') n.out = true; else n.inc = true;
   }
-  const all = [...byPath.values()].map((n) => {
+  return [...byPath.values()].map((n) => {
     const sure = n.rows.some((r) => r.sure);
     const kinds = new Map();
     for (const r of n.rows.filter((x) => x.sure === sure)) kinds.set(words[r.kind] || r.kind, (kinds.get(words[r.kind] || r.kind) || 0) + (r.count || 1));
     const text = [...kinds].map(([w, k]) => (k > 1 ? `${w} ×${k}` : w)).join(' · ');
-    return { ...n, sure, row: n.rows[0], both: n.out && n.inc, band: n.out ? 'out' : 'in', words: sure ? text : `possible · ${text}`,
+    return { ...n, sure, row: n.rows.find((r) => r.sure === sure), both: n.out && n.inc, band: n.out ? 'out' : 'in', words: sure ? text : `possible · ${text}`,
       total: n.rows.reduce((a, r) => a + (r.count || 1), 0) };
   }).sort((a, b) => Number(b.sure) - Number(a.sure) || Number(b.inPr) - Number(a.inPr) || b.total - a.total || a.path.localeCompare(b.path));
+}
+function relationEnds(box, path) {
+  const row = box.row;
+  return { left: { path, line: row.fromLine ?? null }, right: { path: box.path, line: row.line ?? null, inPr: box.inPr },
+    arrow: box.both ? '↔' : row.dir === 'out' ? '→' : '←', words: box.words };
+}
+function relGraphLayout(rows, path, opts) {
+  const { width, measure, max = 40, code = 'monospace', ui = 'sans-serif' } = opts;
+  const base = (p) => p.split('/').pop();
+  const dirOf = (p) => { const d = p.split('/').slice(0, -1).join('/'); return d ? `${d}/` : ''; };
+  const all = relBoxes(rows, path);
   const shown = all.slice(0, max);
   const padX = 10, gapX = 10, gapY = 10, rowGap = 40, pad = 10, maxW = width - 2 * pad;
   const fNameFont = `600 12px ${code}`, fDirFont = `400 10.5px ${code}`;
@@ -4066,16 +4201,16 @@ function relGraphLayout(rows, path, opts) {
   });
   return { width, height: y - rowGap + pad, nodes: items, edges, total: all.length, shown: shown.length };
 }
-function relGraphSvg(c, i, path, rows, width) {
+function relGraphSvg(c, i, path, rows, width, opts) {
   const ctx = document.createElement('canvas').getContext('2d');
   const style = getComputedStyle(document.documentElement);
   const measure = (text, font) => { ctx.font = font; return ctx.measureText(text).width; };
   const g = relGraphLayout(rows, path, { width, measure, code: style.getPropertyValue('--font-code').trim(), ui: style.getPropertyValue('--font-ui').trim() });
   const node = (n) => {
     const link = n.band !== 'focus' && (n.inPr || !!outsideName(n.path));
-    const go = () => (n.inPr ? openRelated(c, i, path, n.row) : openOutside(c, i, path, n.row));
+    const go = () => (opts ? opts.onPick(n.path) : n.inPr ? openRelated(c, i, path, n.row) : openOutside(c, i, path, n.row));
     const spot = n.band === 'focus' ? [] : [s('text', { class: `rg-w${n.sure ? '' : ' maybe'}`, x: n.x + 10, y: n.y + 50 }, n.wordsText)];
-    return s('g', { class: `rg-node${link ? ' rg-link' : ''}${n.band === 'focus' ? ' focus' : ''}`, 'data-path': n.path, tabindex: link ? '0' : null, role: link ? 'button' : null,
+    return s('g', { class: `rg-node${link ? ' rg-link' : ''}${n.band === 'focus' ? ' focus' : ''}${opts && link && opts.picked === n.path ? ' picked' : ''}`, 'data-path': n.path, tabindex: link ? '0' : null, role: link ? 'button' : null,
       'aria-label': link ? `${n.path.split('/').pop()}, ${n.words}` : null, onclick: link ? go : null,
       onkeydown: link ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } } : null },
     s('rect', { class: `rg-box${n.band === 'focus' ? ' focus' : ''}`, x: n.x, y: n.y, width: n.w, height: n.h, rx: 8, 'stroke-dasharray': n.inPr === false ? '4 3' : null }),
@@ -4087,10 +4222,10 @@ function relGraphSvg(c, i, path, rows, width) {
     s('g', { role: 'group', 'aria-label': `Files related to ${path.split('/').pop()}` }, g.edges.map(edge), g.nodes.map(node)));
   return { svg, more: g.total > g.shown ? `Showing ${g.shown} of ${g.total} files. The list has them all.` : null };
 }
-function relGraph(c, i, path, rows) {
+function relGraph(c, i, path, rows, opts) {
   const box = h('div', { class: 'rel-graph' });
   const draw = (width) => {
-    const g = relGraphSvg(c, i, path, rows, width);
+    const g = relGraphSvg(c, i, path, rows, width, opts);
     box.replaceChildren(g.svg, ...(g.more ? [h('p', { class: 'muted rel-more' }, g.more)] : []));
     return width;
   };
@@ -4102,13 +4237,14 @@ function relGraph(c, i, path, rows) {
   });
   return box;
 }
-function relatedPane(c, path, i) {
+function relatedPane(c, path, i, opts) {
   const all = relatedRows(S.data.relations, path, S.data.commits);
-  const rows = S.relAll ? all : all.filter((r) => r.inPr);
+  const wide = opts ? opts.scope === 'all' : S.relAll, graph = opts ? opts.view === 'graph' : S.relGraph;
+  const rows = wide ? all : all.filter((r) => r.inPr);
   const src = S.data.relations_source;
-  const scope = (all2, v) => h('button', { type: 'button', 'aria-pressed': String(S.relAll === v), onclick: () => { S.relAll = v; render(); } },
+  const scope = (all2, v) => h('button', { type: 'button', 'aria-pressed': String(wide === v), onclick: () => { if (opts) opts.onScope(v ? 'all' : 'this'); else { S.relAll = v; render(); } } },
     `${v ? 'All' : 'This PR'} · ${all2.filter((r) => r.sure && (v || r.inPr)).length}`);
-  const view = (v, label) => h('button', { type: 'button', 'aria-pressed': String(S.relGraph === v), onclick: () => { S.relGraph = v; saveLocal(RELGRAPH_KEY, v ? '1' : '0'); render(); } }, label);
+  const view = (v, label) => h('button', { type: 'button', 'aria-pressed': String(graph === v), onclick: () => { if (opts) opts.onView(v ? 'graph' : 'list'); else { S.relGraph = v; saveLocal(RELGRAPH_KEY, v ? '1' : '0'); render(); } } }, label);
   const groups = new Map();
   for (const r of rows) {
     if (!groups.has(r.label)) groups.set(r.label, { sure: [], maybe: [], gems: [] });
@@ -4119,10 +4255,12 @@ function relatedPane(c, path, i) {
     const rk = `${r.dir}|${r.label}|${r.key || r.other}|${r.line}`;
     const id = `relw-${rk.replace(/[^\w-]/g, '_')}`;
     const top = [r.gem ? h('span', { class: 'pill' }, gemLabel(r.gem)) : null, r.count > 1 ? h('span', {}, `×${r.count}`) : null, r.commit != null && r.commit !== i ? h('span', {}, `commit ${r.commit}`) : null,
-      S.relAll && r.inPr ? h('span', { class: 'pill rel-in' }, 'in this PR') : null].filter(Boolean);
+      wide && r.inPr ? h('span', { class: 'pill rel-in' }, 'in this PR') : null].filter(Boolean);
     const body = [h('span', { class: 'ov-main' }, top.length ? h('span', { class: 'rel-top' }, top) : null, pathView(r.other, { line: r.line, title: spot }),
       r.why ? h('span', { class: 'rel-why mono' }, r.why) : null)];
-    const open = r.inPr || outsideName(r.key || r.other) ? h('button', { class: 'ov-row rel-row', type: 'button', onclick: () => (r.inPr ? openRelated(c, i, path, r) : openOutside(c, i, path, r)) }, body, h('span', { class: 'ov-chev', 'aria-hidden': 'true' }, svgIcon('chevron', 16)))
+    const on = !!opts && opts.picked === (r.key || r.other);
+    const open = r.inPr || outsideName(r.key || r.other) ? h('button', { class: `ov-row rel-row${on ? ' on' : ''}`, type: 'button', 'aria-current': on ? 'true' : null,
+      onclick: () => (opts ? opts.onPick(r.key || r.other) : r.inPr ? openRelated(c, i, path, r) : openOutside(c, i, path, r)) }, body, h('span', { class: 'ov-chev', 'aria-hidden': 'true' }, svgIcon('chevron', 16)))
       : h('div', { class: 'ov-row rel-row plain' }, body);
     if (r.sure) return h('li', {}, open);
     if (r.gem) return h('li', { class: 'rel-li maybe' }, h('div', { class: 'rel-line' }, open, h('span', { class: 'rel-tag static' }, 'possible')));
@@ -4148,7 +4286,7 @@ function relatedPane(c, path, i) {
     src.js?.source === 'failed' && S.relJsWhy ? h('p', { class: 'rel-detail', id: 'rel-js-why' }, `The JavaScript analyser did not run: ${src.js.reason}`) : null,
     src.gems?.source === 'failed' && S.relGemsWhy ? h('p', { class: 'rel-detail', id: 'rel-gems-why' }, `The gem source step did not run: ${src.gems.reason}`) : null,
     !all.length ? h('p', { class: 'muted pad', style: 'margin: 0' }, 'Nothing the analyser found relates to this file.')
-      : !rows.length ? h('p', { class: 'muted pad', style: 'margin: 0' }, 'No related file is in this PR. Pick All to see the rest.') : S.relGraph ? relGraph(c, i, path, rows.filter((r) => !r.gem)) : [...groups].map(group),
+      : !rows.length ? h('p', { class: 'muted pad', style: 'margin: 0' }, 'No related file is in this PR. Pick All to see the rest.') : graph ? relGraph(c, i, path, rows.filter((r) => !r.gem), opts) : [...groups].map(group),
     relGaps(path));
 }
 
@@ -4841,6 +4979,7 @@ function render() {
   const side = document.getElementById('side');
   if (side) side.scrollTop = sideScroll;
   for (const [k, top] of kept) { const x = document.querySelector(`[data-keep-scroll="${k}"]`); if (x) x.scrollTop = top; }
+  rvPlace();
   holdScroll();
   drawNear();
   const el = focusId && document.getElementById(focusId);
@@ -4864,6 +5003,7 @@ const isFullHash = (hash) => /^commit-\d+\/file-\d+\/full$/.test(routeOf(hash).p
 const commitRouteOf = (hash) => `#${routeOf(hash).path.replace(/\/file-\d+\/full$/, '')}`;
 function leaveFull(e) {
   if (e) e.preventDefault();
+  if (routeOf(location.hash).params.rel) { clearRel(); return; }
   const to = commitRouteOf(location.hash);
   if (fxReturn && fxReturn.hash.replace(/\/file-\d+$/, '') === to) history.back();
   else location.hash = to;
@@ -4890,7 +5030,7 @@ document.addEventListener('click', (e) => {
   e.preventDefault();
   showCode(a.getAttribute('href'));
 });
-window.addEventListener('hashchange', () => { const prevHash = lastHash, prevY = window.scrollY, restore = fxReturn && isFullHash(prevHash) && location.hash === fxReturn.hash ? fxReturn : null; S.sel = null; S.navOpen = false; S.composing = null; S.composeView = 'edit'; S.replyView = {}; S.composeShut = null; S.composeFor = null; S.tab = null; S.rtab = 'diff'; S.codeRef = null; freshRoute = true; centered = null; const pending = S.focusLine; render(); if (!isFullHash(prevHash) && isFullHash(location.hash)) fxReturn = { hash: prevHash, y: prevY }; else if (isFullHash(prevHash) && !isFullHash(location.hash)) fxReturn = null; if (restore) window.scrollTo(0, restore.y); else if (location.hash !== lastHash && !pending) window.scrollTo(0, 0); centerThisCard(); lastHash = location.hash; const then = S.then; S.then = null; if (then) runThen(then); const st = S.showThread; S.showThread = null; if (st) showThread(st); });
+window.addEventListener('hashchange', () => { const prevHash = lastHash, prevY = window.scrollY, restore = fxReturn && isFullHash(prevHash) && location.hash === fxReturn.hash ? fxReturn : null; S.sel = null; S.navOpen = false; S.composing = null; S.composeView = 'edit'; S.replyView = {}; S.composeShut = null; S.composeFor = null; S.tab = null; S.rtab = 'diff'; S.codeRef = null; freshRoute = true; centered = null; const pending = S.focusLine, back = history.state?.scroll; render(); const pane = typeof back === 'number' && S.full && document.querySelector('.fx-main .rpbody:not(.rv-host)'); if (pane) { pane.scrollTop = back; drawNear(); } if (!isFullHash(prevHash) && isFullHash(location.hash)) fxReturn = { hash: prevHash, y: prevY }; else if (isFullHash(prevHash) && !isFullHash(location.hash)) fxReturn = null; if (restore) window.scrollTo(0, restore.y); else if (location.hash !== lastHash && !pending && !pane) window.scrollTo(0, 0); centerThisCard(); lastHash = location.hash; const then = S.then; S.then = null; if (then) runThen(then); const st = S.showThread; S.showThread = null; if (st) showThread(st); });
 
 let pendingRender = 0;
 function soon() {

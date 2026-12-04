@@ -12,7 +12,8 @@ class PageRelatedGraphTest < Minitest::Test
   def layout(rows, width: 600, **opts)
     skip 'node is not installed' unless system('command -v node > /dev/null 2>&1')
     function = PAGE[/^function relGraphLayout\(.*?^}$/m] or flunk 'function relGraphLayout( not found at the start of a line'
-    script = "#{function}\nconst measure = (t, f) => t.length * (f.includes('12px') ? 7 : 6);\n" \
+    boxes = PAGE[/^function relBoxes\(.*?^}$/m] or flunk 'function relBoxes( not found at the start of a line'
+    script = "#{boxes}\n#{function}\nconst measure = (t, f) => t.length * (f.includes('12px') ? 7 : 6);\n" \
              "console.log(JSON.stringify(relGraphLayout(#{rows.to_json}, 'app/me.rb', Object.assign({ width: #{width}, measure }, #{opts.to_json}))));"
     out, err, status = Open3.capture3('node', '-e', script)
     assert status.success?, err
