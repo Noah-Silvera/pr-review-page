@@ -803,7 +803,7 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
-  def test_open_graph_sits_on_the_docked_commit_page_in_place_of_the_graph_switch_and_lands_in_the_files_view_on_the_first_box
+  def test_open_graph_sits_on_the_docked_and_tablet_commit_pages_in_place_of_the_graph_switch_and_lands_in_the_files_view_on_the_first_box
     result = run_scenario('openGraph')
 
     href = '#commit-1/file-1/full?side=related&view=graph&scope=this&rel=lib%2Flog.rb'
@@ -817,6 +817,7 @@ class PageBrowserTest < Minitest::Test
     assert_equal [nil, nil], landed['stored'], 'Open graph stored a choice'
     assert_equal '#commit-1', result['graphLeft'], 'Esc on the opened relation did not leave the Files view in one step'
     assert_equal({ 'button' => false, 'tabs' => true }, result['noRelated'])
+    assert_equal({ 'button' => true, 'switches' => 0 }, result['tablet'], 'the 900 px commit page kept the Graph switch')
     assert_equal({ 'button' => false, 'switches' => 1 }, result['inline'])
     assert result['inlineGraph'], 'the inline Graph switch no longer draws the graph'
     assert_empty result['errors']
@@ -863,6 +864,20 @@ class PageBrowserTest < Minitest::Test
     refute_includes find['hash'], 'drawer'
     assert_equal '#commit-1', result['secondEsc']['hash']
     refute result['secondEsc']['fx']
+    commit = result['commit']
+    assert_equal [0, '#commit-1/file-1/full', '#commit-1/file-1/full?side=related&view=graph&scope=this&rel=lib%2Flog.rb'], [commit['switches'], commit['pfull'], commit['graph']]
+    assert_equal '#commit-1/file-1/full?side=files', result['fKey']['hash'], 'f did not enter the Files view on the tablet commit page'
+    bar = result['bar']
+    assert_includes bar['title'], 'log.rb'
+    assert_equal ['Relation 1 of 2', 'lib/log.rb', 'static', [0, 0]], bar.values_at('count', 'rel', 'position', 'barBox')
+    assert_equal [['rvp-close', 'Close the relation', false], ['rvp-prev', 'Previous relation', true], ['rvp-next', 'Next relation', false]], bar['buttons']
+    assert_equal 1, bar['panes'].uniq.size, 'the panes are not the same width'
+    assert_operator bar['view'], :>, bar['host'] - 120, 'the relation view did not fill the height under the bar'
+    nxt = result['next']
+    assert_equal ['Uses e0.rb', 'Relation 2 of 2', 'extra/e0.rb', 0], nxt.values_at('title', 'count', 'rel', 'delta')
+    assert_equal({ 'hash' => '#commit-1/file-1/full?side=related&view=graph&scope=this', 'rel' => false, 'bar' => false, 'shown' => false }, result['barClosed'])
+    refute result['deskBar'], 'the desktop relation view drew the bar'
+    assert_equal({ 'switches' => 1, 'graph' => false, 'pfull' => false }, result['small'])
     assert_equal({ 'fx' => false, 'fxd' => false }, result['narrow'])
     resized = result['resized']
     assert_equal [true, true, false, false, 2], resized.values_at('fx', 'shown', 'scrim', 'toggle', 'tabs')

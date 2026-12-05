@@ -128,6 +128,7 @@ a { color: var(--accent); } a:hover { color: var(--accent-ink); }
 .rvp-t1 { margin: 0; font: 600 16px/1.25 var(--font-ui); overflow-wrap: anywhere; }
 .rvp-t1 span { display: block; }
 .rvp-t2 { font: 400 12.5px var(--font-ui); color: var(--muted); }
+.fx-main .rvp-bar { position: static; flex: none; margin: 0; }
 .rvp-bar .icbtn { flex: none; border: 1px solid var(--line); border-radius: 8px; }
 .rvp-bar .icbtn:disabled { opacity: .4; }
 .rel-view.stacked { display: flex; flex-direction: column; flex: none; padding: 12px 0 0; background: none; }
@@ -3653,12 +3654,12 @@ function commitView(i, sha, range, file = null, outside = null) {
       : h('h2', { class: 'cp-h', id: 'c-panel-h', tabindex: '-1' }, svgIcon(generated(open.path) ? 'box' : 'file', 14), pathView(open.path), h('span', { class: 'pill' }, open.status));
     const ptabs = h('div', { class: 'ptabs' },
         rt ? relTabs(open.path) : head,
-        dock && !S.full && fullHref(c.sha, open.path) ? h('a', { class: 'icbtn pfull', href: fullHref(c.sha, open.path), title: 'Open the Files view (f)', 'aria-label': 'Open the Files view' }, svgIcon('expand', 16)) : null,
+        fxWide() && !S.full && fullHref(c.sha, open.path) ? h('a', { class: 'icbtn pfull', href: fullHref(c.sha, open.path), title: 'Open the Files view (f)', 'aria-label': 'Open the Files view' }, svgIcon('expand', 16)) : null,
         dock && !fx ? h('button', { class: 'icbtn pfold', type: 'button', title: 'Fold the panel', 'aria-label': 'Fold the side panel', onclick: () => foldRight(true) }, svgIcon('next', 16)) : null);
     const rpbody = h('div', { class: `rpbody${rv ? ' rv-host' : ''}`, ...(rt ? { role: 'tabpanel', id: 'ftab-panel', 'aria-labelledby': `ftab-${tab}` } : { role: 'region', 'aria-labelledby': 'c-panel-h' }), tabindex: '0', 'data-keep-scroll': rv ? `fx-${c.sha}-rel` : rt ? `${key}-${tab}` : key },
         rt && tab === 'file' ? relBackChip(c, i, open.path) : null,
-        rt ? h('div', { class: 'cp-name' }, head, dock && !S.full && openGraphHref(c.sha, open.path) ? h('a', { class: 'btn small', id: 'open-graph', href: openGraphHref(c.sha, open.path) }, 'Open graph') : null) : null,
-        rv ? relationView(c, open.path, rv, cardItems) : rt && tab === 'related' ? relatedPane(c, open.path, i) : [
+        rt ? h('div', { class: 'cp-name' }, head, fxWide() && !S.full && openGraphHref(c.sha, open.path) ? h('a', { class: 'btn small', id: 'open-graph', href: openGraphHref(c.sha, open.path) }, 'Open graph') : null) : null,
+        rv ? [fxDrawerOn() ? relBar(open.path, rv, fxAddress(true), { id: 'rvp-close', label: 'Close the relation', icon: 'close', action: () => clearRel() }) : null, relationView(c, open.path, rv, cardItems)] : rt && tab === 'related' ? relatedPane(c, open.path, i) : [
         tabs && !o ? relNote(i, open.path) : null,
         h('section', { class: 'card code-card' },
           h('div', { class: 'code-head' },
@@ -3805,22 +3806,26 @@ function fileView(c, k, base, where, { cardItems, threadsOn, outdated, onFile, c
     next ? h('a', { class: 'btn', href: `${base}/file-${nextK + 1}` }, `Next file: ${name(next)}`) : h('a', { class: 'btn', href: base }, 'Back to the commit')];
 }
 
-function relationPage(c, i, file, box, addr, cardItems) {
-  if (!box) return null;
-  const rows = relatedRows(S.data.relations, file.path, S.data.commits), gem = box.rows.some((r) => r.gem);
-  const order = (list) => relDrawn(relBoxes(list.filter((r) => gem || !r.gem), file.path)).filter((b) => relPickable(b.path, b.inPr));
+function relBar(path, box, addr, close) {
+  const rows = relatedRows(S.data.relations, path, S.data.commits), gem = box.rows.some((r) => r.gem);
+  const order = (list) => relDrawn(relBoxes(list.filter((r) => gem || !r.gem), path)).filter((b) => relPickable(b.path, b.inPr));
   let seq = order(addr.scope === 'all' ? rows : rows.filter((r) => r.inPr));
   if (!seq.some((b) => b.path === box.path)) seq = order(rows);
   const at = seq.findIndex((b) => b.path === box.path);
   if (at < 0) return null;
-  phoneRel = true;
   const step = (to, id, label, icon) => h('button', { class: 'icbtn', type: 'button', id, 'aria-label': label, title: label, disabled: !to, onclick: () => fxReplace({ rel: to.path }) }, svgIcon(icon, 18));
-  return [h('div', { class: 'rvp-bar' },
-    h('button', { class: 'icbtn', type: 'button', id: 'rvp-back', 'aria-label': 'Back to Related', title: 'Back to Related', onclick: () => clearRel('graph') }, svgIcon('back', 18)),
+  return h('div', { class: 'rvp-bar' },
+    h('button', { class: 'icbtn', type: 'button', id: close.id, 'aria-label': close.label, title: close.label, onclick: close.action }, svgIcon(close.icon, 18)),
     h('div', { class: 'rvp-t' }, h('h1', { class: 'rvp-t1' }, box.words.charAt(0).toUpperCase() + box.words.slice(1), h('span', {}, outsidePath(box.path).split('/').pop())),
       h('div', { class: 'rvp-t2' }, `Relation ${at + 1} of ${seq.length}`)),
-    step(seq[at - 1], 'rvp-prev', 'Previous relation', 'up'), step(seq[at + 1], 'rvp-next', 'Next relation', 'down')),
-    relationView(c, file.path, box, cardItems, true)];
+    step(seq[at - 1], 'rvp-prev', 'Previous relation', 'up'), step(seq[at + 1], 'rvp-next', 'Next relation', 'down'));
+}
+function relationPage(c, i, file, box, addr, cardItems) {
+  if (!box) return null;
+  const bar = relBar(file.path, box, addr, { id: 'rvp-back', label: 'Back to Related', icon: 'back', action: () => clearRel('graph') });
+  if (!bar) return null;
+  phoneRel = true;
+  return [bar, relationView(c, file.path, box, cardItems, true)];
 }
 
 function commitFileDefault(c, onFile) {
@@ -4356,7 +4361,7 @@ function relGraph(c, i, path, rows, opts) {
 }
 function relatedPane(c, path, i, opts) {
   const all = relatedRows(S.data.relations, path, S.data.commits);
-  const listOnly = !opts && panelMode() === 'dock';
+  const listOnly = !opts && fxWide();
   const wide = opts ? opts.scope === 'all' : S.relAll, graph = opts ? opts.view === 'graph' : S.relGraph && !listOnly;
   const rows = wide ? all : all.filter((r) => r.inPr);
   const src = S.data.relations_source;
