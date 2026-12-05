@@ -3,6 +3,12 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.73.0
+
+- On a tablet (744 px and wider) the Files view opens too. The file list and related files sit in a drawer you open with "Files · Related" in the top bar; picking a file shuts it. Whether the drawer is open is part of the page address.
+- Picking a related file on a tablet shows the relation side by side, with a bar above it: the relation, "Relation n of m", ↑ and ↓ to move between relations, and × to close it.
+- The tablet commit page follows desktop: "Open graph" replaces the graph, and the Related tab is a list.
+
 ## 0.72.0
 
 - Picking a related file in the Files view shows the relation: the line that links the two files on the left and the line it points to on the right, both scrolled to that line, with an arrow between them. List and Graph, This PR and All, and the picked relation are all part of the page address, so a copied link opens the same state.
