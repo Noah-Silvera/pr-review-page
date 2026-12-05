@@ -137,6 +137,10 @@ a { color: var(--accent); } a:hover { color: var(--accent-ink); }
 .rel-row.on { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
 .rel-svg .rg-node.picked .rg-box { fill: var(--sel); stroke: var(--accent); stroke-width: 2.5; }
 .fx-side { flex: none; width: var(--fxw); display: flex; flex-direction: column; box-sizing: border-box; border-left: 1px solid var(--line); background: var(--surface); }
+.shell.fxd .fx-side { display: none; position: absolute; top: 0; right: 0; bottom: 0; z-index: 5; width: min(360px, 85vw); box-shadow: -8px 0 24px color-mix(in srgb, var(--fg) 18%, transparent); }
+.shell.fxd .fx-side.open { display: flex; }
+.fxd-scrim { position: absolute; inset: 0; z-index: 4; border: 0; padding: 0; background: color-mix(in srgb, var(--fg) 28%, transparent); cursor: pointer; }
+.tb-fxd { gap: 6px; background: transparent; cursor: pointer; font-family: inherit; }
 .fx-side .ov-find { width: calc(100% - 24px); margin: 12px; }
 .shell.fx .rpanel .code-scroll .thread, .shell.fx .rpanel .code-scroll .selbar { max-width: none; }
 .shell.fx .code-card { overflow: clip; }
@@ -882,7 +886,7 @@ function routeOf(hash) {
   return { path: raw.slice(0, q), params: Object.fromEntries(new URLSearchParams(raw.slice(q + 1))) };
 }
 function withParams(path, params) {
-  const order = ['side', 'tab', 'view', 'scope', 'rel'], p = params || {};
+  const order = ['side', 'drawer', 'tab', 'view', 'scope', 'rel'], p = params || {};
   const keys = [...order.filter((k) => k in p), ...Object.keys(p).filter((k) => !order.includes(k))];
   const q = new URLSearchParams();
   for (const k of keys) if (p[k] != null && p[k] !== '') q.append(k, p[k]);
@@ -2852,7 +2856,8 @@ function reproCard(f, locked) {
   return r.verdict === 'reproduced' && !(isRemoval(r) && r.sensitivity !== 'shown') ? card : h('div', { class: 'stack', style: 'gap: 8px' }, h('div', { class: 'banner', role: 'note' }, reproNote(r)), card);
 }
 let rightPanel = null;
-const panelMode = () => window.matchMedia('(min-width: 1024px)').matches ? 'dock' : window.matchMedia('(min-width: 600px)').matches ? 'inline' : 'phone';
+const fxWide = () => window.matchMedia('(min-width: 744px)').matches;
+const panelMode = () => window.matchMedia('(min-width: 1024px)').matches || (S.full && fxWide()) ? 'dock' : window.matchMedia('(min-width: 600px)').matches ? 'inline' : 'phone';
 const PANEL_TABS = ['diff', 'code', 'repro', 'ask'];
 function refFor(href) {
   return S.data?.refs?.[href] || null;
@@ -3673,7 +3678,7 @@ function commitView(i, sha, range, file = null, outside = null) {
         S.canEdit && !o ? h('p', { class: 'muted cp-note' }, 'Click a line number to comment on it or ask Claude; shift-click another to cover a range.') : null,
         next && !fx ? h('button', { class: 'btn cp-next', type: 'button', id: 'c-next', onclick: () => pickFile(c, next.path) }, `Next file: ${next.path.split('/').pop()}`) : null]);
     return h(dock ? 'div' : 'section', { class: `rpanel${dock ? '' : ' inl'}${fx ? ' fxp' : ''}`, id: 'c-panel' },
-      fx ? [h('div', { class: 'fx-main' }, rpbody), fxSide()] : [ptabs, rpbody]);
+      fx ? [h('div', { class: 'fx-main' }, rpbody), fxDrawerOpen() ? h('button', { class: 'fxd-scrim', type: 'button', tabindex: '-1', 'aria-label': 'Close files and related files', onclick: () => fxDrawerSet(false) }) : null, fxSide()] : [ptabs, rpbody]);
   };
   const n = S.data.commits.length;
   const label = sha ? `Rewritten commit ${short(c.sha)}` : `Commit ${i} of ${n}`;
@@ -3715,12 +3720,12 @@ function commitView(i, sha, range, file = null, outside = null) {
   const findFile = c.files.length > 5 ? h('input', { class: 'ov-find', id: `ov-find-${c.sha}`, type: 'search', placeholder: 'Find a file', autocomplete: 'off', spellcheck: 'false',
     'aria-label': 'Find a file in this commit', value: query || null, oninput: (e) => { S.fileQuery[c.sha] = e.target.value; render(); } }) : null;
   const fxSide = () => {
-    const related = relOn(sha) && !outFull, tab = fxAddress(related).side;
-    return h('aside', { class: 'fx-side', 'aria-label': 'Files and related files' },
-      fxTabs(open.path, c.files.length, related),
-      h('div', { class: 'rpbody', role: 'tabpanel', id: 'fxtab-panel', 'aria-labelledby': `fxtab-${tab}`, tabindex: '0', 'data-keep-scroll': `fx-${c.sha}-${tab}` },
-        tab === 'related' ? relatedPane(c, open.path, i, fxRelOpts(open.path))
-          : [findFile, h('div', { class: 'card ov-list' }, fileRows.length ? fileRows : [h('p', { class: 'ov-none' }, 'No file matches.')])]));
+    const related = relOn(sha) && !outFull, tab = fxAddress(related).side, shut = fxDrawerOn() && !fxDrawerOpen();
+    return h('aside', { class: `fx-side${fxDrawerOn() && !shut ? ' open' : ''}`, id: 'fx-side', 'aria-label': 'Files and related files' },
+      shut ? null : [fxTabs(open.path, c.files.length, related),
+        h('div', { class: 'rpbody', role: 'tabpanel', id: 'fxtab-panel', 'aria-labelledby': `fxtab-${tab}`, tabindex: '0', 'data-keep-scroll': `fx-${c.sha}-${tab}` },
+          tab === 'related' ? relatedPane(c, open.path, i, fxRelOpts(open.path))
+            : [findFile, h('div', { class: 'card ov-list' }, fileRows.length ? fileRows : [h('p', { class: 'ov-none' }, 'No file matches.')])])]);
   };
   const dropped = list().filter((f) => placedHere(f, 'findings') && isDropped(f));
   const readTile = !S.canEdit || !read?.total ? null : read.seen < read.total ? actionTile('you', 'eye', 'Mark read', () => markRead(c))
@@ -3822,6 +3827,7 @@ function commitFileDefault(c, onFile) {
   return (c.files.find((x) => onFile.has(x.path)) || c.files[0])?.path ?? null;
 }
 function pickFile(c, path, keepBack) {
+  const wasOpen = fxDrawerOpen();
   if (!keepBack) S.relBack = null;
   const here = outsideNow();
   if (here.path != null) { history.pushState(null, '', `#${here.route}`); fxMark(); }
@@ -3834,6 +3840,7 @@ function pickFile(c, path, keepBack) {
   S.navOpen = false;
   S.sel = null;
   render();
+  if (wasOpen && S.full) { document.querySelector('.fx-main .rpbody')?.focus({ preventScroll: true }); return; }
   if (panelMode() === 'dock') { if (document.activeElement === document.body) document.getElementById('c-panel-h')?.focus({ preventScroll: true }); return; }
   document.getElementById('c-panel')?.scrollIntoView({ block: 'start' });
   document.getElementById('c-panel-h')?.focus({ preventScroll: true });
@@ -4118,18 +4125,27 @@ function fxReplace(changes) {
   lastHash = seeded = location.hash;
   render();
 }
+const fxDrawerOn = () => S.full && !window.matchMedia('(min-width: 1024px)').matches;
+const fxDrawerOpen = () => fxDrawerOn() && routeOf(location.hash).params.drawer === 'open';
+function fxDrawerSet(open) {
+  fxReplace({ drawer: open ? 'open' : null });
+  if (open) document.querySelector('#fx-side [role=tab][tabindex="0"]')?.focus();
+  else document.getElementById('fx-toggle')?.focus();
+}
 function fxPick(key, extra, from = 'diff') {
   const { path, params } = routeOf(location.hash);
-  const next = { ...params, ...extra, rel: key };
+  const keep = extra && 'drawer' in extra, shut = !!params.drawer && !keep;
+  const next = { ...params, ...extra, rel: key, ...(keep ? {} : { drawer: null }) };
   if (params.rel) history.replaceState(history.state, '', withParams(path, next));
   else {
-    history.replaceState({ ...(history.state || {}), scroll: from === 'graph' ? window.scrollY : document.querySelector('.fx-main .rpbody')?.scrollTop ?? 0 }, '');
+    history.replaceState({ ...(history.state || {}), scroll: from === 'graph' ? window.scrollY : document.querySelector('.fx-main .rpbody')?.scrollTop ?? 0 }, '', shut ? withParams(path, { ...params, drawer: null }) : undefined);
     history.pushState({ from }, '', withParams(path, next));
     fxMark();
   }
   lastHash = seeded = location.hash;
   render();
   if (from === 'graph' && !params.rel) window.scrollTo(0, 0);
+  if (shut && fxDrawerOn()) document.querySelector('.fx-main .rpbody')?.focus({ preventScroll: true });
 }
 function clearRel(from = 'diff') {
   if (history.state?.from === from) { history.back(); return; }
@@ -4158,7 +4174,7 @@ function fxRelOpts(path, P = FX_SIDE) {
       saveLocal(RELGRAPH_KEY, S.relGraph ? '1' : '0');
       if (view !== 'graph' || a.rel || P === PH_TAB) return fxReplace({ view });
       const first = relFirstBox(path, a.scope);
-      if (first) fxPick(first.path, { view }); else fxReplace({ view });
+      if (first) fxPick(first.path, { view, ...(a.params.drawer ? { drawer: a.params.drawer } : {}) }); else fxReplace({ view });
     } };
 }
 function fxRelBox(path, P = FX_SIDE) {
@@ -5002,6 +5018,7 @@ function topBar() {
         sub ? h('div', { class: 'tb-t2' }, sub) : null),
       mine.length ? h('div', { class: 'tb-prog', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(mine.length), 'aria-valuenow': String(done), 'aria-label': `${done} of ${mine.length} decided` },
         h('div', { class: 'bar', 'aria-hidden': 'true' }, progressSegments(mine.map((f) => outcomeBucket(f))).map((k) => h('span', { class: `pr-seg ${k}` }))), `${done}/${mine.length}`) : null,
+      inFull && fxDrawerOn() ? h('button', { class: 'tb-gh tb-fxd', type: 'button', id: 'fx-toggle', 'aria-expanded': String(fxDrawerOpen()), 'aria-controls': 'fx-side', onclick: () => fxDrawerSet(!fxDrawerOpen()) }, svgIcon('menu', 14), 'Files · Related') : null,
       h('a', { class: 'tb-gh', href: p.url, target: '_blank', rel: 'noopener' }, 'GitHub ↗'),
       h('a', { class: 'tb-rv', ...review }, svgIcon('single', 14), 'Your review', badge)),
     h('div', { class: 'tb-ph' },
@@ -5032,7 +5049,7 @@ function render() {
   const stripped = splitFull(whole);
   const out = splitOutside(stripped.route);
   const { route, file } = splitFile(out.route);
-  S.full = stripped.full && !rangeText && hash.startsWith('commit-') && panelMode() === 'dock';
+  S.full = stripped.full && !rangeText && hash.startsWith('commit-') && fxWide();
   const scroll = window.scrollY;
   const active = document.activeElement;
   const focusId = active?.id;
@@ -5069,7 +5086,7 @@ function render() {
   const closeNav = () => { S.navOpen = false; render(); };
   app.classList.add('full');
   const docked = rightPanel && !rightPanel.classList.contains('inl') && !S.rightFolded && !S.full;
-  app.replaceChildren(h('div', { class: `shell${S.leftFolded ? ' lfold' : ''}${S.rightFolded && !S.full ? ' rfold' : ''}${S.full ? ' fx' : ''}${phoneRel ? ' rvp' : ''}${S.wrap ? ' wrap-lines' : ''}` }, topBar(),
+  app.replaceChildren(h('div', { class: `shell${S.leftFolded ? ' lfold' : ''}${S.rightFolded && !S.full ? ' rfold' : ''}${S.full ? ' fx' : ''}${fxDrawerOn() ? ' fxd' : ''}${phoneRel ? ' rvp' : ''}${S.wrap ? ' wrap-lines' : ''}` }, topBar(),
     h('div', { class: 'body' },
       h('button', { class: 'lslim', type: 'button', title: 'Show commits and findings', 'aria-label': 'Show commits and findings', 'aria-expanded': String(S.navOpen), 'aria-controls': 'side', onclick: openLeft }, svgIcon('next', 16), h('span', {}, 'Commits and findings')),
       sidebar(nav),
@@ -5098,7 +5115,7 @@ function render() {
   if (PENDING.length || PREDRAW.length) fillIdle(FILL_GEN);
   frame = null;
 }
-for (const query of ['(min-width: 600px)', '(min-width: 1024px)']) window.matchMedia(query).addEventListener('change', render);
+for (const query of ['(min-width: 600px)', '(min-width: 744px)', '(min-width: 1024px)']) window.matchMedia(query).addEventListener('change', render);
 window.addEventListener('resize', () => { applyWidths(); if (S.data && S.full && splitFitsNow() !== S.splitFits) render(); });
 let lastHash = location.hash;
 let fxReturn = null;
@@ -5130,6 +5147,7 @@ function centerThisCard() {
 }
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && S.navOpen) { S.navOpen = false; render(); return; }
+  if (e.key === 'Escape' && fxDrawerOpen()) { e.preventDefault(); fxDrawerSet(false); return; }
   if (e.ctrlKey || e.metaKey || e.altKey || inTextField(e.target)) return;
   const full = e.key === 'f' && document.querySelector('.pfull');
   if (full) { e.preventDefault(); location.hash = full.getAttribute('href'); }

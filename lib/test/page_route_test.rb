@@ -41,11 +41,14 @@ class PageRouteTest < Minitest::Test
       out = run_node("routeOf(withParams('commit-2/file-1/full', { rel: #{v.to_json}, side: 'related' }))")
       assert_equal({ 'path' => 'commit-2/file-1/full', 'params' => { 'side' => 'related', 'rel' => v } }, out, v)
     end
+    out = run_node("routeOf(withParams('commit-2/file-1/full', { rel: 'a b', drawer: 'open', side: 'related' }))")
+    assert_equal({ 'path' => 'commit-2/file-1/full', 'params' => { 'side' => 'related', 'drawer' => 'open', 'rel' => 'a b' } }, out)
   end
 
   def test_with_params_orders_keys_drops_empty_values_and_adds_no_question_mark_for_none
-    assert_equal '#commit-2?side=a&tab=b&view=c&scope=d&rel=e&alpha=2&zeta=1',
-                 run_node("withParams('commit-2', { alpha: '2', rel: 'e', zeta: '1', scope: 'd', view: 'c', tab: 'b', side: 'a' })")
+    assert_equal '#commit-2?side=a&drawer=open&tab=b&view=c&scope=d&rel=e&alpha=2&zeta=1',
+                 run_node("withParams('commit-2', { alpha: '2', rel: 'e', zeta: '1', scope: 'd', view: 'c', tab: 'b', drawer: 'open', side: 'a' })")
+    assert_equal '#commit-2?side=related&view=graph', run_node("withParams('commit-2', { view: 'graph', drawer: null, side: 'related' })")
     assert_equal '#commit-2?view=graph', run_node("withParams('commit-2', { side: null, tab: undefined, view: 'graph', scope: '' })")
     assert_equal '#commit-2', run_node("withParams('commit-2', { side: '', tab: null })")
     assert_equal '#commit-2', run_node("withParams('commit-2', {})")

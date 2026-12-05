@@ -822,6 +822,54 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_a_tablet_gets_the_files_view_with_its_sidebar_in_a_drawer_that_the_address_remembers_and_picks_shut
+    result = run_scenario('tablet')
+
+    entered = result['entered']
+    assert_includes entered['cls'].split, 'fx'
+    assert_includes entered['cls'].split, 'fxd'
+    refute entered['shown'], 'the drawer was open on entering'
+    assert_in_delta entered['viewport'], entered['main'], 4
+    assert_equal({ 'text' => 'Files · Related', 'expanded' => 'false', 'controls' => 'fx-side' }, entered['button'])
+    refute entered['related'], 'the shut drawer drew its Related pane'
+    opened = result['opened']
+    assert_includes opened['hash'], 'drawer=open'
+    assert opened['shown'] && opened['above'], 'the button did not open the drawer over the diff'
+    assert_equal ['true', 0, 360], opened.values_at('expanded', 'delta', 'width')
+    assert opened['focus'] == 'fx-side' || opened['focus'].start_with?('fxtab'), "focus after opening was #{opened['focus']}"
+    assert result['fresh']['shown'] && result['fresh']['scrim'], 'an address with drawer=open did not open it in a fresh browser'
+    assert_equal({ 'shown' => false, 'focus' => 'fx-toggle', 'expanded' => 'false' }, result['scrim'].slice('shown', 'focus', 'expanded'))
+    refute_includes result['scrim']['hash'], 'drawer'
+    assert_includes result['filePick']['hash'], 'file-2'
+    refute_includes result['filePick']['hash'], 'drawer'
+    refute result['filePick']['shown'], 'a file pick left the drawer open'
+    assert_equal 'fx-main', result['filePick']['focus']
+    pick = result['boxPick']
+    assert pick['relView'] && !pick['shown'], 'a box pick did not show the relation and shut the drawer'
+    refute_includes pick['hash'], 'drawer'
+    assert_equal 1, pick['delta']
+    assert_equal({ 'hash' => '#commit-1/file-1/full?side=related&view=list&scope=this', 'shown' => false, 'fxd' => true }, result['back'])
+    refute_includes result['escLeft']['hash'], 'drawer'
+    refute result['escLeft']['fx']
+    refute_includes result['escBack']['hash'], 'drawer'
+    refute result['escBack']['shown'], 'Back after Esc reopened the drawer'
+    refute_includes result['closed']['hash'], 'drawer'
+    refute result['closed']['shown']
+    assert_includes result['graph']['hash'], 'drawer=open'
+    assert_includes result['graph']['hash'], 'view=graph'
+    assert result['graph']['shown'], 'the Graph switch shut the drawer'
+    find = result['findEsc']
+    assert_equal [false, true, 'fx-toggle'], [find['shown'], find['fx'], find['focus']]
+    refute_includes find['hash'], 'drawer'
+    assert_equal '#commit-1', result['secondEsc']['hash']
+    refute result['secondEsc']['fx']
+    assert_equal({ 'fx' => false, 'fxd' => false }, result['narrow'])
+    resized = result['resized']
+    assert_equal [true, true, false, false, 2], resized.values_at('fx', 'shown', 'scrim', 'toggle', 'tabs')
+    assert_in_delta 360, resized['side'], 2
+    assert_empty result['errors']
+  end
+
   def test_an_outside_file_opens_in_the_files_view_from_the_relation_view_and_by_address_and_is_read_only
     result = run_scenario('outsideFull')
 
