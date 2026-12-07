@@ -114,7 +114,78 @@ class PageBrowserTest < Minitest::Test
     assert_equal ['pushes: rate limited'], result['overviewBanners']
     assert result['opened']
     assert_equal({ 'warn' => 0, 'banners' => ['pushes: rate limited', reason] }, result['finding'])
-    assert result['reopened'], 'an opened row closes again after a route change'
+    refute result['reopened'], 'an opened row closes when the page changes, its fold is in the address'
+    assert_empty result['errors']
+  end
+
+  def test_every_fold_is_in_the_address_without_a_history_step_and_opens_cold
+    result = run_scenario('foldAddress')
+    base = '#finding-f4'
+
+    assert_equal({ 'hash' => base, 'history' => result['start']['history'] }, result['start'])
+    assert_equal "#{base}?open=details", result['details']['hash']
+    assert_equal "#{base}?open=details,row:cause", result['row']['hash']
+    assert_equal "#{base}?panel=repro&open=details,row:cause,shot:walk/s1", result['shot']['hash']
+    assert_equal "#{base}?panel=repro&open=details,repro,row:cause,shot:walk/s1", result['repro']['hash']
+    assert_equal "#{base}?panel=ask&open=asked,details,repro,row:cause,shot:walk/s1", result['asked']['hash']
+    assert_equal "#{base}?panel=ask&open=details,repro,row:cause,shot:walk/s1", result['askedShut']['hash']
+    assert_equal 1, %w[start details row shot repro asked askedShut].map { result[it]['history'] }.uniq.size, 'a fold added a history entry'
+    assert_equal({ 'details' => true, 'row' => { 'expanded' => 'true', 'hidden' => false } }, result['coldMain'])
+    assert_equal({ 'repro' => [true], 'shot' => true }, result['coldRepro'])
+    assert_equal({ 'expanded' => 'true', 'hidden' => false }, result['coldAsk'])
+
+    assert_equal '#review?open=ruled', result['ruled']['hash']
+    assert_equal '#review?open=ruled,warn:odd%252C+100%2525+reason', result['warn']['hash']
+    assert_equal 1, [result['review'], result['ruled'], result['warn']].map { it['history'] }.uniq.size
+    assert_equal({ 'ruled' => [true], 'warn' => [{ 'open' => true, 'reason' => 'odd, 100% reason' }] }, result['coldReview'])
+    assert_equal [false], result['closedAfterRoute'].uniq, 'a fold closes when the page changes'
+
+    assert_equal '#commit-1?shut=msg', result['shut']['hash']
+    refute result['coldShut'], 'the commit message stays shut on a cold load'
+    assert_equal '#commit-1', result['unshut']['hash']
+    assert_empty result['errors']
+  end
+
+  def test_hiding_what_came_in_from_main_is_the_default_and_main_show_is_in_the_address
+    result = run_scenario('foldAddressMain')
+
+    assert result['start']['hidden']
+    refute_includes result['start']['hash'], 'main='
+    assert_match(/\?main=show\z/, result['shown']['hash'])
+    refute result['shown']['hidden']
+    assert_equal result['start']['history'], result['shown']['history']
+    assert_equal [result['shown']['hash'], false, false], result['cold'].values_at('hash', 'checked', 'hidden')
+    assert result['hiddenAgain']['hidden']
+    refute_includes result['hiddenAgain']['hash'], 'main='
+    assert_empty result['errors']
+  end
+
+  def test_a_relation_key_with_a_comma_and_a_percent_sign_survives_the_address
+    result = run_scenario('foldAddressRelated')
+
+    assert_match(/open=why:/, result['why']['hash'])
+    assert_includes result['why']['hash'], 'odd%252C100%2525.rb'
+    assert_match(/open=[^&]*why-js/, result['js']['hash'])
+    assert_match(/open=[^&]*why-gems/, result['gems']['hash'])
+    assert_equal 1, [result['start'], result['why'], result['js'], result['gems']].map { it['history'] }.uniq.size
+    assert_equal({ 'hash' => result['gems']['hash'], 'why' => true, 'expanded' => 'true', 'js' => true, 'gems' => true }, result['cold'])
+    refute_includes result['whyShut']['hash'], 'odd'
+    assert_empty result['errors']
+  end
+
+  def test_the_file_filter_is_in_the_address_on_every_keystroke_and_keeps_the_caret
+    result = run_scenario('foldAddressFind')
+
+    assert_equal %w[o or ord ords ordsh], result['hashes'].map { it['value'] }
+    result['hashes'].each do |step|
+      assert_equal "#commit-1?q=#{step['value']}", step['hash']
+      assert_equal ['ov-find-c1', true], step.values_at('focused', 'caretAtEnd')
+    end
+    assert_equal 1, result['hashes'].map { it['history'] }.uniq.size
+    assert_equal({ 'value' => 'ordsh', 'side' => 'ordsh', 'rows' => 1, 'sideRows' => 1 }, result['cold'])
+    refute_includes result['cleared']['hash'], 'q='
+    assert_equal 8, result['cleared']['rows']
+    assert_equal ['#finding-f1?q=ORDER+SPEC', 'side-find-1', true, 1], result['side'].values_at('hash', 'focused', 'caretAtEnd', 'rows')
     assert_empty result['errors']
   end
 

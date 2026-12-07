@@ -51,6 +51,6 @@ class PageOutcomeTest < Minitest::Test
 
   def test_the_review_page_folds_ruled_out_candidates
     assert_includes PAGE, 'Ruled out by Claude · '
-    assert_includes PAGE, 'S.ruledOpen = e.target.open'
+    assert_includes PAGE, "foldToggle('ruled')"
   end
 end

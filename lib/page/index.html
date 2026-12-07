@@ -752,10 +752,10 @@ document.documentElement.lang = 'en';
 const S = {
   data: null, meta: null, findings: {}, gh: {}, snapshot: null, submit: null,
   db: null, user: null, canEdit: false, threads: {}, rounds: {}, assess: {}, ghReply: {},
-  sel: null, navOpen: false, leftFolded: false, rightFolded: false, msgOpen: true, ruledOpen: false, detailsOpen: false, warnOpen: {},
-  diffOpen: {}, diffView: {}, ftab: 'file', fxTab: 'files', layout: 'split', splitFits: true, relGraph: false, rvScroll: {}, relWhy: {}, relJsWhy: false, relGemsWhy: false, relBack: null, outsideText: {}, focusLine: null, composeOpening: '', composeTyped: false, composeFor: null, cfile: {}, fileQuery: {}, widths: {}, flash: '', errors: [],
-  repro: {}, place: {}, reproOpen: false, handledOpen: null, walk: {}, walkOpen: {}, check: {}, rowOpen: {}, prefill: {},
-  pushes: {}, pcommit: {}, hideMain: true, askList: {}, askDraft: {},
+  sel: null, navOpen: false, leftFolded: false, rightFolded: false,
+  diffOpen: {}, diffView: {}, ftab: 'file', fxTab: 'files', layout: 'split', splitFits: true, relGraph: false, rvScroll: {}, relBack: null, outsideText: {}, focusLine: null, composeOpening: '', composeTyped: false, composeFor: null, cfile: {}, widths: {}, flash: '', errors: [],
+  repro: {}, place: {}, handledOpen: null, walk: {}, check: {}, prefill: {},
+  pushes: {}, pcommit: {}, askDraft: {},
 };
 const app = document.getElementById('app');
 const HL = [], HL_IDS = new Map(), HL_TOKENS = new Map(), HL_WAIT = new Set();
@@ -2206,13 +2206,12 @@ function warnGroup(g) {
   const ask = () => Promise.all(fixable.map((f, i) => startThread(findingAnchor(f), stepsAsk(), `q-${Date.now().toString(36)}-${i}`)))
     .then(() => flash(`Held ${fixable.length} question${fixable.length === 1 ? '' : 's'} for Claude; they go with your next “Copy prompt”.`));
   const n = g.ids.length;
-  const d = h('details', { class: 'warn', ontoggle: (e) => { S.warnOpen[g.reason] = e.target.open; } },
+  const d = h('details', { class: 'warn', open: isOpen(`warn:${g.reason}`), ontoggle: foldToggle(`warn:${g.reason}`) },
     h('summary', {}, h('span', { class: 'warn-dot', 'aria-hidden': 'true' }), h('span', { class: 'warn-t' }, h('b', {}, `${n} finding${n === 1 ? '' : 's'}`), ` ${g.reason}`), svgIcon('chevron', 14, 'chev')),
     h('div', { class: 'warn-body' },
       h('p', { class: 'warn-why' }, g.reason),
       h('div', { class: 'warn-ids' }, g.ids.map((id) => h('a', { href: `#finding-${id}` }, id))),
       S.canEdit && fixable.length ? h('button', { class: 'btn small', type: 'button', style: 'align-self: flex-start', onclick: ask }, fixable.length === 1 ? `Ask for steps on ${fixable[0].id}` : `Ask for steps on all ${fixable.length}`) : null));
-  if (S.warnOpen[g.reason]) d.open = true;
   return d;
 }
 const problemRow = () => {
@@ -2661,8 +2660,8 @@ function sidebar(active) {
         isOpen && ext.length ? [h('p', { class: 'side-sec' }, 'External findings'), group(ext, `${slotKey(i)}:ext`)] : null,
         isOpen && files.length ? [h('p', { class: 'side-sec' }, 'Files'),
           files.length > 5 ? h('input', { class: 'side-find', id: `side-find-${i + 1}`, type: 'search', placeholder: 'Find a file', autocomplete: 'off', spellcheck: 'false',
-            'aria-label': `Find a file in commit ${i + 1}`, value: S.fileQuery[c.sha] || null, oninput: (e) => { S.fileQuery[c.sha] = e.target.value; render(); } }) : null,
-          files.map((file, k) => fuzzyMatch(file.path, S.fileQuery[c.sha]) ? h('button', { class: 'side-file', type: 'button', title: file.path,
+            'aria-label': `Find a file in commit ${i + 1}`, value: fileQuery() || null, oninput: (e) => { addressSet({ q: e.target.value }); render(); } }) : null,
+          files.map((file, k) => fuzzyMatch(file.path, fileQuery()) ? h('button', { class: 'side-file', type: 'button', title: file.path,
           onclick: () => {
             const route = splitFile(routeOf(location.hash).path.split('~')[0]).route;
             if (panelMode() === 'phone') location.hash = `#commit-${i + 1}/file-${k + 1}`;
@@ -2670,7 +2669,7 @@ function sidebar(active) {
             else if (route.startsWith('finding-')) showFile(c, file.path); else { S.cfile[c.sha] = file.path; location.hash = `#commit-${i + 1}`; }
           } },
           svgIcon(generated(file.path) ? 'box' : 'file', 14), pathView(file.path), generated(file.path) ? h('span', { class: 'gen' }, '(generated)') : null) : null),
-          files.some((file) => fuzzyMatch(file.path, S.fileQuery[c.sha])) ? null : h('p', { class: 'side-none' }, 'No file matches.')] : null,
+          files.some((file) => fuzzyMatch(file.path, fileQuery())) ? null : h('p', { class: 'side-none' }, 'No file matches.')] : null,
         h('div', { class: 'side-gap' })];
     }),
     by.has(-1) ? [h('p', { class: 'eyebrow', style: 'padding-top: 8px' }, 'Not on a commit'), group(by.get(-1), slotKey(-1))] : null,
@@ -2866,7 +2865,7 @@ function reproCard(f, locked) {
     try { await navigator.clipboard.writeText(`jj new ${r.change_id}`); b.textContent = 'Copied'; setTimeout(() => { b.textContent = label; }, 1500); }
     catch { flash('Could not copy to the clipboard.'); }
   };
-  const card = h('details', { class: 'card pad', open: S.reproOpen, ontoggle: (e) => { S.reproOpen = e.target.open; } },
+  const card = h('details', { class: 'card pad', open: isOpen('repro'), ontoggle: foldToggle('repro') },
     h('summary', { style: 'overflow-wrap: anywhere' }, `Repro spec · ${r.level} · ${r.spec_paths?.[0] || ''}`),
     h('div', { class: 'stack', style: 'margin-top: 12px' },
       h('div', { class: 'gh', style: 'gap: 0; padding: 8px 0' }, String(r.spec_text || '').replace(/\n+$/, '').split('\n').map((t) => h('div', { class: 'diffline a' }, `+${t}`))),
@@ -3021,7 +3020,7 @@ function findingView(id) {
   const walk = walkOf(id);
   const explanation = f.explanation ?? f.discussion;
   const restated = !explanation || (f.claude_body && String(f.body || '').includes(explanation.trim()));
-  const details = (lead) => h('details', { class: 'fdetails', open: S.detailsOpen, ontoggle: (e) => { S.detailsOpen = e.target.open; } },
+  const details = (lead) => h('details', { class: 'fdetails', open: isOpen('details'), ontoggle: foldToggle('details') },
     h('summary', {}, locked ? 'Details' : 'Edit details'),
     h('div', { class: 'stack', style: 'margin-top: 12px' },
       lead,
@@ -3061,11 +3060,11 @@ function findingView(id) {
   const rowsCard = rows.length ? h('section', { class: 'card frows', id: 'f-rows' }, rows.map(({ key, label, text }) => {
     if (key === 'repro' && mode !== 'phone') return h('div', { class: 'frow' },
       h('button', { class: 'frow-tog', type: 'button', onclick: () => showTab('repro') }, h('span', { class: 'frow-l' }, label), h('span', { class: 'frow-t' }, text), svgIcon('chevron', 14, 'chev')));
-    const k = `${id}:${key}`, open = !!S.rowOpen[k];
+    const k = `row:${key}`, open = isOpen(k);
     const body = h('div', { class: 'frow-body stack', id: `f-row-${key}`, hidden: !open }, fields[key]());
     return h('div', { class: 'frow' },
       h('button', { class: 'frow-tog', type: 'button', 'aria-expanded': String(open), 'aria-controls': `f-row-${key}`, onclick: (e) => {
-        S.rowOpen[k] = body.hidden; body.hidden = !body.hidden; e.currentTarget.setAttribute('aria-expanded', String(!body.hidden));
+        setOpen(k, body.hidden); body.hidden = !body.hidden; e.currentTarget.setAttribute('aria-expanded', String(!body.hidden));
       } }, h('span', { class: 'frow-l' }, label), h('span', { class: 'frow-t' }, text), svgIcon('chevron', 14, 'chev')),
       body);
   })) : null;
@@ -3181,8 +3180,8 @@ function walkShot(key, k, caption) {
   const url = S.walk[String(key).replace(/^walk\//, '')]?.data_url;
   if (!/^data:image\//.test(url || '')) return h('span', { class: 'muted', style: 'font-size: 12px' }, `Screenshot ${k + 1} not loaded`);
   const img = (style) => h('img', { src: url, alt: `Screenshot ${k + 1}`, style: `${style}; border: 1px solid var(--line); border-radius: 6px` });
-  return h('details', { class: 'walk-shot', open: S.walkOpen[key], style: S.walkOpen[key] ? 'flex-basis: 100%' : null,
-    ontoggle: (e) => { S.walkOpen[key] = e.target.open; e.target.style.flexBasis = e.target.open ? '100%' : ''; } },
+  return h('details', { class: 'walk-shot', open: isOpen(`shot:${key}`), style: isOpen(`shot:${key}`) ? 'flex-basis: 100%' : null,
+    ontoggle: (e) => { foldToggle(`shot:${key}`)(e); e.target.style.flexBasis = e.target.open ? '100%' : ''; } },
     h('summary', { title: 'Open full size' }, img('max-width: 160px; max-height: 110px; vertical-align: middle'),
       typeof caption === 'string' ? h('div', { class: 'muted', style: 'font-size: 12px; font-weight: 400' }, caption) : null),
     img('max-width: 100%; margin-top: 8px'));
@@ -3380,7 +3379,7 @@ const onFinding = (f) => routeOf(location.hash).path.split('/')[0] === `finding-
 const askSet = (f, id) => { if (onFinding(f)) addressSet({ ask: id }); };
 function openAsk(f, id) {
   askSet(f, id);
-  S.askList[f.id] = false;
+  setOpen('asked', false);
   render();
   (document.getElementById(`fq-${f.id}`) || document.getElementById(`ask-before-${f.id}`))?.focus();
 }
@@ -3421,11 +3420,11 @@ function askView(f) {
     oninput: () => { S.askDraft[f.id] = q.value; } });
   q.value = draft;
   const send = askButtons(`fq-send-${f.id}`, q, held.length, (mode) => askSend(f, current, q.value, mode));
-  const listOpen = !!S.askList[f.id];
+  const listOpen = isOpen('asked');
   const you = S.snapshot?.viewer || 'you';
   const head = before.length || (current && S.canEdit) ? h('div', { class: 'askhd' },
     before.length ? h('button', { class: 'askbefore', id: `ask-before-${f.id}`, 'aria-expanded': listOpen ? 'true' : 'false', 'aria-controls': `ask-list-${f.id}`,
-      onclick: () => { S.askList[f.id] = !listOpen; render(); } }, svgIcon('chevron', 12, 'chev'), `Asked before · ${before.length}`) : null,
+      onclick: () => { setOpen('asked', !listOpen); render(); } }, svgIcon('chevron', 12, 'chev'), `Asked before · ${before.length}`) : null,
     current && S.canEdit ? h('button', { class: 'asknew', id: `ask-new-${f.id}`, onclick: () => openAsk(f, 'new') }, svgIcon('pen', 12), 'New question') : null) : null;
   const list = before.length ? h('ul', { class: 'asklist', id: `ask-list-${f.id}`, hidden: !listOpen },
     before.map((t) => h('li', {}, h('button', { class: 'askitem', id: `ask-c-${t.id}`, onclick: () => openAsk(f, t.id) }, avatar(you),
@@ -3762,11 +3761,11 @@ function commitView(i, sha, range, file = null, outside = null) {
     const on = isViewed(file), name = file.path.split('/').pop();
     return h('button', { class: `yeye${on ? ' on' : ''}`, type: 'button', 'aria-pressed': String(on), 'aria-label': `Viewed ${name}`, title: on ? 'Viewed: mark it unviewed' : 'Mark it viewed', onclick: () => toggleViewed(file, c.sha) }, svgIcon('eye', 14));
   };
-  const query = S.fileQuery[c.sha];
+  const query = fileQuery();
   const fileRows = (read && S.canEdit ? rowsOf.map((row, j) => { const k = order[j]; return h('div', { class: 'ov-frow' }, row, generated(c.files[k].path) ? h('span', { class: 'yeye na' }, svgIcon('eye', 14), h('span', { class: 'sr' }, `${c.files[k].path.split('/').pop()}, not counted`)) : eyeButton(c.files[k])); }) : rowsOf)
     .filter((_, j) => fuzzyMatch(c.files[order[j]].path, query));
   const findFile = c.files.length > 5 ? h('input', { class: 'ov-find', id: `ov-find-${c.sha}`, type: 'search', placeholder: 'Find a file', autocomplete: 'off', spellcheck: 'false',
-    'aria-label': 'Find a file in this commit', value: query || null, oninput: (e) => { S.fileQuery[c.sha] = e.target.value; render(); } }) : null;
+    'aria-label': 'Find a file in this commit', value: query || null, oninput: (e) => { addressSet({ q: e.target.value }); render(); } }) : null;
   const fxSide = () => {
     const related = relOn(sha) && !outFull, tab = fxAddress(related).side, shut = fxDrawerOn() && !fxDrawerOpen();
     return h('aside', { class: `fx-side${fxDrawerOn() && !shut ? ' open' : ''}`, id: 'fx-side', 'aria-label': 'Files and related files' },
@@ -3802,7 +3801,7 @@ function commitView(i, sha, range, file = null, outside = null) {
           tabs.map((t) => h('button', { role: 'tab', 'aria-selected': String(t === tab), onclick: () => fxReplace({ push: t.key === 'whole' ? (range ? 'whole' : null) : t.key === 'range' ? null : t.key.slice(5) }) }, t.label))),
         tab.key !== 'whole' ? h('span', { class: 'tab-note' }, tab.note) : null) : null),
     h('section', { class: 'card pad stack', style: 'gap: 8px' },
-      h('details', { open: S.msgOpen, ontoggle: (e) => { S.msgOpen = e.target.open; } },
+      h('details', { open: msgOpen(), ontoggle: (e) => { if (e.target.open !== msgOpen()) addressSet({ shut: e.target.open ? null : 'msg' }); } },
         h('summary', { class: 'muted', style: 'font-size: 13px' }, 'Commit message'),
         h('pre', { class: 'mono', style: 'margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; color: var(--fg-2)' }, reflowMessage(c.message.split('\n').slice(1).join('\n').trim()) || '(no message body)'))),
     verdict ? h('div', { class: 'ov-read' }, svgIcon('ask', 18), h('span', {}, h('strong', {}, 'Claude’s read: '), verdict)) : null,
@@ -4190,6 +4189,18 @@ function fxReplace(changes) {
   addressSet(changes);
   render();
 }
+const openSet = () => new Set(String(routeOf(location.hash).params.open || '').split(',').filter(Boolean).map((s) => s.replace(/%(2C|25)/g, (_, c) => (c === '2C' ? ',' : '%'))));
+const isOpen = (item) => openSet().has(item);
+function setOpen(item, on) {
+  const set = openSet();
+  if (set.has(item) === on) return;
+  if (on) set.add(item); else set.delete(item);
+  addressSet({ open: [...set].sort().map((s) => s.replace(/%/g, '%25').replace(/,/g, '%2C')).join(',') });
+}
+const showMain = () => routeOf(location.hash).params.main === 'show';
+const fileQuery = () => routeOf(location.hash).params.q;
+const msgOpen = () => routeOf(location.hash).params.shut !== 'msg';
+const foldToggle = (item) => (e) => { if (e.target.open !== isOpen(item)) setOpen(item, e.target.open); };
 const fxDrawerOn = () => S.full && !window.matchMedia('(min-width: 1024px)').matches;
 const fxDrawerOpen = () => fxDrawerOn() && routeOf(location.hash).params.drawer === 'open';
 function fxDrawerSet(open) {
@@ -4447,9 +4458,9 @@ function relatedPane(c, path, i, opts) {
       : h('div', { class: 'ov-row rel-row plain' }, body);
     if (r.sure) return h('li', {}, open);
     if (r.gem) return h('li', { class: 'rel-li maybe' }, h('div', { class: 'rel-line' }, open, h('span', { class: 'rel-tag static' }, 'possible')));
-    const shown = !!S.relWhy[rk];
+    const shown = isOpen(`why:${rk}`);
     const tag = h('button', { class: 'rel-tag', type: 'button', 'aria-expanded': String(shown), 'aria-controls': id,
-      onclick: () => { S.relWhy[rk] = !S.relWhy[rk]; render(); }}, REL_TAG[r.basis] || 'possible');
+      onclick: () => { setOpen(`why:${rk}`, !shown); render(); } }, REL_TAG[r.basis] || 'possible');
     return h('li', { class: 'rel-li maybe' }, h('div', { class: 'rel-line' }, open, tag), shown ? h('p', { class: 'rel-detail', id }, relWhy(r.basis)) : null);
   };
   const group = ([label, g]) => { const counts = relSourceCount([...g.sure, ...g.maybe, ...g.gems]); return h('section', { class: 'rel-group' },
@@ -4462,12 +4473,12 @@ function relatedPane(c, path, i, opts) {
     h('div', { class: 'rel-head' }, listOnly ? null : h('div', { class: 'tabs', role: 'group', 'aria-label': 'Related view' }, view(false, 'List'), view(true, 'Graph')),
       h('div', { class: 'tabs', role: 'group', 'aria-label': 'Which files' }, scope(all, false), scope(all, true)),
       src.walk_errors > 0 ? h('span', { class: 'muted', style: 'font-size: 12px' }, `${src.walk_errors} files only partly read`) : null,
-      src.js?.source === 'failed' ? h('button', { class: 'rel-tag', type: 'button', 'aria-expanded': String(S.relJsWhy), 'aria-controls': 'rel-js-why',
-        onclick: () => { S.relJsWhy = !S.relJsWhy; render(); } }, 'JavaScript links: text search only') : null,
-      src.gems?.source === 'failed' ? h('button', { class: 'rel-tag', type: 'button', 'aria-expanded': String(S.relGemsWhy), 'aria-controls': 'rel-gems-why',
-        onclick: () => { S.relGemsWhy = !S.relGemsWhy; render(); } }, 'Gem code: not used') : null),
-    src.js?.source === 'failed' && S.relJsWhy ? h('p', { class: 'rel-detail', id: 'rel-js-why' }, `The JavaScript analyser did not run: ${src.js.reason}`) : null,
-    src.gems?.source === 'failed' && S.relGemsWhy ? h('p', { class: 'rel-detail', id: 'rel-gems-why' }, `The gem source step did not run: ${src.gems.reason}`) : null,
+      src.js?.source === 'failed' ? h('button', { class: 'rel-tag', type: 'button', 'aria-expanded': String(isOpen('why-js')), 'aria-controls': 'rel-js-why',
+        onclick: () => { setOpen('why-js', !isOpen('why-js')); render(); } }, 'JavaScript links: text search only') : null,
+      src.gems?.source === 'failed' ? h('button', { class: 'rel-tag', type: 'button', 'aria-expanded': String(isOpen('why-gems')), 'aria-controls': 'rel-gems-why',
+        onclick: () => { setOpen('why-gems', !isOpen('why-gems')); render(); } }, 'Gem code: not used') : null),
+    src.js?.source === 'failed' && isOpen('why-js') ? h('p', { class: 'rel-detail', id: 'rel-js-why' }, `The JavaScript analyser did not run: ${src.js.reason}`) : null,
+    src.gems?.source === 'failed' && isOpen('why-gems') ? h('p', { class: 'rel-detail', id: 'rel-gems-why' }, `The gem source step did not run: ${src.gems.reason}`) : null,
     !all.length ? h('p', { class: 'muted pad', style: 'margin: 0' }, 'Nothing the analyser found relates to this file.')
       : !rows.length ? h('p', { class: 'muted pad', style: 'margin: 0' }, 'No related file is in this PR. Pick All to see the rest.') : graph ? relGraph(c, i, path, rows.filter((r) => !r.gem), opts) : [...groups].map(group),
     relGaps(path));
@@ -4677,7 +4688,7 @@ function reviewView() {
     roundList().map((r) => linkRow(`#round-${r.round}`, roundLabel(r))),
     h('h2', {}, 'Your review'),
     lists.some(Boolean) ? lists : h('div', { class: 'card pad empty' }, 'Add findings to your review from their pages.'),
-    ruled.length ? h('details', { class: 'card pad', open: S.ruledOpen, ontoggle: (e) => { S.ruledOpen = e.target.open; } },
+    ruled.length ? h('details', { class: 'card pad', open: isOpen('ruled'), ontoggle: foldToggle('ruled') },
       h('summary', {}, `Ruled out by Claude · ${ruled.length} `, h('span', { class: 'muted', style: 'font-weight: 400' }, 'checked and left out of your review, with the reason')),
       droppedList(ruled)) : null,
     dock ? null : [h('section', { class: 'card pad stack' }, summaryField, countLine), reviewsCard()],
@@ -4951,14 +4962,14 @@ function changesView(text) {
       h('button', { class: 'btn primary', onclick: (e) => copyLink(e, link) }, 'Copy link'),
       h('a', { class: 'btn', href: compare, target: '_blank', rel: 'noopener' }, 'GitHub compare ↗')),
     h('label', { style: 'display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--fg-2)' },
-      h('input', { type: 'checkbox', checked: S.hideMain, onchange: () => { S.hideMain = !S.hideMain; render(); } }), 'Hide what came in from main'));
+      h('input', { type: 'checkbox', checked: !showMain(), onchange: () => fxReplace({ main: showMain() ? null : 'show' }) }), 'Hide what came in from main'));
   const list = h('div', { class: 'card' },
     h('div', { class: 'pu-grid pu-head' }, h('span', {}, '#'), h('span', {}, 'Commit'), h('span', {}, 'In this range')),
     rows.map((row) => rangeRow(row, short(fromHead), short(toHead))),
     !rows.length ? h('p', { class: 'muted', style: 'margin: 0; padding: 12px 18px; font-size: 13px' },
       a === b ? 'Pick a different push on either side.' : unknown ? 'GitHub no longer has the commits of one of these pushes, so they cannot be compared.' : 'No commit changed in this range.') : null,
-    S.hideMain ? null : h('p', { class: 'muted', style: 'margin: 0; padding: 12px 18px; font-size: 12px' },
-      "GitHub's compare also lists the commits that came in from main when the branch was rebased. ", h('a', { href: compare, target: '_blank', rel: 'noopener' }, 'GitHub compare ↗')),
+    showMain() ? h('p', { class: 'muted', style: 'margin: 0; padding: 12px 18px; font-size: 12px' },
+      "GitHub's compare also lists the commits that came in from main when the branch was rebased. ", h('a', { href: compare, target: '_blank', rel: 'noopener' }, 'GitHub compare ↗')) : null,
     h('p', { class: 'muted', style: 'margin: 0; padding: 12px 18px; font-size: 12px' }, 'Each row opens that commit with “Changes in this range” selected. Unchanged commits are left out.'));
   return [pageBar({ title: 'Pushes', sub: `#${pr().number}`, back: REVIEW_BACK }), ...banners(), h('div', { class: 'pu-split' }, side, h('div', { class: 'pu-main' }, head, list))];
 }

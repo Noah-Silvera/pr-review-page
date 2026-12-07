@@ -73,7 +73,7 @@ class PageFindingTest < Minitest::Test
 
   def test_the_finding_page_keeps_the_fields_behind_edit_details
     assert_includes PAGE, "'Edit details'"
-    assert_includes PAGE, 'S.detailsOpen = e.target.open'
+    assert_includes PAGE, "foldToggle('details')"
     refute_includes PAGE, 'S.fieldsOpen'
   end
 
