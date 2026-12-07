@@ -36,7 +36,7 @@
 
 - **Only a fallback.** A `::` constant that the repository does not define, with a `Gemfile.lock` at the finding's commit, goes to `GemLinks#resolve`; nothing the repository links changes.
 - **The defining gem comes from the gems, not from names or config.** Every public gem in the lockfile is indexed once per name and version (full constant name → file and line). That is how `Spree::Refund` finds solidus_core with no mapping. Rubygems gems come from their `.gem`, `GIT` gems from the GitHub tarball at their lockfile revision.
-- **Archives are data.** They are streamed through `TarReader` and never extracted or run. Only the index is cached, as JSON under `$XDG_CACHE_HOME/framework-review-page/gems/`. Names, versions and repos with `..` or odd characters are never fetched, because they become URLs and cache paths.
+- **Archives are data.** They are streamed through `TarReader` and never extracted or run. Only the index is cached, as JSON under `$XDG_CACHE_HOME/pr-review-page/gems/`. Names, versions and repos with `..` or odd characters are never fetched, because they become URLs and cache paths.
 - **The link line comes from GitHub.** A rubygems gem links at the commit of tag `v<version>` (else `<version>`) in the repo its `source_code_uri`/`homepage_uri` names. The line is found by indexing that GitHub tree, so a monorepo path (`core/app/models/spree/refund.rb`) needs no mapping. A `GIT` gem links at its lockfile revision.
 - **Unique or nothing.** Several definitions resolve to the conventionally named file only when exactly one is.
 - **Failures cost links, never the run.**

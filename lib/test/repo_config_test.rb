@@ -17,7 +17,7 @@ class RepoConfigTest < Minitest::Test
     @dir = Dir.mktmpdir
     @saved = ENV.to_h.slice('XDG_CONFIG_HOME')
     ENV['XDG_CONFIG_HOME'] = File.join(@dir, 'cfg')
-    @user_file = File.join(@dir, 'cfg', 'framework-review-page', 'config.json')
+    @user_file = File.join(@dir, 'cfg', 'pr-review-page', 'config.json')
     @root = File.join(@dir, 'checkout')
     FileUtils.mkdir_p(File.join(@root, 'lib', 'deep'))
   end

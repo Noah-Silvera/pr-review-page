@@ -87,11 +87,11 @@ class SetupCommandTest < Minitest::Test
 
   def test_an_update_is_reported_with_the_commands_to_run
     setup_cli('done')
-    update = { 'latest' => '0.4.0', 'version' => '0.3.0', 'commands' => ['/plugin marketplace update acme', '/plugin update framework-review-page@acme'] }
+    update = { 'latest' => '0.4.0', 'version' => '0.3.0', 'commands' => ['/plugin marketplace update acme', '/plugin update pr-review-page@acme'] }
 
     _, text = setup_cli('status', update:)
     assert_equal "update available: 0.4.0 (this is 0.3.0). Tell the user to run `/plugin marketplace update acme`, " \
-                 "then `/plugin update framework-review-page@acme`, and to start a new session.\n", text
+                 "then `/plugin update pr-review-page@acme`, and to start a new session.\n", text
     assert_equal update, JSON.parse(setup_cli('status', '--json', update:).last)['update']
   end
 
@@ -141,7 +141,7 @@ class SetupCommandTest < Minitest::Test
   end
 
   def cli(*arguments, env: {})
-    Open3.capture3({ 'XDG_CONFIG_HOME' => ENV['XDG_CONFIG_HOME'], 'XDG_STATE_HOME' => ENV['XDG_STATE_HOME'], 'REVIEW_PAGE_UNATTENDED' => nil }.merge(env),
+    Open3.capture3({ 'XDG_CONFIG_HOME' => ENV['XDG_CONFIG_HOME'], 'XDG_STATE_HOME' => ENV['XDG_STATE_HOME'], 'XDG_CACHE_HOME' => File.join(@tmp, 'cache'), 'REVIEW_PAGE_UNATTENDED' => nil }.merge(env),
                    RbConfig.ruby, File.expand_path('../main.rb', __dir__), *arguments)
   end
 

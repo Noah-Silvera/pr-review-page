@@ -10,8 +10,8 @@ class ConfigTest < Minitest::Test
 
   def with_config(values)
     Dir.mktmpdir do |dir|
-      FileUtils.mkdir_p(File.join(dir, 'framework-review-page'))
-      File.write(File.join(dir, 'framework-review-page', 'config.json'), values.is_a?(String) ? values : JSON.generate(values))
+      FileUtils.mkdir_p(File.join(dir, 'pr-review-page'))
+      File.write(File.join(dir, 'pr-review-page', 'config.json'), values.is_a?(String) ? values : JSON.generate(values))
       saved = ENV.to_h.slice('XDG_CONFIG_HOME', 'REVIEW_SITE_URL', 'REVIEW_SITE_PAGE_URL', *GenerateReviewArtifact::LocalTerms::ENV_NAMES)
       saved.each_key { ENV.delete(it) }
       ENV['XDG_CONFIG_HOME'] = dir
@@ -49,7 +49,7 @@ class ConfigTest < Minitest::Test
     with_config({}) do |dir|
       terms = File.join(dir, 'terms.txt')
       File.write(terms, "secret-host\n")
-      File.write(File.join(dir, 'framework-review-page', 'config.json'), JSON.generate('terms_file' => terms))
+      File.write(File.join(dir, 'pr-review-page', 'config.json'), JSON.generate('terms_file' => terms))
 
       assert_equal ['secret-host'], GenerateReviewArtifact::LocalTerms.load
     end
@@ -71,7 +71,7 @@ class ConfigTest < Minitest::Test
 
   def test_without_a_config_file_the_built_in_default_is_used
     with_config({}) do |dir|
-      FileUtils.rm(File.join(dir, 'framework-review-page', 'config.json'))
+      FileUtils.rm(File.join(dir, 'pr-review-page', 'config.json'))
 
       assert_equal 'fallback', C.value('site_url', 'REVIEW_SITE_URL', 'fallback')
     end
@@ -81,7 +81,7 @@ class ConfigTest < Minitest::Test
     with_config('{ not json') do |dir|
       error = assert_raises(C::Invalid) { C.value('site_url', 'REVIEW_SITE_URL') }
 
-      assert_includes error.message, File.join(dir, 'framework-review-page', 'config.json')
+      assert_includes error.message, File.join(dir, 'pr-review-page', 'config.json')
     end
   end
 

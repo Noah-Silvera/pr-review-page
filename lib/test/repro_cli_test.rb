@@ -13,7 +13,7 @@ class ReproCliTest < Minitest::Test
   def teardown = teardown_repro
 
   def cli(*args, chdir: nil)
-    env = { 'XDG_STATE_HOME' => ENV['XDG_STATE_HOME'], 'XDG_CONFIG_HOME' => ENV['XDG_CONFIG_HOME'], 'REVIEW_SITE_URL' => 'http://127.0.0.1:9',
+    env = { 'XDG_STATE_HOME' => ENV['XDG_STATE_HOME'], 'XDG_CONFIG_HOME' => ENV['XDG_CONFIG_HOME'], 'XDG_CACHE_HOME' => File.join(@tmp, 'cache'), 'REVIEW_SITE_URL' => 'http://127.0.0.1:9',
             'GIT_CONFIG_GLOBAL' => File::NULL, 'REVIEW_PAGE_EXTENSIONS' => '' }
     out, err, status = Open3.capture3(env, RbConfig.ruby, MAIN, *args, **(chdir ? { chdir: } : {}))
     [out, err, status.exitstatus]
@@ -24,7 +24,7 @@ class ReproCliTest < Minitest::Test
 
     assert_equal 0, code
     assert_includes out, 'repro.command set to ["--rev","{rev}"]'
-    assert_equal ['--rev', '{rev}'], JSON.parse(File.read(File.join(ENV['XDG_CONFIG_HOME'], 'framework-review-page', 'config.json')))['repos']['acme/shop']['repro']['command']
+    assert_equal ['--rev', '{rev}'], JSON.parse(File.read(File.join(ENV['XDG_CONFIG_HOME'], 'pr-review-page', 'config.json')))['repos']['acme/shop']['repro']['command']
   end
 
   def test_repro_without_a_known_verb_is_exit_two
@@ -93,7 +93,7 @@ class ReproCliTest < Minitest::Test
   def test_an_extension_cannot_register_the_repro_verb
     ext = File.join(@tmp, 'ext.rb')
     File.write(ext, "GenerateReviewArtifact::Registry.register_verb('repro', usage: 'repro') { }\n")
-    env = { 'REVIEW_PAGE_EXTENSIONS' => ext, 'XDG_CONFIG_HOME' => ENV['XDG_CONFIG_HOME'] }
+    env = { 'REVIEW_PAGE_EXTENSIONS' => ext, 'XDG_CONFIG_HOME' => ENV['XDG_CONFIG_HOME'], 'XDG_STATE_HOME' => ENV['XDG_STATE_HOME'], 'XDG_CACHE_HOME' => File.join(@tmp, 'cache') }
     _out, err, status = Open3.capture3(env, RbConfig.ruby, MAIN, 'status', '1')
 
     assert_equal 2, status.exitstatus

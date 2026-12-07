@@ -28,47 +28,47 @@ class ServiceTest < Minitest::Test
     [@ruby, path]
   end
 
-  def plist = File.read(File.join(@home, 'Library', 'LaunchAgents', 'com.framework.review-page.plist'))
+  def plist = File.read(File.join(@home, 'Library', 'LaunchAgents', 'pr-review-page.plist'))
 
   def unit(name) = File.read(File.join(@home, '.config', 'systemd', 'user', name))
 
   def test_install_writes_a_socket_on_loopback_and_a_service_that_runs_serve_exec
     service.install
 
-    assert_includes unit('framework-review-page.socket'), "ListenStream=127.0.0.1:4567\n"
-    assert_includes unit('framework-review-page.socket'), 'WantedBy=sockets.target'
-    assert_includes unit('framework-review-page.socket'), "FreeBind=yes\n"
-    assert_includes unit('framework-review-page.service'), "Requires=framework-review-page.socket\nAfter=framework-review-page.socket\n"
-    assert_includes unit('framework-review-page.service'), 'WantedBy=default.target'
-    assert_includes unit('framework-review-page.service'), "ExecStart=#{@ruby} #{@main} serve exec\n"
-    assert_includes unit('framework-review-page.service'), %(Environment="PATH=/usr/bin:/bin")
+    assert_includes unit('pr-review-page.socket'), "ListenStream=127.0.0.1:4567\n"
+    assert_includes unit('pr-review-page.socket'), 'WantedBy=sockets.target'
+    assert_includes unit('pr-review-page.socket'), "FreeBind=yes\n"
+    assert_includes unit('pr-review-page.service'), "Requires=pr-review-page.socket\nAfter=pr-review-page.socket\n"
+    assert_includes unit('pr-review-page.service'), 'WantedBy=default.target'
+    assert_includes unit('pr-review-page.service'), "ExecStart=#{@ruby} #{@main} serve exec\n"
+    assert_includes unit('pr-review-page.service'), %(Environment="PATH=/usr/bin:/bin")
     assert_equal [%w[systemctl --user show-environment], %w[systemctl --user daemon-reload],
-                  %w[systemctl --user enable --now framework-review-page.socket],
-                  %w[systemctl --user enable --now framework-review-page.service]], @calls
+                  %w[systemctl --user enable --now pr-review-page.socket],
+                  %w[systemctl --user enable --now pr-review-page.service]], @calls
   end
 
   def test_a_configured_host_is_what_the_socket_listens_on
     service(host: '10.0.0.5').install
 
-    assert_includes unit('framework-review-page.socket'), "ListenStream=10.0.0.5:4567\n"
+    assert_includes unit('pr-review-page.socket'), "ListenStream=10.0.0.5:4567\n"
   end
 
   def test_an_ipv6_host_is_bracketed_in_the_socket
     service(host: '::1').install
 
-    assert_includes unit('framework-review-page.socket'), "ListenStream=[::1]:4567\n"
+    assert_includes unit('pr-review-page.socket'), "ListenStream=[::1]:4567\n"
   end
 
   def test_paths_with_spaces_are_quoted_for_systemd
     service(command: ['/opt/my ruby/bin/ruby', '/opt/main.rb']).install
 
-    assert_includes unit('framework-review-page.service'), 'ExecStart="/opt/my ruby/bin/ruby" /opt/main.rb serve exec'
+    assert_includes unit('pr-review-page.service'), 'ExecStart="/opt/my ruby/bin/ruby" /opt/main.rb serve exec'
   end
 
   def test_only_the_named_environment_is_passed_on
     service(env: { 'PATH' => '/p', 'SECRET' => 'x', 'REVIEW_SITE_BIN' => '/bin/rs' }).install
 
-    text = unit('framework-review-page.service')
+    text = unit('pr-review-page.service')
     assert_includes text, 'Environment="REVIEW_SITE_BIN=/bin/rs"'
     refute_includes text, 'SECRET'
   end
@@ -88,8 +88,8 @@ class ServiceTest < Minitest::Test
   def test_units_are_stamped_with_the_version_that_wrote_them
     service.install
 
-    assert unit('framework-review-page.service').start_with?("# review-page 0.2.0\n")
-    assert unit('framework-review-page.socket').start_with?("# review-page 0.2.0\n")
+    assert unit('pr-review-page.service').start_with?("# review-page 0.2.0\n")
+    assert unit('pr-review-page.socket').start_with?("# review-page 0.2.0\n")
   end
 
   def test_a_newer_version_rewrites_the_units_and_restarts
@@ -100,8 +100,8 @@ class ServiceTest < Minitest::Test
 
     assert newer.refresh
     assert newer.current?
-    assert_includes unit('framework-review-page.service'), "#{@home}/new.rb"
-    assert_includes @calls, %w[systemctl --user restart framework-review-page.socket framework-review-page.service]
+    assert_includes unit('pr-review-page.service'), "#{@home}/new.rb"
+    assert_includes @calls, %w[systemctl --user restart pr-review-page.socket pr-review-page.service]
     refute newer.refresh
   end
 
@@ -110,17 +110,17 @@ class ServiceTest < Minitest::Test
     @calls.clear
 
     refute service(command: copy('new.rb'), version: '0.10.0', env: { 'PATH' => '/usr/bin:/bin', 'REVIEW_PAGE_UNATTENDED' => '1' }).refresh
-    assert_includes unit('framework-review-page.service'), @main
+    assert_includes unit('pr-review-page.service'), @main
     assert_empty @calls
   end
 
   def test_another_copy_of_the_same_version_leaves_the_units_alone
     service.install
-    before = unit('framework-review-page.service')
+    before = unit('pr-review-page.service')
     @calls.clear
 
     refute service(command: copy('other.rb'), env: { 'PATH' => '/elsewhere' }).refresh
-    assert_equal before, unit('framework-review-page.service')
+    assert_equal before, unit('pr-review-page.service')
     assert_empty @calls
   end
 
@@ -137,19 +137,19 @@ class ServiceTest < Minitest::Test
     File.delete(File.join(@home, 'gone.rb'))
 
     assert service.refresh
-    assert_includes unit('framework-review-page.service'), "ExecStart=#{@ruby} #{@main} serve exec"
+    assert_includes unit('pr-review-page.service'), "ExecStart=#{@ruby} #{@main} serve exec"
   end
 
   def test_the_same_version_rewrites_the_units_for_a_new_address
     service.install
 
     assert service(command: copy('other.rb'), port: 5000).refresh
-    assert_includes unit('framework-review-page.socket'), "ListenStream=127.0.0.1:5000\n"
+    assert_includes unit('pr-review-page.socket'), "ListenStream=127.0.0.1:5000\n"
   end
 
   def test_an_unstamped_unit_is_taken_over_once
     service.install
-    path = File.join(@home, '.config', 'systemd', 'user', 'framework-review-page.service')
+    path = File.join(@home, '.config', 'systemd', 'user', 'pr-review-page.service')
     File.write(path, File.read(path).sub("# review-page 0.2.0\n", ''))
 
     assert service(command: copy('other.rb')).refresh
@@ -177,7 +177,7 @@ class ServiceTest < Minitest::Test
                     env: { 'PATH' => '/usr/bin', 'XDG_STATE_HOME' => '/tmp/state', 'REVIEW_PAGE_SERVER_JSON' => '/new/server.json', 'REVIEW_SITE_BIN' => '/new/rs' })
 
     assert newer.refresh
-    text = unit('framework-review-page.service')
+    text = unit('pr-review-page.service')
     assert_includes text, 'Environment="PATH=/home/me/bin:/usr/bin"'
     assert_includes text, 'Environment="XDG_STATE_HOME=/home/me/state"'
     assert_includes text, 'Environment="REVIEW_PAGE_SERVER_JSON=/new/server.json"'
@@ -190,14 +190,14 @@ class ServiceTest < Minitest::Test
     service(env: {}).install
 
     assert service(command: copy('new.rb'), version: '0.3.0', env: { 'PATH' => '/usr/bin' }).refresh
-    assert_includes unit('framework-review-page.service'), 'Environment="PATH=/usr/bin"'
+    assert_includes unit('pr-review-page.service'), 'Environment="PATH=/usr/bin"'
   end
 
   def test_install_records_the_callers_environment_again
     service(env: { 'PATH' => '/old' }).install
     service(env: { 'PATH' => '/new' }).install
 
-    assert_includes unit('framework-review-page.service'), 'Environment="PATH=/new"'
+    assert_includes unit('pr-review-page.service'), 'Environment="PATH=/new"'
   end
 
   def test_macos_a_take_over_keeps_the_installed_path
@@ -212,7 +212,7 @@ class ServiceTest < Minitest::Test
     @calls.clear
 
     assert service.restart
-    assert_equal [%w[systemctl --user restart framework-review-page.socket framework-review-page.service]], @calls
+    assert_equal [%w[systemctl --user restart pr-review-page.socket pr-review-page.service]], @calls
   end
 
   def test_a_restart_that_cannot_take_the_port_back_logs_who_holds_it_and_starts_again_until_it_can
@@ -230,7 +230,7 @@ class ServiceTest < Minitest::Test
     healer = GenerateReviewArtifact::Service.new(port: 4567, command: [@ruby, @main], platform: :linux, home: @home, runner: healing, sleeper: ->(s) { slept << s })
 
     assert healer.restart
-    assert_equal ['logger', '-t', 'framework-review-page',
+    assert_equal ['logger', '-t', 'pr-review-page',
                   'restart could not listen on 127.0.0.1:4567 again; holding the port: ESTAB 0 0 127.0.0.1:4567 127.0.0.1:50000 users:(("stray",pid=9,fd=3))'],
                  @calls.find { it.first == 'logger' }
     assert_equal ['ss', '-Htanp', 'sport = :4567'], @calls[1]
@@ -274,8 +274,8 @@ class ServiceTest < Minitest::Test
 
     assert service.uninstall
     refute service.installed?
-    assert_includes @calls, %w[systemctl --user disable --now framework-review-page.socket]
-    assert_includes @calls, %w[systemctl --user disable --now framework-review-page.service]
+    assert_includes @calls, %w[systemctl --user disable --now pr-review-page.socket]
+    assert_includes @calls, %w[systemctl --user disable --now pr-review-page.service]
     refute service.uninstall
   end
 
@@ -287,12 +287,36 @@ class ServiceTest < Minitest::Test
     assert_includes plist, '<key>SockServiceName</key><string>4567</string>'
     assert_includes plist, '<string>serve</string>'
     assert_includes plist, '<string>exec</string>'
-    assert_includes @calls, ['launchctl', 'bootstrap', 'gui/501', File.join(@home, 'Library', 'LaunchAgents', 'com.framework.review-page.plist')]
+    assert_includes @calls, ['launchctl', 'bootstrap', 'gui/501', File.join(@home, 'Library', 'LaunchAgents', 'pr-review-page.plist')]
   end
 
   def test_a_configured_host_is_what_launchd_listens_on
     service(platform: :macos, host: '10.0.0.5').install
 
     assert_includes plist, '<key>SockNodeName</key><string>10.0.0.5</string>'
+  end
+
+  def test_units_under_the_former_name_are_stopped_and_removed
+    dir = File.join(@home, '.config', 'systemd', 'user')
+    FileUtils.mkdir_p(dir)
+    FileUtils.touch(%w[socket service].map { File.join(dir, "framework-review-page.#{it}") })
+
+    assert service.former_installed?
+    assert service.retire_former
+    assert_equal [%w[systemctl --user disable --now framework-review-page.service],
+                  %w[systemctl --user disable --now framework-review-page.socket],
+                  %w[systemctl --user daemon-reload]], @calls
+    assert_empty Dir.children(dir)
+    refute service.retire_former
+  end
+
+  def test_the_former_launch_agent_is_booted_out_and_removed
+    agents = File.join(@home, 'Library', 'LaunchAgents')
+    FileUtils.mkdir_p(agents)
+    FileUtils.touch(File.join(agents, 'com.framework.review-page.plist'))
+
+    assert service(platform: :macos).retire_former
+    assert_equal [%w[launchctl bootout gui/501/com.framework.review-page]], @calls
+    assert_empty Dir.children(agents)
   end
 end

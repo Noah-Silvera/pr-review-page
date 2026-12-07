@@ -13,7 +13,9 @@ module GenerateReviewArtifact
     class Unavailable < Site::Unreachable; end
 
     NAME = PluginInfo::NAME
-    LABEL = 'com.framework.review-page'.freeze
+    LABEL = NAME
+    FORMER_NAME = PluginInfo::FORMER_NAME
+    FORMER_LABEL = 'com.framework.review-page'.freeze
     PASS_THROUGH = %w[PATH XDG_STATE_HOME XDG_CONFIG_HOME REVIEW_PAGE_SERVER_JSON REVIEW_SITE_BIN].freeze
     KEPT = %w[PATH XDG_STATE_HOME XDG_CONFIG_HOME REVIEW_SITE_BIN].freeze
     STAMP = /^(?:# |<!-- )review-page (\S+)(?: -->)?\n/
@@ -81,6 +83,31 @@ module GenerateReviewArtifact
       files.each { |path, text| File.write(path, text) }
       reload
       restart
+      true
+    end
+
+    def former_files
+      case @platform
+      when :linux then %w[socket service].map { File.join(@home, '.config', 'systemd', 'user', "#{FORMER_NAME}.#{it}") }
+      when :macos then [File.join(@home, 'Library', 'LaunchAgents', "#{FORMER_LABEL}.plist")]
+      else []
+      end
+    end
+
+    def former_installed? = former_files.any? { File.file?(it) }
+
+    def retire_former
+      return false unless former_installed?
+
+      case @platform
+      when :linux
+        sh('systemctl', '--user', 'disable', '--now', "#{FORMER_NAME}.service")
+        sh('systemctl', '--user', 'disable', '--now', "#{FORMER_NAME}.socket")
+      when :macos
+        sh('launchctl', 'bootout', "gui/#{@uid}/#{FORMER_LABEL}")
+      end
+      former_files.each { FileUtils.rm_f(it) }
+      reload
       true
     end
 

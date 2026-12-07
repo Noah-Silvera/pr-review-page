@@ -109,7 +109,7 @@ module ReproFixture
   end
 
   def repo_config(repro)
-    file = File.join(ENV['XDG_CONFIG_HOME'], 'framework-review-page', 'config.json')
+    file = File.join(ENV['XDG_CONFIG_HOME'], 'pr-review-page', 'config.json')
     FileUtils.mkdir_p(File.dirname(file))
     File.write(file, JSON.generate('repos' => { 'acme/shop' => { 'repro' => repro } }))
   end

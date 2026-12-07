@@ -74,7 +74,7 @@ class RoundTest < Minitest::Test
   def rounds_file = JSON.parse(File.read(File.join(@state.dir, 'rounds.json')))
 
   def repo_settings(round)
-    file = File.join(ENV['XDG_CONFIG_HOME'], 'framework-review-page', 'config.json')
+    file = File.join(ENV['XDG_CONFIG_HOME'], 'pr-review-page', 'config.json')
     FileUtils.mkdir_p(File.dirname(file))
     File.write(file, JSON.generate('repos' => { 'acme/shop' => { 'round' => round, 'repro' => { 'runner' => 'auto' } } }))
   end

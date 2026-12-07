@@ -28,7 +28,7 @@ class HookCommandTest < Minitest::Test
 
   def upgrade_due(version) = { 'version' => version, 'set_up_at' => '0.6.0', 'setup_due' => false, 'upgrade' => [{ 'version' => version, 'keys' => ['dispatch.review_settle'], 'settings' => [], 'note' => 'wait before reviewing' }] }
 
-  def cli_env(**extra) = { 'HOME' => @tmp, 'XDG_STATE_HOME' => ENV['XDG_STATE_HOME'], 'XDG_CONFIG_HOME' => ENV['XDG_CONFIG_HOME'] }.merge(extra.transform_keys(&:to_s))
+  def cli_env(**extra) = { 'HOME' => @tmp, 'XDG_STATE_HOME' => ENV['XDG_STATE_HOME'], 'XDG_CONFIG_HOME' => ENV['XDG_CONFIG_HOME'], 'XDG_CACHE_HOME' => File.join(@tmp, 'cache') }.merge(extra.transform_keys(&:to_s))
 
   def build(head = 'a' * 40)
     FileUtils.mkdir_p(File.join(@state.dir, 'build'))

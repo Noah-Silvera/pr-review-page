@@ -27,6 +27,7 @@ require_relative 'findings_edit'
 require_relative 'fix_command'
 require_relative 'hook_command'
 require_relative 'setup_command'
+require_relative 'rename_migration'
 
 USAGE = <<~TEXT.freeze
   usage: review-page build --findings <findings.json> [--out <dir>] [--previous <old review-data.json>]
@@ -123,6 +124,12 @@ def usage!
   extra = GenerateReviewArtifact::Registry.usage_lines
   warn "  from extensions: #{extra.join("\n                   ")}" if extra.any?
   exit 2
+end
+
+begin
+  GenerateReviewArtifact::RenameMigration.run
+rescue SystemCallError => e
+  warn "review-page: could not move the #{GenerateReviewArtifact::PluginInfo::FORMER_NAME} folders: #{e.message}"
 end
 
 if ARGV.first == 'hook'

@@ -8,7 +8,7 @@ class LauncherTest < Minitest::Test
 
   def launch(script, *arguments)
     Dir.mktmpdir do |dir|
-      env = { 'XDG_CONFIG_HOME' => dir, 'XDG_STATE_HOME' => dir }
+      env = { 'XDG_CONFIG_HOME' => dir, 'XDG_STATE_HOME' => dir, 'XDG_CACHE_HOME' => dir }
       out, err, status = Open3.capture3(env, RbConfig.ruby, '-W0', '-e', script, LAUNCHER, *arguments)
       [out, err, status.exitstatus]
     end

@@ -323,7 +323,7 @@ class FindingsLinkTest < Minitest::Test
   def test_the_gem_cache_lives_under_the_cache_home
     link_with_gems(GemArchiveFixture.faraday_fetcher, clients_by_repo([]), 'Faraday::ConnectionFailed')
 
-    assert_equal ["github/lostisland/faraday/#{'a' * 40}.json", 'rubygems/faraday-2.14.0.json'], Dir.glob('**/*.json', base: File.join(@tmp, 'cache', 'framework-review-page', 'gems')).sort
+    assert_equal ["github/lostisland/faraday/#{'a' * 40}.json", 'rubygems/faraday-2.14.0.json'], Dir.glob('**/*.json', base: File.join(@tmp, 'cache', 'pr-review-page', 'gems')).sort
   end
 
   def test_without_a_gemfile_lock_no_gem_fetch_happens

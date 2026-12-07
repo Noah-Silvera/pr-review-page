@@ -32,7 +32,7 @@ class StateTest < Minitest::Test
   end
 
   def test_dir_layout
-    assert_equal File.join(@dir, 'framework-review-page', 'reviews'), State.base
+    assert_equal File.join(@dir, 'pr-review-page', 'reviews'), State.base
     assert_equal File.join(State.base, 'acme', 'shop', '7'), State.new('acme/shop/7').dir
   end
 

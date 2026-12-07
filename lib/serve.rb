@@ -108,6 +108,7 @@ module GenerateReviewArtifact
     def install_service
       FileUtils.mkdir_p(state_dir)
       raise Error, 'no review-site binary to run: see the config keys server_bin / REVIEW_SITE_BIN' unless binary
+      service_probe.retire_former
       stop
       wait_port_free
       service.install
@@ -133,13 +134,19 @@ module GenerateReviewArtifact
       start[:url]
     end
 
-    def refresh_service = service_installed? && service.outdated? && service.refresh
+    def refresh_service
+      return install_service if service_probe.former_installed?
+
+      service_installed? && service.outdated? && service.refresh
+    end
 
     def service_installed?
-      Service.new(port: 0, command: [], home: @home).installed?
+      service_probe.installed?
     rescue Service::Unavailable
       false
     end
+
+    def service_probe = Service.new(port: 0, command: [], home: @home)
 
     def exec_server
       bin = binary or raise Error, 'no review-site binary found: set REVIEW_SITE_BIN or server_bin in the config file, or put review-site in ~/.local/bin'

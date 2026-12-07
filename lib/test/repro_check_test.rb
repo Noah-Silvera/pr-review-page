@@ -76,7 +76,7 @@ class ReproCheckTest < Minitest::Test
 
     assert_raises(Refused) { check }
     assert_match(/check: ok/, check('--config', candidate))
-    assert_equal 'none', JSON.parse(File.read(File.join(ENV['XDG_CONFIG_HOME'], 'framework-review-page', 'config.json')))['repos']['acme/shop']['repro']['runner']
+    assert_equal 'none', JSON.parse(File.read(File.join(ENV['XDG_CONFIG_HOME'], 'pr-review-page', 'config.json')))['repos']['acme/shop']['repro']['runner']
   end
 
   def test_check_with_runner_none_is_refused

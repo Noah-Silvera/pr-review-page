@@ -11,7 +11,7 @@ class ConfigCommandTest < Minitest::Test
     @saved = ENV.to_h.slice('XDG_CONFIG_HOME', *CC::KEYS.values.flat_map { Array(it[:env]) })
     CC::KEYS.each_value { Array(it[:env]).each { |name| ENV.delete(name) } }
     ENV['XDG_CONFIG_HOME'] = @dir
-    @file = File.join(@dir, 'framework-review-page', 'config.json')
+    @file = File.join(@dir, 'pr-review-page', 'config.json')
   end
 
   def teardown
@@ -154,7 +154,7 @@ class ConfigCommandTest < Minitest::Test
   end
 
   def with_install(changed, applicable: true, &block)
-    install = { plugins_dir: '/p', marketplace: 'acme', plugin: 'framework-review-page' }
+    install = { plugins_dir: '/p', marketplace: 'acme', plugin: 'pr-review-page' }
     replacing(GenerateReviewArtifact::PluginInfo, :install, install) do
       replacing(GenerateReviewArtifact::AutoUpdate, :apply, changed) do
         replacing(GenerateReviewArtifact::AutoUpdate, :applicable?, applicable, &block)

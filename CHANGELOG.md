@@ -3,6 +3,14 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.0.0
+
+- The plugin is now `pr-review-page`, installed from its own marketplace: `claude plugin marketplace add https://github.com/Noah-Silvera/pr-review-page`, then `claude plugin install pr-review-page@pr-review-page`. Its commands are `/pr-review-page:review` and `/pr-review-page:round`.
+- Action needed: uninstall `framework-review-page` once this one is installed, so the two don't both run at the start of a session.
+- Your config, review state and cache move from the `framework-review-page` folders to `pr-review-page` ones the first time any `review-page` command runs, the session-start hook included (`~/.config`, `~/.local/state` and `~/.cache`, or your `XDG_*_HOME`). Your port moves with them. Where both folders exist, files from the old one move in unless a file of the same name is already there; those stay put, and `review-page` names them on stderr.
+- An installed server service moves too: at the start of the next session, or on `review-page serve install`, the `framework-review-page` units (or the `com.framework.review-page` launch agent on macOS) are stopped and removed and `pr-review-page` ones take over the same port.
+- Action needed: a `dispatch.review_command` or `dispatch.round_command` you set yourself that names `/framework-review-page:review` or `:round` needs the new names.
+
 ## 0.74.1
 
 - A finding on a file the PR doesn't change now shows that file in its Diff tab, with the finding's line marked and the note "This PR doesn’t change this file", when the finding links to the file. It used to say the file's text was not in the review data.

@@ -100,7 +100,7 @@ class RelationsCommandTest < Minitest::Test
   end
 
   def configure(**relations)
-    file = File.join(ENV['XDG_CONFIG_HOME'], 'framework-review-page', 'config.json')
+    file = File.join(ENV['XDG_CONFIG_HOME'], 'pr-review-page', 'config.json')
     FileUtils.mkdir_p(File.dirname(file))
     File.write(file, JSON.generate('repos' => { 'acme/shop' => { 'relations' => relations.transform_keys(&:to_s) } }))
   end
@@ -115,7 +115,7 @@ class RelationsCommandTest < Minitest::Test
 
   def configure(**relations)
     relations = { cmd: @cmd }.merge(relations)
-    file = File.join(ENV['XDG_CONFIG_HOME'], 'framework-review-page', 'config.json')
+    file = File.join(ENV['XDG_CONFIG_HOME'], 'pr-review-page', 'config.json')
     FileUtils.mkdir_p(File.dirname(file))
     File.write(file, JSON.generate('repos' => { 'acme/shop' => { 'relations' => relations.transform_keys(&:to_s) } }))
   end
@@ -139,7 +139,7 @@ class RelationsCommandTest < Minitest::Test
   def outside_files = Dir.children(File.join(@state.dir, 'related-files')).sort
 
   def test_refuses_without_a_cmd
-    File.delete(File.join(ENV['XDG_CONFIG_HOME'], 'framework-review-page', 'config.json')) if File.exist?(File.join(ENV['XDG_CONFIG_HOME'], 'framework-review-page', 'config.json'))
+    File.delete(File.join(ENV['XDG_CONFIG_HOME'], 'pr-review-page', 'config.json')) if File.exist?(File.join(ENV['XDG_CONFIG_HOME'], 'pr-review-page', 'config.json'))
 
     error = assert_raises(Refused) { relate }
 

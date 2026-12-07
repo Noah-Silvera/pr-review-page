@@ -252,7 +252,7 @@ class ReproRunTest < Minitest::Test
   def test_missing_test_command_is_refused
     new_repro
     auto_config('test_command' => nil)
-    File.write(File.join(ENV['XDG_CONFIG_HOME'], 'framework-review-page', 'config.json'), JSON.generate('repos' => { 'acme/shop' => { 'repro' => { 'runner' => 'auto' } } }))
+    File.write(File.join(ENV['XDG_CONFIG_HOME'], 'pr-review-page', 'config.json'), JSON.generate('repos' => { 'acme/shop' => { 'repro' => { 'runner' => 'auto' } } }))
 
     assert_match(/repro.test_command is not set/, assert_raises(Refused) { run_on('--on', @shas[1]) }.message)
   end

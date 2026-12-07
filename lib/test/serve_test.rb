@@ -45,8 +45,8 @@ class ServeTest < Minitest::Test
   end
 
   def configure(hash)
-    FileUtils.mkdir_p(File.join(@dir, 'config', 'framework-review-page'))
-    File.write(File.join(@dir, 'config', 'framework-review-page', 'config.json'), JSON.generate(hash))
+    FileUtils.mkdir_p(File.join(@dir, 'config', 'pr-review-page'))
+    File.write(File.join(@dir, 'config', 'pr-review-page', 'config.json'), JSON.generate(hash))
   end
 
   def free_port
@@ -170,6 +170,36 @@ class ServeTest < Minitest::Test
     s.define_singleton_method(:service) { fake }
 
     refute s.refresh_service
+  end
+
+  def test_refresh_service_moves_a_service_installed_under_the_former_name_to_the_new_one
+    dir = File.join(@dir, '.config', 'systemd', 'user')
+    FileUtils.mkdir_p(dir)
+    FileUtils.touch(File.join(dir, 'framework-review-page.socket'))
+    FileUtils.mkdir_p(File.join(@dir, 'Library', 'LaunchAgents'))
+    FileUtils.touch(File.join(@dir, 'Library', 'LaunchAgents', 'com.framework.review-page.plist'))
+    s = serve
+    s.define_singleton_method(:install_service) { 'http://127.0.0.1:4567' }
+
+    assert_equal 'http://127.0.0.1:4567', s.refresh_service
+  end
+
+  def test_install_service_retires_the_former_units_before_it_waits_for_their_port
+    calls = []
+    probe = Object.new
+    probe.define_singleton_method(:retire_former) { calls << :retire_former }
+    fake = Object.new
+    fake.define_singleton_method(:install) { calls << :install }
+    s = serve
+    s.define_singleton_method(:service_probe) { probe }
+    s.define_singleton_method(:service) { fake }
+    s.define_singleton_method(:stop) { calls << :stop }
+    s.define_singleton_method(:wait_port_free) { calls << :wait_port_free }
+    s.define_singleton_method(:wait_healthy) { |*| true }
+    s.define_singleton_method(:listen_url) { 'http://127.0.0.1:4567' }
+
+    assert_equal 'http://127.0.0.1:4567', s.install_service
+    assert_equal %i[retire_former stop wait_port_free install], calls
   end
 
   def test_refresh_service_does_nothing_without_an_installed_service
@@ -326,7 +356,7 @@ class ServeTest < Minitest::Test
 
   def test_the_state_dir_follows_xdg_state_home
     ENV['XDG_STATE_HOME'] = @dir
-    assert_equal File.join(@dir, 'framework-review-page'), Serve.new(binary: @bin).state_dir
+    assert_equal File.join(@dir, 'pr-review-page'), Serve.new(binary: @bin).state_dir
   ensure
     ENV.delete('XDG_STATE_HOME')
   end
@@ -424,8 +454,8 @@ class ServeTest < Minitest::Test
     assert_includes args, "--state-dir #{@state}"
     assert_equal [*cli, 'sync', '--key', '{key}'], json_arg('--sync-command')
     assert_equal [*cli, 'round', 'status', '{key}'], json_arg('--round-status-command')
-    assert_equal ['claude', '-p', '/framework-review-page:review {key}'], json_arg('--review-command')
-    assert_equal ['claude', '-p', '/framework-review-page:round {key}'], json_arg('--round-command')
+    assert_equal ['claude', '-p', '/pr-review-page:review {key}'], json_arg('--review-command')
+    assert_equal ['claude', '-p', '/pr-review-page:round {key}'], json_arg('--round-command')
     refute_includes args, '--watch-interval'
     refute_includes args, '--round-settle'
   end

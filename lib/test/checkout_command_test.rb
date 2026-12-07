@@ -45,7 +45,7 @@ class CheckoutCommandTest < Minitest::Test
   def record = JSON.parse(File.read(File.join(@state.dir, 'checkout.json')))
 
   def write_config(review)
-    file = File.join(ENV['XDG_CONFIG_HOME'], 'framework-review-page', 'config.json')
+    file = File.join(ENV['XDG_CONFIG_HOME'], 'pr-review-page', 'config.json')
     FileUtils.mkdir_p(File.dirname(file))
     File.write(file, JSON.generate('repos' => { 'acme/shop' => { 'review' => review } }))
   end
@@ -107,7 +107,7 @@ class CheckoutCommandTest < Minitest::Test
   end
 
   def set_local_dir(dir)
-    file = File.join(ENV['XDG_CONFIG_HOME'], 'framework-review-page', 'config.json')
+    file = File.join(ENV['XDG_CONFIG_HOME'], 'pr-review-page', 'config.json')
     FileUtils.mkdir_p(File.dirname(file))
     File.write(file, JSON.generate('repos' => { 'acme/shop' => { 'local_dir' => dir } }))
   end

@@ -4,7 +4,8 @@ require_relative 'github'
 
 module GenerateReviewArtifact
   module PluginInfo
-    NAME = 'framework-review-page'.freeze
+    NAME = 'pr-review-page'.freeze
+    FORMER_NAME = 'framework-review-page'.freeze
     LIB = __dir__
     MANIFESTS = ['../.claude-plugin/plugin.json'].freeze
     CACHED = %r{\A(?<plugins>.+/plugins)/cache/(?<marketplace>[^/]+)/(?<plugin>[^/]+)/[^/]+/lib\z}
