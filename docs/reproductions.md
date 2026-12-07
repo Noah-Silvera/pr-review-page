@@ -1,0 +1,66 @@
+# Reproductions
+
+A reproduction is anything that was run to show a finding is real: a test on a branch, a
+script, a walk through a review app. The plugin does not run reproductions. Your agents
+do, the way your repository and your agent rules say, and record the result in the
+finding's `reproductions` list in `findings.json`. The review page only shows what is
+recorded there.
+
+## The format
+
+```json
+{
+  "id": "f1",
+  "reproductions": [
+    {
+      "name": "request-spec",
+      "title": "Request spec for the cart total",
+      "verdict": "reproduced",
+      "summary": "The total is charged twice at the PR head and once at its base.",
+      "command": "bin/rspec spec/requests/cart_total_spec.rb",
+      "files": [{ "path": "spec/requests/cart_total_spec.rb", "text": "it 'charges once' do\n  ...\nend\n" }],
+      "head": "9f2c1e7a",
+      "runs": [
+        { "label": "PR head", "commit": "9f2c1e7a", "expected": "pass", "result": "fail", "note": "charged 2 times", "log": "..." },
+        { "label": "base", "commit": "41ab0d3", "expected": "pass", "result": "pass" },
+        { "label": "review app", "url": "https://pr-7.example.com/cart", "result": "fail", "screenshots": ["shots/cart.jpg"] }
+      ],
+      "links": [{ "label": "CI run", "url": "https://ci.example.com/runs/1" }],
+      "comment": "Anything else the reviewer should know."
+    }
+  ]
+}
+```
+
+| Field | Required | Meaning |
+|---|---|---|
+| `name` | yes | Unique within the finding: lowercase letters, digits and `-`, up to 40 characters. |
+| `title` | yes | What was run, in a few words. |
+| `verdict` | yes | `reproduced`, `not_reproduced`, `could_not_check` or `not_attempted`. |
+| `reason` | for `could_not_check` and `not_attempted` | Why it could not run or was not tried. |
+| `summary`, `command`, `comment` | no | Text shown on the page. |
+| `files` | no | `[{path, text}]`: the files the reproduction added, shown as code. |
+| `head` | no | The commit sha the reproduction was written against. |
+| `runs` | at least one for `reproduced` and `not_reproduced` | Each run of the reproduction. |
+| `links` | no | `[{label, url}]`, `https://` only. |
+
+A run has a `label`, a `result` (`pass`, `fail` or `error`, where `error` means it crashed
+before it could pass or fail), and optionally:
+
+- `expected`: `pass` or `fail`, what the run should give once the finding is fixed.
+- One target: a `commit` sha, or a `url` (`https://`) for a run against a deployed app.
+- `note` and `log`: text. The log is folded on the page.
+- `screenshots`: paths to `.png`, `.jpg`, `.jpeg` or `.webp` files, relative to the
+  findings file, each at most 800 KB.
+
+## What the plugin does with it
+
+- `review-page findings merge`, `findings combine`, `findings link` and `build` check the
+  format and refuse a findings file that breaks it. Merging and combining findings keep every reproduction;
+  a second one with the same name gets `-2` added.
+- `root_cause_basis: proven` is accepted when the finding has a reproduction with the
+  verdict `reproduced`.
+- Publishing writes each reproduction to the page as its own record, with its screenshots
+  embedded, and checks its text against your local terms like the rest of the finding.
+- The page shows each reproduction under the finding's Repro tab: the verdict, the
+  command, the files, each run with its target and result, the screenshots and the links.

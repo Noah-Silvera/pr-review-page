@@ -41,6 +41,14 @@ class FindingsCombineTest < Minitest::Test
     assert_equal "2 findings written to #{out_file} (1 combined)\n", printed
   end
 
+  def test_reproductions_of_every_member_move_to_the_combined_finding
+    spec = { 'name' => 'spec', 'title' => 'Spec', 'verdict' => 'not_attempted', 'reason' => 'no stack' }
+    merged, = combine([finding('f1', reproductions: [spec]), finding('f2', reproductions: [spec.merge('title' => 'Other')]), finding('f3')], [decision(%w[f1 f2])])
+
+    assert_equal [%w[spec Spec], %w[spec-2 Other]], merged['findings'][0]['reproductions'].map { it.values_at('name', 'title') }
+    refute_includes merged['findings'][1], 'reproductions'
+  end
+
   def test_label_is_the_most_severe
     merged, = combine([finding('f1', label: 'nitpick'), finding('f2', label: 'suggestion'), finding('f3', label: 'praise')], [decision(%w[f1 f2 f3])])
 

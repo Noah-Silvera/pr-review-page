@@ -1,3 +1,5 @@
+require_relative 'reproduction'
+
 module GenerateReviewArtifact
   module Schema
     LABELS = %w[issue suggestion nitpick question thought praise chore commit].freeze
@@ -35,6 +37,7 @@ module GenerateReviewArtifact
         errors << "#{where}.impact is required" if !draft && finding['label'] != 'praise' && finding['impact'].to_s.strip.empty?
         errors << "#{where}.behavior_claim must be true or false" unless [true, false].include?(finding['behavior_claim'])
         errors << "#{where}.reproduction_steps must be a string" if finding.key?('reproduction_steps') && !finding['reproduction_steps'].is_a?(String)
+        errors.concat(Reproduction.problems(finding['reproductions'], "#{where}.reproductions")) if finding.key?('reproductions')
         if finding.key?('ask_starters')
           starters = finding['ask_starters']
           fine = starters.is_a?(Array) && (1..3).cover?(starters.size) && starters.all? { it.is_a?(String) && !it.strip.empty? && it.size <= STARTER_MAX }
@@ -57,7 +60,9 @@ module GenerateReviewArtifact
       errors << "#{where}.root_cause must be a string" unless cause.nil? || cause.is_a?(String)
       errors << "#{where}.root_cause_basis is required when root_cause is set" if cause.is_a?(String) && !cause.strip.empty? && basis.nil?
       if basis == 'proven'
-        errors << "#{where}.root_cause_basis proven needs a reproduced repro or a seen walk on the page; set it later with findings edit --root-cause-basis proven"
+        unless Array(finding['reproductions']).any? { Reproduction.reproduced?(it) }
+          errors << "#{where}.root_cause_basis proven needs a reproduction with verdict reproduced in the finding, or one on the page; set it later with findings edit --root-cause-basis proven"
+        end
       elsif !basis.nil? && !ROOT_CAUSE_BASES.include?(basis)
         errors << "#{where}.root_cause_basis #{basis.inspect} not in #{ROOT_CAUSE_BASES.join('|')}"
       end

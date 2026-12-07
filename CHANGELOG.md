@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.0.3
+
+- A finding in `findings.json` can carry `reproductions`: anything your agents ran to show it is real, such as a test, a script or a walk through a review app, with its verdict, command, files, runs, screenshots and links. The review page shows each one under the finding's Repro tab. The format is in `docs/reproductions.md`. `root_cause_basis: proven` is accepted in a findings file when one of them is reproduced.
+
 ## 1.0.2
 
 - The review command and skill no longer tell Claude how to treat layered PRs, to hardcode values in reproduction steps, or to do setup through the review app's admin. Those were one reviewer's habits; put them in your own review skill if you want them.

@@ -194,7 +194,8 @@ begin
     out = options[:out] || File.join(GenerateReviewArtifact::State.new("#{doc.dig('pr', 'repo')}/#{doc.dig('pr', 'number')}").dir, 'build')
     FileUtils.mkdir_p(out)
     result = GenerateReviewArtifact::Build.new(doc, GenerateReviewArtifact::GitHub.new(doc.dig('pr', 'repo').to_s),
-                                                  previous: options[:previous] && JSON.parse(File.read(options[:previous]))).run
+                                                  previous: options[:previous] && JSON.parse(File.read(options[:previous])),
+                                                  base_dir: File.dirname(File.expand_path(options[:findings]))).run
     data = result['review_data']
     File.write(File.join(out, 'review-data.json'), JSON.generate(data))
     File.write(File.join(out, 'index.html'), GenerateReviewArtifact::Commands.render_page(data))

@@ -179,12 +179,45 @@ class SchemaTest < Minitest::Test
     assert_equal ['findings[0].root_cause_basis "guess" not in proven|traced|hypothesis'], with_finding('root_cause' => 'cause', 'root_cause_basis' => 'guess')
   end
 
-  def test_proven_is_refused_in_a_findings_file
+  def test_proven_is_refused_in_a_findings_file_without_a_reproduced_reproduction
     problems = with_finding('root_cause' => 'cause', 'root_cause_basis' => 'proven')
 
     assert_equal 1, problems.size
-    assert_includes problems.first, 'proven needs a reproduced repro or a seen walk on the page'
+    assert_includes problems.first, 'proven needs a reproduction with verdict reproduced'
     assert_includes problems.first, 'findings edit --root-cause-basis proven'
+    refute_empty with_finding('root_cause' => 'cause', 'root_cause_basis' => 'proven', 'reproductions' => [reproduction('verdict' => 'not_reproduced')])
+  end
+
+  def test_proven_is_accepted_with_a_reproduced_reproduction
+    assert_empty with_finding('root_cause' => 'cause', 'root_cause_basis' => 'proven', 'reproductions' => [reproduction])
+  end
+
+  def reproduction(attrs = {})
+    { 'name' => 'spec', 'title' => 'Request spec', 'verdict' => 'reproduced',
+      'runs' => [{ 'label' => 'tip of PR', 'commit' => 'abc1234', 'expected' => 'pass', 'result' => 'fail' }] }.merge(attrs)
+  end
+
+  def test_reproductions_take_any_command_and_any_target
+    walk = reproduction('name' => 'walk', 'title' => 'Walked the steps on the review app', 'command' => 'open the page',
+                        'runs' => [{ 'label' => 'review app', 'url' => 'https://qa.example.com/x', 'result' => 'fail', 'screenshots' => ['one.jpg'] }])
+    skipped = { 'name' => 'curl', 'title' => 'curl the endpoint', 'verdict' => 'not_attempted', 'reason' => 'needs production data' }
+
+    assert_empty with_finding('reproductions' => [reproduction('files' => [{ 'path' => 'spec/a_spec.rb', 'text' => 'it {}' }], 'links' => [{ 'label' => 'branch', 'url' => 'https://github.com/a/b/tree/c' }]), walk, skipped])
+  end
+
+  def test_reproductions_are_checked
+    assert_equal ['findings[0].reproductions must be a list'], with_finding('reproductions' => {})
+    assert_equal ['findings[0].reproductions names must be unique'], with_finding('reproductions' => [reproduction, reproduction])
+    assert_equal ['findings[0].reproductions[0].name must match \\A[a-z0-9][a-z0-9-]{0,39}\\z'], with_finding('reproductions' => [reproduction('name' => 'Spec')])
+    assert_equal ['findings[0].reproductions[0].reason is required when the verdict is not_attempted'], with_finding('reproductions' => [reproduction('verdict' => 'not_attempted', 'runs' => [])])
+    assert_equal ['findings[0].reproductions[0].runs needs at least one run when the verdict is reproduced'], with_finding('reproductions' => [reproduction('runs' => [])])
+    run = ->(attrs) { with_finding('reproductions' => [reproduction('runs' => [{ 'label' => 'x', 'result' => 'fail' }.merge(attrs)])]) }
+
+    assert_equal ['findings[0].reproductions[0].runs[0].result "red" not in pass|fail|error'], run.('result' => 'red')
+    assert_equal ['findings[0].reproductions[0].runs[0].url must start with https://'], run.('url' => 'http://x')
+    assert_equal ['findings[0].reproductions[0].runs[0] has both a commit and a url; give one target'], run.('commit' => 'abc1234', 'url' => 'https://x')
+    assert_equal ['findings[0].reproductions[0].runs[0].screenshots must be a list of image paths'], run.('screenshots' => ['a.gif'])
+    assert_equal ['findings[0].reproductions[0].links[0].url must start with https://'], with_finding('reproductions' => [reproduction('links' => [{ 'label' => 'x', 'url' => 'javascript:x' }])])
   end
 
   def written?(text) = GenerateReviewArtifact::Schema.written?(text)

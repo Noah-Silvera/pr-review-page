@@ -1208,6 +1208,20 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_reproductions_on_the_page_show_their_verdict_command_files_runs_screenshots_and_only_https_links
+    result = run_scenario('reproductions')
+    app, spec, unit = result['cards']
+
+    assert_equal ['Reproduced Walked the checkout on the review app', 'Not attempted Request spec', 'Reproduced Unit test'], [app, spec, unit].map { it['summary'] }
+    assert_equal [['review app', 'https://shop.example.com/cart', 'fail', 'charged twice']], app['rows']
+    assert_equal ['https://shop.example.com/cart', 'https://shop.example.com/orders/1'], app['links']
+    assert_equal 2, app['shots']
+    assert_includes spec['text'], 'no test database'
+    assert_equal ['make test', 'assert(total == 1);', 'expected 1, got 2'], unit['pres']
+    assert_equal [['head', 'abcdef1234', 'expected pass', 'fail', 'Hide log', 'expected 1, got 2'], %w[base 1234567abc expected\ pass pass]], unit['rows']
+    assert_empty result['errors']
+  end
+
   def test_a_long_file_in_the_files_view_is_drawn_in_aligned_blocks_that_never_cut_a_change_run_and_the_docked_panel_stays_one_table
     result = run_scenario('blocks')
 

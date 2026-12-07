@@ -9,6 +9,7 @@ require_relative 'finding_identity'
 require_relative 'relations'
 require_relative 'state'
 require_relative 'plugin_info'
+require_relative 'reproduction'
 
 module GenerateReviewArtifact
   class Build
@@ -17,8 +18,9 @@ module GenerateReviewArtifact
     CODE_LINK = %r{https://github\.com/(?<repo>[\w.-]+/[\w.-]+)/blob/(?<sha>\h{7,40})/(?<path>[^\s)#?`]*[^\s)#?`.,;:])(?:#L(?<start>\d+)(?:-L(?<end>\d+))?)?}
     LINKED_FIELDS = %w[explanation suggestion impact reproduction_steps root_cause].freeze
 
-    def initialize(doc, github, terms: LocalTerms.load, previous: nil)
+    def initialize(doc, github, terms: LocalTerms.load, previous: nil, base_dir: Dir.pwd)
       @doc = Schema.normalize(doc)
+      @base_dir = base_dir
       @previous = previous
       @github = github
       @terms = terms
@@ -41,7 +43,9 @@ module GenerateReviewArtifact
       pin_texts(rewritten)
       findings = Array(@doc['findings']).map { finding_doc(it, commits, rewritten, pr['head']['sha'], head_files) }
       own_text = -> { [pr['title'], pr['body'], *commits.map { it['message'] }, *@blobs.values].join("\n") }
-      leaks = LocalTerms.problems(Schema.leak_entries(findings), @terms, own_text)
+      reproductions = Array(@doc['findings']).to_h { [it['id'], Reproduction.absolute(it['reproductions'], @base_dir)] }
+      leak_entries = Schema.leak_entries(findings) + reproductions.flat_map { |id, list| Reproduction.leak_entries(id, list) }
+      leaks = LocalTerms.problems(leak_entries, @terms, own_text)
       raise Refused, leaks.join("\n") if leaks.any?
       refs = code_refs(findings)
       dropped = Array(@doc['dropped']).each_with_index.map { |entry, index| dropped_doc(entry, index, pr['head']['sha'], head_files) }
@@ -59,12 +63,19 @@ module GenerateReviewArtifact
         }.merge(@previous ? { 'rewritten_commits' => rewritten } : {}).then { with_relations(it) },
         'docs' => {
           'review/meta' => meta_doc(pr, merge_base, commits, rewritten, built_at),
-          **(findings + dropped).to_h { ["findings/#{it['id']}", it] }
+          **(findings + dropped).to_h { ["findings/#{it['id']}", it] },
+          **reproduction_docs(reproductions, built_at)
         }
       }
     end
 
     private
+
+    def reproduction_docs(reproductions, at)
+      reproductions.flat_map { |id, list| list.map { Reproduction.docs(id, it, at:) } }.reduce({}, :merge)
+    rescue Reproduction::Invalid => e
+      raise Refused, e.message
+    end
 
     def with_relations(data)
       edges, source = Relations.sourced(data, Relations.read_cache(State.new("#{@doc['pr']['repo']}/#{number}")), nil)

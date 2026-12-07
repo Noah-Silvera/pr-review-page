@@ -52,6 +52,16 @@ class FindingsMergeTest < Minitest::Test
     refute_includes merged['findings'][0], 'discussion'
   end
 
+  def reproduction(name, *shots) = { 'name' => name, 'title' => name, 'verdict' => 'reproduced', 'runs' => [{ 'label' => 'head', 'result' => 'fail', 'screenshots' => shots }] }
+
+  def test_duplicates_keep_every_reproduction_with_screenshots_from_their_own_folder
+    merged, = merge(doc([finding('a', reproductions: [reproduction('spec', 'one.png')])]), doc([finding('a', reproductions: [reproduction('spec', 'shots/two.png')])]))
+
+    reproductions = merged['findings'][0]['reproductions']
+    assert_equal %w[spec spec-2], reproductions.map { it['name'] }
+    assert_equal [File.join(@tmp, 'one.png'), File.join(@tmp, 'shots/two.png')], reproductions.map { it['runs'][0]['screenshots'][0] }
+  end
+
   def test_exact_duplicates_keep_the_first
     merged, printed = merge(doc([finding('a', explanation: 'first')]), doc([finding('a', explanation: 'second'), finding('b', subject: 'other')]))
 

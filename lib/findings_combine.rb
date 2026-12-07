@@ -2,6 +2,7 @@ require 'json'
 require 'optparse'
 require_relative 'commands'
 require_relative 'findings_merge'
+require_relative 'reproduction'
 require_relative 'schema'
 
 module GenerateReviewArtifact
@@ -68,6 +69,7 @@ module GenerateReviewArtifact
         { 'found_by' => Array(it['found_by']), 'subject' => it['subject'], 'explanation' => it['explanation'], 'impact' => it['impact'] }.merge(it.slice('behavior_claim', 'reproduction_steps'))
       end
       steps = [decision, *members].map { it['reproduction_steps'] }.find { !it.to_s.strip.empty? }
+      reproductions = Reproduction.concat(members.map { it['reproductions'] })
       base.merge(
         'label' => members.map { it['label'] }.min_by { SEVERITY.index(it) || SEVERITY.size },
         'tag' => members.any? { it['tag'] == 'blocking' } ? 'blocking' : base['tag'],
@@ -75,7 +77,7 @@ module GenerateReviewArtifact
         'found_by' => members.flat_map { Array(it['found_by']) }.uniq,
         'subject' => decision['subject'], 'explanation' => decision['explanation'].to_s, 'impact' => decision['impact'], 'merged_from' => merged_from,
         'behavior_claim' => decision.fetch('behavior_claim') { members.any? { it['behavior_claim'] == true } }
-      ).merge(steps ? { 'reproduction_steps' => steps } : {})
+      ).merge(steps ? { 'reproduction_steps' => steps } : {}).merge(reproductions.empty? ? {} : { 'reproductions' => reproductions })
     end
   end
 end

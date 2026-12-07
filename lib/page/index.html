@@ -646,6 +646,10 @@ a.dcard:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .outdated-card tr.add, .outdated-card tr.rem { background: transparent; }
 .outdated-card tr.focus td { box-shadow: none; background: var(--chip-partly-bg); }
 .outdated-card .code-scroll { margin-top: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 0; }
+.rpro pre { margin: 0; overflow-x: auto; background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font: 12px/1.6 var(--font-code); white-space: pre; }
+.rpro .run { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 12px; min-width: 0; }
+.rpro .run > * { min-width: 0; overflow-wrap: anywhere; }
+.rpro .run .note { flex-basis: 100%; }
 .gh { border: 1px solid var(--line); border-radius: 6px; padding: 12px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.55; min-width: 0; overflow-wrap: anywhere; }
 .gh p { margin: 0; }
 .msg { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 0 10px; }
@@ -754,7 +758,7 @@ const S = {
   db: null, user: null, canEdit: false, threads: {}, rounds: {}, assess: {}, ghReply: {},
   sel: null, navOpen: false, leftFolded: false, rightFolded: false,
   diffOpen: {}, diffView: {}, ftab: 'file', fxTab: 'files', layout: 'split', splitFits: true, relGraph: false, rvScroll: {}, relBack: null, outsideText: {}, focusLine: null, composeOpening: '', composeTyped: false, composeFor: null, cfile: {}, widths: {}, flash: '', errors: [],
-  repro: {}, place: {}, handledOpen: null, walk: {}, check: {}, prefill: {},
+  repro: {}, reproduction: {}, place: {}, handledOpen: null, walk: {}, check: {}, prefill: {},
   pushes: {}, pcommit: {}, askDraft: {},
 };
 const app = document.getElementById('app');
@@ -2304,7 +2308,8 @@ const INCOMPLETE_TIP = 'Claims behaviour: add reproduction steps or a spec repro
 const NEEDS_COMMENT = 'Needs your comment';
 const WRITE_FIRST = 'Write the comment first';
 const needsComment = (f) => f.source !== 'github' && ['approved', 'post_now'].includes(f.decision) && ghState(f) !== 'posted' && !written(f.body);
-const provenOk = (f) => S.repro[f.id]?.verdict === 'reproduced' || f.steps_walk?.result === 'seen';
+const reproductionsOf = (f) => Object.values(S.reproduction).filter((r) => r.finding === f.id).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+const provenOk = (f) => S.repro[f.id]?.verdict === 'reproduced' || f.steps_walk?.result === 'seen' || reproductionsOf(f).some((r) => r.verdict === 'reproduced');
 const incomplete = (f) => f.source === 'claude' && f.behavior_claim === true && f.decision !== 'dropped' && !String(f.reproduction_steps || '').trim() && !['reproduced', 'not_reproduced'].includes(S.repro[f.id]?.verdict);
 function stepsProblem(f) {
   if (f.source !== 'claude' || f.decision === 'dropped') return null;
@@ -3060,6 +3065,7 @@ function findingView(id) {
       h('span', { class: 'muted', style: 'font-size: 12px; font-weight: 400' }, 'A spec repro below counts too.'),
       st.key !== 'posted' && incomplete(f) ? h('span', { style: 'font-size: 12px; font-weight: 400; color: var(--edit)' }, `${INCOMPLETE_TIP}. Posting stops until it has one.`) : null),
     walkView(f),
+    reproductionsView(f),
     reproCard(f, locked)];
   const mode = panelMode();
   const skipped = S.meta?.repro && ['issue', 'suggestion'].includes(f.label) ? (Object.keys(S.repro).length ? 'no reason recorded' : 'static review') : null;
@@ -3193,6 +3199,42 @@ function walkShot(key, k, caption) {
     h('summary', { title: 'Open full size' }, img('max-width: 160px; max-height: 110px; vertical-align: middle'),
       typeof caption === 'string' ? h('div', { class: 'muted', style: 'font-size: 12px; font-weight: 400' }, caption) : null),
     img('max-width: 100%; margin-top: 8px'));
+}
+const REPRODUCTION_VERDICTS = { reproduced: ['Reproduced', 'ok'], not_reproduced: ['Not reproduced', 'del'], could_not_check: ['Could not check', 'edit'], not_attempted: ['Not attempted', 'outline'] };
+const RESULT_CLS = { pass: 'ok', fail: 'del', error: 'edit' };
+const httpsLink = (url, label) => /^https:\/\//.test(String(url || '')) ? h('a', { href: url, target: '_blank', rel: 'noopener noreferrer', style: 'overflow-wrap: anywhere' }, label) : h('span', { class: 'muted' }, label);
+function reproductionCard(r) {
+  const [verdict, cls] = REPRODUCTION_VERDICTS[r.verdict] || [String(r.verdict), 'outline'];
+  const runs = (r.runs || []).map((run) => {
+    const log = run.log ? h('pre', { hidden: true, class: 'note' }, run.log) : null;
+    const toggle = log ? h('button', { class: 'btn small', 'aria-expanded': 'false', onclick: (e) => {
+      log.hidden = !log.hidden; e.currentTarget.setAttribute('aria-expanded', String(!log.hidden)); e.currentTarget.textContent = log.hidden ? 'View log' : 'Hide log';
+    } }, 'View log') : null;
+    return h('div', { class: 'run' }, h('strong', {}, run.label),
+      run.commit ? h('span', { class: 'mono' }, short(run.commit)) : run.url ? httpsLink(run.url, run.url) : null,
+      run.expected ? h('span', { class: 'muted' }, `expected ${run.expected}`) : null,
+      h('span', { class: `pill ${RESULT_CLS[run.result] || ''}` }, run.result),
+      toggle,
+      run.note ? h('span', { class: 'note' }, run.note) : null,
+      log);
+  });
+  const shots = (r.runs || []).flatMap((run) => (run.screenshots || []).map((key, k) => walkShot(key, k, `${run.label} · ${k + 1}`)));
+  const key = `reproduction:${r.finding}-${r.name}`;
+  return h('details', { class: 'card pad', open: isOpen(key), ontoggle: foldToggle(key) },
+    h('summary', { style: 'overflow-wrap: anywhere' }, h('span', { class: `pill ${cls}` }, verdict), ' ', r.title),
+    h('div', { class: 'stack rpro', style: 'margin-top: 12px; gap: 8px; min-width: 0' },
+      r.summary ? h('p', { style: 'margin: 0' }, r.summary) : null,
+      r.reason ? h('p', { class: 'muted', style: 'margin: 0' }, r.reason) : null,
+      r.command ? h('pre', {}, r.command) : null,
+      ...(r.files || []).map((file) => h('div', { class: 'stack', style: 'gap: 4px' }, h('span', { class: 'mono muted', style: 'font-size: 12px; overflow-wrap: anywhere' }, file.path), h('pre', {}, file.text))),
+      runs.length ? h('div', {}, runs) : null,
+      shots.length ? h('div', { class: 'row', style: 'align-items: flex-start' }, shots) : null,
+      r.comment ? h('p', { class: 'muted', style: 'margin: 0' }, r.comment) : null,
+      (r.links || []).length ? h('div', { class: 'row', style: 'gap: 12px' }, r.links.map((l) => httpsLink(l.url, l.label))) : null));
+}
+function reproductionsView(f) {
+  const list = reproductionsOf(f);
+  return list.length ? h('div', { class: 'stack', id: 'f-reproductions', style: 'gap: 8px' }, list.map(reproductionCard)) : null;
 }
 function walkView(f) {
   const w = f.steps_walk;
@@ -5295,6 +5337,7 @@ async function boot() {
   db.collection('place').onSnapshot((snap) => { S.place = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
   db.collection('check').onSnapshot((snap) => { S.check = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
   db.collection('repro').onSnapshot((snap) => { S.repro = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
+  db.collection('reproduction').onSnapshot((snap) => { S.reproduction = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
   db.collection('viewed').onSnapshot((snap) => { S.viewed = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
   db.collection('pushes').onSnapshot((snap) => { S.pushes = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
   db.collection('pcommit').onSnapshot((snap) => { S.pcommit = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);

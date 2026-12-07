@@ -429,4 +429,43 @@ class BuildTest < Minitest::Test
     assert_equal "x\ny\nat d1\n", again['blobs']['d1:app.rb']
     assert_nil github.fetched
   end
+
+  def reproduction_doc(dir, **run)
+    entry = { 'name' => 'request', 'title' => 'Request spec', 'verdict' => 'reproduced', 'command' => 'bin/rspec spec/requests/cart_spec.rb',
+              'files' => [{ 'path' => 'spec/requests/cart_spec.rb', 'text' => 'it charges once' }],
+              'runs' => [{ 'label' => 'head', 'commit' => 'abc1234', 'expected' => 'pass', 'result' => 'fail', **run.transform_keys(&:to_s) }] }
+    source = doc('c1')
+    source['findings'][0]['reproductions'] = [entry]
+    Build.new(source, PrGitHub.new(sha: 'c1', text: FILE), terms: ['secret-box'], base_dir: dir)
+  end
+
+  def test_reproductions_are_written_as_their_own_docs_with_screenshots_from_the_findings_folder
+    Dir.mktmpdir do |dir|
+      File.binwrite(File.join(dir, 'seen.png'), 'png-bytes')
+      docs = reproduction_doc(dir, screenshots: ['seen.png']).run['docs']
+
+      record = docs.fetch('reproduction/f1-request')
+      assert_equal %w[f1 reproduced bin/rspec\ spec/requests/cart_spec.rb], record.values_at('finding', 'verdict', 'command')
+      assert_equal ['f1-request-1-1'], record['runs'][0]['screenshots']
+      assert_equal "data:image/png;base64,#{['png-bytes'].pack('m0')}", docs.fetch('walk/f1-request-1-1')['data_url']
+      refute_includes docs.fetch('findings/f1'), 'reproductions'
+    end
+  end
+
+  def test_a_screenshot_over_the_size_limit_is_refused
+    Dir.mktmpdir do |dir|
+      File.binwrite(File.join(dir, 'big.png'), 'x' * (801 * 1024))
+      error = assert_raises(Build::Refused) { reproduction_doc(dir, screenshots: ['big.png']).run }
+
+      assert_includes error.message, 'over the 800 KB limit'
+    end
+  end
+
+  def test_a_local_term_in_a_reproduction_is_refused
+    Dir.mktmpdir do |dir|
+      error = assert_raises(Build::Refused) { reproduction_doc(dir, log: 'ran on secret-box').run }
+
+      assert_includes error.message, 'f1 reproductions request run head log'
+    end
+  end
 end

@@ -1,6 +1,7 @@
 require 'json'
 require 'optparse'
 require_relative 'commands'
+require_relative 'reproduction'
 require_relative 'schema'
 
 module GenerateReviewArtifact
@@ -44,7 +45,9 @@ module GenerateReviewArtifact
       end
       findings = docs.flat_map { Array(it['findings']) }.group_by { it.values_at('file', 'line', 'subject') }.values.map do |same|
         found_by = same.flat_map { Array(it['found_by']) }.uniq
-        found_by.empty? ? same.first : same.first.merge('found_by' => found_by)
+        reproductions = Reproduction.concat(same.map { it['reproductions'] })
+        finding = found_by.empty? ? same.first : same.first.merge('found_by' => found_by)
+        reproductions.empty? ? finding : finding.merge('reproductions' => reproductions)
       end
       { 'pr' => pr,
         'commits' => docs.flat_map { Array(it['commits']) }.uniq { it['sha'] },
@@ -69,7 +72,10 @@ module GenerateReviewArtifact
       doc = JSON.parse(File.read(file))
       raise Refused, "#{file} is not a findings.json object" unless doc.is_a?(Hash)
 
-      Schema.normalize(doc)
+      dir = File.dirname(File.expand_path(file))
+      Schema.normalize(doc).tap do |normal|
+        normal['findings'] = Array(normal['findings']).map { it.is_a?(Hash) && it['reproductions'].is_a?(Array) ? it.merge('reproductions' => Reproduction.absolute(it['reproductions'], dir)) : it } if normal['findings'].is_a?(Array)
+      end
     rescue Errno::ENOENT, JSON::ParserError => e
       raise Refused, "#{file}: #{e.message}"
     end
