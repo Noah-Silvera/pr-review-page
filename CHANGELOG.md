@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.1.2
+
+- The review command makes reproductions only where the repository turned the rule on, and then the way your own review skill or agent rules say, recording them with `reproduction put`. It uses the built-in spec runner only when those rules name no other way and the runner is set up. The skill documents the format and the rule.
+
 ## 1.1.1
 
 - Guided setup asks, for each repository you review, whether its reviews should require reproductions, and the upgrade check asks once if you set up before. Turning them on prints an instruction to paste into your review skill so your reviews make them.
