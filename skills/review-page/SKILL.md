@@ -287,7 +287,7 @@ The config file is `~/.config/framework-review-page/config.json` (`$XDG_CONFIG_H
 - `site_url` (`REVIEW_SITE_URL`): an existing server to use instead of starting one.
 - `page_url` (`REVIEW_SITE_PAGE_URL`): the address printed in links, when it differs from `site_url`.
 - `server_bin` (`REVIEW_SITE_BIN`): a local server binary. Otherwise the pinned release is downloaded on first use.
-- `terms_file` (`GENERATE_REVIEW_ARTIFACT_LOCAL_TERMS`): a file of terms that must not appear in a comment, one per line. Build and sync refuse a comment that contains one unless the PR itself uses it.
+- `terms_file` (`REVIEW_PAGE_TERMS_FILE`; the older `GENERATE_REVIEW_ARTIFACT_LOCAL_TERMS` still works): a file of terms that must not appear in a comment, one per line. Build and sync refuse a comment that contains one unless the PR itself uses it.
 - `auto_update` (no environment variable): `yes` keeps Claude Code's auto-update on for the marketplace this plugin was installed from (`config set` applies it at once, the session-start hook re-applies it); `no` or unset leaves it alone.
 - `extensions` (`REVIEW_PAGE_EXTENSIONS`): Ruby files loaded at startup that can add verbs and a repro publisher. running `review-page` with no arguments lists the verbs they add, and `lib/registry.rb` documents the contract.
 

@@ -12,12 +12,12 @@ class ConfigTest < Minitest::Test
     Dir.mktmpdir do |dir|
       FileUtils.mkdir_p(File.join(dir, 'framework-review-page'))
       File.write(File.join(dir, 'framework-review-page', 'config.json'), values.is_a?(String) ? values : JSON.generate(values))
-      saved = ENV.to_h.slice('XDG_CONFIG_HOME', 'REVIEW_SITE_URL', 'REVIEW_SITE_PAGE_URL', 'GENERATE_REVIEW_ARTIFACT_LOCAL_TERMS')
+      saved = ENV.to_h.slice('XDG_CONFIG_HOME', 'REVIEW_SITE_URL', 'REVIEW_SITE_PAGE_URL', *GenerateReviewArtifact::LocalTerms::ENV_NAMES)
       saved.each_key { ENV.delete(it) }
       ENV['XDG_CONFIG_HOME'] = dir
       yield dir
     ensure
-      %w[XDG_CONFIG_HOME REVIEW_SITE_URL REVIEW_SITE_PAGE_URL GENERATE_REVIEW_ARTIFACT_LOCAL_TERMS].each { ENV.delete(it) }
+      ['XDG_CONFIG_HOME', 'REVIEW_SITE_URL', 'REVIEW_SITE_PAGE_URL', *GenerateReviewArtifact::LocalTerms::ENV_NAMES].each { ENV.delete(it) }
       ENV.update(saved)
     end
   end
@@ -52,6 +52,20 @@ class ConfigTest < Minitest::Test
       File.write(File.join(dir, 'framework-review-page', 'config.json'), JSON.generate('terms_file' => terms))
 
       assert_equal ['secret-host'], GenerateReviewArtifact::LocalTerms.load
+    end
+  end
+
+  def test_the_terms_file_variable_wins_over_the_older_name_which_still_works
+    with_config({}) do |dir|
+      File.write(File.join(dir, 'new.txt'), "new-host\n")
+      File.write(File.join(dir, 'old.txt'), "old-host\n")
+      ENV['GENERATE_REVIEW_ARTIFACT_LOCAL_TERMS'] = File.join(dir, 'old.txt')
+
+      assert_equal ['old-host'], GenerateReviewArtifact::LocalTerms.load
+
+      ENV['REVIEW_PAGE_TERMS_FILE'] = File.join(dir, 'new.txt')
+
+      assert_equal ['new-host'], GenerateReviewArtifact::LocalTerms.load
     end
   end
 

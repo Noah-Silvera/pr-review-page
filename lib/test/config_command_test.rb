@@ -8,8 +8,8 @@ class ConfigCommandTest < Minitest::Test
 
   def setup
     @dir = Dir.mktmpdir
-    @saved = ENV.to_h.slice('XDG_CONFIG_HOME', *CC::KEYS.values.map { it[:env] })
-    CC::KEYS.each_value { ENV.delete(it[:env]) }
+    @saved = ENV.to_h.slice('XDG_CONFIG_HOME', *CC::KEYS.values.flat_map { Array(it[:env]) })
+    CC::KEYS.each_value { Array(it[:env]).each { |name| ENV.delete(name) } }
     ENV['XDG_CONFIG_HOME'] = @dir
     @file = File.join(@dir, 'framework-review-page', 'config.json')
   end

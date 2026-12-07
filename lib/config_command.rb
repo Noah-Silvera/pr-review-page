@@ -3,6 +3,7 @@ require 'fileutils'
 require 'tmpdir'
 require_relative 'auto_update'
 require_relative 'config'
+require_relative 'local_terms'
 require_relative 'plugin_info'
 require_relative 'commands'
 require_relative 'repo_config'
@@ -17,7 +18,7 @@ module GenerateReviewArtifact
       'site_url' => { env: 'REVIEW_SITE_URL', kind: :url, about: 'address of an existing review server; unset = start one on 127.0.0.1 when needed' },
       'page_url' => { env: 'REVIEW_SITE_PAGE_URL', kind: :url, about: 'address printed in links when it differs from site_url' },
       'server_bin' => { env: 'REVIEW_SITE_BIN', kind: :file, about: 'a local server binary; unset = download the pinned release' },
-      'terms_file' => { env: 'GENERATE_REVIEW_ARTIFACT_LOCAL_TERMS', kind: :file, about: 'terms that must not appear in a comment, one per line; unset = no check' },
+      'terms_file' => { env: LocalTerms::ENV_NAMES, kind: :file, about: 'terms that must not appear in a comment, one per line; unset = no check' },
       'extensions' => { env: 'REVIEW_PAGE_EXTENSIONS', kind: :files, about: 'Ruby files that add verbs or a repro publisher; unset = none' }
     }.freeze
     SERVER_KEYS = {
@@ -151,8 +152,9 @@ module GenerateReviewArtifact
     def do_show(_key, _values)
       file = Config.values
       KEYS.each do |name, spec|
-        from = if ENV[spec[:env]] then "environment #{spec[:env]}" elsif file.key?(name) then 'config file' else 'default' end
-        value = ENV[spec[:env]] || file[name]
+        env = Array(spec[:env]).find { ENV[it] }
+        from = if env then "environment #{env}" elsif file.key?(name) then 'config file' else 'default' end
+        value = (env && ENV[env]) || file[name]
         puts "#{name}: #{value.nil? ? '(not set)' : JSON.generate(value)} [#{from}] #{spec[:about]}"
       end
       NESTED_KEYS.each do |name, spec|

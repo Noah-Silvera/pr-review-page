@@ -2,9 +2,11 @@ require_relative 'config'
 
 module GenerateReviewArtifact
   module LocalTerms
+    ENV_NAMES = %w[REVIEW_PAGE_TERMS_FILE GENERATE_REVIEW_ARTIFACT_LOCAL_TERMS].freeze
+
     module_function
 
-    def load(path = Config.value('terms_file', 'GENERATE_REVIEW_ARTIFACT_LOCAL_TERMS'))
+    def load(path = Config.value('terms_file', ENV_NAMES))
       return [] unless path && File.file?(path)
 
       File.readlines(path, chomp: true).reject { it.strip.empty? || it.start_with?('#') }.uniq

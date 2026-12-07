@@ -12,7 +12,7 @@ module GenerateReviewArtifact
     end
 
     def value(key, env_var, default = nil)
-      ENV[env_var] || values[key] || default
+      Array(env_var).filter_map { ENV[it] }.first || values[key] || default
     end
 
     def dig(*path) = path.reduce(values) { |node, part| node.is_a?(Hash) ? node[part] : nil }
