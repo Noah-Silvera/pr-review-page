@@ -1,0 +1,8 @@
+{
+  "name": "pr-review-page",
+  "description": "Review a pull request as an editable page, answer questions on it, and sync it with GitHub.",
+  "owner": { "name": "Noah Silvera" },
+  "plugins": [
+    { "name": "framework-review-page", "source": "./" }
+  ]
+}
