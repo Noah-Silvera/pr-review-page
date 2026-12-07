@@ -20,8 +20,10 @@ module GenerateReviewArtifact
       key = arguments.first
       repro = site.docs(key, 'repro').to_h { [it['id'], it['data']] }
       reproductions = Evidence.by_finding(site.docs(key, 'reproduction').to_h { [it['id'], it['data']] })
-      review_app = site.doc(key, 'review', 'meta')&.dig('data', 'pr', 'review_app')
-      findings = site.docs(key, 'findings')
+      pr = site.doc(key, 'review', 'meta')&.dig('data', 'pr')
+      review_app = pr&.dig('review_app')
+      rule = Evidence.rule_on?(pr)
+      findings = rule ? site.docs(key, 'findings') : []
       incomplete = findings.filter_map do |doc|
         finding = doc['data']
         next unless Evidence.missing?(finding, repro[doc['id']], reproductions[doc['id']])
@@ -33,8 +35,9 @@ module GenerateReviewArtifact
         row(doc, problem['reason']).merge('fixable' => problem['fixable']) if problem
       end
       if json
-        puts JSON.generate('review_app' => review_app, 'incomplete' => incomplete, 'steps' => steps)
+        puts JSON.generate('reproductions' => rule, 'review_app' => review_app, 'incomplete' => incomplete, 'steps' => steps)
       else
+        puts 'reproduction rule: off (the repository\'s reproductions key was off when the page was built)' unless rule
         puts review_app && review_app['url'] ? "review app: #{review_app['url']}" : "review app: none (#{review_app ? review_app['reason'] : 'not looked up'})"
         (incomplete + steps).each { puts "#{it['id']}  #{it['file']}:#{it['line']}  #{it['subject']}  — #{it['reason']}" }
         puts "#{incomplete.size} incomplete"

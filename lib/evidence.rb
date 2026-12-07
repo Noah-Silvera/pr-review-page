@@ -12,6 +12,8 @@ module GenerateReviewArtifact
 
     module_function
 
+    def rule_on?(pr) = !(pr.is_a?(Hash) && pr['reproductions'] == false)
+
     def missing?(finding, repro_record, reproductions = [])
       return false unless finding['source'] == 'claude' && finding['behavior_claim'] == true
       return false if finding['decision'] == 'dropped'

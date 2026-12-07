@@ -8,6 +8,8 @@ Only the rules for what reaches GitHub in public and the finalize state sync wri
 2. A finding that claims behaviour and has neither reproduction steps nor a repro or `reproduction` record that ran (`Evidence.missing?`) is unproven. `refuse_public!` refuses when any finding the apply would publish is unproven, unless `--allow-unproven` names exactly that set. A missing or extra id refuses too, naming the difference, so a list written before the findings changed cannot let a new one through.
 3. The snapshot problem for an unproven finding names the override; the refusal message keeps its own wording.
 
+Rules 2 and 3 and the steps problems apply only when the page's reproduction rule is on: `pr.reproductions` in `review/meta`, the repository's `reproductions` key when the page was built. A page built before 1.1.0 has no such field and keeps the rule (`Evidence.rule_on?`). With it off, nothing is unproven, so `--allow-unproven` must be empty.
+
 ## Finalize on match
 
 When sync matches the reviewer's own pending GitHub comment to a finding, it sets `approved` and also `finalized` / `finalized_at`, as the page's Finalize does. When that comment goes away (the review was discarded, or the reviewer deleted it), the finding is unlocked again, so nothing out of the review stays locked. Comments matched before this rule stay linked and are never matched again, so they keep `finalized` unset.

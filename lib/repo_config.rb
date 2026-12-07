@@ -8,6 +8,7 @@ module GenerateReviewArtifact
 
     KEYS = {
       'local_dir' => { kind: :path, default: nil, about: 'your clone of this repository, used when a command does not run inside one' },
+      'reproductions' => { kind: :bool, default: false, about: 'the reproduction rule: a finding that claims behaviour needs reproduction steps or a reproduction that ran before it posts; taken when the page is built' },
       'repro.runner' => { kind: :enum, values: %w[auto command none], default: 'none', about: 'how reproduction specs run; none = off' },
       'repro.classifier' => { kind: :enum, values: %w[rspec exit_code], default: 'exit_code', about: 'how a reproduction run is judged' },
       'repro.guidance' => { kind: :string, default: nil, about: "where this repo's spec-writing guidance lives" },

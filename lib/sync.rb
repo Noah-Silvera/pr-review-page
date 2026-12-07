@@ -67,7 +67,7 @@ module GenerateReviewArtifact
       end
       @problems.concat(unproven(unsent))
       @problems.concat(@findings.filter_map do |fid, finding|
-        problem = @gh.dig(fid, 'state') != 'posted' && Evidence.steps_problem(finding, @repro[fid], pr['review_app'])
+        problem = Evidence.rule_on?(pr) && @gh.dig(fid, 'state') != 'posted' && Evidence.steps_problem(finding, @repro[fid], pr['review_app'])
         "#{fid}: #{problem['reason']}" if problem
       end)
       {
@@ -564,7 +564,7 @@ module GenerateReviewArtifact
       actions.any? { it['kind'] == 'submit_review' } ? (posted + unsent).uniq : posted
     end
 
-    def unproven_ids(fids) = fids.select { Evidence.missing?(@findings[it], @repro[it], @store.reproductions[it]) }
+    def unproven_ids(fids) = Evidence.rule_on?(pr) ? fids.select { Evidence.missing?(@findings[it], @repro[it], @store.reproductions[it]) } : []
 
     def unproven(fids) = unproven_ids(fids).map { "#{it}: #{Evidence.reason(@repro[it])}; sync --apply public refuses it unless --allow-unproven names it" }
 

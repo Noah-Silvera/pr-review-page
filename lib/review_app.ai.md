@@ -12,5 +12,6 @@
 
 ## Steps checks (`Evidence.steps_problem`)
 
+- They apply only when the page's reproduction rule is on (`Evidence.rule_on?`), like `Evidence.missing?`.
 - They never block posting; only `Evidence.missing?` does. `findings check` exits 1 for a fixable flag, and a missing review app is flagged for the reviewer without failing it.
 - The page mirrors the rule in `stepsProblem`; `test/page_steps_rule_test.rb` keeps the reason strings in step.

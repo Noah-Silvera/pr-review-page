@@ -11,6 +11,12 @@ class PageStepsRuleTest < Minitest::Test
     end
   end
 
+  def test_the_page_applies_the_rule_only_when_the_page_did_not_record_it_off
+    assert_includes PAGE, "const ruleOn = () => S.meta?.pr?.reproductions !== false;"
+    assert_includes PAGE, "const incomplete = (f) => ruleOn() && "
+    assert_includes PAGE, "  if (!ruleOn() || f.source !== 'claude'"
+  end
+
   def test_the_page_builds_the_steps_request_from_the_review_app
     assert_includes PAGE, 'function stepsAsk()'
     assert_includes PAGE, 'function stepsProblem(f)'

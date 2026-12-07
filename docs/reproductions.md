@@ -85,6 +85,21 @@ app holding the screenshots. Recording a walk again replaces it.
 reproductions: the PR's head, base and merge base, its commits, each finding with its
 reproductions, and the review's checkout.
 
+## The reproduction rule
+
+A repository can require evidence for findings that claim behaviour. With the rule on, such a
+finding needs reproduction steps or a reproduction that ran before it posts: `findings check`
+lists the ones that lack it, the page marks them Incomplete, and `sync --apply public` refuses
+them unless the reviewer's go names them. The rule is off by default. Turn it on per
+repository:
+
+```sh
+review-page config set --repo <owner/repo> reproductions yes
+```
+
+The page takes the setting when it is built, so a page built before you change it keeps the
+rule it had.
+
 ## What the plugin does with it
 
 - `review-page findings merge`, `findings combine`, `findings link` and `build` check the

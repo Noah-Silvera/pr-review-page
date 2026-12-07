@@ -145,4 +145,11 @@ class EvidenceTest < Minitest::Test
     assert_nil problem(steps: '1. Do it', decision: 'dropped')
     assert_nil problem(repro: REPRODUCED, source: 'github')
   end
+
+  def test_the_rule_is_off_only_when_the_page_recorded_it_off
+    assert Evidence.rule_on?({ 'reproductions' => true })
+    assert Evidence.rule_on?({ 'review_app' => nil })
+    assert Evidence.rule_on?(nil)
+    refute Evidence.rule_on?({ 'reproductions' => false })
+  end
 end

@@ -59,6 +59,20 @@ class FindingsEvidenceTest < Minitest::Test
                   '1 steps flagged'], out.lines.map(&:chomp)
   end
 
+  def test_check_with_the_rule_off_lists_nothing_and_passes
+    @site.touch(KEY, 'review/meta', { 'pr' => { 'review_app' => { 'url' => "#{APP}/" }, 'reproductions' => false } })
+    out = check
+
+    assert_equal 0, @code
+    assert_equal ["reproduction rule: off (the repository's reproductions key was off when the page was built)", "review app: #{APP}/", '0 incomplete', '0 steps flagged'], out.lines.map(&:chomp)
+    assert_equal [false, [], []], JSON.parse(check('--json')).values_at('reproductions', 'incomplete', 'steps')
+  end
+
+  def test_check_with_the_rule_on_or_unrecorded_applies_it
+    @site.touch(KEY, 'review/meta', { 'pr' => { 'review_app' => { 'url' => "#{APP}/" }, 'reproductions' => true } })
+    assert_equal [true, %w[f3 f4]], JSON.parse(check('--json')).then { [it['reproductions'], it['incomplete'].map { |row| row['id'] }] }
+  end
+
   def test_check_json
     out = check('--json')
     assert_equal 1, @code

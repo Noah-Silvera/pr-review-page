@@ -2313,9 +2313,10 @@ const WRITE_FIRST = 'Write the comment first';
 const needsComment = (f) => f.source !== 'github' && ['approved', 'post_now'].includes(f.decision) && ghState(f) !== 'posted' && !written(f.body);
 const reproductionsOf = (f) => Object.values(S.reproduction).filter((r) => r.finding === f.id).sort((a, b) => String(a.name).localeCompare(String(b.name)));
 const provenOk = (f) => S.repro[f.id]?.verdict === 'reproduced' || f.steps_walk?.result === 'seen' || reproductionsOf(f).some((r) => r.verdict === 'reproduced');
-const incomplete = (f) => f.source === 'claude' && f.behavior_claim === true && f.decision !== 'dropped' && !String(f.reproduction_steps || '').trim() && !['reproduced', 'not_reproduced'].includes(S.repro[f.id]?.verdict) && !reproductionsOf(f).some((r) => ['reproduced', 'not_reproduced'].includes(r.verdict));
+const ruleOn = () => S.meta?.pr?.reproductions !== false;
+const incomplete = (f) => ruleOn() && f.source === 'claude' && f.behavior_claim === true && f.decision !== 'dropped' && !String(f.reproduction_steps || '').trim() && !['reproduced', 'not_reproduced'].includes(S.repro[f.id]?.verdict) && !reproductionsOf(f).some((r) => ['reproduced', 'not_reproduced'].includes(r.verdict));
 function stepsProblem(f) {
-  if (f.source !== 'claude' || f.decision === 'dropped') return null;
+  if (!ruleOn() || f.source !== 'claude' || f.decision === 'dropped') return null;
   const steps = String(f.reproduction_steps || '').trim(), app = S.meta?.pr?.review_app, url = app?.url;
   if (!steps) {
     if (S.repro[f.id]?.verdict !== 'reproduced') return null;

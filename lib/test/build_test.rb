@@ -107,6 +107,14 @@ class BuildTest < Minitest::Test
     assert_equal expected, result['docs']['review/meta']['pr']['plugin']
   end
 
+  def test_the_reproduction_rule_is_recorded_off_unless_the_repository_turned_it_on
+    off = Build.new(doc('c1'), PrGitHub.new(sha: 'c1', text: FILE), terms: []).run
+    on = Build.new(doc('c1'), PrGitHub.new(sha: 'c1', text: FILE), terms: [], reproductions: true).run
+
+    assert_equal [false, false], [off['review_data']['pr']['reproductions'], off['docs']['review/meta']['pr']['reproductions']]
+    assert_equal [true, true], [on['review_data']['pr']['reproductions'], on['docs']['review/meta']['pr']['reproductions']]
+  end
+
   def test_regex_related_files_are_recorded_as_possible_relations_beside_the_cache
     with_relations_cache([]) do
       result = Build.new(doc('c1'), RelatedGitHub.new(sha: 'c1', text: FILE), terms: []).run

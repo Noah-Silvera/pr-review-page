@@ -18,7 +18,8 @@ module GenerateReviewArtifact
     CODE_LINK = %r{https://github\.com/(?<repo>[\w.-]+/[\w.-]+)/blob/(?<sha>\h{7,40})/(?<path>[^\s)#?`]*[^\s)#?`.,;:])(?:#L(?<start>\d+)(?:-L(?<end>\d+))?)?}
     LINKED_FIELDS = %w[explanation suggestion impact reproduction_steps root_cause].freeze
 
-    def initialize(doc, github, terms: LocalTerms.load, previous: nil, base_dir: Dir.pwd)
+    def initialize(doc, github, terms: LocalTerms.load, previous: nil, base_dir: Dir.pwd, reproductions: false)
+      @reproductions = reproductions
       @doc = Schema.normalize(doc)
       @base_dir = base_dir
       @previous = previous
@@ -90,7 +91,7 @@ module GenerateReviewArtifact
         'author' => pr['user']['login'], 'base' => pr['base']['ref'], 'head_ref' => pr['head']['ref'],
         'head_sha' => pr['head']['sha'], 'merge_base' => merge_base,
         'review_app' => (@review_app ||= ReviewApp.lookup(@github, number, head: pr['head']['sha'])),
-        'plugin' => PluginInfo.identity
+        'plugin' => PluginInfo.identity, 'reproductions' => @reproductions
       }
     end
 

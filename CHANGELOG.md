@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.1.0
+
+- Action needed: turn reproductions on to keep the reproduction rule. It is now off unless a repository asks for it: `review-page config set --repo <owner/repo> reproductions yes`. With it off, findings check, the page and sync no longer ask for reproduction steps or a reproduction before a finding that claims behaviour posts. Pages built before this keep the rule.
+
 ## 1.0.6
 
 - `findings edit --walked` now records the walk as one of the finding's reproductions, named `walk`, so it shows with the others and counts like them. Walks recorded before stay on the page as they were; walking again replaces them.
