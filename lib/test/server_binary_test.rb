@@ -56,6 +56,7 @@ class ServerBinaryTest < Minitest::Test
     error = assert_raises(ServerBinary::Error) { binary(manifest(sha: nil)).path }
 
     assert_match(/pins no checksum/, error.message)
+    assert_match(%r{in server/ of a checkout of acme/tools, then `review-page config set server_bin <checkout>/server/target/release/review-site`}, error.message)
     assert_empty @calls
   end
 
