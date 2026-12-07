@@ -3,6 +3,15 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.74.0
+
+- A copied link now opens the review page as you see it, not just the page you are on. On a finding: the side panel tab, the code it shows (and Whole file), the open Ask Claude conversation, and whether you are writing, previewing or have closed your comment. A question in the left column opens straight on its conversation.
+- On a commit: the open file, Whole commit or Push n, and the panel's File / Related with List / Graph and This PR / All.
+- On any diff: the lines you selected (the link opens the fold around them and puts the cursor on the first), Changes or Whole file, and in the Files view Side by side or Unified. A link with a layout wins over the reader's own saved choice without changing it.
+- Folds and filters: Ruled out by Claude, Edit details, Reproduction, Asked before, the "why" notes on related files, warnings, a finding's rows and walk screenshots, a closed commit message, "Hide what came in from main", and the file filter for the commit on screen. Folds now belong to the page they are on, so leaving the page closes them.
+- Every one of these changes the address in place, so none of them adds a Back step. Still yours alone: folded diff lines, column widths and folds, scroll position, the "n done" folds, the left drawer and Wrap long lines.
+- An Ask Claude link from a computer opens the Ask Claude screen on a phone, and a phone's Ask Claude link opens the side panel tab on a wider screen.
+
 ## 0.73.0
 
 - On a tablet (744 px and wider) the Files view opens too. The file list and related files sit in a drawer you open with "Files · Related" in the top bar; picking a file shuts it. Whether the drawer is open is part of the page address.
