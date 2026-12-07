@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.0.1
+
+- On a Mac, the review page downloads a ready-built server (Intel or Apple silicon) the first time it needs one, as it already did on Linux. You no longer need Rust or a `server_bin` setting there.
+
 ## 1.0.0
 
 - The plugin is now `pr-review-page`, installed from its own marketplace: `claude plugin marketplace add https://github.com/Noah-Silvera/pr-review-page`, then `claude plugin install pr-review-page@pr-review-page`. Its commands are `/pr-review-page:review` and `/pr-review-page:round`.
