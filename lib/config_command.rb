@@ -41,6 +41,17 @@ module GenerateReviewArtifact
     NESTED_KEYS = SERVER_KEYS.merge(USER_KEYS).freeze
     USAGE = 'config show | config set <key> <value> | config unset <key>   (keys: site_url page_url server_bin terms_file extensions auto_update server.bind server.allow_hosts server.db server.backup.on server.backup.dir server.backup.keep watch.interval watch.repos dispatch.review_command dispatch.round_command dispatch.round_settle dispatch.review_settle; extensions and the list keys take several values)'.freeze
 
+    REPRODUCTIONS_ON = <<~TEXT.freeze
+
+      The page shows only the reproductions your reviews make, so tell your review agent how to
+      make them. Paste this into your review skill or agent rules, with your own way of reproducing:
+
+        When a finding of a review on %<repo>s claims behaviour, reproduce it before publishing:
+        <how: a test, a script, a walk through the review app>. Record every attempt, including
+        one that did not reproduce, in the finding's reproductions list in findings.json, in the
+        format of the pr-review-page plugin's docs/reproductions.md, or add it after publishing
+        with `review-page reproduction put`.
+    TEXT
     REPO_USAGE = 'config show --repo <owner/name> | config set --repo <owner/name> <key> <value...> | config unset --repo <owner/name> <key>'.freeze
 
     module_function
@@ -102,6 +113,7 @@ module GenerateReviewArtifact
       user = Config.values
       write(user.merge('repos' => RepoConfig.merge(user['repos'].is_a?(Hash) ? user['repos'] : {}, { repo => RepoConfig.nest(key, value) })))
       puts "#{repo} #{key} set to #{JSON.generate(value)}"
+      puts format(REPRODUCTIONS_ON, repo:) if key == 'reproductions' && value == true
     end
 
     def repo_unset(repo, key, _values)

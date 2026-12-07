@@ -86,6 +86,15 @@ class ConfigCommandTest < Minitest::Test
 
   def repo_stored = stored.dig('repos', 'acme/shop', 'repro')
 
+  def test_turning_reproductions_on_prints_the_instruction_for_the_review_skill
+    out = run_cmd('set', '--repo', 'acme/shop', 'reproductions', 'yes')
+
+    assert_match(/\Aacme\/shop reproductions set to true\n/, out)
+    assert_includes out, 'When a finding of a review on acme/shop claims behaviour'
+    assert_includes out, 'review-page reproduction put'
+    refute_includes run_cmd('set', '--repo', 'acme/shop', 'reproductions', 'no'), 'Paste this'
+  end
+
   def test_repo_is_taken_from_the_arguments_themselves
     run_cmd('set', '--repo', 'acme/shop', 'repro.runner', 'auto')
     run_cmd('set', 'repro.timeout', '60', '--repo', 'acme/shop')

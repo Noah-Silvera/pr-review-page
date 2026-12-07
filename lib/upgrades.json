@@ -58,5 +58,10 @@
     "version": "0.63.0",
     "keys": ["relations.timeout"],
     "note": "relations now boot the app once per review (no services are started) to ask Ruby LSP for routes, callbacks and associations, so a first run can take several minutes and relations.timeout now defaults to 900 seconds (it was 120). Set relations.timeout yourself to keep another limit."
+  },
+  {
+    "version": "1.1.1",
+    "keys": ["reproductions"],
+    "note": "a per-repository key, asked once for each repository you review: with it on, a finding that claims behaviour needs reproduction steps or a reproduction that ran before it posts. It is now off by default, so a repository that relied on the rule needs `config set --repo owner/name reproductions yes`, then the instruction it prints pasted into your review skill."
   }
 ]

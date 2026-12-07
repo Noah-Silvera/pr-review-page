@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.1.1
+
+- Guided setup asks, for each repository you review, whether its reviews should require reproductions, and the upgrade check asks once if you set up before. Turning them on prints an instruction to paste into your review skill so your reviews make them.
+
 ## 1.1.0
 
 - Action needed: turn reproductions on to keep the reproduction rule. It is now off unless a repository asks for it: `review-page config set --repo <owner/repo> reproductions yes`. With it off, findings check, the page and sync no longer ask for reproduction steps or a reproduction before a finding that claims behaviour posts. Pages built before this keep the rule.
