@@ -76,6 +76,11 @@ review-page reproduction fix <owner/repo/n> <finding id> --head <sha> --result f
 head, and `fix record` uses the results as its strongest proof: when several reproductions
 have one, they all have to say `fixed` for the finding to count as fixed.
 
+A walk through the review app recorded with `review-page findings edit <owner/repo/n> <id>
+--walked seen|not_seen --head <sha> --screenshot <step 1> ...` is a reproduction too: it is
+named `walk`, is `reproduced` when the walk showed the problem, and has one run on the review
+app holding the screenshots. Recording a walk again replaces it.
+
 `review-page review show <owner/repo/n> --json` prints what a producer needs to run its
 reproductions: the PR's head, base and merge base, its commits, each finding with its
 reproductions, and the review's checkout.

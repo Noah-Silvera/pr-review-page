@@ -36,6 +36,8 @@ class FindingsEditTest < Minitest::Test
 
   def walk_doc(name) = @site.doc(KEY, 'walk', name)&.fetch('data')
 
+  def walked(id) = @site.doc(KEY, 'reproduction', "#{id}-walk")&.fetch('data')
+
   def walk(id, *args, head: SHAS[1]) = edit(id, '--walked', 'seen', '--head', head, *args)
 
   def test_explanation_and_root_cause_are_written_with_a_basis
@@ -57,7 +59,7 @@ class FindingsEditTest < Minitest::Test
     error = assert_raises(Refused) { edit('f1', '--root-cause-basis', 'proven') }
 
     assert_includes error.message, 'repro/f1'
-    assert_includes error.message, 'steps_walk'
+    assert_includes error.message, '--walked seen'
     @site.touch(KEY, 'repro/f1', { 'verdict' => 'not_reproduced' })
     assert_raises(Refused) { edit('f1', '--root-cause-basis', 'proven') }
     assert_equal 'traced', finding('f1')['root_cause_basis']
@@ -91,56 +93,81 @@ class FindingsEditTest < Minitest::Test
   def test_proven_is_accepted_with_a_seen_walk_in_the_same_command
     edit('f1', '--root-cause-basis', 'proven', '--walked', 'seen', '--head', SHAS[1], '--screenshot', image)
 
-    assert_equal ['proven', 'seen'], [finding('f1')['root_cause_basis'], finding('f1')['steps_walk']['result']]
+    assert_equal ['proven', 'reproduced'], [finding('f1')['root_cause_basis'], walked('f1')['verdict']]
   end
 
   def test_proven_is_refused_when_the_walk_was_not_seen
     assert_raises(Refused) { edit('f1', '--root-cause-basis', 'proven', '--walked', 'not_seen', '--head', SHAS[1], '--screenshot', image) }
-    assert_nil finding('f1')['steps_walk']
+    assert_nil walked('f1')
+  end
+
+  def test_proven_is_refused_when_a_new_walk_did_not_see_what_the_last_one_saw
+    walk('f1', '--screenshot', image)
+
+    assert_raises(Refused) { edit('f1', '--root-cause-basis', 'proven', '--walked', 'not_seen', '--head', SHAS[1], '--screenshot', image) }
+    assert_equal 'reproduced', walked('f1')['verdict']
   end
 
   def test_a_walk_writes_the_record_and_one_doc_per_screenshot_in_one_batch
     first = image('a.jpg', bytes: 'one')
     second = image('b.png', bytes: 'two')
     walk('f1', '--screenshot', first, '--screenshot', second)
-    record = finding('f1')['steps_walk']
+    record = walked('f1')
 
-    assert_equal ['seen', SHAS[1], %w[walk/f1-1 walk/f1-2]], record.values_at('result', 'head', 'screenshots')
+    assert_equal ['walk', 'f1', 'reproduced', SHAS[1]], record.values_at('name', 'finding', 'verdict', 'head')
+    assert_equal [{ 'label' => 'review app', 'expected' => 'pass', 'result' => 'fail', 'screenshots' => %w[f1-walk-1-1 f1-walk-1-2] }], record['runs']
     assert_match(/\A\d{4}-\d\d-\d\dT[\d:]+Z\z/, record['at'])
-    assert_equal({ 'finding' => 'f1', 'n' => 1, 'data_url' => "data:image/jpeg;base64,#{['one'].pack('m0')}" }, walk_doc('f1-1'))
-    assert_equal({ 'finding' => 'f1', 'n' => 2, 'data_url' => "data:image/png;base64,#{['two'].pack('m0')}" }, walk_doc('f1-2'))
-    refute(finding('f1').values.any? { it.to_s.include?('base64') })
+    assert_equal({ 'finding' => 'f1', 'reproduction' => 'f1-walk', 'n' => 1, 'data_url' => "data:image/jpeg;base64,#{['one'].pack('m0')}" }, walk_doc('f1-walk-1-1'))
+    assert_equal({ 'finding' => 'f1', 'reproduction' => 'f1-walk', 'n' => 2, 'data_url' => "data:image/png;base64,#{['two'].pack('m0')}" }, walk_doc('f1-walk-1-2'))
+    assert_nil finding('f1')['steps_walk']
     assert_equal 1, @site.writes.size
+  end
+
+  def test_a_walk_not_seen_is_not_reproduced_and_links_the_review_app
+    @site.touch(KEY, 'review/meta', { 'pr' => { 'review_app' => { 'url' => 'https://shop-pr-7.example.com' } } })
+    edit('f1', '--walked', 'not_seen', '--head', SHAS[1], '--screenshot', image)
+
+    assert_equal 'not_reproduced', walked('f1')['verdict']
+    assert_equal ['pass', 'https://shop-pr-7.example.com'], walked('f1')['runs'].first.values_at('result', 'url')
+  end
+
+  def test_a_walk_on_an_older_page_replaces_its_steps_walk_and_screenshots
+    seed('f1', commit: SHAS[1], reproduction_steps: STEPS, steps_walk: { 'result' => 'seen', 'head' => SHAS[1], 'screenshots' => %w[walk/f1-1 walk/f1-2] })
+    @site.touch(KEY, 'walk/f1-1', { 'finding' => 'f1', 'n' => 1, 'data_url' => 'data:image/png;base64,AA' })
+    @site.touch(KEY, 'walk/f1-2', { 'finding' => 'f1', 'n' => 2, 'data_url' => 'data:image/png;base64,AA' })
+    out = walk('f1', '--screenshot', image)
+
+    assert_equal "f1: updated reproduction walk\n", out
+    assert_nil finding('f1')['steps_walk']
+    assert_equal %w[f1-walk-1-1], @site.docs(KEY, 'walk').map { it['id'] }
   end
 
   def test_a_walk_at_a_later_commit_is_accepted_and_a_prefix_resolves_to_the_full_sha
     walk('f1', '--screenshot', image, head: SHAS[2][0, 7])
 
-    assert_equal SHAS[2], finding('f1')['steps_walk']['head']
+    assert_equal SHAS[2], walked('f1')['head']
   end
 
   def test_a_walk_can_come_with_the_steps
     edit('f2', '--steps-file', text_file(STEPS), '--walked', 'not_seen', '--head', SHAS[1], '--screenshot', image)
 
-    assert_equal [STEPS, 'not_seen'], [finding('f2')['reproduction_steps'], finding('f2')['steps_walk']['result']]
+    assert_equal [STEPS, 'not_reproduced'], [finding('f2')['reproduction_steps'], walked('f2')['verdict']]
   end
 
   def test_a_re_walk_with_fewer_screenshots_deletes_the_extras
     walk('f1', '--screenshot', image, '--screenshot', image, '--screenshot', image)
     walk('f1', '--screenshot', image)
 
-    assert_equal ['walk/f1-1'], finding('f1')['steps_walk']['screenshots']
-    assert walk_doc('f1-1')
-    assert_nil walk_doc('f1-2')
-    assert_nil walk_doc('f1-3')
+    assert_equal [%w[f1-walk-1-1]], walked('f1')['runs'].map { it['screenshots'] }
+    assert_equal %w[f1-walk-1-1], @site.docs(KEY, 'walk').map { it['id'] }
   end
 
   def test_a_walk_is_refused_without_a_screenshot_a_head_or_steps
     assert_raises(Refused) { walk('f1') }
     assert_raises(Refused) { edit('f1', '--walked', 'seen', '--screenshot', image) }
     assert_raises(Refused) { walk('f2', '--screenshot', image) }
-    assert_nil finding('f1')['steps_walk']
-    assert_nil finding('f2')['steps_walk']
+    assert_nil walked('f1')
+    assert_nil walked('f2')
   end
 
   def test_a_screenshot_or_head_without_walked_is_refused
@@ -156,7 +183,7 @@ class FindingsEditTest < Minitest::Test
     error = assert_raises(Refused) { walk('f3', '--screenshot', image) }
 
     assert_includes error.message, 'not one of the PR'
-    assert_nil finding('f1')['steps_walk']
+    assert_nil walked('f1')
     assert_empty @site.docs(KEY, 'walk')
   end
 
@@ -168,7 +195,7 @@ class FindingsEditTest < Minitest::Test
     assert_empty @site.docs(KEY, 'walk')
     walk('f1', '--screenshot', image('edge.jpeg', bytes: 'x' * (800 * 1024)))
 
-    assert walk_doc('f1-1')
+    assert walk_doc('f1-walk-1-1')
   end
 
   def test_the_fake_site_refuses_the_names_the_real_server_refuses

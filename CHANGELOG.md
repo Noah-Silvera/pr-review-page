@@ -3,6 +3,11 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.0.6
+
+- `findings edit --walked` now records the walk as one of the finding's reproductions, named `walk`, so it shows with the others and counts like them. Walks recorded before stay on the page as they were; walking again replaces them.
+- A finding's Reproduction row on the page now says what its reproductions found, and a proven root cause backed by one is no longer marked as having no evidence.
+
 ## 1.0.5
 
 - `review-page reproduction put` adds or replaces a reproduction on a published page, and `review-page reproduction fix` records whether it passes at a newer head. `fix plan` asks for that result and `fix record` uses it like a re-run spec repro. A round's new findings publish their reproductions too.

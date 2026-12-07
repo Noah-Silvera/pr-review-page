@@ -163,6 +163,19 @@ class FixCommandTest < Minitest::Test
     assert_nil fixwalk['was']
   end
 
+  def test_was_is_the_walk_reproductions_head_when_it_reproduced_the_bug
+    seed('f1', commit: SHAS[0], reproduction_steps: STEPS, steps_walk: { 'result' => 'seen', 'head' => SHAS[0], 'screenshots' => [] })
+    @site.touch(KEY, 'reproduction/f1-walk', { 'finding' => 'f1', 'name' => 'walk', 'verdict' => 'reproduced', 'head' => SHAS[2] })
+    walk(result: 'not_seen')
+
+    assert_equal SHAS[2], fixwalk['was']
+
+    @site.touch(KEY, 'reproduction/f1-walk', { 'finding' => 'f1', 'name' => 'walk', 'verdict' => 'not_reproduced', 'head' => SHAS[2] })
+    walk(result: 'not_seen')
+
+    assert_nil fixwalk['was']
+  end
+
   def test_a_second_walk_at_the_same_head_with_fewer_screenshots_removes_the_extras
     walk(shots: 3)
     walk(result: 'not_seen', shots: 1)

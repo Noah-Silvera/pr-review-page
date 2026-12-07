@@ -38,8 +38,8 @@ class PageFindingTest < Minitest::Test
     assert_equal [['Comment', '', 'nit']], chips('source' => 'github')
   end
 
-  def rows(finding, repro: nil, skipped: nil)
-    node("findingRows(#{JSON.generate(finding)}, #{JSON.generate(repro)}, #{JSON.generate(skipped)}).map((r) => [r.key, r.label, r.text])")
+  def rows(finding, repro: nil, skipped: nil, reproductions: [])
+    node("findingRows(#{JSON.generate(finding)}, #{JSON.generate(repro)}, #{JSON.generate(skipped)}, #{JSON.generate(reproductions)}).map((r) => [r.key, r.label, r.text])")
   end
 
   def test_the_rows_read_reproduction_then_root_cause_in_one_sentence_each
@@ -64,6 +64,22 @@ class PageFindingTest < Minitest::Test
     assert_equal 'Not attempted · static review', line.({}, skipped: 'static review')
     assert_equal 'Not attempted · needs a browser', line.({}, repro: { 'verdict' => 'not_attempted', 'reason' => 'needs a browser' })
     assert_equal 'Not reproduced · request spec', line.({ 'steps_walk' => { 'result' => 'seen' } }, repro: { 'verdict' => 'not_reproduced', 'level' => 'request' })
+  end
+
+  def test_the_reproduction_row_reads_the_reproductions_that_ran
+    walk = { 'name' => 'walk', 'title' => 'Walked the reproduction steps on the review app', 'verdict' => 'reproduced' }
+    script = { 'name' => 'script', 'title' => 'Ran the checkout script', 'verdict' => 'not_reproduced' }
+    skipped = { 'name' => 'app', 'title' => 'Not run', 'verdict' => 'not_attempted', 'reason' => 'no app' }
+    line = ->(list) { rows({ 'label' => 'issue', 'reproduction_steps' => 'x' }, reproductions: list).first.last }
+
+    assert_equal 'Reproduced · Walked the reproduction steps on the review app (+1 more)', line.([script, walk, skipped])
+    assert_equal 'Not reproduced · Ran the checkout script', line.([script])
+    assert_equal 'Steps written', line.([skipped])
+  end
+
+  def test_a_proven_root_cause_backed_by_a_reproduction_has_evidence
+    got = rows({ 'label' => 'praise', 'root_cause' => 'It is cached.', 'root_cause_basis' => 'proven' }, reproductions: [{ 'name' => 'walk', 'title' => 'Walked', 'verdict' => 'reproduced' }])
+    assert_equal ['cause', 'Root cause', 'Proven · It is cached.'], got.last
   end
 
   def test_a_proven_root_cause_without_evidence_says_so

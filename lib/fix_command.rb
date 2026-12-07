@@ -93,7 +93,8 @@ module GenerateReviewArtifact
     end
 
     def ops(site, key, id, finding, head, result, images, names, previous)
-      was = finding.dig('steps_walk', 'head') if finding.dig('steps_walk', 'result') == 'seen'
+      walked = site.doc(key, 'reproduction', Reproduction.doc_id(id, Reproduction::WALK))&.dig('data')
+      was = walked ? (walked['head'] if walked['verdict'] == 'reproduced') : (finding.dig('steps_walk', 'head') if finding.dig('steps_walk', 'result') == 'seen')
       record = { 'finding' => id, 'head' => head, 'result' => result, 'status' => result == 'seen' ? 'not_fixed' : 'fixed', 'was' => was,
                  'at' => Time.now.utc.iso8601, 'screenshots' => names.map { "walk/#{it}" } }
       sets = images.each_with_index.map do |url, i|

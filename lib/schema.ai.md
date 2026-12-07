@@ -10,8 +10,8 @@ The findings file schema, the `discussion` alias, and the written-comment rule.
 | `explanation` | the review | `findings.json`; `findings edit --explanation-file` after | no |
 | `impact` | the review | `findings.json` (required except praise); `findings edit --impact-file` | no |
 | `reproduction_steps` | the review | `findings.json` or `findings edit --steps-file` after walking them on the review app | no |
-| `steps_walk` + `walk/<id>-<n>` docs | the review | `findings edit --walked` after the walk, one screenshot doc per step | no |
-| `fixwalk/<id>` + `walk/<id>_<head12>-<n>` docs | the review | `fix walk` after the author pushed; the latest fix walk only: `finding`, `head`, `result` (seen\|not_seen), `status` (not_fixed\|fixed), `was` (the `steps_walk.head` when that walk saw the bug, else nil), `at`, `screenshots`; the finding and its `steps_walk` are never touched | no |
+| `reproduction/<id>-walk` + `walk/<id>-walk-1-<n>` docs | the review | `findings edit --walked` after the walk: a reproduction (`docs/reproductions.md`) with one review-app run, one screenshot doc per step. Pages before 1.0.6 hold `steps_walk` + `walk/<id>-<n>` on the finding instead; the page still draws it and a new walk clears it | no |
+| `fixwalk/<id>` + `walk/<id>_<head12>-<n>` docs | the review | `fix walk` after the author pushed; the latest fix walk only: `finding`, `head`, `result` (seen\|not_seen), `status` (not_fixed\|fixed), `was` (the walk reproduction's `head` when it reproduced the bug, else nil; `steps_walk` on older pages), `at`, `screenshots`; the finding and its `steps_walk` are never touched | no |
 | `check/<id>` | the review | `fix record` after the author pushed; the latest check only: `finding`, `head`, `at`, `verdict` (fixed\|partly\|not_fixed\|conflict\|looks_fixed\|looks_not_fixed\|cant_tell\|checked_in_diff), `decided_by` (a subset of spec, walk, reading, in that order; `[]` when nothing decided), `rungs` (`spec`: `status` fixed\|partly\|not_fixed\|cant_tell\|none, plus `was`, `examples`, `reason` when the head's check has them; `walk`: `status` fixed\|not_fixed\|cant_tell\|none\|not_needed, plus `was`, `screenshots`; `reading`: `status` looks_fixed\|looks_not_fixed\|cant_tell\|checked_in_diff, `text`); the rule is `proof.ai.md`; the finding is never touched | no |
 | `call`, `done_at`, `reopened_at` | the page | Agree (`call: {verdict: agree, at, head}` plus `done_at`), Disagree (`call: {verdict: disagree, at, head}`), Mark done (`done_at`), Reopen (`reopened_at`, `call: null`); `lifecycle.rb` reads them with `dropped_at`, `resolved_at`, and the `gh` doc's `resolved_at` (the legacy `seen_at` only counts as the viewer's last message) to give the state (draft\|waiting\|to_check\|done); see `lifecycle.ai.md` | no |
 | `place/<collection>_<id>` | `findings place`, and `publish --replace` | after a force-push removed the item's commit; display only: `item` (`findings/f3`), `from` (the item's old commit), `commit` and `line` (nil when outdated), `outdated`, `how` (paired\|blame\|none); the rule is `placement.ai.md`; the item's own `commit` and `line` are never touched | no |
@@ -33,7 +33,7 @@ The findings file schema, the `discussion` alias, and the written-comment rule.
 
 ## `proven`
 
-`root_cause_basis: proven` is refused in a findings file: no repro or walk exists at build time. `findings edit` accepts it only when the site holds `repro/<id>` with `verdict: reproduced` or the finding's `steps_walk.result` is `seen`.
+`root_cause_basis: proven` is refused in a findings file: no repro or walk exists at build time. `findings edit` accepts it only when the site holds `repro/<id>` or a `reproduction` of the finding with `verdict: reproduced` (a seen walk is one), or an older page's `steps_walk.result` is `seen`.
 
 ## The written-comment rule
 

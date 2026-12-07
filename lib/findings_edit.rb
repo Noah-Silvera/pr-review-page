@@ -3,6 +3,7 @@ require 'optparse'
 require 'time'
 require_relative 'anchor'
 require_relative 'commands'
+require_relative 'reproduction'
 require_relative 'rewritten'
 require_relative 'schema'
 require_relative 'site'
@@ -49,7 +50,7 @@ module GenerateReviewArtifact
       changes['behavior_claim'] = claim unless claim.nil?
       changes['root_cause_basis'] = basis if basis
       write(site, key, id, changes, line, walk)
-      puts "#{id}: updated #{[*changes.keys, *('steps_walk' if walk), *('line' if line)].join(', ')}"
+      puts "#{id}: updated #{[*changes.keys, *('reproduction walk' if walk), *('line' if line)].join(', ')}"
     rescue OptionParser::ParseError => e
       raise Refused, "#{e.message}. #{USAGE}"
     end
@@ -65,7 +66,7 @@ module GenerateReviewArtifact
       raise Refused, "--walked needs --head <sha>. #{USAGE}" unless head
       raise Refused, "--walked needs at least one --screenshot <image>. #{USAGE}" if shots.empty?
 
-      { 'result' => walked, 'head' => head, 'images' => shots.map { image(it) } }
+      { 'result' => walked, 'head' => head, 'shots' => shots }
     end
 
     def image(path)
@@ -100,23 +101,35 @@ module GenerateReviewArtifact
 
       seen = (walk ? walk['result'] : finding.dig('steps_walk', 'result')) == 'seen'
       return if seen || site.doc(key, 'repro', id)&.dig('data', 'verdict') == 'reproduced'
-      return if site.docs(key, 'reproduction').any? { it.dig('data', 'finding') == id && it.dig('data', 'verdict') == 'reproduced' }
+      replaced = walk && Reproduction.doc_id(id, Reproduction::WALK)
+      return if site.docs(key, 'reproduction').any? { it['id'] != replaced && it.dig('data', 'finding') == id && it.dig('data', 'verdict') == 'reproduced' }
 
-      raise Refused, "#{id}: proven needs a repro/#{id} doc or a reproduction with verdict reproduced, or a steps_walk result seen (walk the steps and record it with --walked seen); none exists"
+      raise Refused, "#{id}: proven needs a repro/#{id} doc or a reproduction with verdict reproduced (walk the steps and record it with --walked seen); none exists"
     end
 
     def record_walk(site, key, id, finding, data, walk)
       steps = data.fetch('reproduction_steps') { finding['reproduction_steps'] }
       raise Refused, "#{id} has no reproduction steps to walk; give --steps-file" if steps.to_s.strip.empty?
 
-      head = walk_head(site, key, id, finding, walk['head'])
-      paths = walk['images'].each_index.map { "walk/#{id}-#{it + 1}" }
-      stale = (Array(finding.dig('steps_walk', 'screenshots')) - paths).select { |path| site.doc(key, 'walk', path.split('/', 2).last) }
-      sets = walk['images'].each_with_index.map do |url, i|
-        { 'op' => 'set', 'collection' => 'walk', 'id' => "#{id}-#{i + 1}", 'data' => { 'finding' => id, 'n' => i + 1, 'data_url' => url } }
-      end
-      deletes = stale.map { { 'op' => 'delete', 'collection' => 'walk', 'id' => it.split('/', 2).last } }
-      [data.merge('steps_walk' => { 'result' => walk['result'], 'head' => head, 'at' => Time.now.utc.iso8601, 'screenshots' => paths }), sets + deletes]
+      docs = walk_docs(site, key, id, walk, walk_head(site, key, id, finding, walk['head']))
+      kept = docs.keys.map { it.split('/', 2).last }
+      previous = site.doc(key, 'reproduction', Reproduction.doc_id(id, Reproduction::WALK))
+      old = Array(previous&.dig('data', 'runs')).flat_map { Array(it['screenshots']) } + Array(finding.dig('steps_walk', 'screenshots')).map { it.split('/', 2).last }
+      deletes = (old.uniq - kept).select { site.doc(key, 'walk', it) }.map { { 'op' => 'delete', 'collection' => 'walk', 'id' => it } }
+      sets = docs.map { |path, doc| path.split('/', 2).then { |collection, doc_id| { 'op' => 'set', 'collection' => collection, 'id' => doc_id, 'data' => doc } } }
+      [finding.key?('steps_walk') ? data.merge('steps_walk' => nil) : data, sets + deletes]
+    end
+
+    def walk_docs(site, key, id, walk, head)
+      seen = walk['result'] == 'seen'
+      app = site.doc(key, 'review', 'meta')&.dig('data', 'pr', 'review_app', 'url').to_s
+      run = { 'label' => 'review app', 'expected' => 'pass', 'result' => seen ? 'fail' : 'pass', 'screenshots' => walk['shots'] }
+      run['url'] = app if app.start_with?('https://')
+      entry = { 'name' => Reproduction::WALK, 'title' => 'Walked the reproduction steps on the review app',
+                'verdict' => seen ? 'reproduced' : 'not_reproduced', 'head' => head, 'runs' => [run] }
+      Reproduction.docs(id, entry)
+    rescue Reproduction::Invalid => e
+      raise Refused, e.message
     end
 
     def walk_head(site, key, id, finding, given)

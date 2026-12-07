@@ -11,6 +11,7 @@ module GenerateReviewArtifact
     TEXT_FIELDS = %w[title summary reason command comment].freeze
     IMAGE_TYPES = { '.jpg' => 'jpeg', '.jpeg' => 'jpeg', '.webp' => 'webp', '.png' => 'png' }.freeze
     MAX_IMAGE = 800 * 1024
+    WALK = 'walk'.freeze
 
     class Invalid < StandardError; end
 

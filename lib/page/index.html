@@ -2247,18 +2247,21 @@ function firstSentence(text) {
   const line = plainLine(String(text || '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1'));
   return line.match(/^.*?[.!?](?=\s|$)/)?.[0] || line;
 }
-function findingRows(f, r, skipped) {
+function findingRows(f, r, skipped, reps = []) {
   if (f.source === 'github') return [];
   const cause = String(f.root_cause || '').trim(), basis = f.root_cause_basis, w = f.steps_walk;
   const spec = r?.verdict === 'reproduced' || r?.verdict === 'not_reproduced';
+  const ran = reps.filter((x) => x.verdict === 'reproduced' || x.verdict === 'not_reproduced');
+  const hit = ran.find((x) => x.verdict === 'reproduced') || ran[0];
   const repro = spec && isRemoval(r) ? `${r.verdict === 'reproduced' ? 'Passes' : 'Fails'} without the code · ${r.level} spec`
     : spec ? `${r.verdict === 'reproduced' ? 'Reproduced' : 'Not reproduced'} · ${r.level} spec`
+    : hit ? `${hit.verdict === 'reproduced' ? 'Reproduced' : 'Not reproduced'} · ${hit.title}${ran.length > 1 ? ` (+${ran.length - 1} more)` : ''}`
     : w ? `Walked on the review app · ${w.result === 'seen' ? 'seen' : 'not seen'}`
     : r?.verdict === 'not_attempted' ? `Not attempted · ${r.reason}`
     : r ? `Could not run · ${reproWhy(r)}`
     : String(f.reproduction_steps || '').trim() ? 'Steps written'
     : skipped ? `Not attempted · ${skipped}` : 'Not recorded';
-  const unproven = basis === 'proven' && r?.verdict !== 'reproduced' && w?.result !== 'seen';
+  const unproven = basis === 'proven' && r?.verdict !== 'reproduced' && w?.result !== 'seen' && !ran.some((x) => x.verdict === 'reproduced');
   const lead = unproven ? 'Proven, no evidence here' : basis ? `${basis[0].toUpperCase()}${basis.slice(1)}` : null;
   return [
     { key: 'repro', label: 'Reproduction', text: repro },
@@ -3070,7 +3073,7 @@ function findingView(id) {
   const mode = panelMode();
   const skipped = S.meta?.repro && ['issue', 'suggestion'].includes(f.label) ? (Object.keys(S.repro).length ? 'no reason recorded' : 'static review') : null;
   const fields = { repro: evidence, cause: () => rootCauseField(f, locked) };
-  const rows = findingRows(f, S.repro[id], skipped);
+  const rows = findingRows(f, S.repro[id], skipped, reproductionsOf(f));
   const rowsCard = rows.length ? h('section', { class: 'card frows', id: 'f-rows' }, rows.map(({ key, label, text }) => {
     if (key === 'repro' && mode !== 'phone') return h('div', { class: 'frow' },
       h('button', { class: 'frow-tog', type: 'button', onclick: () => showTab('repro') }, h('span', { class: 'frow-l' }, label), h('span', { class: 'frow-t' }, text), svgIcon('chevron', 14, 'chev')));
