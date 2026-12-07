@@ -285,7 +285,7 @@ class PageBrowserTest < Minitest::Test
     result = run_scenario('sideFileCode')
 
     assert_equal({ 'hash' => '#finding-f1?panel=code&code=c1/Gemfile.lock', 'tab' => 'Code', 'path' => 'Gemfile.lock', 'lines' => 5, 'github' => 'https://github.com/acme/shop/blob/c1/Gemfile.lock' }, result['wide'])
-    assert_equal '#commit-1', result['commit']['hash']
+    assert_equal '#commit-1/file-2', result['commit']['hash']
     assert_empty result['errors']
   end
 
@@ -565,7 +565,7 @@ class PageBrowserTest < Minitest::Test
     assert_equal({ 'tab' => %w[ftab-related], 'panel' => 'app.rb', 'chip' => false }, result['backed'])
     refute result['noChipAfterBack']
     assert_equal %w[ftab-related], result['reloaded']
-    assert_equal({ 'panel' => 'lib/log.rb', 'hash' => '#commit-2', 'tab' => %w[ftab-file], 'back' => '← Back to Related of app.rb', 'note' => nil }, result['otherCommit'])
+    assert_equal({ 'panel' => 'lib/log.rb', 'hash' => '#commit-2/file-1?tab=file&view=list&scope=this', 'tab' => %w[ftab-file], 'back' => '← Back to Related of app.rb', 'note' => nil }, result['otherCommit'])
     assert_equal({ 'panel' => 'app.rb', 'tab' => %w[ftab-related] }, result['otherBacked'])
     refute result['pickedByHand'], 'the back chip stays after a file is picked by hand'
     refute result['rewritten'], 'a rewritten commit page shows the tabs'
@@ -586,7 +586,7 @@ class PageBrowserTest < Minitest::Test
 
     assert_equal %w[BUTTON DIV BUTTON BUTTON], result['rows'].map { it['tag'] }
     opened = result['opened']
-    assert_equal ['#commit-1/outside-config%2Fmissing.rb:150', 'config/missing.rb', %w[150], 200], opened.values_at('hash', 'panel', 'shaded', 'lines')
+    assert_equal ['#commit-1/outside-config%2Fmissing.rb:150?tab=file&view=list&scope=all', 'config/missing.rb', %w[150], 200], opened.values_at('hash', 'panel', 'shaded', 'lines')
     assert_equal ['Not in this PR · whole file at head', 'https://github.com/acme/shop/blob/c2/config/missing.rb', 'config/', '← Back to Related of app.rb', nil],
                  opened.values_at('tag', 'link', 'dir', 'back', 'note')
     assert_equal 'ln-out-config/missing.rb-150', opened['where']['focused']
@@ -596,7 +596,7 @@ class PageBrowserTest < Minitest::Test
     assert_equal %w[rel-0000000000000001.txt], result['fetchedOnce']
     assert_equal 'Could not load this file. (404)', result['failed']['message']
     assert_match(/\APossible link, not verified:/, result['failed']['note'])
-    assert_equal({ 'hash' => '#commit-1', 'outside' => false }, result['pickedByHand'])
+    assert_equal({ 'hash' => '#commit-1/file-1?tab=file', 'outside' => false }, result['pickedByHand'])
     assert_equal [['config/missing.rb', 'button'], ['lib/gone.rb', 'button'], ['lib/log.rb', 'button'], ['spec/x_spec.rb', nil]], result['graph']
     assert_equal({ 'rel' => 'config/missing.rb', 'right' => 'missing.rb:150 config/ Not in this PR · read only', 'picked' => ['config/missing.rb'] }, result['graphOpened'])
     opened = result['phoneOpened']
@@ -628,7 +628,7 @@ class PageBrowserTest < Minitest::Test
     assert_equal 'possible', result['rows'].last['tagText']
     assert_equal [false, false, false], result['rows'].last(3).map { it['detail'] }
     refute result['afterTagClick']
-    assert_equal({ 'hash' => '#commit-1/outside-gem%3Asolidus_core-4.8.1%2Flib%2Fspree%2Fcore.rb:7', 'panel' => 'lib/spree/core.rb',
+    assert_equal({ 'hash' => '#commit-1/outside-gem%3Asolidus_core-4.8.1%2Flib%2Fspree%2Fcore.rb:7?tab=file&view=list&scope=all', 'panel' => 'lib/spree/core.rb',
                    'note' => 'Gem code, not in this repo: solidus_core 4.8.1 as Gemfile.lock pins it. Read only.', 'link' => false, 'notInPr' => [],
                    'dir' => 'lib/ spree/', 'back' => '← Back to Related of app.rb', 'relNote' => false, 'lines' => 20 }, result['opened'])
     assert_equal({ 'tab' => %w[ftab-related], 'panel' => 'app.rb' }, result['backed'])
@@ -697,6 +697,34 @@ class PageBrowserTest < Minitest::Test
     assert_operator result['wide']['top'], :<, result['wide']['height']
     assert_equal [true, true], result['phone']['panes'].map { it['visible'] }
     assert_empty result['errors']
+  end
+
+  def test_the_commit_page_keeps_its_file_push_and_related_panel_in_the_address
+    result = run_scenario('commitAddress')
+
+    related = '#commit-1/file-3?tab=related&view=list&scope=all'
+    { 'wide' => related, 'tablet' => related, 'narrow' => '#commit-1/file-3?tab=related&view=graph&scope=all' }.each do |width, address|
+      run = result[width]
+      assert_equal({ 'hash' => '#commit-1?tab=file', 'file' => 'app.rbmodified', 'panel' => %w[ftab-file] }, run['start'].slice('hash', 'file', 'panel'), width)
+      assert_equal({ 'hash' => '#commit-1/file-3?tab=file', 'file' => 'log.rblib/added', 'panel' => %w[ftab-file] }, run['file'].slice('hash', 'file', 'panel'), width)
+      assert_equal({ 'hash' => '#commit-1/file-3?tab=related&view=list&scope=this', 'panel' => %w[ftab-related] }, run['related'].slice('hash', 'panel'), width)
+      assert_equal address, run['address'], width
+      assert_equal %w[review-page:file-tab], run['all']['keys'], width
+      assert_equal 1, [run['start'], run['file'], run['related'], run['all'], run['push'], run['graph']].compact.map { it['history'] }.uniq.size, "#{width}: a click added a history entry"
+      assert_equal({ 'hash' => address, 'file' => 'log.rblib/added', 'seg' => ['Whole commit'], 'panel' => %w[ftab-related], 'keys' => [] }, run['cold'].except('history', 'pressed'), width)
+      assert_equal "#{address}&push=2", run['push']['hash'], width
+      assert_equal ['Push 2 · +1 −0'], run['push']['seg'], width
+      assert_equal({ 'hash' => "#{address}&push=2", 'seg' => ['Push 2 · +1 −0'], 'file' => nil }, run['pushCold'].slice('hash', 'seg', 'file'), width)
+      assert_equal({ 'hash' => address, 'seg' => ['Whole commit'], 'file' => 'log.rblib/added' }, run['whole'].slice('hash', 'seg', 'file'), width)
+      assert_empty run['errors'], width
+    end
+    assert_equal [['This PR · 2'], ['All · 2']], %w[related all].map { result['wide'][it]['pressed'] }
+    refute result['wide']['hasGraph']
+    assert_equal ['List', 'This PR · 2'], result['narrow']['related']['pressed']
+    assert_equal ['Graph', 'All · 2'], result['narrow']['cold']['pressed']
+    assert_equal %w[app.rb], result['narrow']['nodes']
+    assert result['narrow']['coldGraph'], 'a cold link with view=graph did not draw the graph'
+    assert_equal %w[review-page:file-tab review-page:related-graph], result['narrow']['graph']['keys']
   end
 
   def test_on_a_phone_a_related_pick_opens_a_relation_page_with_everything_in_the_address
@@ -814,7 +842,7 @@ class PageBrowserTest < Minitest::Test
     assert_equal ['app.rb:1', 'Gemfile.lock:2'], result['second']['panes'].map { it['head'] }
     assert_equal 1, result['second']['lengthDelta'], 'a second pick added a history entry'
     assert_equal({ 'hash' => '#commit-1/file-1/full?side=related&view=list&scope=this', 'scroll' => result['scrollBefore'], 'relView' => false }, result['back'])
-    assert_equal '#commit-1', result['left']
+    assert_equal '#commit-1?tab=file', result['left']
     assert_equal '#commit-1/file-1/full?side=related&view=list&scope=this', result['reenter']
     assert_equal({ 'side' => 'related', 'view' => 'graph', 'scope' => 'this', 'rel' => 'lib/log.rb' }, result['graph']['params'])
     assert_equal ['lib/log.rb'], result['graph']['picked']
@@ -841,7 +869,7 @@ class PageBrowserTest < Minitest::Test
     assert_equal [true, ['lib/log.rb'], ['List:false', 'Graph:true']], landed.values_at('fx', 'picked', 'view')
     assert_equal ['app.rb:3', 'log.rb:3'], landed['heads']
     assert_equal [nil, nil], landed['stored'], 'Open graph stored a choice'
-    assert_equal '#commit-1', result['graphLeft'], 'Esc on the opened relation did not leave the Files view in one step'
+    assert_equal '#commit-1?tab=related&view=list&scope=this', result['graphLeft'], 'Esc on the opened relation did not leave the Files view in one step'
     assert_equal({ 'button' => false, 'tabs' => true }, result['noRelated'])
     assert_equal({ 'button' => true, 'switches' => 0 }, result['tablet'], 'the 900 px commit page kept the Graph switch')
     assert_equal({ 'button' => false, 'switches' => 1 }, result['inline'])
@@ -888,7 +916,7 @@ class PageBrowserTest < Minitest::Test
     find = result['findEsc']
     assert_equal [false, true, 'fx-toggle'], [find['shown'], find['fx'], find['focus']]
     refute_includes find['hash'], 'drawer'
-    assert_equal '#commit-1', result['secondEsc']['hash']
+    assert_equal '#commit-1?tab=file', result['secondEsc']['hash']
     refute result['secondEsc']['fx']
     commit = result['commit']
     assert_equal [0, '#commit-1/file-1/full', '#commit-1/file-1/full?side=related&view=graph&scope=this&rel=lib/log.rb'], [commit['switches'], commit['pfull'], commit['graph']]
@@ -930,7 +958,7 @@ class PageBrowserTest < Minitest::Test
     end
     assert_equal ['Files · 2'], result['opened']['tabs']
     assert_equal '#commit-1/file-1/full?side=related&view=list&scope=all&rel=config/missing.rb', result['backToRel']
-    assert_equal({ 'hash' => '#commit-1', 'fx' => false }, result['left'])
+    assert_equal({ 'hash' => '#commit-1?tab=file', 'fx' => false }, result['left'])
     big = result['big']
     assert_equal '2500', big['focusLine']
     assert big['focusVisible']
@@ -938,8 +966,8 @@ class PageBrowserTest < Minitest::Test
     assert_equal 3000, big['rows']
     assert_equal 'Not in this PR · read only', result['gem']['header'].sub(%r{\A.*rails 7\.1\.0 }, '')
     assert_match(/rails 7\.1\.0/, result['gem']['header'])
-    assert_equal '#commit-1', result['gemLeft']
-    assert_equal '#commit-1', result['backArrow']
+    assert_equal '#commit-1?tab=file', result['gemLeft']
+    assert_equal '#commit-1?tab=file', result['backArrow']
     assert_empty result['errors']
   end
 
