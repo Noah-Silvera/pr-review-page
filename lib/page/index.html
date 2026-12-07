@@ -752,10 +752,10 @@ document.documentElement.lang = 'en';
 const S = {
   data: null, meta: null, findings: {}, gh: {}, snapshot: null, submit: null,
   db: null, user: null, canEdit: false, threads: {}, rounds: {}, assess: {}, ghReply: {},
-  sel: null, navOpen: false, leftFolded: false, rightFolded: false, rtab: 'diff', msgOpen: true, ruledOpen: false, detailsOpen: false, warnOpen: {},
-  diffOpen: {}, diffView: {}, ftab: 'file', fxTab: 'files', layout: 'split', splitFits: true, relAll: false, relGraph: false, rvScroll: {}, relWhy: {}, relJsWhy: false, relGemsWhy: false, relBack: null, outsideText: {}, focusLine: null, composing: null, composeOpening: '', composeTyped: false, composeView: 'edit', replyView: {}, composeShut: null, composeFor: null, cfile: {}, fileQuery: {}, widths: {}, flash: '', errors: [],
+  sel: null, navOpen: false, leftFolded: false, rightFolded: false, msgOpen: true, ruledOpen: false, detailsOpen: false, warnOpen: {},
+  diffOpen: {}, diffView: {}, ftab: 'file', fxTab: 'files', layout: 'split', splitFits: true, relAll: false, relGraph: false, rvScroll: {}, relWhy: {}, relJsWhy: false, relGemsWhy: false, relBack: null, outsideText: {}, focusLine: null, composeOpening: '', composeTyped: false, composeFor: null, cfile: {}, fileQuery: {}, widths: {}, flash: '', errors: [],
   repro: {}, place: {}, reproOpen: false, handledOpen: null, walk: {}, walkOpen: {}, check: {}, rowOpen: {}, prefill: {},
-  pushes: {}, pcommit: {}, hideMain: true, tab: null, askOpen: {}, askList: {}, askDraft: {},
+  pushes: {}, pcommit: {}, hideMain: true, tab: null, askList: {}, askDraft: {},
 };
 const app = document.getElementById('app');
 const HL = [], HL_IDS = new Map(), HL_TOKENS = new Map(), HL_WAIT = new Set();
@@ -887,11 +887,11 @@ function routeOf(hash) {
   return { path: raw.slice(0, q), params: Object.fromEntries(new URLSearchParams(raw.slice(q + 1))) };
 }
 function withParams(path, params) {
-  const order = ['side', 'drawer', 'tab', 'view', 'scope', 'rel'], p = params || {};
+  const order = ['side', 'drawer', 'tab', 'view', 'scope', 'rel', 'push', 'panel', 'code', 'ask', 'compose', 'preview', 'sel', 'diff', 'layout', 'open', 'shut', 'main', 'q'], p = params || {};
   const keys = [...order.filter((k) => k in p), ...Object.keys(p).filter((k) => !order.includes(k))];
   const q = new URLSearchParams();
   for (const k of keys) if (p[k] != null && p[k] !== '') q.append(k, p[k]);
-  const s = q.toString();
+  const s = q.toString().replace(/%2F/g, '/').replace(/%3A/g, ':').replace(/%2C/g, ',');
   return `#${path}${s ? `?${s}` : ''}`;
 }
 function splitFull(route) {
@@ -1004,13 +1004,14 @@ const finalizeReply = (a) => {
   return write(`assess/${a.id}`, cur.reply_body == null && cur.draft_reply ? { ...lock, reply_body: cur.draft_reply } : lock);
 };
 const unfinalizeReply = (a) => write(`assess/${a.id}`, { reply_finalized: false, reply_finalized_at: null });
+const previewIds = () => (routeOf(location.hash).params.preview || '').split(',').filter(Boolean);
 function replyEditor(a, opts = {}) {
   const st = replyStatus(a.id, a);
   const g = S.ghReply[a.id];
   const locked = !S.canEdit || st.key === 'posted';
   const d = a.reply_decision || 'open';
   const fin = st.key === 'finalized';
-  const view = S.replyView[a.id] === 'preview';
+  const view = previewIds().includes(a.id);
   const text = replyText(a);
   const writeFirst = written(text) ? null : WRITE_REPLY_FIRST;
   const field = fin || view ? null : `rep-${a.id}`;
@@ -1021,7 +1022,7 @@ function replyEditor(a, opts = {}) {
       : h('textarea', { class: 'input code', id: `rep-${a.id}`, rows: '5', disabled: locked, maxlength: '60000', placeholder: 'Write the reply from the verdict and evidence',
         oninput: (e) => saveSoon(`assess/${a.id}`, { reply_body: e.target.value }) }, text),
     h('div', { class: 'row' },
-      fin ? null : h('button', { class: 'btn quiet small', type: 'button', 'aria-pressed': String(view), onclick: () => { saveDrafts(); S.replyView[a.id] = view ? 'edit' : 'preview'; render(); } }, 'GitHub preview'),
+      fin ? null : h('button', { class: 'btn quiet small', type: 'button', 'aria-pressed': String(view), onclick: () => { saveDrafts(); const ids = previewIds().filter((x) => x !== a.id); fxReplace({ preview: (view ? ids : [...ids, a.id]).join(',') || null }); } }, 'GitHub preview'),
       !locked ? [
         fin ? null : opts.bar ? null : d === 'approved' ? h('button', { class: 'btn good', onclick: () => setReply(a, 'open') }, '✓ In review')
           : h('button', { class: 'btn primary', id: `rep-approve-${a.id}`, disabled: !!writeFirst, title: writeFirst, onclick: () => setReply(a, 'approved') }, 'Add reply to review'),
@@ -1765,7 +1766,7 @@ function cardAct(x, k) {
   if (k === 'unpark') return unpark(x);
   if (k === 'resolve') return write(`findings/${x.id}`, { resolved: true, resolved_at: now() });
   S.then = { id: x.id, act: k };
-  if (location.hash === `#finding-${x.id}`) { S.then = null; runThen({ id: x.id, act: k }); } else location.hash = `finding-${x.id}`;
+  if (routeOf(location.hash).path === `finding-${x.id}`) { S.then = null; runThen({ id: x.id, act: k }); } else location.hash = `finding-${x.id}`;
 }
 function runThen(t) {
   const f = list().find((x) => x.id === t.id);
@@ -2414,7 +2415,7 @@ function sideComments() {
   }
   for (const t of threadList()) if (t.status !== 'resolved' && (t.anchor?.kind === 'line' || t.anchor?.kind === 'finding')) {
     const w = whereNow(t, 'threads');
-    add(w, { href: t.anchor.kind === 'finding' ? `#finding-${t.anchor.finding_id}/ask` : threadHref(t, w) || '#', thread: t, kind: 'ask', ask: t.status, text: String(t.messages?.[0]?.text || '').split('\n')[0].slice(0, 120), title: `Your question · ${ASK_STATE[t.status]?.title || t.status}` });
+    add(w, { href: t.anchor.kind === 'finding' ? findingAskHref(t.anchor.finding_id, t.id) : threadHref(t, w) || '#', thread: t, kind: 'ask', ask: t.status, text: String(t.messages?.[0]?.text || '').split('\n')[0].slice(0, 120), title: `Your question · ${ASK_STATE[t.status]?.title || t.status}` });
   }
   if (frame) frame.side = by;
   return by;
@@ -2540,12 +2541,13 @@ function firstDots(slot) {
   for (const x of (sideComments().get(slot) || []).filter((y) => y.state !== 'done' && !y.lock)) { const k = x.who ? `who:${x.who}` : kindIcon(x.kind, x.blocking); if (!seen.has(k)) seen.set(k, x); }
   return [...seen.values()].slice(0, 3);
 }
+const findingAskHref = (id, ask) => (panelMode() === 'phone' ? withParams(`finding-${id}/ask`, { ask }) : withParams(`finding-${id}`, { panel: 'ask', ask }));
 function threadHref(t, w) {
   const base = commitHref(w.commit), k = commitOf(w.commit)?.files.findIndex((file) => file.path === t.anchor.path) ?? -1;
   return base && panelMode() === 'phone' && k >= 0 ? `${base}/file-${k + 1}` : base;
 }
 function openThread(e, t) {
-  if (t.anchor.kind === 'finding') { S.askOpen[t.anchor.finding_id] = t.id; return; }
+  if (t.anchor.kind === 'finding') return;
   e.preventDefault();
   const w = whereNow(t, 'threads'), href = threadHref(t, w);
   if (!href) return;
@@ -2863,6 +2865,17 @@ const PANEL_TABS = ['diff', 'code', 'repro', 'ask'];
 function refFor(href) {
   return S.data?.refs?.[href] || null;
 }
+const panelOf = () => { const p = routeOf(location.hash).params.panel; return p !== 'diff' && PANEL_TABS.includes(p) ? p : 'diff'; };
+const codeParam = (ref) => `${ref.sha ? short(ref.sha) : ref.blob}/${ref.path}${ref.start == null ? '' : `:${ref.start}${ref.end != null && ref.end !== ref.start ? `-${ref.end}` : ''}`}`;
+function codeRefOf(value) {
+  const m = /^([^/]+)\/(.*?)(?::(\d+)(?:-(\d+))?)?$/.exec(value || '');
+  if (!m) return null;
+  const [, id, path, a, b] = m, start = a == null ? null : +a, end = a == null ? null : b == null ? start : +b;
+  const hit = Object.entries(S.data?.refs || {}).find(([, r]) => r.path === path && (r.start ?? null) === start && (r.end ?? null) === end && ((r.sha && r.sha.startsWith(id)) || r.blob === id));
+  if (hit) return { ...hit[1], url: hit[1].url || hit[0] };
+  const sha = [...(S.data.commits || []).map((c) => c.sha), pr().head_sha].find((x) => x && x.startsWith(id));
+  return sha ? { sha, path, start, end, url: ghUrl(`blob/${sha}/${path}`) } : null;
+}
 function codeWindow(text, start, end, around) {
   const lines = String(text).split('\n');
   const from = start == null ? 1 : Math.max(1, start - around), to = start == null ? lines.length : Math.min(lines.length, end + around);
@@ -2902,13 +2915,13 @@ function codeView(href, f) {
   const ref = typeof href === 'string' ? refFor(href) : href;
   const text = ref && (ref.blob ? S.data.blobs?.[ref.blob] : textAt(ref.sha, ref.path));
   if (text == null) return h('p', { class: 'muted pad', style: 'margin: 0' }, ref ? 'This file has no text at this commit.' : 'Open a code link in the finding to read it here.');
-  const whole = S.codeWhole || ref.start == null;
+  const whole = routeOf(location.hash).params.diff === 'whole' || ref.start == null;
   const spot = ref.start == null ? ref.path : `${ref.path} : ${ref.start}${ref.end !== ref.start ? `–${ref.end}` : ''}`;
   const sym = symbolAt(text, ref.start);
   const hlCtx = { key: `code-${ref.sha ?? ref.blob}`, path: ref.path, commit: ref.sha ?? null, text };
   const where = refWhere(ref.sha, pr().head_sha, (S.data.commits || []).map((c) => c.sha));
-  const size = (on, label) => h('button', { type: 'button', 'aria-pressed': String(whole === on), onclick: () => { S.codeWhole = on; render(); } }, label);
-  const ask = () => { S.prefill = { ...S.prefill, [f.id]: linesAsk(ref) }; S.askOpen[f.id] = 'new'; showAsk(f); };
+  const size = (on, label) => h('button', { type: 'button', 'aria-pressed': String(whole === on), onclick: () => fxReplace({ diff: on ? 'whole' : null }) }, label);
+  const ask = () => { S.prefill = { ...S.prefill, [f.id]: linesAsk(ref) }; showAsk(f, 'new'); };
   return h('section', { class: 'card code-card' },
     h('div', { class: 'code-head' },
       h('div', { class: 'code-id' },
@@ -2924,8 +2937,8 @@ function codeView(href, f) {
     f && S.canEdit ? h('div', { class: 'code-foot' }, h('button', { class: 'btn ask small', type: 'button', onclick: ask }, svgIcon('ask', 14), 'Ask about these lines')) : null);
 }
 function sidePanel(code, ask, repro, mode, f) {
-  const tab = PANEL_TABS.includes(S.rtab) ? S.rtab : 'diff';
-  const pick = (key) => { S.rtab = key; if (key === 'diff') centered = null; render(); document.getElementById(`ptab-${key}`)?.focus(); };
+  const tab = panelOf();
+  const pick = (key) => { if (key === 'diff') centered = null; fxReplace({ panel: key === 'diff' ? null : key }); document.getElementById(`ptab-${key}`)?.focus(); };
   const keys = (e) => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
     e.preventDefault();
@@ -2935,7 +2948,7 @@ function sidePanel(code, ask, repro, mode, f) {
   const tabBtn = (key, icon, label) => h('button', { class: 'ptab', type: 'button', role: 'tab', id: `ptab-${key}`, 'aria-selected': String(tab === key), 'aria-controls': 'ptab-panel',
     tabindex: tab === key ? '0' : '-1', onclick: () => pick(key), onkeydown: keys }, svgIcon(icon, 14), label);
   const empty = (text) => h('p', { class: 'muted pad', style: 'margin: 0' }, text);
-  const body = { diff: () => code?.() || empty('This finding is not on a line of code.'), code: () => codeView(S.codeRef, f),
+  const body = { diff: () => code?.() || empty('This finding is not on a line of code.'), code: () => codeView(codeRefOf(routeOf(location.hash).params.code), f),
     repro: () => repro || empty('Nothing to reproduce on this finding.'), ask: () => ask || empty('No questions on this finding.') }[tab]();
   return h(mode === 'dock' ? 'div' : 'section', { class: `rpanel${mode === 'dock' ? '' : ' inl'}`, id: 'f-panel' },
     h('div', { class: 'ptabs' },
@@ -2943,31 +2956,30 @@ function sidePanel(code, ask, repro, mode, f) {
       mode === 'dock' ? h('button', { class: 'icbtn pfold', type: 'button', title: 'Fold the panel', 'aria-label': 'Fold the side panel', onclick: () => foldRight(true) }, svgIcon('next', 16)) : null),
     h('div', { class: 'rpbody', role: 'tabpanel', id: 'ptab-panel', 'aria-labelledby': `ptab-${tab}`, tabindex: '0', 'data-keep-scroll': `ptab-${tab}` }, body));
 }
-function showTab(key) {
-  S.rtab = key;
+function showTab(key, extra) {
+  addressSet({ ...extra, panel: key === 'diff' ? null : key });
   if (S.rightFolded) foldRight(false); else render();
   const dock = panelMode() === 'dock';
   document.getElementById(`ptab-${key}`)?.focus({ preventScroll: !dock });
   if (!dock) document.getElementById('f-panel')?.scrollIntoView({ block: 'start' });
 }
 function showCode(href) {
-  S.codeRef = href;
-  S.codeWhole = false;
-  showTab('code');
+  const ref = refFor(href);
+  if (ref) showTab('code', { code: codeParam(ref), diff: null });
 }
 function showFile(c, path) {
-  S.codeRef = { sha: c.sha, path, start: null, end: null, url: ghUrl(`blob/${c.sha}/${path}`) };
   S.navOpen = false;
-  showTab('code');
+  showTab('code', { code: codeParam({ sha: c.sha, path, start: null, end: null }), diff: null });
 }
-function showAsk(f) {
+function showAsk(f, ask) {
+  const extra = ask ? { ask } : {};
   if (panelMode() === 'phone') {
-    if (location.hash === `#finding-${f.id}/ask`) return document.getElementById(`fq-${f.id}`)?.focus();
+    if (routeOf(location.hash).path === `finding-${f.id}/ask`) { if (ask) fxReplace(extra); return document.getElementById(`fq-${f.id}`)?.focus(); }
     S.then = { id: f.id, act: 'ask' };
-    location.hash = `finding-${f.id}/ask`;
+    location.hash = withParams(`finding-${f.id}/ask`, extra).slice(1);
     return;
   }
-  S.rtab = 'ask';
+  addressSet({ ...extra, panel: 'ask' });
   if (S.rightFolded) foldRight(false); else render();
   const mode = panelMode();
   document.getElementById(`fq-${f.id}`)?.focus({ preventScroll: mode !== 'dock' });
@@ -3108,15 +3120,16 @@ function commentCard(f, st, locked) {
       !S.canEdit ? null : now ? h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: () => write(path, { decision: f.finalized ? 'approved' : 'open' }) }, 'Cancel posting now'))
         : st.key !== 'pending' ? h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', disabled: incomplete(f), title: incomplete(f) ? INCOMPLETE_TIP : null, onclick: () => write(path, { decision: 'post_now' }) }, 'Post on its own instead')) : null);
   }
-  if (!locked && (S.composing === f.id || S.composeShut !== f.id)) {
-    if (S.composing !== f.id && S.composeFor !== f.id) { S.composeOpening = f.body || ''; S.composeTyped = false; S.composeFor = f.id; }
-    const view = S.composeView;
+  const compose = routeOf(location.hash).params.compose;
+  if (!locked && compose !== 'shut') {
+    if (S.composeFor !== f.id) { S.composeOpening = f.body || ''; S.composeTyped = false; S.composeFor = f.id; }
+    const view = compose === 'preview' ? 'preview' : 'edit';
     const close = (save) => () => {
       if (save) saveDraft(path); else cancelComment(path, S.composeOpening, S.composeTyped);
-      S.composing = null; S.composeView = 'edit'; S.composeShut = f.id; render();
+      fxReplace({ compose: 'shut' });
       document.getElementById('f-compose')?.focus();
     };
-    const preview = h('button', { class: 'btn quiet small', type: 'button', 'aria-pressed': String(view === 'preview'), onclick: () => { saveDrafts(); S.composeView = view === 'preview' ? 'edit' : 'preview'; render(); } }, 'GitHub preview');
+    const preview = h('button', { class: 'btn quiet small', type: 'button', 'aria-pressed': String(view === 'preview'), onclick: () => { saveDrafts(); fxReplace({ compose: view === 'preview' ? 'edit' : 'preview' }); } }, 'GitHub preview');
     return h('section', { class: 'card pad stack ccard open', id: 'f-bodycard' },
       h('h2', { class: 'ccard-h' }, 'Your comment', h('span', { style: 'font-weight: 400' }, view === 'edit' ? '· editing' : '· GitHub preview')),
       view === 'preview' ? h('div', { class: 'ctext' }, mdLite(f.body, f))
@@ -3280,8 +3293,7 @@ function agree(f, check) {
 async function disagree(f, check) {
   await write(`findings/${f.id}`, { call: { verdict: 'disagree', at: now(), head: check.head } });
   S.prefill = { ...S.prefill, [f.id]: 'I disagree: ' };
-  S.askOpen[f.id] = 'new';
-  showAsk(f);
+  showAsk(f, 'new');
 }
 const BASIS_CLS = { proven: 'ok', traced: 'accent', hypothesis: 'outline' };
 function rootCauseField(f, locked) {
@@ -3337,8 +3349,10 @@ function askButtons(id, area, held, onSend) {
   sync();
   return h('div', { class: 'askbtns' }, only, ask, change);
 }
+const onFinding = (f) => routeOf(location.hash).path.split('/')[0] === `finding-${f.id}`;
+const askSet = (f, id) => { if (onFinding(f)) addressSet({ ask: id }); };
 function openAsk(f, id) {
-  S.askOpen[f.id] = id;
+  askSet(f, id);
   S.askList[f.id] = false;
   render();
   (document.getElementById(`fq-${f.id}`) || document.getElementById(`ask-before-${f.id}`))?.focus();
@@ -3368,7 +3382,7 @@ function askScreen(id) {
 function askView(f) {
   const mine = findingThreads(f);
   if (!mine.length && !S.canEdit) return null;
-  const { current, before } = askModel(mine, S.askOpen[f.id]);
+  const { current, before } = askModel(mine, routeOf(location.hash).params.ask);
   const held = byStatus('held'), others = held.filter((t) => t.id !== current?.id).length;
   if (S.prefill[f.id] != null) {
     S.askDraft[f.id] = S.prefill[f.id];
@@ -3395,7 +3409,7 @@ function askView(f) {
     last?.who !== 'claude' && ['held', 'sent'].includes(current.status) ? h('p', { class: 'asknote muted' }, askLine(current)) : null,
     S.canEdit ? h('div', { class: 'row askacts' },
       current.status === 'held' ? h('button', { class: 'btn quiet small', onclick: () => askThen(f, write(`threads/${current.id}`, null, 'delete')) }, 'Remove') : null,
-      ['sent', 'answered'].includes(current.status) ? h('button', { class: 'btn quiet small', onclick: () => { S.askOpen[f.id] = current.id; askThen(f, write(`threads/${current.id}`, { status: 'resolved' })); } }, 'Resolve') : null,
+      ['sent', 'answered'].includes(current.status) ? h('button', { class: 'btn quiet small', onclick: () => { askSet(f, current.id); askThen(f, write(`threads/${current.id}`, { status: 'resolved' })); } }, 'Resolve') : null,
       current.status === 'resolved' ? h('button', { class: 'btn quiet small', onclick: () => askThen(f, write(`threads/${current.id}`, { status: 'answered' })) }, 'Reopen') : null) : null)
     : S.canEdit ? h('p', { class: 'asknote muted' }, "Claude reads this finding and its code at the finding's commit. Your questions stay with the finding.") : null;
   const starters = !current && S.canEdit && f.ask_starters?.length ? h('div', { class: 'askstarts' },
@@ -3415,7 +3429,7 @@ const askMessage = (m, f) => m.who === 'claude'
     m.mode === 'change' ? h('span', { class: 'pill askchange' }, svgIcon('pen', 11), 'Change') : null, mdLite(m.text, f));
 let asking = false;
 async function askSend(f, current, text, mode) {
-  const sent = await sendQuestion(current, findingAnchor(f), text, (next) => { S.askOpen[f.id] = next.id; delete S.askDraft[f.id]; }, mode);
+  const sent = await sendQuestion(current, findingAnchor(f), text, (next) => { askSet(f, next.id); delete S.askDraft[f.id]; }, mode);
   if (sent) document.getElementById(`fq-${f.id}`)?.focus();
 }
 async function sendQuestion(current, anchor, text, onSaved, mode = 'ask') {
@@ -3498,13 +3512,18 @@ const finalizeButton = (f) => f.finalized
   ? actionTile('dismiss', 'unlock', 'Unfinalize', () => write(`findings/${f.id}`, { finalized: false, finalized_at: null }))
   : actionTile('final', 'finalized', 'Finalize', () => write(`findings/${f.id}`, finalizing()), f.decision === 'dropped' ? 'Restore it first' : written(f.body) ? null : WRITE_FIRST);
 function focusComment(f) {
-  if (S.composing !== f.id || S.composeView !== 'edit') { saveDrafts(); if (S.composing !== f.id) { S.composeOpening = f.body || ''; S.composeTyped = false; } S.composing = f.id; S.composeView = 'edit'; render(); }
+  const compose = routeOf(location.hash).params.compose;
+  if (compose !== 'edit') {
+    saveDrafts();
+    if (compose === 'shut') { S.composeOpening = f.body || ''; S.composeTyped = false; S.composeFor = f.id; }
+    fxReplace({ compose: 'edit' });
+  }
   const el = document.getElementById('f-body');
   el?.scrollIntoView({ block: 'center' });
   el?.focus({ preventScroll: true });
 }
 function actionBar(f, st, next) {
-  const composing = S.composing === f.id;
+  const composing = ['edit', 'preview'].includes(routeOf(location.hash).params.compose);
   const unwritten = needsComment(f);
   const dropped = f.decision === 'dropped';
   const note = f.parked ? `Parked: kept here with your edits, not in the review you submit now. Un-parking puts it back ${COMES_BACK[f.decision] || 'open'}.${unwritten ? ` ${WRITE_FIRST}.` : ''}`
@@ -4124,10 +4143,13 @@ function fxSeed(related, P = FX_SIDE) {
   history.replaceState(history.state, '', withParams(a.path, { ...p, [P.name]: a.side, ...(a.side === 'related' ? { view: a.view, scope: a.scope } : {}) }));
   lastHash = seeded = location.hash;
 }
-function fxReplace(changes) {
+function addressSet(changes) {
   const { path, params } = routeOf(location.hash);
   history.replaceState(history.state, '', withParams(path, { ...params, ...changes }));
   lastHash = seeded = location.hash;
+}
+function fxReplace(changes) {
+  addressSet(changes);
   render();
 }
 const fxDrawerOn = () => S.full && !window.matchMedia('(min-width: 1024px)').matches;
@@ -5067,9 +5089,10 @@ function render() {
   phoneRel = false;
   const nav = { commit: null, finding: null, rewritten: null };
   if (hash.startsWith('finding-')) {
-    const [fid, sub] = hash.slice(8).split('/');
-    const asking = sub === 'ask' && panelMode() === 'phone';
-    if (sub === 'ask' && !asking) { history.replaceState(null, '', `#finding-${fid}`); lastHash = location.hash; S.rtab = 'ask'; }
+    const [fid, sub] = hash.slice(8).split('/'), { panel, ...rest } = routeOf(location.hash).params, phone = panelMode() === 'phone';
+    const asking = phone && (sub === 'ask' || panel === 'ask');
+    if (sub === 'ask' && !asking) { history.replaceState(null, '', withParams(`finding-${fid}`, { ...rest, panel: 'ask' })); lastHash = location.hash; }
+    if (!sub && asking) { history.replaceState(null, '', withParams(`finding-${fid}/ask`, rest)); lastHash = location.hash; }
     view = asking ? askScreen(fid) : findingView(fid);
     nav.finding = fid;
     const f = S.findings[nav.finding] && { id: nav.finding, ...S.findings[nav.finding] };
@@ -5164,7 +5187,7 @@ document.addEventListener('click', (e) => {
   e.preventDefault();
   showCode(a.getAttribute('href'));
 });
-window.addEventListener('hashchange', () => { fxMark(); const prevHash = lastHash, prevY = window.scrollY, restore = fxReturn && isFullHash(prevHash) && location.hash === fxReturn.hash ? fxReturn : null; S.sel = null; S.navOpen = false; S.composing = null; S.composeView = 'edit'; S.replyView = {}; S.composeShut = null; S.composeFor = null; S.tab = null; S.rtab = 'diff'; S.codeRef = null; freshRoute = true; centered = null; const pending = S.focusLine, back = history.state?.scroll; render(); const phoneBack = typeof back === 'number' && history.state?.from == null && panelMode() === 'phone' && !phoneRel; if (phoneBack) window.scrollTo(0, back); const pane = phoneBack || (typeof back === 'number' && S.full && document.querySelector('.fx-main .rpbody:not(.rv-host)')); if (pane && pane !== true) { pane.scrollTop = back; drawNear(); } if (!isFullHash(prevHash) && isFullHash(location.hash)) fxReturn = { hash: prevHash, y: prevY }; else if (isFullHash(prevHash) && !isFullHash(location.hash)) fxReturn = null; if (restore) window.scrollTo(0, restore.y); else if (location.hash !== lastHash && !pending && !pane) window.scrollTo(0, 0); centerThisCard(); lastHash = location.hash; const then = S.then; S.then = null; if (then) runThen(then); const st = S.showThread; S.showThread = null; if (st) showThread(st); });
+window.addEventListener('hashchange', () => { fxMark(); const prevHash = lastHash, prevY = window.scrollY, restore = fxReturn && isFullHash(prevHash) && location.hash === fxReturn.hash ? fxReturn : null; S.sel = null; S.navOpen = false; S.composeFor = null; S.tab = null; freshRoute = true; centered = null; const pending = S.focusLine, back = history.state?.scroll; render(); const phoneBack = typeof back === 'number' && history.state?.from == null && panelMode() === 'phone' && !phoneRel; if (phoneBack) window.scrollTo(0, back); const pane = phoneBack || (typeof back === 'number' && S.full && document.querySelector('.fx-main .rpbody:not(.rv-host)')); if (pane && pane !== true) { pane.scrollTop = back; drawNear(); } if (!isFullHash(prevHash) && isFullHash(location.hash)) fxReturn = { hash: prevHash, y: prevY }; else if (isFullHash(prevHash) && !isFullHash(location.hash)) fxReturn = null; if (restore) window.scrollTo(0, restore.y); else if (location.hash !== lastHash && !pending && !pane) window.scrollTo(0, 0); centerThisCard(); lastHash = location.hash; const then = S.then; S.then = null; if (then) runThen(then); const st = S.showThread; S.showThread = null; if (st) showThread(st); });
 
 let pendingRender = 0;
 function soon() {

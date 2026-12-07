@@ -111,6 +111,6 @@ class PagePanelTest < Minitest::Test
     assert_includes view, 'symbolAt(text, ref.start)'
     assert_includes view, "refWhere(ref.sha, pr().head_sha, (S.data.commits || []).map((c) => c.sha))"
     assert_includes view, "'Ask about these lines'"
-    assert_includes PAGE, 'codeView(S.codeRef, f)'
+    assert_includes PAGE, 'codeView(codeRefOf(routeOf(location.hash).params.code), f)'
   end
 end

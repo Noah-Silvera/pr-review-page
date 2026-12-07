@@ -55,6 +55,26 @@ class PageRouteTest < Minitest::Test
     assert_equal '#commit-2', run_node("withParams('commit-2')")
   end
 
+  def test_with_params_orders_the_finding_page_keys_after_the_files_view_keys
+    keys = %w[side drawer tab view scope rel push panel code ask compose preview sel diff layout open shut main q]
+    params = keys.reverse.to_h { [it, 'x'] }
+    assert_equal "#finding-f1?#{keys.map { "#{it}=x" }.join('&')}", run_node("withParams('finding-f1', #{params.to_json})")
+  end
+
+  def test_with_params_leaves_slash_colon_and_comma_unescaped_and_still_escapes_the_rest
+    assert_equal '#finding-f1?panel=code&code=abc/app/a.rb:3-5&preview=a1,a2',
+                 run_node("withParams('finding-f1', { code: 'abc/app/a.rb:3-5', preview: 'a1,a2', panel: 'code' })")
+    assert_equal '#commit-2?rel=a%3Fb%26c%23d%25+%7E',
+                 run_node("withParams('commit-2', { rel: 'a?b&c#d% ~' })")
+  end
+
+  def test_route_of_reads_both_the_escaped_and_the_unescaped_form_of_slash_colon_and_comma
+    expected = { 'path' => 'finding-f1', 'params' => { 'code' => 'abc/app/a.rb:3-5', 'preview' => 'a1,a2' } }
+    assert_equal expected, run_node('routeOf("#finding-f1?code=abc/app/a.rb:3-5&preview=a1,a2")')
+    assert_equal expected, run_node('routeOf("#finding-f1?code=abc%2Fapp%2Fa.rb%3A3-5&preview=a1%2Ca2")')
+    assert_equal({ 'path' => 'commit-2/file-1/full', 'params' => { 'rel' => 'app/models/a.rb' } }, run_node('routeOf("#commit-2/file-1/full?rel=app%2Fmodels%2Fa.rb")'))
+  end
+
   def test_is_full_hash_and_commit_route_of_behave_as_before_without_params
     assert_equal true, run_node('isFullHash("#commit-2/file-1/full")')
     assert_equal false, run_node('isFullHash("#commit-2/file-1")')
