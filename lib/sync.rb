@@ -564,7 +564,7 @@ module GenerateReviewArtifact
       actions.any? { it['kind'] == 'submit_review' } ? (posted + unsent).uniq : posted
     end
 
-    def unproven_ids(fids) = fids.select { Evidence.missing?(@findings[it], @repro[it]) }
+    def unproven_ids(fids) = fids.select { Evidence.missing?(@findings[it], @repro[it], @store.reproductions[it]) }
 
     def unproven(fids) = unproven_ids(fids).map { "#{it}: #{Evidence.reason(@repro[it])}; sync --apply public refuses it unless --allow-unproven names it" }
 

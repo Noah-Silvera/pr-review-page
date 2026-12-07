@@ -67,10 +67,10 @@ class SyncTest < Minitest::Test
       'state' => 'PENDING', 'author' => 'viewer', 'commit' => 'h1' }.merge(overrides)
   end
 
-  def sync(findings:, gh: {}, assess: {}, gh_reply: {}, comments: [], submit: nil, snapshot: nil, texts: { 'app.rb' => FILE }, apply: nil, confirm: nil, terms: [], repro: {}, empty_reviews: [], hidden: [], resolved: [], review_app: { 'url' => "#{APP}/" }, publisher: (@publisher ||= FakePublisher.new), allow_unproven: [], patch: PATCH)
+  def sync(findings:, gh: {}, assess: {}, gh_reply: {}, comments: [], submit: nil, snapshot: nil, texts: { 'app.rb' => FILE }, apply: nil, confirm: nil, terms: [], repro: {}, reproductions: {}, empty_reviews: [], hidden: [], resolved: [], review_app: { 'url' => "#{APP}/" }, publisher: (@publisher ||= FakePublisher.new), allow_unproven: [], patch: PATCH)
     @github = FakeGitHub.new(comments:, texts:, patches: { 'app.rb' => patch }, empty_reviews:, hidden:, resolved:)
     store = GenerateReviewArtifact::Store.new(meta: { 'pr' => { 'number' => 7, 'repo' => 'acme/shop', 'head_sha' => 'h1', 'review_app' => review_app } },
-                                       findings: findings.to_h { [it['id'], it] }, gh:, assess:, gh_reply:, submit:, snapshot:, repro:)
+                                       findings: findings.to_h { [it['id'], it] }, gh:, assess:, gh_reply:, submit:, snapshot:, repro:, reproductions:)
     GenerateReviewArtifact::Sync.new(store, @github, clock: -> { 'now' }, terms:, publisher:).run(apply:, confirm:, allow_unproven:)
   end
 
@@ -1021,6 +1021,15 @@ class SyncTest < Minitest::Test
     assert_includes error.message, "not posting:\n#{refused_line}\n"
     refute_includes @github.mutations, 'submitPullRequestReview'
   end
+
+  def test_public_apply_submits_a_claim_with_a_reproduction_that_ran
+    hash = sync(findings: [claim], gh: claim_gh, comments: claim_comments, submit: claim_submit, reproductions: claim_reproductions, publisher: nil)['plan']['public_hash']
+    sync(findings: [claim], gh: claim_gh, comments: claim_comments, submit: claim_submit, reproductions: claim_reproductions, apply: 'public', confirm: hash, publisher: nil)
+
+    assert_includes @github.mutations, 'submitPullRequestReview'
+  end
+
+  def claim_reproductions = { 'f1' => [{ 'finding' => 'f1', 'name' => 'script', 'verdict' => 'not_reproduced', 'runs' => [{ 'label' => 'head', 'result' => 'pass' }] }] }
 
   def test_public_apply_submits_an_unproven_claim_the_reviewer_allowed
     hash = sync(findings: [claim], gh: claim_gh, comments: claim_comments, submit: claim_submit, publisher: nil)['plan']['public_hash']

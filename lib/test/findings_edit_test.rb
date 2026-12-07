@@ -70,6 +70,17 @@ class FindingsEditTest < Minitest::Test
     assert_equal 'proven', finding('f1')['root_cause_basis']
   end
 
+  def test_proven_is_accepted_with_a_reproduction_of_this_finding_that_reproduced
+    @site.touch(KEY, 'reproduction/f2-script', { 'finding' => 'f2', 'name' => 'script', 'verdict' => 'reproduced' })
+    @site.touch(KEY, 'reproduction/f1-script', { 'finding' => 'f1', 'name' => 'script', 'verdict' => 'not_reproduced' })
+    assert_raises(Refused) { edit('f1', '--root-cause-basis', 'proven') }
+
+    @site.touch(KEY, 'reproduction/f1-app', { 'finding' => 'f1', 'name' => 'app', 'verdict' => 'reproduced' })
+    edit('f1', '--root-cause-basis', 'proven')
+
+    assert_equal 'proven', finding('f1')['root_cause_basis']
+  end
+
   def test_proven_is_accepted_with_a_seen_walk_already_recorded
     walk('f1', '--screenshot', image)
     edit('f1', '--root-cause-basis', 'proven')

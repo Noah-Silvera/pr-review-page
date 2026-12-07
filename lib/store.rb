@@ -2,7 +2,7 @@ require 'json'
 
 module GenerateReviewArtifact
   class Store
-    attr_reader :meta, :findings, :gh, :assess, :gh_reply, :snapshot, :submit, :versions, :repro, :pushes, :pcommit, :review_data
+    attr_reader :meta, :findings, :gh, :assess, :gh_reply, :snapshot, :submit, :versions, :repro, :reproductions, :pushes, :pcommit, :review_data
 
     def self.load(dir)
       read = ->(collection) { Dir[File.join(dir, collection, '*.json')].sort.to_h { [File.basename(it, '.json'), JSON.parse(File.read(it))] } }
@@ -17,6 +17,7 @@ module GenerateReviewArtifact
         assess: read.('assess'),
         gh_reply: read.('gh_reply'),
         repro: read.('repro'),
+        reproductions: read.('reproduction').values.group_by { it['finding'] },
         snapshot: read.('github')['snapshot'],
         pushes: read.('pushes')['log'],
         pcommit: read.('pcommit'),
@@ -25,7 +26,7 @@ module GenerateReviewArtifact
       )
     end
 
-    def initialize(meta:, findings:, gh: {}, assess: {}, gh_reply: {}, snapshot: nil, submit: nil, versions: {}, repro: {}, pushes: nil, pcommit: {}, review_data: nil)
+    def initialize(meta:, findings:, gh: {}, assess: {}, gh_reply: {}, snapshot: nil, submit: nil, versions: {}, repro: {}, reproductions: {}, pushes: nil, pcommit: {}, review_data: nil)
       @meta = meta
       @findings = findings
       @gh = gh
@@ -35,6 +36,7 @@ module GenerateReviewArtifact
       @submit = submit
       @versions = versions
       @repro = repro
+      @reproductions = reproductions
       @pushes = pushes
       @pcommit = pcommit
       @review_data = review_data

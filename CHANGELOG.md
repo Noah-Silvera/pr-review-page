@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.0.4
+
+- A reproduction that ran, whatever its verdict, now counts as evidence for a finding that claims behaviour: `findings check` no longer lists it as incomplete, the page no longer marks it Incomplete, and `sync --apply public` posts it without `--allow-unproven`. A reproduced one also lets `findings edit --root-cause-basis proven` through.
+
 ## 1.0.3
 
 - A finding in `findings.json` can carry `reproductions`: anything your agents ran to show it is real, such as a test, a script or a walk through a review app, with its verdict, command, files, runs, screenshots and links. The review page shows each one under the finding's Repro tab. The format is in `docs/reproductions.md`. `root_cause_basis: proven` is accepted in a findings file when one of them is reproduced.

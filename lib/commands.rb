@@ -21,7 +21,7 @@ module GenerateReviewArtifact
     class Refused < StandardError; end
 
     PAGE_DIR = File.expand_path('page', __dir__)
-    DUMPED = %w[review findings gh github assess gh_reply repro pushes pcommit].freeze
+    DUMPED = %w[review findings gh github assess gh_reply repro reproduction pushes pcommit].freeze
     MAX_TRIES = 3
 
     module_function

@@ -53,6 +53,22 @@ class EvidenceTest < Minitest::Test
     refute Evidence.missing?(finding(reproduction_steps: '1. Do it'), { 'verdict' => 'not_attempted', 'reason' => 'x' })
   end
 
+  def test_a_reproduction_that_ran_counts_whatever_its_verdict
+    refute Evidence.missing?(finding, nil, [{ 'verdict' => 'not_attempted', 'reason' => 'x' }, { 'verdict' => 'not_reproduced' }])
+    refute Evidence.missing?(finding, nil, [{ 'verdict' => 'reproduced' }])
+  end
+
+  def test_reproductions_that_did_not_run_do_not_count
+    assert Evidence.missing?(finding, nil, [{ 'verdict' => 'could_not_check', 'reason' => 'no database' }])
+    assert Evidence.missing?(finding, nil, nil)
+  end
+
+  def test_reproductions_are_grouped_by_their_finding
+    records = { 'f1-a' => { 'finding' => 'f1', 'name' => 'a' }, 'f2-a' => { 'finding' => 'f2', 'name' => 'a' }, 'f1-b' => { 'finding' => 'f1', 'name' => 'b' } }
+
+    assert_equal({ 'f1' => %w[a b], 'f2' => %w[a] }, Evidence.by_finding(records).transform_values { |list| list.map { it['name'] } })
+  end
+
   def test_a_record_that_is_not_a_hash_counts_as_none
     assert Evidence.missing?(finding, 'reproduced')
   end

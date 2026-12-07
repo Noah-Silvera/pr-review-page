@@ -19,11 +19,12 @@ module GenerateReviewArtifact
 
       key = arguments.first
       repro = site.docs(key, 'repro').to_h { [it['id'], it['data']] }
+      reproductions = Evidence.by_finding(site.docs(key, 'reproduction').to_h { [it['id'], it['data']] })
       review_app = site.doc(key, 'review', 'meta')&.dig('data', 'pr', 'review_app')
       findings = site.docs(key, 'findings')
       incomplete = findings.filter_map do |doc|
         finding = doc['data']
-        next unless Evidence.missing?(finding, repro[doc['id']])
+        next unless Evidence.missing?(finding, repro[doc['id']], reproductions[doc['id']])
 
         row(doc, Evidence.reason(repro[doc['id']]))
       end

@@ -12,13 +12,16 @@ module GenerateReviewArtifact
 
     module_function
 
-    def missing?(finding, repro_record)
+    def missing?(finding, repro_record, reproductions = [])
       return false unless finding['source'] == 'claude' && finding['behavior_claim'] == true
       return false if finding['decision'] == 'dropped'
       return false unless finding['reproduction_steps'].to_s.strip.empty?
+      return false if Array(reproductions).any? { it.is_a?(Hash) && RAN.include?(it['verdict']) }
 
       !(repro_record.is_a?(Hash) && RAN.include?(repro_record['verdict']))
     end
+
+    def by_finding(records) = records.values.select { it.is_a?(Hash) }.group_by { it['finding'] }
 
     def reason(record)
       verdict = record.is_a?(Hash) ? record['verdict'] : nil

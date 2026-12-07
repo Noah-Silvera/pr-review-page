@@ -26,6 +26,11 @@ class FindingsEvidenceTest < Minitest::Test
     @site.touch(KEY, 'repro/f3', { 'verdict' => 'not_attempted', 'reason' => 'needs production data' })
   end
 
+  def test_a_reproduction_that_ran_takes_a_finding_off_the_incomplete_list
+    @site.touch(KEY, 'reproduction/f4-script', { 'finding' => 'f4', 'name' => 'script', 'verdict' => 'reproduced', 'runs' => [{ 'label' => 'head', 'result' => 'fail' }] })
+    refute_includes JSON.parse(check('--json'))['incomplete'].map { it['id'] }, 'f4'
+  end
+
   def teardown = FileUtils.remove_entry(@dir)
 
   def seed(id, **data)

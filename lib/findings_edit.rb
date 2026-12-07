@@ -100,8 +100,9 @@ module GenerateReviewArtifact
 
       seen = (walk ? walk['result'] : finding.dig('steps_walk', 'result')) == 'seen'
       return if seen || site.doc(key, 'repro', id)&.dig('data', 'verdict') == 'reproduced'
+      return if site.docs(key, 'reproduction').any? { it.dig('data', 'finding') == id && it.dig('data', 'verdict') == 'reproduced' }
 
-      raise Refused, "#{id}: proven needs a repro/#{id} doc with verdict reproduced, or a steps_walk result seen (walk the steps and record it with --walked seen); neither exists"
+      raise Refused, "#{id}: proven needs a repro/#{id} doc or a reproduction with verdict reproduced, or a steps_walk result seen (walk the steps and record it with --walked seen); none exists"
     end
 
     def record_walk(site, key, id, finding, data, walk)
