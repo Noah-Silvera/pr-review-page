@@ -21,6 +21,7 @@
 ## What `fix record` feeds it
 
 - The spec rung reads `repro/<id>/fix.json` for the resolved head only. A check at another head is `none`: the spec rung never re-runs the old commit and never touches `repro/<id>.json`.
+- Without that check, the spec rung is the finding's `reproduction/<id>-<name>` docs that hold a `fix[<head>]` result (`reproduction fix`): one decisive result is the status, two different ones are `partly`, only `cant_tell` is `cant_tell` (`Reproduction.fix_result`). The rung also lists each reproduction's result. A spec check, when there is one, always wins.
 - The walk rung is `fixwalk/<id>` only when its `head` is the resolved head, else `none`.
 - `check/<id>` holds the latest check only; a new `fix record` replaces it.
 - It refuses dropped findings, GitHub comments, findings resolved on GitHub (resolved stays resolved) and a reading that does not fit the finding's `behavior_claim`. A finding with no `behavior_claim` (a page built before it existed) takes either reading, and the reading says which it is.
@@ -31,8 +32,8 @@
 
 1. **A `check/<id>` at the head exists:** done and not listed, except: a fix walk at the head that the check does not include (its walk rung is `none` or `not_needed`, so it was recorded before the walk) is `read` again; and a `conflict` decided by spec and reading with no fix walk at the head, steps present and the review app running the head: `walk`, because a walk is the only proof left that can settle it.
 2. **No behaviour claim (`behavior_claim == false`):** `read`. Nothing to run.
-3. **Spec-capable (reproduced, not a removal repro, `expect.subject == fail`) and no fix check at the head:** `spec`. The strongest rung comes first.
-4. **No repro of any kind, behaviour, `tag == blocking`:** `write-repro`. Only blocking findings earn the cost, and any record (even `not_reproduced` or `not_attempted`) means someone already tried: move on.
+3. **Spec-capable (reproduced, not a removal repro, `expect.subject == fail`) and no fix check at the head:** `spec`. The strongest rung comes first. A finding with no such repro but a reproduced `reproduction` doc is spec-capable too; its command names the reproductions to re-run and the `reproduction fix` line to record each result. A reproduction's fix result at the head counts as the fix check.
+4. **No repro or reproduction of any kind, behaviour, `tag == blocking`:** `write-repro`. Only blocking findings earn the cost, and any record (even `not_reproduced` or `not_attempted`) means someone already tried: move on.
 5. **A decisive fix check at the head (`fixed`, `partly`, `not_fixed`):** `read`. The spec decided; a walk adds nothing unless the reading disagrees, which rule 1 catches next round.
 6. **Reproduction steps, a review app running the head and no fix walk at the head:** `walk`.
 7. **Otherwise:** `read`.

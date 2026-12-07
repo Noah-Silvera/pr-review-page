@@ -3,6 +3,7 @@ require_relative 'commands'
 require_relative 'lifecycle'
 require_relative 'proof'
 require_relative 'repro_store'
+require_relative 'reproduction'
 require_relative 'state'
 
 module GenerateReviewArtifact
@@ -16,10 +17,12 @@ module GenerateReviewArtifact
       state = State.new(key)
       app = review_app(site, key, head)
       docs = %w[gh repro fixwalk check].to_h { |collection| [collection, site.docs(key, collection).to_h { [it['id'], it['data']] }] }
+      docs['reproduction'] = site.docs(key, 'reproduction').map { it['data'] }.group_by { it['finding'] }
       viewer = site.doc(key, 'github', 'snapshot')&.dig('data', 'viewer')
       rows = site.docs(key, 'findings').select { listed?(it, docs, viewer) }.sort_by { order(it['id']) }.filter_map do |doc|
-        action = decide(inputs(state, doc, docs, head, app))
-        action && row(doc, action, head, app, key)
+        input = inputs(state, doc, docs, head, app)
+        action = decide(input)
+        action && row(doc, action, head, app, key, input[:rerun])
       end
       { 'head' => head, 'review_app' => app, 'findings' => rows }
     end
@@ -47,13 +50,17 @@ module GenerateReviewArtifact
       local = ReproStore.load_record(state, id)
       page = docs['repro'][id]
       reproducing = [local, page].find { it.is_a?(Hash) && it['verdict'] == 'reproduced' }
+      spec = reproducing && reproducing['mode_kind'] != 'removal' && reproducing.dig('expect', 'subject') == 'fail'
+      reproductions = Array(docs['reproduction'][id])
+      rerun = reproductions.select { Reproduction.reproduced?(it) }.map { it['name'] }.sort
       walk = docs['fixwalk'][id]
       check = docs['check'][id]
+      fixed = Reproduction.fix_result(reproductions, head)
       { behaviour: finding['behavior_claim'] != false, blocking: finding['tag'] == 'blocking',
         steps: !finding['reproduction_steps'].to_s.strip.empty?, app: app['usable'],
-        spec: reproducing && reproducing['mode_kind'] != 'removal' && reproducing.dig('expect', 'subject') == 'fail',
-        any_repro: !(local || page || ReproStore.meta(state, id)).nil?,
-        fix_check: ReproStore.load_fix(state, id)&.dig('checks', head),
+        spec: spec || rerun.any?, rerun: spec || rerun.empty? ? nil : rerun,
+        any_repro: !(local || page || ReproStore.meta(state, id)).nil? || reproductions.any?,
+        fix_check: ReproStore.load_fix(state, id)&.dig('checks', head) || (fixed && { 'result' => fixed }),
         walk: walk && walk['head'] == head, check: check && check['head'] == head ? check : nil }
     end
 
@@ -78,12 +85,18 @@ module GenerateReviewArtifact
 
     def walkable?(input) = input[:steps] && !input[:app].nil?
 
-    def row(doc, action, head, app, key)
+    def row(doc, action, head, app, key, rerun)
       id = doc['id']
       finding = doc['data']
-      row = { 'id' => id, 'action' => action, 'command' => command(action, key, id, head, finding), 'file' => finding['file'], 'line' => finding['line'], 'subject' => finding['subject'] }
+      command = action == 'spec' && rerun ? rerun_command(key, id, head, rerun) : command(action, key, id, head, finding)
+      row = { 'id' => id, 'action' => action, 'command' => command, 'file' => finding['file'], 'line' => finding['line'], 'subject' => finding['subject'] }
       row['url'] = app['usable'] if action == 'walk'
       row
+    end
+
+    def rerun_command(key, id, head, names)
+      name = names.size == 1 ? '' : " --name #{names.join('|')}"
+      "re-run reproduction #{names.join(', ')} at #{head}, then: review-page reproduction fix #{key} #{id} --head #{head} --result fixed|partly|not_fixed|cant_tell#{name}"
     end
 
     def command(action, key, id, head, finding)

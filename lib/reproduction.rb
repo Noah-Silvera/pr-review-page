@@ -109,6 +109,16 @@ module GenerateReviewArtifact
 
     def doc_id(finding_id, name) = "#{finding_id}-#{name}"
 
+    def fix_result(list, head)
+      results = Array(list).filter_map { it.is_a?(Hash) ? it.dig('fix', head, 'result') : nil }
+      return nil if results.empty?
+
+      decisive = results.uniq - ['cant_tell']
+      return 'cant_tell' if decisive.empty?
+
+      decisive.size == 1 ? decisive.first : 'partly'
+    end
+
     def docs(finding_id, entry, at: Time.now.utc.iso8601)
       id = doc_id(finding_id, entry['name'])
       shots = {}

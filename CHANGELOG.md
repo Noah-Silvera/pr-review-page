@@ -3,6 +3,11 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.0.5
+
+- `review-page reproduction put` adds or replaces a reproduction on a published page, and `review-page reproduction fix` records whether it passes at a newer head. `fix plan` asks for that result and `fix record` uses it like a re-run spec repro. A round's new findings publish their reproductions too.
+- `review-page review show <key> --json` prints the PR's head, base and commits, the findings with their reproductions, and the review's checkout, for whatever produces your reproductions.
+
 ## 1.0.4
 
 - A reproduction that ran, whatever its verdict, now counts as evidence for a finding that claims behaviour: `findings check` no longer lists it as incomplete, the page no longer marks it Incomplete, and `sync --apply public` posts it without `--allow-unproven`. A reproduced one also lets `findings edit --root-cause-basis proven` through.

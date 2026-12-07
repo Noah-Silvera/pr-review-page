@@ -41,6 +41,16 @@ class ReproCliTest < Minitest::Test
     assert_match(/fix takes one of walk/, err)
   end
 
+  def test_reproduction_and_review_usage_errors_are_exit_two
+    assert_equal 2, cli('reproduction')[2]
+    assert_equal 2, cli('reproduction', 'put', KEY, 'f1')[2]
+    assert_equal 2, cli('reproduction', 'fix', KEY, 'f1', '--head', 'abc1234', '--result', 'great')[2]
+    _out, err, code = cli('review', 'list', KEY)
+
+    assert_equal 2, code
+    assert_includes err, 'review show <owner/repo/n> [--json]'
+  end
+
   def test_repro_option_errors_are_exit_two
     assert_equal 2, cli('repro', 'list', KEY, '--bogus')[2]
   end

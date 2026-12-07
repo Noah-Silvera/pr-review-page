@@ -31,7 +31,7 @@ module GenerateReviewArtifact
 
       review = state(ref)
       Round.record(site, review, linker: FindingsLink.linker(review.key, github_for:), number: options[:round].to_i, specs: options[:specs], static_reason: options[:static_reason], head: options[:head],
-                                     assess: read_json(options[:assess]), findings: options[:findings] && read_json(options[:findings]),
+                                     assess: read_json(options[:assess]), findings: options[:findings] && FindingsMerge.read(options[:findings]),
                                      session: options[:session] || ENV['REVIEW_PAGE_SESSION_ID'])
       0
     end

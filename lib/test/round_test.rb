@@ -241,6 +241,21 @@ class RoundTest < Minitest::Test
     assert_equal 'red→green', @site.doc(KEY, 'assess', 'r2-1')['data']['specs']
   end
 
+  def test_reproductions_of_new_findings_are_published_with_them
+    reproduction = { 'name' => 'script', 'title' => 'Script', 'verdict' => 'reproduced', 'runs' => [{ 'label' => 'head', 'result' => 'fail' }] }
+    record_round(findings: [finding('reproductions' => [reproduction])])
+
+    assert_equal %w[r2-f1 reproduced now], @site.doc(KEY, 'reproduction', 'r2-f1-script')['data'].values_at('finding', 'verdict', 'at')
+    refute_includes @site.doc(KEY, 'findings', 'r2-f1')['data'], 'reproductions'
+  end
+
+  def test_a_local_term_in_a_new_finding_reproduction_is_refused
+    reproduction = { 'name' => 'script', 'title' => 'Script', 'verdict' => 'not_attempted', 'reason' => 'no secret-box access' }
+
+    assert_raises(Refused) { record_round(terms: ['secret-box'], findings: [finding('reproductions' => [reproduction])]) }
+    assert_nil @site.doc(KEY, 'reproduction', 'r2-f1-script')
+  end
+
   def test_terms_in_verdicts_summary_or_findings_are_refused_and_nothing_is_written
     assert_raises(Refused) { record_round(terms: ['secret-box'], verdicts: [verdict(evidence: 'ran on secret-box')]) }
     assert_raises(Refused) { record_round(terms: ['secret-box'], summary: 'secret-box') }

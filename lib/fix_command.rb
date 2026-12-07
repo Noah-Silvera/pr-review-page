@@ -135,7 +135,7 @@ module GenerateReviewArtifact
 
         head = resolve(site, key, given)
         previous = site.doc(key, 'check', id)
-        spec = spec_rung(key, id, head)
+        spec = spec_rung(site, key, id, head)
         walk = walk_rung(site, key, id, head)
         outcome = Proof.combine(spec: spec['status'], walk: walk['status'], reading:, behavior_claim: behaviour?(finding, reading))
         rungs = { 'spec' => spec, 'walk' => walk.merge('status' => outcome['walk']), 'reading' => { 'status' => reading, 'text' => linker.call(text, at: head, file: finding['file']) } }
@@ -152,12 +152,20 @@ module GenerateReviewArtifact
       raise Refused, "check/#{id} kept changing (#{Commands::MAX_TRIES} tries); run it again"
     end
 
-    def spec_rung(key, id, head)
+    def spec_rung(site, key, id, head)
       fix = ReproStore.load_fix(State.new(key), id)
       check = fix&.dig('checks', head)
-      return { 'status' => 'none' } unless check
+      return reproduction_rung(site, key, id, head) unless check
 
       { 'status' => check['result'], 'was' => fix.dig('was', 'sha'), 'examples' => check['examples'], 'reason' => check['reason'] }.compact
+    end
+
+    def reproduction_rung(site, key, id, head)
+      list = site.docs(key, 'reproduction').map { it['data'] }.select { it['finding'] == id && it.dig('fix', head) }
+      status = Reproduction.fix_result(list, head)
+      return { 'status' => 'none' } unless status
+
+      { 'status' => status, 'reproductions' => list.to_h { [it['name'], it.dig('fix', head, 'result')] } }
     end
 
     def walk_rung(site, key, id, head)

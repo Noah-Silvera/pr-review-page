@@ -54,6 +54,52 @@ class FixPlanTest < Minitest::Test
 
   def actions(*args) = rows(*args).to_h { [it['id'], it['action']] }
 
+  def reproduction(id = 'f1', name: 'script', verdict: 'reproduced', fix: nil)
+    @site.touch(KEY, "reproduction/#{id}-#{name}", { 'finding' => id, 'name' => name, 'verdict' => verdict, 'fix' => fix }.compact)
+  end
+
+  def test_a_reproduced_reproduction_without_a_fix_result_at_the_head_is_re_run
+    seed('f1', tag: 'blocking')
+    reproduction
+    reproduction(name: 'app', verdict: 'not_reproduced')
+
+    row = rows.first
+    assert_equal 'spec', row['action']
+    assert_equal "re-run reproduction script at #{HEAD}, then: review-page reproduction fix #{KEY} f1 --head #{HEAD} --result fixed|partly|not_fixed|cant_tell", row['command']
+  end
+
+  def test_a_fix_result_on_a_reproduction_at_the_head_moves_on_to_a_reading
+    seed('f1')
+    reproduction(fix: { HEAD => { 'result' => 'fixed' } })
+    reproduction(name: 'app', fix: { SHAS[2] => { 'result' => 'not_fixed' } })
+
+    assert_equal 'read', actions['f1']
+  end
+
+  def test_several_reproduced_reproductions_are_named_in_the_command
+    seed('f1')
+    reproduction
+    reproduction(name: 'app')
+
+    assert_includes rows.first['command'], 're-run reproduction app, script at'
+    assert rows.first['command'].end_with?('--name app|script')
+  end
+
+  def test_a_spec_repro_keeps_its_own_command_beside_a_reproduction
+    seed('f1')
+    reproduced
+    reproduction
+
+    assert_equal "review-page repro run #{KEY} f1 --on fix --head #{HEAD}", rows.first['command']
+  end
+
+  def test_a_blocking_finding_with_only_a_reproduction_is_not_told_to_write_one
+    seed('f1', tag: 'blocking')
+    reproduction(verdict: 'not_attempted')
+
+    refute_equal 'write-repro', actions['f1']
+  end
+
   def test_a_conflict_between_spec_and_reading_goes_to_a_walk
     seed('f1', reproduction_steps: STEPS)
     reproduced

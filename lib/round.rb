@@ -5,6 +5,7 @@ require_relative 'commands'
 require_relative 'schema'
 require_relative 'local_terms'
 require_relative 'repo_config'
+require_relative 'reproduction'
 require_relative 'site'
 require_relative 'state'
 
@@ -31,9 +32,12 @@ module GenerateReviewArtifact
       new_findings = findings_of(findings, review, number).reject { Dismissed.match?(it, dismissed) }
       own_text = -> { [review['pr']['title'], *Array(review['commits']).map { it['message'] }, *review['blobs']&.values].join("\n") }
       entries = verdicts.map { |v| ["assess/r#{number}-#{v['index']} evidence", v['evidence']] }
-      entries += [['summary', summary]] + Schema.leak_entries(new_findings)
+      reproductions = reproductions_of(findings, new_findings)
+      entries += [['summary', summary]] + Schema.leak_entries(new_findings) + reproductions.flat_map { |id, list| Reproduction.leak_entries(id, list) }
       leaks = LocalTerms.problems(entries, terms, own_text)
       raise Refused, leaks.join("\n") if leaks.any?
+
+      reproduction_docs = reproduction_docs(reproductions, clock.call)
 
       session = session.to_s.strip.empty? ? nil : session.strip
       existing = site.doc(key, 'round', number.to_s)
@@ -45,7 +49,7 @@ module GenerateReviewArtifact
       verdicts = link_verdicts(verdicts, linker) if linker
       counts = counts_of(verdicts, new_findings)
       docs = verdicts.map { |v| ["assess/r#{number}-#{v['index']}", v.except('index').merge('round' => number)] } +
-             new_findings.map { ["findings/#{it['id']}", it] }
+             new_findings.map { ["findings/#{it['id']}", it] } + reproduction_docs.to_a
       docs.each { |path, data| create_once(site, key, path, data) }
       now = clock.call
       round_doc = { 'round' => number, 'specs' => specs, 'static' => specs == 'static', 'unchecked' => specs == 'unchecked',
@@ -107,6 +111,17 @@ module GenerateReviewArtifact
           'source' => 'claude', 'author' => nil, 'decision' => 'open', 'body' => '', 'claude_body' => nil, 'reason' => nil, 'round' => number
         )
       end
+    end
+
+    def reproductions_of(findings, new_findings)
+      kept = new_findings.map { it['id'] }
+      Array(findings && findings['findings']).select { it.is_a?(Hash) && kept.include?(it['id']) && it['reproductions'].is_a?(Array) }.to_h { [it['id'], it['reproductions']] }
+    end
+
+    def reproduction_docs(reproductions, at)
+      reproductions.flat_map { |id, list| list.map { Reproduction.docs(id, it, at:) } }.reduce({}, :merge)
+    rescue Reproduction::Invalid => e
+      raise Refused, e.message
     end
 
     def head_line(review, path, line)

@@ -53,6 +53,33 @@ before it could pass or fail), and optionally:
 - `screenshots`: paths to `.png`, `.jpg`, `.jpeg` or `.webp` files, relative to the
   findings file, each at most 800 KB.
 
+## After publishing
+
+A reproduction can be added to a published page, or replaced, without rebuilding it:
+
+```sh
+review-page reproduction put <owner/repo/n> <finding id> --file reproduction.json
+```
+
+The file holds one entry of the list above; its screenshot paths are relative to the file.
+The new findings of a follow-up round (`round record --findings`) carry their
+reproductions the same way as `findings.json`.
+
+Once the author pushes a fix, re-run the reproduction at the new head and record what it
+gave:
+
+```sh
+review-page reproduction fix <owner/repo/n> <finding id> --head <sha> --result fixed|partly|not_fixed|cant_tell [--name <name>] [--note <text>]
+```
+
+`fix plan` asks for this when a finding has a reproduced reproduction and no result at the
+head, and `fix record` uses the results as its strongest proof: when several reproductions
+have one, they all have to say `fixed` for the finding to count as fixed.
+
+`review-page review show <owner/repo/n> --json` prints what a producer needs to run its
+reproductions: the PR's head, base and merge base, its commits, each finding with its
+reproductions, and the review's checkout.
+
 ## What the plugin does with it
 
 - `review-page findings merge`, `findings combine`, `findings link` and `build` check the

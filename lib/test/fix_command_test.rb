@@ -250,6 +250,25 @@ class FixCommandTest < Minitest::Test
     assert_equal({ 'status' => 'not_needed' }, check['rungs']['walk'])
   end
 
+  def test_a_record_without_a_spec_check_is_decided_by_the_reproductions_fixed_at_the_head
+    seed_behaviour
+    @site.touch(KEY, 'reproduction/f1-script', { 'finding' => 'f1', 'name' => 'script', 'verdict' => 'reproduced', 'fix' => { HEAD => { 'result' => 'fixed' } } })
+    @site.touch(KEY, 'reproduction/f1-app', { 'finding' => 'f1', 'name' => 'app', 'verdict' => 'reproduced', 'fix' => { HEAD => { 'result' => 'not_fixed' }, SHAS[0] => { 'result' => 'fixed' } } })
+    @site.touch(KEY, 'reproduction/f2-app', { 'finding' => 'f2', 'name' => 'app', 'verdict' => 'reproduced', 'fix' => { HEAD => { 'result' => 'fixed' } } })
+
+    assert_equal "f1: partly at #{HEAD[0, 10]} (decided by spec)\n", record(reading: 'looks_fixed')
+    assert_equal({ 'status' => 'partly', 'reproductions' => { 'script' => 'fixed', 'app' => 'not_fixed' } }, check['rungs']['spec'])
+  end
+
+  def test_a_spec_check_wins_over_the_reproductions
+    seed_behaviour
+    spec_check(result: 'not_fixed')
+    @site.touch(KEY, 'reproduction/f1-script', { 'finding' => 'f1', 'name' => 'script', 'verdict' => 'reproduced', 'fix' => { HEAD => { 'result' => 'fixed' } } })
+
+    record(reading: 'looks_not_fixed')
+    assert_equal 'not_fixed', check['rungs']['spec']['status']
+  end
+
   def test_a_finding_from_before_behaviour_claims_takes_either_reading
     seed_behaviour(nil)
     spec_check
