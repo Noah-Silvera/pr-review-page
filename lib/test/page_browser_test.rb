@@ -615,6 +615,18 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_a_finding_on_a_file_the_pr_does_not_change_shows_its_text_from_a_linked_blob
+    result = run_scenario('unchangedFile')
+
+    shown = { 'head' => 'This PR doesn’t change this file', 'empty' => nil, 'lines' => %w[1 2* 3], 'text' => %w[1one 2two 3three] }
+    assert_equal shown, result['fu1']
+    assert_equal shown, result['fu2']
+    missing = { 'head' => nil, 'empty' => 'This file’s text is not in the review data (binary, too large, or removed).', 'lines' => [], 'text' => [] }
+    assert_equal missing, result['fu3']
+    assert_equal missing, result['fu4']
+    assert_empty result['errors']
+  end
+
   def test_a_reply_preview_lives_in_the_address_and_opens_cold
     result = run_scenario('replyPreviewAddress')
 

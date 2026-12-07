@@ -929,6 +929,13 @@ function textAt(sha, path) {
 }
 function headText(path) { const f = S.data?.head.files.find((x) => x.path === path); return f?.blob ? S.data.blobs[f.blob] : null; }
 function baseText(path) { const f = S.data?.head.files.find((x) => x.path === path); return f?.base_blob ? S.data.blobs[f.base_blob] : null; }
+const prTouches = (path) => [...allCommits(), S.data?.head].some((c) => c?.files.some((f) => f.path === path));
+const refText = (ref) => ref && (ref.blob ? S.data.blobs?.[ref.blob] : textAt(ref.sha, ref.path));
+function untouchedText(path) {
+  const shas = [S.data?.pr?.merge_base, ...allCommits().map((c) => c.sha)].filter(Boolean);
+  const ref = Object.values(S.data?.refs || {}).find((r) => r.path === path && shas.some((s) => s.startsWith(r.sha) || r.sha.startsWith(s)));
+  return refText(ref) ?? null;
+}
 
 let frame = null;
 function list() {
@@ -1733,7 +1740,8 @@ function fileAt(sha, path) {
 }
 function fileDiff({ key, commit, path, items, thisId, hot, only, threads, split, fx, predraw, still, changesOnly, noThreads, titleOnly, rowH, main }) {
   const patch = fileAt(commit, path)?.patch || null;
-  const text = textAt(commit, path) ?? headText(path);
+  const untouched = !patch && !prTouches(path);
+  const text = textAt(commit, path) ?? headText(path) ?? (untouched ? untouchedText(path) : null);
   if (!patch && text == null) return { head: null, body: h('p', { class: 'muted pad', style: 'margin: 0' }, 'This file’s text is not in the review data (binary, too large, or removed).') };
   const cards = cardsByLine(items, thisId);
   const byId = new Map(items.map((x) => [x.id, x]));
@@ -1758,7 +1766,7 @@ function fileDiff({ key, commit, path, items, thisId, hot, only, threads, split,
   }
   const pick = (v) => h('button', { type: 'button', id: `dv-${key}-${v}`, 'aria-pressed': String((v === 'whole') === whole), onclick: () => { if (main) fxReplace({ diff: v === 'whole' ? 'whole' : null }); else { S.diffView[key] = v; render(); } } }, v === 'whole' ? 'Whole file' : 'Changes');
   const head = only || changesOnly ? null : patch && text != null ? h('div', { class: 'tabs', role: 'group', 'aria-label': 'Diff view' }, pick('changes'), pick('whole'))
-    : !patch ? h('span', { class: 'muted', style: 'font-size: 12px' }, 'GitHub sent no diff for this file') : null;
+    : !patch ? h('span', { class: 'muted', style: 'font-size: 12px' }, untouched ? 'This PR doesn’t change this file' : 'GitHub sent no diff for this file') : null;
   const ctx = { key, path, commit, text, patch, fx, predraw, still, rowH, main, openSkip: text == null ? null : (from) => { S.diffOpen[key] = [...(S.diffOpen[key] || []), from]; render(); lineEl(`ln-${key}-${from}`)?.focus(); } };
   const canSplit = closed.some((r) => r.type === '-') && closed.some((r) => r.type === '+');
   const sideBySide = !!split && canSplit;
@@ -2939,7 +2947,7 @@ function linesAsk(ref) {
 }
 function codeView(href, f) {
   const ref = typeof href === 'string' ? refFor(href) : href;
-  const text = ref && (ref.blob ? S.data.blobs?.[ref.blob] : textAt(ref.sha, ref.path));
+  const text = refText(ref);
   if (text == null) return h('p', { class: 'muted pad', style: 'margin: 0' }, ref ? 'This file has no text at this commit.' : 'Open a code link in the finding to read it here.');
   const whole = routeOf(location.hash).params.diff === 'whole' || ref.start == null;
   const spot = ref.start == null ? ref.path : `${ref.path} : ${ref.start}${ref.end !== ref.start ? `–${ref.end}` : ''}`;
