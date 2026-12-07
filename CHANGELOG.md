@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 0.74.1
+
+- A finding on a file the PR doesn't change now shows that file in its Diff tab, with the finding's line marked and the note "This PR doesn’t change this file", when the finding links to the file. It used to say the file's text was not in the review data.
+
 ## 0.74.0
 
 - A copied link now opens the review page as you see it, not just the page you are on. On a finding: the side panel tab, the code it shows (and Whole file), the open Ask Claude conversation, and whether you are writing, previewing or have closed your comment. A question in the left column opens straight on its conversation.
