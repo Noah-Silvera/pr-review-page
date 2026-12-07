@@ -189,6 +189,37 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_folds_on_a_phone_live_in_the_address_and_open_cold
+    result = run_scenario('foldAddressPhone')
+
+    assert_equal ['#finding-f4?open=details', '#finding-f4?open=details,row:cause', '#finding-f4?open=details,row:cause,row:repro',
+                  '#finding-f4?open=details,row:cause,row:repro,shot:walk/s1', '#finding-f4?open=details,repro,row:cause,row:repro,shot:walk/s1'],
+                 result.values_at('details', 'cause', 'repro', 'shot', 'spec').map { it['hash'] }
+    assert_equal 1, result.values_at('start', 'details', 'cause', 'repro', 'shot', 'spec').map { it['history'] }.uniq.size
+    assert_equal({ 'hash' => result['spec']['hash'], 'details' => true, 'rows' => { 'f-row-repro' => ['true', false], 'f-row-cause' => ['true', false] }, 'inner' => [true, true] },
+                 result['coldFinding'])
+
+    assert_equal ['#finding-f4/ask', '#finding-f4/ask?open=asked'], result.values_at('ask', 'asked').map { it['hash'] }
+    assert_equal result['ask']['history'], result['asked']['history']
+    assert_equal({ 'hash' => '#finding-f4/ask?open=asked', 'title' => 'Ask Claude', 'expanded' => 'true', 'hidden' => false }, result['coldAsk'])
+
+    assert_equal '#review?open=ruled,warn:odd%252C+100%2525+reason', result['warn']['hash']
+    assert_equal result['review']['history'], result['warn']['history']
+    assert_equal({ 'hash' => result['warn']['hash'], 'ruled' => [true], 'warn' => [true] }, result['coldReview'])
+
+    assert_equal '#commit-1?shut=msg', result['shut']['hash']
+    assert_equal result['commit']['history'], result['shut']['history']
+    assert_equal({ 'hash' => '#commit-1?shut=msg', 'open' => false }, result['coldShut'])
+
+    related = '#commit-1/file-1?tab=related&view=list&scope=all&open='
+    key = 'why:out%7CCalls%7Clib/odd%252C100%2525.rb%7C2'
+    assert_equal ["#{related}#{key}", "#{related}why-gems,why-js,#{key}"], result.values_at('why', 'gems').map { it['hash'] }
+    assert_equal 1, result.values_at('file', 'why', 'gems').map { it['history'] }.uniq.size
+    assert_equal({ 'JavaScript links: text search only' => 'true', 'Gem code: not used' => 'true', 'guess' => 'true' }, result['coldFile']['tags'])
+    assert_equal result['gems']['hash'], result['coldFile']['hash']
+    assert_empty result['errors']
+  end
+
   def test_a_starter_question_fills_the_ask_box_without_sending
     result = run_scenario('starters')
 
