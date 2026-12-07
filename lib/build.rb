@@ -8,6 +8,7 @@ require_relative 'review_app'
 require_relative 'finding_identity'
 require_relative 'relations'
 require_relative 'state'
+require_relative 'plugin_info'
 
 module GenerateReviewArtifact
   class Build
@@ -77,7 +78,8 @@ module GenerateReviewArtifact
         'repo' => @doc['pr']['repo'], 'number' => number, 'title' => pr['title'], 'url' => pr['html_url'],
         'author' => pr['user']['login'], 'base' => pr['base']['ref'], 'head_ref' => pr['head']['ref'],
         'head_sha' => pr['head']['sha'], 'merge_base' => merge_base,
-        'review_app' => (@review_app ||= ReviewApp.lookup(@github, number, head: pr['head']['sha']))
+        'review_app' => (@review_app ||= ReviewApp.lookup(@github, number, head: pr['head']['sha'])),
+        'plugin' => PluginInfo.identity
       }
     end
 

@@ -1314,12 +1314,12 @@ function questionLine(t) {
 function threadMode(t) {
   return [...(t.messages || [])].reverse().find((m) => m.who === 'reviewer')?.mode === 'change' ? 'change' : 'ask';
 }
-function questionsPrompt({ repo, number, url }, threads, override) {
+function questionsPrompt({ repo, number, url, plugin }, threads, override) {
   const key = `${repo}/${number}`;
   const waiting = (override ? [...threads.filter((t) => t.id !== override.id), override] : threads).filter((t) => t.status === 'held' || t.status === 'sent');
   const changes = waiting.filter((t) => threadMode(t) === 'change');
   const asks = waiting.filter((t) => threadMode(t) !== 'change');
-  const on = `on the review page built by the framework-review-page Claude Code plugin (Noah-Silvera/pr-review-page) for ${repo} PR #${number}${url ? ` (${url})` : ''}.`;
+  const on = `on the review page built by ${builtBy(plugin)} for ${repo} PR #${number}${url ? ` (${url})` : ''}.`;
   if (!changes.length) {
     return [
       `Answer the questions the user asked ${on}`,
@@ -4520,6 +4520,11 @@ function outcomeBucket(f) {
   return 'open';
 }
 const EVENT_WORDS = { COMMENT: 'a comment', APPROVE: 'an approval', REQUEST_CHANGES: 'a change request' };
+function builtBy(plugin) {
+  const name = plugin?.name || 'framework-review-page';
+  const repo = plugin?.repository?.replace(/^https:\/\/github\.com\//, '') || 'Noah-Silvera/pr-review-page';
+  return `the ${name} Claude Code plugin (${repo})`;
+}
 function postPrompt(p, event, counts, unproven) {
   const { repo, number, url } = p;
   const { comments, replies, alone } = counts;
@@ -4529,7 +4534,7 @@ function postPrompt(p, event, counts, unproven) {
   return [
     `This is my go: post my review of ${repo} PR #${number}${url ? ` (${url})` : ''} on GitHub as ${EVENT_WORDS[event]} with ${c} and ${r}${alone ? `, plus ${alone} posted on their own` : ''}${unproven.length ? `, including these findings without a reproduction: ${unproven.join(', ')}` : ''}.`,
     '',
-    'It was built on the review page of the framework-review-page Claude Code plugin (Noah-Silvera/pr-review-page). Load the plugin\'s review-page skill and follow its "Sync" section:',
+    `It was built on the review page of ${builtBy(p.plugin)}. Load the plugin's review-page skill and follow its "Sync" section:`,
     `1. review-page sync --key ${key} --apply private`,
     `2. review-page sync --key ${key}, then compare its public actions with this prompt: ${event}, ${c}, ${r}, ${alone} on their own, and the findings without a reproduction (${unproven.join(', ') || 'none'}).`,
     `3. If they match, post without asking me again: review-page sync --key ${key} --apply public --confirm <hash>${unproven.length ? ` --allow-unproven ${unproven.join(',')}` : ''}`,
@@ -4542,7 +4547,7 @@ function pendingPrompt(p) {
   return [
     `Sync my review of ${repo} PR #${number}${url ? ` (${url})` : ''} into my pending review on GitHub; post nothing.`,
     '',
-    'It was built on the review page of the framework-review-page Claude Code plugin (Noah-Silvera/pr-review-page). Load the plugin\'s review-page skill and follow its "Sync" section:',
+    `It was built on the review page of ${builtBy(p.plugin)}. Load the plugin's review-page skill and follow its "Sync" section:`,
     `1. review-page sync --key ${key} --apply private`,
     '2. Tell me what changed. Do not run --apply public.',
   ].join('\n');
@@ -4551,7 +4556,7 @@ function rebuildPrompt(p, head, review) {
   const { repo, number, url } = p;
   const key = `${repo}/${number}`;
   const pull = `${repo} PR #${number}${url ? ` (${url})` : ''}`;
-  const plugin = 'It was built on the review page of the framework-review-page Claude Code plugin (Noah-Silvera/pr-review-page). Load the plugin\'s review-page skill and follow its';
+  const plugin = `It was built on the review page of ${builtBy(p.plugin)}. Load the plugin's review-page skill and follow its`;
   if (!review) return [
     `This is my go: rebuild my review page for ${pull} so it shows the new head ${head}. Review nothing new.`,
     '',

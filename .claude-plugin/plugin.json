@@ -2,5 +2,6 @@
   "name": "framework-review-page",
   "description": "Publish a pull request review as an editable page, answer questions on it, and sync it with GitHub.",
   "version": "0.74.1",
-  "author": { "name": "Framework" }
+  "author": { "name": "Framework" },
+  "repository": "https://github.com/Noah-Silvera/pr-review-page"
 }

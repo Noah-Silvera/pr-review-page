@@ -8,7 +8,7 @@ class PageSendPromptTest < Minitest::Test
   KEY = 'acme/shop/11466'.freeze
 
   def extract
-    functions = %w[postPrompt pendingPrompt rebuildPrompt].map do |name|
+    functions = %w[builtBy postPrompt pendingPrompt rebuildPrompt].map do |name|
       PAGE[/^function #{name}\(.*?^}$/m] or flunk "function #{name}( not found at the start of a line"
     end
     consts = %w[EVENT_WORDS].map { |name| PAGE[/^const #{name} = .*$/] or flunk "const #{name} not found" }
@@ -65,6 +65,17 @@ class PageSendPromptTest < Minitest::Test
 
   def test_post_prompt_without_a_url_leaves_out_the_parentheses
     assert_includes post(pr: PR.merge('url' => '')).lines.first, 'PR #11466 on GitHub as'
+  end
+
+  def test_the_prompts_name_the_plugin_and_repository_the_page_was_built_with
+    built = PR.merge('plugin' => { 'name' => 'pr-review-page', 'repository' => 'https://github.com/someone/pr-review-page' })
+
+    assert_includes pending(pr: built), 'the pr-review-page Claude Code plugin (someone/pr-review-page). Load'
+    assert_includes post(pr: built), 'the pr-review-page Claude Code plugin (someone/pr-review-page). Load'
+  end
+
+  def test_a_page_built_before_the_plugin_was_recorded_keeps_the_old_wording
+    assert_includes pending, 'the framework-review-page Claude Code plugin (Noah-Silvera/pr-review-page). Load'
   end
 
   def test_pending_prompt_runs_only_the_private_apply

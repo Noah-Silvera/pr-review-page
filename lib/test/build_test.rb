@@ -99,6 +99,14 @@ class BuildTest < Minitest::Test
     end
   end
 
+  def test_the_plugin_that_built_the_page_is_recorded_for_its_copy_prompts
+    result = Build.new(doc('c1'), PrGitHub.new(sha: 'c1', text: FILE), terms: []).run
+    expected = { 'name' => 'framework-review-page', 'repository' => 'https://github.com/Noah-Silvera/pr-review-page' }
+
+    assert_equal expected, result['review_data']['pr']['plugin']
+    assert_equal expected, result['docs']['review/meta']['pr']['plugin']
+  end
+
   def test_regex_related_files_are_recorded_as_possible_relations_beside_the_cache
     with_relations_cache([]) do
       result = Build.new(doc('c1'), RelatedGitHub.new(sha: 'c1', text: FILE), terms: []).run

@@ -14,6 +14,11 @@ module GenerateReviewArtifact
 
     def manifest_path(lib: LIB) = MANIFESTS.map { File.expand_path(it, lib) }.find { File.file?(it) }
 
+    def identity(lib: LIB)
+      path = manifest_path(lib:)
+      path && JSON.parse(File.read(path)).slice('name', 'repository')
+    end
+
     def version(lib: LIB)
       path = manifest_path(lib:)
       path && JSON.parse(File.read(path))['version']

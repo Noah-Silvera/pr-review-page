@@ -41,7 +41,7 @@ class PageAskTest < Minitest::Test
   end
 
   def questions_prompt(threads, override)
-    run_page(%w[threadMode questionLine questionsPrompt], "questionsPrompt({ repo: 'o/r', number: 7, url: null }, #{threads.to_json}, #{override.to_json})")
+    run_page(%w[builtBy threadMode questionLine questionsPrompt], "questionsPrompt({ repo: 'o/r', number: 7, url: null }, #{threads.to_json}, #{override.to_json})")
   end
 
   def test_the_prompt_lists_held_and_sent_questions_once_with_the_one_being_sent_replacing_its_stored_copy
