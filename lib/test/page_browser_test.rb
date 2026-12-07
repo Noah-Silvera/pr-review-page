@@ -615,6 +615,20 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_a_reply_preview_lives_in_the_address_and_opens_cold
+    result = run_scenario('replyPreviewAddress')
+
+    assert_equal ['#finding-gh-9?preview=reply-gh-9-1', '#finding-gh-9'], result.values_at('findingOn', 'findingOff').map { it['hash'] }
+    assert_equal 1, result.values_at('finding', 'findingOn', 'findingOff').map { it['history'] }.uniq.size
+    assert_equal({ 'hash' => '#finding-gh-9?preview=reply-gh-9-1', 'pressed' => ['true'], 'boxes' => [], 'strong' => ['bold'] }, result['findingCold'])
+
+    assert_equal ['#round-2?preview=r2-1', '#round-2?preview=r2-1,r2-2'], result.values_at('roundFirst', 'roundBoth').map { it['hash'] }
+    assert_equal 1, [*result.values_at('round', 'roundFirst', 'roundBoth').map { it['history'] }, result['roundSecondHistory']].uniq.size
+    assert_equal({ 'hash' => '#round-2?preview=r2-1,r2-2', 'pressed' => %w[true true], 'boxes' => [], 'strong' => %w[first second] }, result['roundCold'])
+    assert_equal({ 'hash' => '#round-2?preview=r2-2', 'pressed' => %w[false true], 'boxes' => ['rep-r2-1'], 'strong' => ['second'] }, result['roundSecond'])
+    assert_empty result['errors']
+  end
+
   def test_a_reply_finalizes_locks_and_unfinalizes_like_a_comment
     result = run_scenario('replyFinalize')
 
