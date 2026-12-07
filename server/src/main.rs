@@ -1600,7 +1600,7 @@ mod tests {
 
     #[test]
     fn dashboard_buckets_match_the_page_outcome_fixture() {
-        let fixture: Value = serde_json::from_str(include_str!("../../../lib/review-page/test/fixtures/outcome.json")).unwrap();
+        let fixture: Value = serde_json::from_str(include_str!("../../lib/test/fixtures/outcome.json")).unwrap();
         let viewer = fixture["viewer"].as_str().unwrap();
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(SCHEMA).unwrap();
@@ -1637,7 +1637,7 @@ mod tests {
 
     #[test]
     fn dashboard_read_counts_match_the_page_read_fixture() {
-        let fixture: Value = serde_json::from_str(include_str!("../../../lib/review-page/test/fixtures/read.json")).unwrap();
+        let fixture: Value = serde_json::from_str(include_str!("../../lib/test/fixtures/read.json")).unwrap();
         let name = |c: &Value| c["name"].as_str().unwrap().to_string();
         let files = fixture["files"].as_array().unwrap();
         assert_eq!(files.iter().map(|f| (name(f), f["expect_id"].as_str().unwrap().to_string())).collect::<Vec<_>>(), files.iter().map(|f| (name(f), viewed_id(f))).collect::<Vec<_>>());

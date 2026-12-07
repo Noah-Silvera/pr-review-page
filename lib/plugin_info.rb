@@ -6,7 +6,7 @@ module GenerateReviewArtifact
   module PluginInfo
     NAME = 'framework-review-page'.freeze
     LIB = __dir__
-    MANIFESTS = ['../.claude-plugin/plugin.json', "../../plugins/#{NAME}/.claude-plugin/plugin.json"].freeze
+    MANIFESTS = ['../.claude-plugin/plugin.json'].freeze
     CACHED = %r{\A(?<plugins>.+/plugins)/cache/(?<marketplace>[^/]+)/(?<plugin>[^/]+)/[^/]+/lib\z}
     DAY = 86_400
 
@@ -61,7 +61,7 @@ module GenerateReviewArtifact
 
     def github_version(source, plugin, gh)
       dir = plugin_dir(JSON.parse(github_text(source, '.claude-plugin/marketplace.json', gh)), plugin)
-      dir && JSON.parse(github_text(source, File.join(dir.delete_prefix('./'), '.claude-plugin', 'plugin.json'), gh))['version']
+      dir && JSON.parse(github_text(source, File.join(dir, '.claude-plugin', 'plugin.json').delete_prefix('./'), gh))['version']
     rescue GitHubError
       nil
     end

@@ -3,7 +3,7 @@ name: Review page server release
 # Builds the review page server for Linux (static musl, so no glibc version to match)
 # and attaches the binaries and their checksums to a GitHub release.
 # Push a tag named review-page-server-v<version>, where <version> is the version in
-# servers/review-page/Cargo.toml. The plugin pins the version and checksums in its
+# server/Cargo.toml. The plugin pins the version and checksums in its
 # server.json, so a plugin update does not re-download the server.
 
 on:
@@ -29,7 +29,7 @@ jobs:
       - name: Check the tag matches Cargo.toml
         shell: bash
         run: |
-          version="$(sed -n 's/^version = "\(.*\)"/\1/p' servers/review-page/Cargo.toml | head -1)"
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' server/Cargo.toml | head -1)"
           if [ "${GITHUB_REF_NAME}" != "review-page-server-v${version}" ]; then
             echo "tag ${GITHUB_REF_NAME} does not match Cargo.toml version ${version}" >&2
             exit 1
@@ -40,16 +40,16 @@ jobs:
       - name: Add the target
         run: rustup target add ${{ matrix.target }}
       - name: Test
-        working-directory: servers/review-page
+        working-directory: server
         run: cargo test --release --target ${{ matrix.target }}
       - name: Build
-        working-directory: servers/review-page
+        working-directory: server
         run: cargo build --release --locked --target ${{ matrix.target }}
       - name: Package
         shell: bash
         run: |
           mkdir dist
-          cp servers/review-page/target/${{ matrix.target }}/release/review-site dist/review-site-${{ matrix.target }}
+          cp server/target/${{ matrix.target }}/release/review-site dist/review-site-${{ matrix.target }}
           cd dist
           (sha256sum review-site-${{ matrix.target }} 2>/dev/null || shasum -a 256 review-site-${{ matrix.target }}) > review-site-${{ matrix.target }}.sha256
       - uses: actions/upload-artifact@v4

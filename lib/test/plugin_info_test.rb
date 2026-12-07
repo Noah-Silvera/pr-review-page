@@ -17,7 +17,7 @@ class PluginInfoTest < Minitest::Test
   end
 
   def test_the_version_of_this_checkout_is_its_plugin_manifest
-    manifest_file = File.expand_path("../../../plugins/#{Info::NAME}/.claude-plugin/plugin.json", __dir__)
+    manifest_file = File.expand_path('../../.claude-plugin/plugin.json', __dir__)
 
     assert_equal JSON.parse(File.read(manifest_file))['version'], Info.version
   end
@@ -56,8 +56,8 @@ class PluginInfoTest < Minitest::Test
 
   def marketplace(dir, latest)
     FileUtils.mkdir_p(File.join(dir, '.claude-plugin'))
-    File.write(File.join(dir, '.claude-plugin', 'marketplace.json'), JSON.generate('plugins' => [{ 'name' => Info::NAME, 'source' => "./plugins/#{Info::NAME}" }]))
-    manifest(File.join(dir, 'plugins', Info::NAME), latest)
+    File.write(File.join(dir, '.claude-plugin', 'marketplace.json'), JSON.generate('plugins' => [{ 'name' => Info::NAME, 'source' => './' }]))
+    manifest(dir, latest)
   end
 
   def fake_gh(latest, fail: false)
@@ -67,7 +67,7 @@ class PluginInfoTest < Minitest::Test
       raise GenerateReviewArtifact::GitHubError, 'gh api: offline' if fail
 
       body = if args[1].include?('marketplace.json')
-               { 'plugins' => [{ 'name' => Info::NAME, 'source' => "./plugins/#{Info::NAME}" }] }
+               { 'plugins' => [{ 'name' => Info::NAME, 'source' => './' }] }
              else
                { 'name' => Info::NAME, 'version' => latest }
              end
@@ -101,7 +101,7 @@ class PluginInfoTest < Minitest::Test
 
     assert_equal '1.4.0', update(lib, gh:)['latest']
     assert_equal ['api', 'repos/acme/tools/contents/.claude-plugin/marketplace.json?ref=stable'], @gh_calls.first
-    assert_equal ['api', "repos/acme/tools/contents/plugins/#{Info::NAME}/.claude-plugin/plugin.json?ref=stable"], @gh_calls.last
+    assert_equal ['api', 'repos/acme/tools/contents/.claude-plugin/plugin.json?ref=stable'], @gh_calls.last
     assert_equal '1.4.0', update(lib, gh:, now: Time.at(1_000_000 + 86_399))['latest']
     assert_equal 2, @gh_calls.size
     update(lib, gh:, now: Time.at(1_000_000 + 86_400))

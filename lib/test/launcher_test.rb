@@ -4,7 +4,7 @@ require 'rbconfig'
 require 'tmpdir'
 
 class LauncherTest < Minitest::Test
-  LAUNCHER = File.expand_path('../../../plugins/framework-review-page/bin/review-page', __dir__)
+  LAUNCHER = File.expand_path('../../bin/review-page', __dir__)
 
   def launch(script, *arguments)
     Dir.mktmpdir do |dir|

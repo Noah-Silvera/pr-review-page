@@ -5,18 +5,8 @@ name: Review page tests
 
 on:
   pull_request:
-    paths:
-      - "lib/review-page/**"
-      - "servers/review-page/**"
-      - "plugins/framework-review-page/**"
-      - ".github/workflows/review-page-tests.yml"
   push:
     branches: [main]
-    paths:
-      - "lib/review-page/**"
-      - "servers/review-page/**"
-      - "plugins/framework-review-page/**"
-      - ".github/workflows/review-page-tests.yml"
 
 permissions:
   contents: read
@@ -46,7 +36,7 @@ jobs:
           curl -fsSL "https://github.com/jj-vcs/jj/releases/download/v$JJ_VERSION/jj-v$JJ_VERSION-$target.tar.gz" | tar xz -C "$RUNNER_TEMP/jj" ./jj
           echo "$RUNNER_TEMP/jj" >> "$GITHUB_PATH"
       - name: Test
-        run: ruby lib/review-page/test/run_all.rb
+        run: ruby lib/test/run_all.rb
 
   server:
     name: Rust server (${{ matrix.os }})
@@ -58,5 +48,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Test
-        working-directory: servers/review-page
+        working-directory: server
         run: cargo test --locked
