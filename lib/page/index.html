@@ -1238,8 +1238,34 @@ function selectLine(ctx, n, shift, side = 'RIGHT') {
   const textOf = (m) => side === 'LEFT' ? ctx.removed?.get(m) ?? '' : String(ctx.text || '').split('\n')[m - 1] ?? '';
   if (shift && same) { const end = Math.max(S.sel.anchor, n); S.sel = { ...S.sel, start: Math.min(S.sel.anchor, n), end, endText: textOf(end) }; }
   else if (same && S.sel.start === n && S.sel.end === n) S.sel = null;
-  else S.sel = { key: ctx.key, path: ctx.path, commit: ctx.commit, side, anchor: n, start: n, end: n, text: ctx.text, endText: textOf(n) };
+  else S.sel = { key: ctx.key, path: ctx.path, commit: ctx.commit, side, anchor: n, start: n, end: n, text: ctx.text, endText: textOf(n), main: !!ctx.main };
+  if (ctx.main) addressSet({ sel: S.sel ? selParam(S.sel) : null });
+  else if (routeOf(location.hash).params.sel) addressSet({ sel: null });
   render();
+}
+const selParam = (s) => `${s.side === 'LEFT' ? 'L' : 'R'}${s.start}${s.end !== s.start ? `-${s.end}` : ''}`;
+function clearSel() {
+  const was = S.sel?.main;
+  S.sel = null;
+  if (was && routeOf(location.hash).params.sel) addressSet({ sel: null });
+}
+function aimAtSel(key, path, commit, text, closed) {
+  const m = /^([LR])(\d+)(?:-(\d+))?$/.exec(routeOf(location.hash).params.sel || '');
+  if (!m) return;
+  const side = m[1] === 'L' ? 'LEFT' : 'RIGHT', start = +m[2], end = m[3] ? +m[3] : start;
+  const removed = new Map(closed.filter((r) => r.type === '-').map((r) => [r.old, r.text]));
+  const last = text == null ? 0 : String(text).replace(/\n$/, '').split('\n').length;
+  const inFile = (n) => (side === 'LEFT' ? removed.has(n) : text == null ? closed.some((r) => r.n === n) : n >= 1 && n <= last);
+  if (end < start || !inFile(start) || !inFile(end)) return;
+  const cur = S.sel;
+  if (cur && cur.key === key && (cur.side || 'RIGHT') === side && cur.start === start && cur.end === end) return;
+  const textOf = (n) => (side === 'LEFT' ? removed.get(n) ?? '' : String(text || '').split('\n')[n - 1] ?? '');
+  S.sel = { key, path, commit, side, anchor: start, start, end, text, endText: textOf(end), main: true };
+  if (side === 'RIGHT') {
+    const shut = closed.filter((r) => r.skip && r.skip.from <= end && r.skip.to >= start).map((r) => r.skip.from);
+    S.diffOpen[key] = [...new Set([...(S.diffOpen[key] || []), ...shut])];
+  }
+  S.focusLine = `${side === 'LEFT' ? 'lo' : 'ln'}-${key}-${start}`;
 }
 function selectionBar(ctx) {
   const sel = S.sel;
@@ -1251,14 +1277,14 @@ function selectionBar(ctx) {
   const box = h('div', { class: 'selbar' },
     h('div', { class: 'row', style: 'justify-content: space-between' },
       h('strong', { style: 'font-size: 13px' }, `${ctx.path.split('/').pop()} · ${range}`),
-      h('button', { class: 'btn quiet small', onclick: () => { S.sel = null; render(); } }, 'Clear')),
+      h('button', { class: 'btn quiet small', onclick: () => { clearSel(); render(); } }, 'Clear')),
     h('label', { class: 'sr', for: `ask-${ctx.key}` }, 'Comment or question'), q,
     h('div', { class: 'row', style: 'justify-content: flex-end' },
       S.canEdit ? [h('label', { class: 'sr', for: `kind-${ctx.key}` }, 'Label'), kind,
         h('button', { class: 'btn primary small', onclick: () => newFindingFromSelection(q.value, kind.value) }, 'Add comment')] : null,
       S.canEdit ? ['Ask', 'Change'].map((label) => h('button', { class: label === 'Ask' ? 'btn ask small' : 'btn primary small', type: 'button', id: `ask-${ctx.key}-${label.toLowerCase()}`,
         title: label === 'Ask' ? 'Claude answers; no code changes' : "Claude makes this change on the PR's branch",
-        onclick: () => (q.value.trim() ? sendQuestion(null, { kind: 'line', commit: sel.commit, path: sel.path, start: sel.start, end: sel.end, line_text: sel.endText ?? '', ...(sel.side === 'LEFT' ? { side: 'LEFT' } : {}) }, q.value, () => { S.sel = null; }, label.toLowerCase()) : flash('Write the question first.')) },
+        onclick: () => (q.value.trim() ? sendQuestion(null, { kind: 'line', commit: sel.commit, path: sel.path, start: sel.start, end: sel.end, line_text: sel.endText ?? '', ...(sel.side === 'LEFT' ? { side: 'LEFT' } : {}) }, q.value, clearSel, label.toLowerCase()) : flash('Write the question first.')) },
         label === 'Change' ? svgIcon('pen', 14) : null, label)) : null));
   return box;
 }
@@ -1268,7 +1294,7 @@ const now = () => new Date().toISOString();
 function startThread(anchor, text, id = 'q-' + Date.now().toString(36)) {
   if (!text.trim()) return flash('Write the question first.');
   return write(`threads/${id}`, { id, anchor, status: 'held', messages: [{ who: 'reviewer', text: text.trim(), at: now() }], created_at: now() }, 'set')
-    .then(() => { S.sel = null; render(); });
+    .then(() => { clearSel(); render(); });
 }
 function questionLine(t) {
   const a = t.anchor || {};
@@ -1377,7 +1403,7 @@ function newFindingFromSelection(note, label = 'suggestion') {
   if (sel.side === 'LEFT') doc.side = 'LEFT';
   const onCommit = !location.hash || location.hash.startsWith('#commit-');
   write(`findings/${id}`, doc, 'set').then(() => {
-    S.sel = null;
+    clearSel();
     if (onCommit) { flash('Comment added. It is in the sidebar; open it to edit or add it to your review.'); render(); } else location.hash = `finding-${id}`;
   });
 }
@@ -1705,14 +1731,15 @@ function lineEl(id) {
 function fileAt(sha, path) {
   return commitOf(sha)?.files.find((x) => x.path === path) || (sha === S.data?.head.sha ? S.data.head.files.find((x) => x.path === path) : null);
 }
-function fileDiff({ key, commit, path, items, thisId, hot, only, threads, split, fx, predraw, still, changesOnly, noThreads, titleOnly, rowH }) {
+function fileDiff({ key, commit, path, items, thisId, hot, only, threads, split, fx, predraw, still, changesOnly, noThreads, titleOnly, rowH, main }) {
   const patch = fileAt(commit, path)?.patch || null;
   const text = textAt(commit, path) ?? headText(path);
   if (!patch && text == null) return { head: null, body: h('p', { class: 'muted pad', style: 'margin: 0' }, 'This file’s text is not in the review data (binary, too large, or removed).') };
   const cards = cardsByLine(items, thisId);
   const byId = new Map(items.map((x) => [x.id, x]));
-  const whole = text != null && (!patch || (!changesOnly && S.diffView[key] === 'whole'));
+  const whole = text != null && (!patch || (!changesOnly && (main || predraw ? routeOf(location.hash).params.diff === 'whole' : S.diffView[key] === 'whole')));
   const closed = diffRows(patch, text, new Set());
+  if (main) aimAtSel(key, path, commit, text, closed);
   const marked = (only ? [] : [...cards.keys()].filter((n) => typeof n === 'number')).concat(hot && hot[2] !== 'LEFT' ? [hot[0]] : []);
   const open = new Set(closed.filter((r) => r.skip && (whole || marked.some((n) => n >= r.skip.from && n <= r.skip.to))).map((r) => r.skip.from));
   for (const from of S.diffOpen[key] || []) open.add(from);
@@ -1729,10 +1756,10 @@ function fileDiff({ key, commit, path, items, thisId, hot, only, threads, split,
     for (const t of noThreads ? [] : threads ? threads.get(at) || [] : threadsAt(commit, path, at)) out.push({ note: threadView(t) });
     for (const c of only ? [] : cards.get(at) || []) out.push(card(c));
   }
-  const pick = (v) => h('button', { type: 'button', id: `dv-${key}-${v}`, 'aria-pressed': String((v === 'whole') === whole), onclick: () => { S.diffView[key] = v; render(); } }, v === 'whole' ? 'Whole file' : 'Changes');
+  const pick = (v) => h('button', { type: 'button', id: `dv-${key}-${v}`, 'aria-pressed': String((v === 'whole') === whole), onclick: () => { if (main) fxReplace({ diff: v === 'whole' ? 'whole' : null }); else { S.diffView[key] = v; render(); } } }, v === 'whole' ? 'Whole file' : 'Changes');
   const head = only || changesOnly ? null : patch && text != null ? h('div', { class: 'tabs', role: 'group', 'aria-label': 'Diff view' }, pick('changes'), pick('whole'))
     : !patch ? h('span', { class: 'muted', style: 'font-size: 12px' }, 'GitHub sent no diff for this file') : null;
-  const ctx = { key, path, commit, text, patch, fx, predraw, still, rowH, openSkip: text == null ? null : (from) => { S.diffOpen[key] = [...(S.diffOpen[key] || []), from]; render(); lineEl(`ln-${key}-${from}`)?.focus(); } };
+  const ctx = { key, path, commit, text, patch, fx, predraw, still, rowH, main, openSkip: text == null ? null : (from) => { S.diffOpen[key] = [...(S.diffOpen[key] || []), from]; render(); lineEl(`ln-${key}-${from}`)?.focus(); } };
   const canSplit = closed.some((r) => r.type === '-') && closed.some((r) => r.type === '+');
   const sideBySide = !!split && canSplit;
   return { head, body: sideBySide ? codeTable({ ...ctx, split: true }, splitRows(out)) : codeTable(ctx, out), split: sideBySide, canSplit };
@@ -3052,7 +3079,7 @@ function findingView(id) {
     return w.commit === at && !w.outdated ? [{ ...x, line: w.line ?? null }] : [];
   });
   const code = f.file ? (only) => {
-    const d = fileDiff({ key: `d-${id}`, commit: at, path: f.file, items: onFile(), thisId: id, hot: line ? [line - span, line, f.side] : null, only });
+    const d = fileDiff({ key: `d-${id}`, commit: at, path: f.file, items: onFile(), thisId: id, hot: line ? [line - span, line, f.side] : null, only, main: !only });
     return h('section', { class: 'card code-card' },
       h('div', { class: 'code-head' },
         pathView(f.file, { line: lines, title: `${f.file}:${lines}` }),
@@ -3658,12 +3685,12 @@ function commitView(i, sha, range, file = null, outside = null) {
     const o = outFull ? outside : null;
     const key = o ? outsideKey(o.path) : `c${c.sha}-${open.path}`;
     const viewed = isViewed(open);
-    const split = fx && S.layout !== 'unified' && S.splitFits;
-    if (fx) fxSeed(relOn(sha) && !o);
+    const split = fx && layoutNow() !== 'unified' && S.splitFits;
+    if (fx) { fxSeed(relOn(sha) && !o); if (!o) layoutSeed(); }
     else if (relOn(sha)) fxSeed(true, PH_TAB);
     const rv = fx && !o && relOn(sha) ? fxRelBox(open.path) : null;
     const d = o ? { head: h('div', { class: 'tabs', role: 'group', 'aria-label': 'Diff view' }, h('button', { type: 'button', disabled: true, 'aria-pressed': 'false' }, 'Changes'), h('button', { type: 'button', 'aria-pressed': 'true' }, 'Whole file')), body: outsideBody(o.path, o.line, { fx: true }), canSplit: true }
-      : rv ? null : fileDiff({ key, commit: c.sha, path: open.path, items: cardItems.get(open.path) || [], thisId: null, threads: threadsOn.get(open.path) || new Map(), split, fx });
+      : rv ? null : fileDiff({ key, commit: c.sha, path: open.path, items: cardItems.get(open.path) || [], thisId: null, threads: threadsOn.get(open.path) || new Map(), split, fx, main: true });
     const ord = listOrder(c), at = ord.indexOf(c.files.indexOf(open)), next = c.files[ord[at + 1]];
     if (fx) PREDRAW = [...ord.slice(at + 1), ...ord.slice(0, at)].map((k) => c.files[k]).map((f) => () => fileDiff({ key: `c${c.sha}-${f.path}`, commit: c.sha, path: f.path, items: cardItems.get(f.path) || [], thisId: null, threads: threadsOn.get(f.path) || new Map(), split, fx, predraw: true }));
     const dock = mode === 'dock';
@@ -3674,7 +3701,7 @@ function commitView(i, sha, range, file = null, outside = null) {
       : h('h2', { class: 'cp-h', id: 'c-panel-h', tabindex: '-1' }, svgIcon(generated(open.path) ? 'box' : 'file', 14), pathView(open.path), h('span', { class: 'pill' }, open.status));
     const ptabs = h('div', { class: 'ptabs' },
         rt ? relTabs(open.path) : head,
-        fxWide() && !S.full && fullHref(c.sha, open.path) ? h('a', { class: 'icbtn pfull', href: fullHref(c.sha, open.path), title: 'Open the Files view (f)', 'aria-label': 'Open the Files view' }, svgIcon('expand', 16)) : null,
+        fxWide() && !S.full && fullHref(c.sha, open.path) ? h('a', { class: 'icbtn pfull', href: withParams(fullHref(c.sha, open.path).slice(1), { diff: routeOf(location.hash).params.diff }), title: 'Open the Files view (f)', 'aria-label': 'Open the Files view' }, svgIcon('expand', 16)) : null,
         dock && !fx ? h('button', { class: 'icbtn pfold', type: 'button', title: 'Fold the panel', 'aria-label': 'Fold the side panel', onclick: () => foldRight(true) }, svgIcon('next', 16)) : null);
     const rpbody = h('div', { class: `rpbody${rv ? ' rv-host' : ''}`, ...(rt ? { role: 'tabpanel', id: 'ftab-panel', 'aria-labelledby': `ftab-${tab}` } : { role: 'region', 'aria-labelledby': 'c-panel-h' }), tabindex: '0', 'data-keep-scroll': rv ? `fx-${c.sha}-rel` : rt ? `${key}-${tab}` : key },
         rt && tab === 'file' ? relBackChip(c, i, open.path) : null,
@@ -3797,7 +3824,7 @@ function fileView(c, k, base, where, { cardItems, threadsOn, outdated, onFile, c
   if (!file) return [pageBar({ title: 'File', sub: where, back: { href: base, label: 'the commit' } }), ...banners(), h('div', { class: 'card pad empty' }, 'No such file in this commit. ', h('a', { href: base }, 'Back to the commit'))];
   const key = `c${c.sha}-${file.path}`;
   const viewed = isViewed(file);
-  const d = fileDiff({ key, commit: c.sha, path: file.path, items: cardItems.get(file.path) || [], thisId: null, threads: threadsOn.get(file.path) || new Map() });
+  const d = fileDiff({ key, commit: c.sha, path: file.path, items: cardItems.get(file.path) || [], thisId: null, threads: threadsOn.get(file.path) || new Map(), main: true });
   const ord = listOrder(c), at = ord.indexOf(k), prevK = ord[at - 1], nextK = ord[at + 1], next = c.files[nextK];
   const m = onFile.get(file.path)?.length || 0;
   const name = (x) => x.path.split('/').pop();
@@ -3859,13 +3886,13 @@ function pickFile(c, path, keepBack, tab) {
   if (here.path != null) { history.pushState(null, '', `#${here.route}`); fxMark(); }
   S.cfile[c.sha] = path;
   if (S.full && fullHref(c.sha, path)) {
-    const { side, view, scope } = routeOf(location.hash).params;
-    history.replaceState({ fx: history.state?.fx }, '', withParams(fullHref(c.sha, path).slice(1), { side, view, scope }));
+    const { side, view, scope, layout, diff } = routeOf(location.hash).params;
+    history.replaceState({ fx: history.state?.fx }, '', withParams(fullHref(c.sha, path).slice(1), { side, view, scope, layout, diff }));
     lastHash = seeded = location.hash;
   } else if (panelMode() !== 'phone') {
     const { path: now, params } = routeOf(location.hash), [head, range] = now.split('~'), base = commitHref(c.sha)?.slice(1), k = c.files.findIndex((x) => x.path === path);
     if (base && k >= 0 && splitFile(head).route === base) {
-      history.replaceState(history.state, '', withParams(`${base}/file-${k + 1}${range == null ? '' : `~${range}`}`, tab ? { ...params, tab } : params));
+      history.replaceState(history.state, '', withParams(`${base}/file-${k + 1}${range == null ? '' : `~${range}`}`, { ...params, ...(tab ? { tab } : {}), sel: null }));
       lastHash = seeded = location.hash;
     }
   }
@@ -4944,8 +4971,10 @@ const LAYOUT_KEY = 'review-page:layout';
 const SPLIT_MIN_W = 900;
 const splitFitsNow = () => document.documentElement.clientWidth - parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fxw')) >= SPLIT_MIN_W;
 const RELGRAPH_KEY = 'review-page:related-graph';
+const layoutNow = () => { const v = routeOf(location.hash).params.layout; return v === 'split' || v === 'unified' ? v : S.layout; };
+const layoutSeed = () => { const v = routeOf(location.hash).params.layout; if (v !== 'split' && v !== 'unified') addressSet({ layout: S.layout }); };
 const layoutSwitch = (disabled) => {
-  const pick = (v, label) => h('button', { type: 'button', disabled: disabled || null, id: `layout-${v}`, 'aria-pressed': String((disabled || S.layout === 'unified') === (v === 'unified')), onclick: () => { S.layout = v; saveLocal(LAYOUT_KEY, v); render(); } }, label);
+  const pick = (v, label) => h('button', { type: 'button', disabled: disabled || null, id: `layout-${v}`, 'aria-pressed': String((disabled || layoutNow() === 'unified') === (v === 'unified')), onclick: () => { S.layout = v; saveLocal(LAYOUT_KEY, v); fxReplace({ layout: v }); } }, label);
   return h('div', { class: 'tabs', role: 'group', 'aria-label': 'Diff layout' }, pick('unified', 'Unified'), pick('split', 'Side by side'));
 };
 const wrapToggle = () => h('label', { style: 'display: flex; gap: 6px; align-items: center; min-height: 32px' },
@@ -5198,7 +5227,7 @@ document.addEventListener('click', (e) => {
   e.preventDefault();
   showCode(a.getAttribute('href'));
 });
-window.addEventListener('hashchange', () => { fxMark(); const prevHash = lastHash, prevY = window.scrollY, restore = fxReturn && isFullHash(prevHash) && location.hash === fxReturn.hash ? fxReturn : null; S.sel = null; S.navOpen = false; S.composeFor = null; freshRoute = true; centered = null; const pending = S.focusLine, back = history.state?.scroll; render(); const phoneBack = typeof back === 'number' && history.state?.from == null && panelMode() === 'phone' && !phoneRel; if (phoneBack) window.scrollTo(0, back); const pane = phoneBack || (typeof back === 'number' && S.full && document.querySelector('.fx-main .rpbody:not(.rv-host)')); if (pane && pane !== true) { pane.scrollTop = back; drawNear(); } if (!isFullHash(prevHash) && isFullHash(location.hash)) fxReturn = { hash: prevHash, y: prevY }; else if (isFullHash(prevHash) && !isFullHash(location.hash)) fxReturn = null; if (restore) window.scrollTo(0, restore.y); else if (location.hash !== lastHash && !pending && !pane) window.scrollTo(0, 0); centerThisCard(); lastHash = location.hash; const then = S.then; S.then = null; if (then) runThen(then); const st = S.showThread; S.showThread = null; if (st) showThread(st); });
+window.addEventListener('hashchange', () => { fxMark(); const prevHash = lastHash, prevY = window.scrollY, restore = fxReturn && isFullHash(prevHash) && location.hash === fxReturn.hash ? fxReturn : null; if (!routeOf(location.hash).params.sel) S.sel = null; S.navOpen = false; S.composeFor = null; freshRoute = true; centered = null; const pending = S.focusLine, back = history.state?.scroll; render(); const phoneBack = typeof back === 'number' && history.state?.from == null && panelMode() === 'phone' && !phoneRel; if (phoneBack) window.scrollTo(0, back); const pane = phoneBack || (typeof back === 'number' && S.full && document.querySelector('.fx-main .rpbody:not(.rv-host)')); if (pane && pane !== true) { pane.scrollTop = back; drawNear(); } if (!isFullHash(prevHash) && isFullHash(location.hash)) fxReturn = { hash: prevHash, y: prevY }; else if (isFullHash(prevHash) && !isFullHash(location.hash)) fxReturn = null; if (restore) window.scrollTo(0, restore.y); else if (location.hash !== lastHash && !pending && !pane) window.scrollTo(0, 0); centerThisCard(); lastHash = location.hash; const then = S.then; S.then = null; if (then) runThen(then); const st = S.showThread; S.showThread = null; if (st) showThread(st); });
 
 let pendingRender = 0;
 function soon() {

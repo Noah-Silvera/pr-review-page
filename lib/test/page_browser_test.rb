@@ -314,6 +314,79 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_the_main_diffs_line_selection_is_in_the_address_and_opens_the_fold_around_it
+    result = run_scenario('lineAddress')
+
+    ids = ->(from, to) { (from..to).map { "ln-cc1-app.rb-#{it}" } }
+    base = '#commit-1/file-1'
+    { 'wideCold' => 'wide', 'phoneCold' => 'phone' }.each do |key, width|
+      cold = result[key]
+      assert_equal "#{base}?sel=R16-20", cold['hash'], width
+      assert_equal ids.(16, 20), cold['selected'], width
+      assert_equal 'ln-cc1-app.rb-16', cold['focus'], width
+      refute_includes cold['folds'], 14, "#{width}: the fold around the selection stayed shut"
+      assert_includes cold['folds'], 35, "#{width}: an unrelated fold was opened"
+      assert_empty cold['keys'], width
+    end
+    refute_equal 'ln-cc1-app.rb-16', result['wideRerender']['focus'], 'a later render pulled focus back to the selection'
+    assert_equal ids.(16, 20), result['wideRerender']['selected']
+    assert_equal({ 'hash' => base, 'selected' => [] }, result['wideClear'].slice('hash', 'selected'))
+    assert_equal({ 'hash' => "#{base}?sel=R8", 'selected' => ids.(8, 8) }, result['wideClick'].slice('hash', 'selected'))
+    assert_equal({ 'hash' => "#{base}?sel=R8-12", 'selected' => ids.(8, 12) }, result['wideShift'].slice('hash', 'selected'))
+    assert_equal({ 'hash' => base, 'selected' => [] }, result['wideSame'].slice('hash', 'selected'))
+    assert_equal({ 'hash' => '#commit-1/file-3', 'selected' => [] }, result['widePick'].slice('hash', 'selected'))
+    assert_equal 1, %w[wideCold wideRerender wideClear wideClick wideShift wideSame widePick].map { result[it]['history'] }.uniq.size, 'a selection added a history entry'
+    assert_equal 1, %w[phoneCold phoneClick phoneShift phoneClear].map { result[it]['history'] }.uniq.size, 'a phone selection added a history entry'
+    assert_equal({ 'hash' => "#{base}?sel=R8", 'selected' => ids.(8, 8) }, result['phoneClick'].slice('hash', 'selected'))
+    assert_equal({ 'hash' => "#{base}?sel=R8-12", 'selected' => ids.(8, 12) }, result['phoneShift'].slice('hash', 'selected'))
+    assert_equal({ 'hash' => base, 'selected' => [] }, result['phoneClear'].slice('hash', 'selected'))
+    assert_equal({ 'hash' => "#{base}?sel=R8-9", 'selected' => ids.(8, 9), 'focus' => 'ln-cc1-app.rb-8' }, result['hashChange'].slice('hash', 'selected', 'focus'))
+    assert_equal({ 'hash' => base, 'selected' => [] }, result['hashCleared'].slice('hash', 'selected'))
+    assert_equal({ 'hash' => "#{base}?sel=L10", 'selected' => %w[lo-cc1-app.rb-10], 'focus' => 'lo-cc1-app.rb-10' }, result['oldCold'].slice('hash', 'selected', 'focus'))
+    assert_equal({ 'hash' => base, 'selected' => [] }, result['wideOld']['cleared'].slice('hash', 'selected'))
+    assert_equal({ 'hash' => "#{base}?sel=L10", 'selected' => %w[lo-cc1-app.rb-10] }, result['wideOld']['picked'].slice('hash', 'selected'))
+    %w[outside nonsense].each do |key|
+      assert_equal [[], false], result[key].values_at('selected', 'bar'), key
+    end
+    assert_equal ids.(16, 20), result['filesCold']['selected']
+    assert_equal 'ln-cc1-app.rb-16', result['filesCold']['focus']
+    assert_equal '#commit-1/file-1/full?sel=R16-20&layout=split', result['filesCold']['hash']
+    assert_empty result['errors']
+  end
+
+  def test_the_main_diffs_changes_and_whole_file_view_is_in_the_address_and_other_cards_keep_theirs_local
+    result = run_scenario('diffAddress')
+
+    assert_equal({ 'hash' => '#commit-1/file-1', 'pressed' => ['Changes'] }, result['start'].slice('hash', 'pressed'))
+    assert_equal({ 'hash' => '#commit-1/file-1?diff=whole', 'pressed' => ['Whole file'], 'keys' => [] }, result['whole'].slice('hash', 'pressed', 'keys'))
+    assert_equal({ 'hash' => '#commit-1/file-1?diff=whole', 'pressed' => ['Whole file'], 'keys' => [] }, result['cold'].slice('hash', 'pressed', 'keys'))
+    assert_equal({ 'hash' => '#commit-1/file-1', 'pressed' => ['Changes'] }, result['changes'].slice('hash', 'pressed'))
+    assert_equal 1, [result['start'], result['whole']].map { it['history'] }.uniq.size, 'a click added a history entry'
+    assert_equal result['pushStart']['hash'], result['push']['hash'], 'a push card toggle wrote the address'
+    assert_equal result['pushStart']['history'], result['push']['history']
+    assert_includes result['push']['pressed'], 'Whole file'
+    assert_equal({ 'hash' => '#finding-f1', 'pressed' => ['Changes'] }, result['findingStart'].slice('hash', 'pressed'))
+    assert_equal({ 'hash' => '#finding-f1?diff=whole', 'pressed' => ['Whole file'] }, result['finding'].slice('hash', 'pressed'))
+    assert_equal result['findingStart']['history'], result['finding']['history']
+    assert_equal({ 'hash' => '#finding-f1?diff=whole', 'pressed' => ['Whole file'] }, result['findingCold'].slice('hash', 'pressed'))
+    assert_equal({ 'hash' => '#finding-f1', 'pressed' => ['Changes'] }, result['findingChanges'].slice('hash', 'pressed'))
+    assert_empty result['errors']
+  end
+
+  def test_the_files_views_layout_is_in_the_address_and_the_saved_choice_is_only_its_default
+    result = run_scenario('layoutAddress')
+
+    assert_equal({ 'hash' => '#commit-1/file-1/full?layout=unified', 'split' => false, 'pressed' => %w[layout-unified], 'stored' => 'split' }, result['linked'].slice('hash', 'split', 'pressed', 'stored'))
+    assert_equal({ 'hash' => '#commit-1/file-1/full?layout=unified', 'split' => false, 'pressed' => %w[layout-unified], 'stored' => 'unified' }, result['seeded'].slice('hash', 'split', 'pressed', 'stored'))
+    assert_equal({ 'hash' => '#commit-1/file-1/full?layout=split', 'split' => true, 'stored' => nil }, result['dflt'].slice('hash', 'split', 'stored'))
+    assert_equal({ 'hash' => '#commit-1/file-1/full?layout=unified', 'split' => false, 'stored' => 'unified' }, result['clicked'].slice('hash', 'split', 'stored'))
+    assert_equal({ 'hash' => '#commit-1/file-1/full?layout=split', 'split' => true, 'stored' => 'split' }, result['back'].slice('hash', 'split', 'stored'))
+    assert_equal 1, %w[linked seeded dflt clicked back].map { result[it]['history'] }.uniq.size, 'seeding or a click added a history entry'
+    assert_equal '#commit-1/file-1', result['docked']['hash']
+    assert_equal '#commit-1/file-3/full?layout=unified', result['picked']['hash']
+    assert_empty result['errors']
+  end
+
   def test_the_side_file_list_filters_by_a_fuzzy_match_on_the_path
     result = run_scenario('fileSearch')
 
@@ -799,13 +872,13 @@ class PageBrowserTest < Minitest::Test
     assert_equal '#commit-1', result['hashBefore']
     assert_operator result['scrollBefore'], :>, 0
     assert result['sideBefore'] && result['mainBefore'], 'the commit page is not showing its list and body'
-    assert_match %r{\A#commit-1/file-\d+/full\z}, result['fullHash']
+    assert_match %r{\A#commit-1/file-\d+/full\?layout=split\z}, result['fullHash']
     assert_includes result['fullClass'].split, 'fx'
     refute result['sideInFull'], 'the left column is still showing in the Files view'
     refute result['mainInFull'], 'the page body is still showing in the Files view'
     assert_operator result['topAfter'], :>, result['topBefore'], 'Next change did not scroll the diff'
     assert_operator result['fileRows'], :>=, 2
-    assert_match %r{\A#commit-1/file-\d+/full\z}, result['otherHash']
+    assert_match %r{\A#commit-1/file-\d+/full\?layout=split\z}, result['otherHash']
     refute_equal result['fullHash'], result['otherHash']
     assert_includes result['otherClass'].split, 'fx'
     assert_equal '#commit-1', result['hashAfter']
@@ -818,11 +891,11 @@ class PageBrowserTest < Minitest::Test
   def test_picking_a_related_file_in_the_files_view_shows_the_relation_in_the_address_and_history_and_esc_brings_the_diff_back_as_it_was
     result = run_scenario('relationView')
 
-    assert_equal '#commit-1/file-1/full?side=files', result['entered']
-    assert_equal({ 'side' => 'related', 'view' => 'list', 'scope' => 'this' }, result['related'])
+    assert_equal '#commit-1/file-1/full?side=files&layout=split', result['entered']
+    assert_equal({ 'side' => 'related', 'view' => 'list', 'scope' => 'this', 'layout' => 'split' }, result['related'])
     assert_equal 'related', result['storedTab']
     pick = result['pick']
-    assert_equal({ 'side' => 'related', 'view' => 'list', 'scope' => 'this', 'rel' => 'lib/log.rb' }, pick['params'])
+    assert_equal({ 'side' => 'related', 'view' => 'list', 'scope' => 'this', 'rel' => 'lib/log.rb', 'layout' => 'split' }, pick['params'])
     left, right = pick['panes']
     assert_equal ['app.rb:3', 'log.rb:60'], [left['head'], right['head']]
     assert_equal 'lib/', right['dir']
@@ -841,10 +914,10 @@ class PageBrowserTest < Minitest::Test
     assert_equal 'Gemfile.lock', result['second']['params']['rel']
     assert_equal ['app.rb:1', 'Gemfile.lock:2'], result['second']['panes'].map { it['head'] }
     assert_equal 1, result['second']['lengthDelta'], 'a second pick added a history entry'
-    assert_equal({ 'hash' => '#commit-1/file-1/full?side=related&view=list&scope=this', 'scroll' => result['scrollBefore'], 'relView' => false }, result['back'])
+    assert_equal({ 'hash' => '#commit-1/file-1/full?side=related&view=list&scope=this&layout=split', 'scroll' => result['scrollBefore'], 'relView' => false }, result['back'])
     assert_equal '#commit-1?tab=file', result['left']
-    assert_equal '#commit-1/file-1/full?side=related&view=list&scope=this', result['reenter']
-    assert_equal({ 'side' => 'related', 'view' => 'graph', 'scope' => 'this', 'rel' => 'lib/log.rb' }, result['graph']['params'])
+    assert_equal '#commit-1/file-1/full?side=related&view=list&scope=this&layout=split', result['reenter']
+    assert_equal({ 'side' => 'related', 'view' => 'graph', 'scope' => 'this', 'rel' => 'lib/log.rb', 'layout' => 'split' }, result['graph']['params'])
     assert_equal ['lib/log.rb'], result['graph']['picked']
     assert_equal ['1', '2.5px'], [result['graph']['stored'], result['graph']['stroke']]
     assert_equal 'list', result['list']['params']['view']
@@ -852,7 +925,7 @@ class PageBrowserTest < Minitest::Test
     assert_equal ['app.rb:3', 'log.rb:60'], result['fresh']['pairs']
     assert_equal [nil, nil], result['fresh']['storage'], 'opening an address wrote the viewer\'s own choices'
     refute result['stale']['relView'], 'a rel that matches no file showed a relation'
-    assert_equal '#commit-1/file-1/full?side=files', result['link']['hash']
+    assert_equal '#commit-1/file-1/full?side=files&layout=split', result['link']['hash']
     assert_equal 'ln-cc1-app.rb-3', result['link']['focused']
     assert_empty result['errors']
   end
@@ -865,7 +938,7 @@ class PageBrowserTest < Minitest::Test
     assert_equal({ 'link' => result['fileTab'], 'switches' => 0, 'rows' => 1, 'svg' => false }, result['relatedTab'])
     assert_equal({ 'switches' => 0, 'svg' => false, 'rows' => 1 }, result['storedGraph'], 'a stored Graph choice drew the graph on the docked commit page')
     landed = result['landed']
-    assert_equal href, landed['hash']
+    assert_equal "#{href}&layout=split", landed['hash']
     assert_equal [true, ['lib/log.rb'], ['List:false', 'Graph:true']], landed.values_at('fx', 'picked', 'view')
     assert_equal ['app.rb:3', 'log.rb:3'], landed['heads']
     assert_equal [nil, nil], landed['stored'], 'Open graph stored a choice'
@@ -903,7 +976,7 @@ class PageBrowserTest < Minitest::Test
     assert pick['relView'] && !pick['shown'], 'a box pick did not show the relation and shut the drawer'
     refute_includes pick['hash'], 'drawer'
     assert_equal 1, pick['delta']
-    assert_equal({ 'hash' => '#commit-1/file-1/full?side=related&view=list&scope=this', 'shown' => false, 'fxd' => true }, result['back'])
+    assert_equal({ 'hash' => '#commit-1/file-1/full?side=related&view=list&scope=this&layout=split', 'shown' => false, 'fxd' => true }, result['back'])
     refute_includes result['escLeft']['hash'], 'drawer'
     refute result['escLeft']['fx']
     refute_includes result['escBack']['hash'], 'drawer'
@@ -920,7 +993,7 @@ class PageBrowserTest < Minitest::Test
     refute result['secondEsc']['fx']
     commit = result['commit']
     assert_equal [0, '#commit-1/file-1/full', '#commit-1/file-1/full?side=related&view=graph&scope=this&rel=lib/log.rb'], [commit['switches'], commit['pfull'], commit['graph']]
-    assert_equal '#commit-1/file-1/full?side=files', result['fKey']['hash'], 'f did not enter the Files view on the tablet commit page'
+    assert_equal '#commit-1/file-1/full?side=files&layout=split', result['fKey']['hash'], 'f did not enter the Files view on the tablet commit page'
     bar = result['bar']
     assert_includes bar['title'], 'log.rb'
     assert_equal ['Relation 1 of 2', 'lib/log.rb', 'static', [0, 0]], bar.values_at('count', 'rel', 'position', 'barBox')
@@ -929,7 +1002,7 @@ class PageBrowserTest < Minitest::Test
     assert_operator bar['view'], :>, bar['host'] - 120, 'the relation view did not fill the height under the bar'
     nxt = result['next']
     assert_equal ['Uses e0.rb', 'Relation 2 of 2', 'extra/e0.rb', 0], nxt.values_at('title', 'count', 'rel', 'delta')
-    assert_equal({ 'hash' => '#commit-1/file-1/full?side=related&view=graph&scope=this', 'rel' => false, 'bar' => false, 'shown' => false }, result['barClosed'])
+    assert_equal({ 'hash' => '#commit-1/file-1/full?side=related&view=graph&scope=this&layout=split', 'rel' => false, 'bar' => false, 'shown' => false }, result['barClosed'])
     refute result['deskBar'], 'the desktop relation view drew the bar'
     assert_equal({ 'switches' => 1, 'graph' => false, 'pfull' => false }, result['small'])
     assert_equal({ 'fx' => false, 'fxd' => false }, result['narrow'])
@@ -957,7 +1030,7 @@ class PageBrowserTest < Minitest::Test
       assert_equal 40, v['rows']
     end
     assert_equal ['Files · 2'], result['opened']['tabs']
-    assert_equal '#commit-1/file-1/full?side=related&view=list&scope=all&rel=config/missing.rb', result['backToRel']
+    assert_equal '#commit-1/file-1/full?side=related&view=list&scope=all&rel=config/missing.rb&layout=split', result['backToRel']
     assert_equal({ 'hash' => '#commit-1?tab=file', 'fx' => false }, result['left'])
     big = result['big']
     assert_equal '2500', big['focusLine']

@@ -16,7 +16,7 @@ class PageRemovedLineTest < Minitest::Test
   end
 
   def select(steps)
-    setup = "const S = { sel: null }; function render() {}\nconst ctx = { key: 'k', path: 'a.rb', commit: 'c1', text: 'l1\\nl2\\nl3\\nnew4\\nl6', removed: new Map([[4, 'old4'], [5, 'old5']]) };"
+    setup = "const S = { sel: null }; function render() {}\nconst location = { hash: '' }; const routeOf = () => ({ params: {} }); function addressSet() {}\nconst ctx = { key: 'k', path: 'a.rb', commit: 'c1', text: 'l1\\nl2\\nl3\\nnew4\\nl6', removed: new Map([[4, 'old4'], [5, 'old5']]) };"
     calls = steps.map { |n, shift, side| "selectLine(ctx, #{n}, #{shift}, #{side.to_json});" }.join(' ')
     run_page(%w[lineKey selectLine], "(() => { #{calls} return S.sel; })()", setup:)
   end
