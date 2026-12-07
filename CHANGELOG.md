@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.0.2
+
+- The review command and skill no longer tell Claude how to treat layered PRs, to hardcode values in reproduction steps, or to do setup through the review app's admin. Those were one reviewer's habits; put them in your own review skill if you want them.
+
 ## 1.0.1
 
 - On a Mac, the review page downloads a ready-built server (Intel or Apple silicon) the first time it needs one, as it already did on Linux. You no longer need Rust or a `server_bin` setting there.

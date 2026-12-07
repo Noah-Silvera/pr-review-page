@@ -38,7 +38,6 @@ In an unattended run (`REVIEW_PAGE_UNATTENDED=1`, such as a dispatched review) n
 ## Publish (once per PR)
 
 1. Get the findings from whatever review you ran (a code review of the whole diff, a commit-by-commit pass, or both). One entry per issue; mark it `verified` only if you checked it against the code.
-   When the PR body has a `**Where this fits:**` line, read it (and the ticket's layer file `~/memories/repo/worktree-plans/marketplace/<ticket>/plan-layers.md`, when it exists) and classify each finding per the commit-by-commit-review skill's "Layered PRs" section where that skill is installed (layered-delivery skill for the layer model; without it, a finding that matches what the line says is still left out is deferred): a finding deferred to a later layer gets tag `deferred` and `deferred_to`.
 2. Write `findings.json`:
 
    ```json
@@ -186,8 +185,7 @@ Run this when the user asks to set up reproductions for a repository, or when `r
 Every `reproduction_steps` text, wherever it is written (a review, a round, a steps request, after a spec repro), is for a reviewer to follow on the PR's review app, not on a developer machine.
 
 - Get the review app from `review-page review-app <key>` (or the first line of `findings check`). It comes from the PR's GitHub deployment of its head commit. Never build a URL from a naming pattern or copy one from another PR.
-- Link every page you visit in full on the review app (`https://<review app>/configure/...`), never "open the configurator". Hardcode the exact product, option labels and button text, read from the code or the page.
-- Do setup through the review app's admin, with full admin links. Use a console snippet only for one-time setup the admin cannot reach, and say why.
+- Link every page you visit in full on the review app (`https://<review app>/...`), never a description of how to get there.
 - When a spec reproduced it with setup the review app cannot do (synthetic media, factories, time travel), describe the closest real setup on the review app and say in one line what differs from the spec.
 - The review app may ask for a password. Never write credentials into the steps or into a URL.
 - End with what you see and what you should see.
