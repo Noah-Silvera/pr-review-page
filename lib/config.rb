@@ -1,4 +1,5 @@
 require 'json'
+require_relative 'plugin_info'
 
 module GenerateReviewArtifact
   module Config
@@ -7,7 +8,7 @@ module GenerateReviewArtifact
     module_function
 
     def path
-      File.join(ENV['XDG_CONFIG_HOME'] || File.expand_path('~/.config'), 'framework-review-page', 'config.json')
+      File.join(PluginInfo.config_dir, 'config.json')
     end
 
     def value(key, env_var, default = nil)

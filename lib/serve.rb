@@ -5,6 +5,7 @@ require 'socket'
 require 'time'
 require 'timeout'
 require_relative 'config'
+require_relative 'plugin_info'
 require_relative 'site'
 require_relative 'server_binary'
 require_relative 'service'
@@ -16,8 +17,8 @@ module GenerateReviewArtifact
     IDLE_SECONDS = 900
     READY_TRIES = 100
     DEFAULT_HOST = '127.0.0.1'.freeze
-    REVIEW_COMMAND = ['claude', '-p', '/framework-review-page:review {key}'].freeze
-    ROUND_COMMAND = ['claude', '-p', '/framework-review-page:round {key}'].freeze
+    REVIEW_COMMAND = ['claude', '-p', "/#{PluginInfo::NAME}:review {key}"].freeze
+    ROUND_COMMAND = ['claude', '-p', "/#{PluginInfo::NAME}:round {key}"].freeze
 
     attr_reader :state_dir
 
@@ -29,7 +30,7 @@ module GenerateReviewArtifact
     end
 
     def self.default_state_dir
-      File.join(ENV['XDG_STATE_HOME'] || File.expand_path('~/.local/state'), 'framework-review-page')
+      PluginInfo.state_dir
     end
 
     def binary

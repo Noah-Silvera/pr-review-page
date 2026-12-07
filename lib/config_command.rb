@@ -3,6 +3,7 @@ require 'fileutils'
 require 'tmpdir'
 require_relative 'auto_update'
 require_relative 'config'
+require_relative 'plugin_info'
 require_relative 'commands'
 require_relative 'repo_config'
 
@@ -28,10 +29,10 @@ module GenerateReviewArtifact
       'server.backup.keep' => { kind: :int, range: 1..365, about: 'backups kept; unset = 14' },
       'watch.interval' => { kind: :int, range: 60..86_400, about: 'seconds between GitHub checks of known pages; unset = 300' },
       'watch.repos' => { kind: :strings, about: 'owner/name repos searched for review requests; unset = none' },
-      'dispatch.review_command' => { kind: :command, about: 'JSON argv started for a new review request ({key} {owner} {repo} {number} {url}); unset = claude -p /framework-review-page:review {key}' },
+      'dispatch.review_command' => { kind: :command, about: "JSON argv started for a new review request ({key} {owner} {repo} {number} {url}); unset = claude -p /#{PluginInfo::NAME}:review {key}" },
       'dispatch.review_settle' => { kind: :int, range: 0..86_400, about: 'seconds a review request must stand before a review starts, 0 = no wait; unset = 1800' },
       'dispatch.round_settle' => { kind: :int, range: 0..86_400, about: 'seconds a pull request must stay unchanged before a round starts, 0 = no wait; unset = 1800' },
-      'dispatch.round_command' => { kind: :command, about: 'JSON argv started for a new review round; unset = claude -p /framework-review-page:round {key}' }
+      'dispatch.round_command' => { kind: :command, about: "JSON argv started for a new review round; unset = claude -p /#{PluginInfo::NAME}:round {key}" }
     }.freeze
     USER_KEYS = {
       'auto_update' => { kind: :bool, about: 'keep Claude Code auto-update on for the marketplace this plugin was installed from; unset = left alone' }

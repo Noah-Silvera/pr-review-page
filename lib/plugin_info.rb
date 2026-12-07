@@ -78,7 +78,13 @@ module GenerateReviewArtifact
 
     def read_json(path) = File.file?(path) ? JSON.parse(File.read(path)) : nil
 
-    def default_cache = File.join(ENV['XDG_STATE_HOME'] || File.expand_path('~/.local/state'), NAME, 'update-check.json')
+    def config_dir = File.join(ENV['XDG_CONFIG_HOME'] || File.expand_path('~/.config'), NAME)
+
+    def state_dir = File.join(ENV['XDG_STATE_HOME'] || File.expand_path('~/.local/state'), NAME)
+
+    def cache_dir = File.join(ENV['XDG_CACHE_HOME'] || File.expand_path('~/.cache'), NAME)
+
+    def default_cache = File.join(state_dir, 'update-check.json')
 
     def newer?(left, right) = (parts(left) <=> parts(right)) == 1
 

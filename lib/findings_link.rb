@@ -57,7 +57,7 @@ module GenerateReviewArtifact
     end
 
     def code_links_for(options, repo, github_for, gem_fetcher)
-      gems = GemLinks.new(fetcher: gem_fetcher, cache_dir: File.join(ENV['XDG_CACHE_HOME'] || File.expand_path('~/.cache'), 'framework-review-page', 'gems'))
+      gems = GemLinks.new(fetcher: gem_fetcher, cache_dir: File.join(PluginInfo.cache_dir, 'gems'))
       repro = repro_data(State.new(options['key'])) if options['key']
       CodeLinks.new(git_dir: options['git-dir'], repo:, head: options['head'], base: options['base'], main: options['main'], check: github_check(github_for), gems:, repro:)
     end

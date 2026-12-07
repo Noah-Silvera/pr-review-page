@@ -12,7 +12,7 @@ module GenerateReviewArtifact
   class Service
     class Unavailable < Site::Unreachable; end
 
-    NAME = 'framework-review-page'.freeze
+    NAME = PluginInfo::NAME
     LABEL = 'com.framework.review-page'.freeze
     PASS_THROUGH = %w[PATH XDG_STATE_HOME XDG_CONFIG_HOME REVIEW_PAGE_SERVER_JSON REVIEW_SITE_BIN].freeze
     KEPT = %w[PATH XDG_STATE_HOME XDG_CONFIG_HOME REVIEW_SITE_BIN].freeze

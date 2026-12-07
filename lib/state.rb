@@ -1,5 +1,6 @@
 require 'json'
 require_relative 'github'
+require_relative 'plugin_info'
 
 module GenerateReviewArtifact
   class State
@@ -10,7 +11,7 @@ module GenerateReviewArtifact
     attr_reader :key
 
     def self.base
-      File.join(ENV['XDG_STATE_HOME'] || File.expand_path('~/.local/state'), 'framework-review-page', 'reviews')
+      File.join(PluginInfo.state_dir, 'reviews')
     end
 
     def self.split(text)

@@ -83,6 +83,6 @@ module GenerateReviewArtifact
       lines.empty? ? "nothing due (#{report['version']})" : lines.join("\n")
     end
 
-    def record_path = File.join(ENV['XDG_STATE_HOME'] || File.expand_path('~/.local/state'), 'framework-review-page', 'setup.json')
+    def record_path = File.join(PluginInfo.state_dir, 'setup.json')
   end
 end
