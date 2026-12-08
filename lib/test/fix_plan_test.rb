@@ -444,6 +444,14 @@ class FixPlanTest < Minitest::Test
     assert_match(/ --reading checked_in_diff\|looks_not_fixed --reading-file /, rows.first['command'])
   end
 
+  def test_a_head_the_page_was_not_built_at_says_to_rebuild_the_page_first
+    error = assert_raises(GenerateReviewArtifact::Commands::Refused) { plan('--head', '9' * 40) }
+
+    assert_equal "#{'9' * 40} is not one of the PR's commits on the page, which was built at #{HEAD[0, 10]}. If the PR moved since, " \
+                 'a rebase-only push included, rebuild the page at its head first: review-page build --findings <the findings.json the page was built from> ' \
+                 "--previous #{@state.dir}/build/review-data.json, then review-page publish --key #{KEY} --replace --no-sync", error.message
+  end
+
   def test_an_empty_plan_says_so
     assert_equal "0 to check\n", plan.lines.last
   end

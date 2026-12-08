@@ -204,7 +204,12 @@ module GenerateReviewArtifact
       given ||= page.dig('head', 'sha') || raise(Refused, "no head in review-data.json on #{key}")
       shas = [*Array(page['commits']).map { it['sha'] }, page.dig('head', 'sha')].compact.uniq
       matches = shas.select { it == given || (given.size >= 7 && it.start_with?(given)) }
-      raise Refused, "#{given} is not one of the PR's commits (give at least 7 characters of one)" if matches.empty?
+      raise Refused, "#{given} is not one of the PR's commits (give at least 7 characters of one)" if matches.empty? && given.size < 7
+      if matches.empty?
+        raise Refused, "#{given} is not one of the PR's commits on the page, which was built at #{page.dig('head', 'sha').to_s[0, 10]}. If the PR moved since, " \
+                       'a rebase-only push included, rebuild the page at its head first: review-page build --findings <the findings.json the page was built from> ' \
+                       "--previous #{State.new(key).dir}/build/review-data.json, then review-page publish --key #{key} --replace --no-sync"
+      end
       raise Refused, "#{given} matches more than one of the PR's commits" if matches.size > 1
 
       matches.first

@@ -24,6 +24,7 @@
 - Without that check, the spec rung is the finding's `reproduction/<id>-<name>` docs that hold a `fix[<head>]` result (`reproduction fix`): one decisive result is the status, two different ones are `partly`, only `cant_tell` is `cant_tell` (`Reproduction.fix_result`). The rung also lists each reproduction's result. A spec check, when there is one, always wins.
 - The walk rung is `fixwalk/<id>` only when its `head` is the resolved head, else `none`.
 - `check/<id>` holds the latest check only; a new `fix record` replaces it.
+- The head must be one the page has (its commits or its head). After the PR moved, a rebase-only push included, the page has to be rebuilt first; the refusal names the page's head and prints the `build --previous` and `publish --replace` commands, because a round that found nothing new tends to skip its rebuild.
 - It refuses dropped findings, GitHub comments, findings resolved on GitHub (resolved stays resolved) and a reading that does not fit the finding's `behavior_claim`. A finding with no `behavior_claim` (a page built before it existed) takes either reading, and the reading says which it is.
 
 ## What `fix plan` decides

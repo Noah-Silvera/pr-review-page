@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.19
+
+- `fix plan`, `fix record` and `fix walk` given a head the page was not built at now say which head the page has and print the commands that rebuild it at the PR's head. The skill says to rebuild the page every round, also after a rebase-only push with no new findings.
+
 ## 2.2.18
 
 - `fix record` takes `--reading looks_not_fixed` for a finding that claims no behaviour, with the reason in the reading file, so one the reader judged unfixed shows on the page as "Looks not fixed" instead of "Checked in the diff". `fix plan` offers both readings for those findings.
