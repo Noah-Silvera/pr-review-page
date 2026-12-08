@@ -5,7 +5,7 @@ Only the rules for what reaches GitHub in public and the finalize state sync wri
 ## Public apply
 
 1. `--apply public` runs only after `--apply private` has nothing left, and only with `--confirm <hash>` equal to the preview's `public_hash`, so the text that posts is the text that was shown.
-2. A finding that claims behaviour and has neither reproduction steps nor a repro or `reproduction` record that ran (`Evidence.missing?`) is unproven. `refuse_public!` refuses when any finding the apply would publish is unproven, unless `--allow-unproven` names exactly that set. A missing or extra id refuses too, naming the difference, so a list written before the findings changed cannot let a new one through.
+2. A finding that claims behaviour and has neither reproduction steps nor a `reproduction` record that ran (the runner's included) (`Evidence.missing?`) is unproven. `refuse_public!` refuses when any finding the apply would publish is unproven, unless `--allow-unproven` names exactly that set. A missing or extra id refuses too, naming the difference, so a list written before the findings changed cannot let a new one through.
 3. The snapshot problem for an unproven finding names the override; the refusal message keeps its own wording.
 
 Rules 2 and 3 and the steps problems apply only when the page's reproduction rule is on: `pr.reproductions` in `review/meta`, the repository's `reproductions` key when the page was built. A page built before 1.1.0 has no such field and keeps the rule (`Evidence.rule_on?`). With it off, nothing is unproven, so `--allow-unproven` must be empty.

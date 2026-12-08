@@ -18,7 +18,7 @@ module GenerateReviewArtifact
         gh: read.('gh'),
         assess: read.('assess'),
         gh_reply: read.('gh_reply'),
-        repro: read.('repro').merge(Reproduction.runner_records(reproductions)),
+        repro: Reproduction.runner_records(reproductions),
         reproductions: reproductions.group_by { it['finding'] },
         runner_docs: reproductions.select { it['name'] == Reproduction::RUNNER }.to_h { [it['finding'], it] },
         snapshot: read.('github')['snapshot'],

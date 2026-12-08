@@ -33,7 +33,7 @@ The findings file schema, the `discussion` alias, and the written-comment rule.
 
 ## `proven`
 
-`root_cause_basis: proven` is refused in a findings file: no repro or walk exists at build time. `findings edit` accepts it only when the site holds `repro/<id>` or a `reproduction` of the finding with `verdict: reproduced` (a seen walk is one), or an older page's `steps_walk.result` is `seen`.
+`root_cause_basis: proven` is refused in a findings file: no repro or walk exists at build time. `findings edit` accepts it only when the site holds a `reproduction` of the finding with `verdict: reproduced` (a seen walk is one), or an older page's `steps_walk.result` is `seen`.
 
 ## The written-comment rule
 
@@ -41,7 +41,7 @@ The findings file schema, the `discussion` alias, and the written-comment rule.
 
 ## `reproduction/<id>-runner`
 
-The built-in runner's page record from 1.3.0: a general reproduction (`docs/reproductions.md`) named `runner`, made by `Reproduction.from_runner` from the local record and written by `repro upload`, which deletes the page's `repro/<id>` in the same write. What only the runner needs (published branches, removal fields, `run_files`, `spec_digest`, `change_id`, `expect`) sits in its `runner` object. Readers that still expect the old record shape (the card, sync, `findings check`, the fix plan) take `Reproduction.runner_record(doc)` (the page: `runnerRecord`), which rebuilds it, and a runner doc wins over a `repro/<id>` doc for the same finding. Sync writes a publish back to whichever of the two the finding had. The fix plan leaves the runner doc out of the "re-run reproduction" list, since its own rung re-runs it.
+The built-in runner's page record from 1.3.0: a general reproduction (`docs/reproductions.md`) named `runner`, made by `Reproduction.from_runner` from the local record and written by `repro upload`. What only the runner needs (published branches, removal fields, `run_files`, `spec_digest`, `change_id`, `expect`) sits in its `runner` object. Readers that still expect the old record shape (the card, sync, `findings check`, the fix plan) take `Reproduction.runner_record(doc)` (the page: `runnerRecord`), which rebuilds it. From 2.0.0 nothing reads a `repro/<id>` doc (only `repro migrate` does, to move it), and sync writes a publish to the runner doc. The fix plan leaves the runner doc out of the "re-run reproduction" list, since its own rung re-runs it.
 
 ## `repro/<id>/fix.json`
 

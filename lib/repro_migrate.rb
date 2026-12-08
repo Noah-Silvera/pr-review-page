@@ -1,8 +1,6 @@
 require 'json'
 require 'optparse'
 require_relative 'commands'
-require_relative 'findings_check'
-require_relative 'fix_plan'
 require_relative 'repro_config'
 require_relative 'reproduction'
 require_relative 'site'
@@ -14,30 +12,6 @@ module GenerateReviewArtifact
     VERDICTS = %w[reproduced not_reproduced could_not_check not_attempted].freeze
 
     class PageRefused < StandardError; end
-
-    class After
-      def initialize(site, written)
-        @site = site
-        @written = written
-      end
-
-      def docs(key, collection = nil)
-        return [] if collection == 'repro'
-        return @site.docs(key, collection) unless collection == 'reproduction'
-
-        kept = @site.docs(key, collection).reject { @written.key?(it['id']) }
-        kept + @written.map { |id, data| { 'id' => id, 'data' => data, 'version' => 0 } }
-      end
-
-      def doc(key, collection, id)
-        return nil if collection == 'repro'
-        return { 'id' => id, 'data' => @written[id], 'version' => 0 } if collection == 'reproduction' && @written.key?(id)
-
-        @site.doc(key, collection, id)
-      end
-
-      def file(key, path) = @site.file(key, path)
-    end
 
     module_function
 
@@ -77,8 +51,6 @@ module GenerateReviewArtifact
       puts "#{key}: #{old.size} repro #{old.size == 1 ? 'doc' : 'docs'}"
       plan = plan(site, key, old)
       plan[:lines].each { puts "  #{it}" }
-      compare(site, key, plan[:written])
-      puts '  findings check and fix plan: the same before and after'
       count = "write #{plan[:written].size} reproduction #{plan[:written].size == 1 ? 'doc' : 'docs'} and delete #{old.size} repro #{old.size == 1 ? 'doc' : 'docs'}"
       if apply
         Commands.publish_page(site, key)
@@ -102,6 +74,8 @@ module GenerateReviewArtifact
       written = old.to_h do |doc|
         record = doc['data']
         finding = record['finding'] || doc['id']
+        raise PageRefused, "repro/#{doc['id']} names finding #{finding}; fix or delete the doc first" unless finding == doc['id']
+
         id = Reproduction.doc_id(finding, Reproduction::RUNNER)
         fix_file = File.join(dir, 'repro', doc['id'], 'fix.json')
         fix = File.file?(fix_file) ? JSON.parse(File.read(fix_file)) : nil
@@ -125,28 +99,6 @@ module GenerateReviewArtifact
 
       count = Reproduction.from_runner({}, fix:)['fix']&.size.to_i
       count.zero? ? data['verdict'] : "#{data['verdict']}, #{count} fix #{count == 1 ? 'result' : 'results'} from this machine"
-    end
-
-    def compare(site, key, written)
-      after = After.new(site, written)
-      before_check = FindingsCheck.report(site, key)
-      after_check = FindingsCheck.report(after, key)
-      raise PageRefused, "findings check would change: #{changes(before_check, after_check)}" unless before_check == after_check
-
-      head = head(site, key)
-      raise PageRefused, 'the fix plan would change' unless FixPlan.plan(site, key, head) == FixPlan.plan(after, key, head)
-    end
-
-    def changes(before, after)
-      lines = ->(report) { (report['incomplete'] + report['steps']).map { "#{it['id']} #{it['reason']}" } }
-      gone = lines.(before) - lines.(after)
-      added = lines.(after) - lines.(before)
-      [*gone.map { "no longer #{it}" }, *added.map { "newly #{it}" }].join('; ')
-    end
-
-    def head(site, key)
-      stored = site.file(key, 'review-data.json') || raise(PageRefused, 'no review-data.json on the page; publish it first')
-      JSON.parse(stored).dig('head', 'sha') || raise(PageRefused, 'no head in review-data.json')
     end
 
     def write(site, key, plan, old)

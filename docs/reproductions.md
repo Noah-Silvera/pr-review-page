@@ -126,6 +126,7 @@ RSpec projects, RSpec's JSON report.
 branches as links. What only the runner needs (the control run, removal checks, the branch it
 can publish) sits in the entry's `runner` object. The page shows it as its own card beside the
 finding's other reproductions. Pages from before 1.3.0 hold the runner's record as
-`repro/<id>`; the page and the rules still read it. `review-page repro migrate --key <key>` (or
+`repro/<id>`, which nothing reads from 2.0.0 on. `review-page repro migrate --key <key>` (or
 `--all`) moves those records to the new docs: without `--apply` it only prints what it would
-write, and it refuses a page where `findings check` or the fix plan would come out different.
+write, and it refuses a record that names another finding, fails the entry checks or differs from
+an existing runner doc.

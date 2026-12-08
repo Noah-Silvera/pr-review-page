@@ -24,10 +24,10 @@ class PageRunnerReproductionTest < Minitest::Test
       'reproduction' => { 'f2-runner' => runner_doc('f2'), 'f2-walk' => { 'finding' => 'f2', 'name' => 'walk', 'verdict' => 'reproduced' } } }
   end
 
-  def test_a_runner_doc_reads_as_the_record_the_card_draws_and_wins_over_an_old_repro_doc
+  def test_a_runner_doc_reads_as_the_record_the_card_draws_and_an_old_repro_doc_is_not_read
     records = evaluate(state, 'reproRecords()')
 
-    assert_equal 'not_attempted', records['f1']['verdict']
+    assert_equal %w[f2], records.keys
     assert_equal ['reproduced', "it {}\n", 'bin/rspec spec/a_spec.rb', 'c' * 40, 'd' * 40],
                  records['f2'].values_at('verdict', 'spec_text', 'display_command', 'subject').push(records['f2']['published'][0]['sha'])
   end

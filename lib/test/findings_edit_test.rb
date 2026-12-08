@@ -58,15 +58,22 @@ class FindingsEditTest < Minitest::Test
   def test_proven_is_refused_without_a_reproduced_repro_or_a_seen_walk
     error = assert_raises(Refused) { edit('f1', '--root-cause-basis', 'proven') }
 
-    assert_includes error.message, 'repro/f1'
+    refute_includes error.message, 'repro/f1'
+    assert_includes error.message, 'a reproduction with verdict reproduced'
     assert_includes error.message, '--walked seen'
-    @site.touch(KEY, 'repro/f1', { 'verdict' => 'not_reproduced' })
+    @site.touch(KEY, 'reproduction/f1-runner', { 'finding' => 'f1', 'name' => 'runner', 'verdict' => 'not_reproduced' })
     assert_raises(Refused) { edit('f1', '--root-cause-basis', 'proven') }
     assert_equal 'traced', finding('f1')['root_cause_basis']
   end
 
-  def test_proven_is_accepted_with_a_reproduced_repro
+  def test_proven_is_refused_with_only_an_old_reproduced_repro_doc
     @site.touch(KEY, 'repro/f1', { 'verdict' => 'reproduced' })
+
+    assert_raises(Refused) { edit('f1', '--root-cause-basis', 'proven') }
+  end
+
+  def test_proven_is_accepted_with_a_reproduced_runner_reproduction
+    @site.touch(KEY, 'reproduction/f1-runner', { 'finding' => 'f1', 'name' => 'runner', 'verdict' => 'reproduced' })
     edit('f1', '--root-cause-basis', 'proven')
 
     assert_equal 'proven', finding('f1')['root_cause_basis']

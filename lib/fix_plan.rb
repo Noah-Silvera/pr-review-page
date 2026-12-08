@@ -16,9 +16,9 @@ module GenerateReviewArtifact
     def plan(site, key, head)
       state = State.new(key)
       app = review_app(site, key, head)
-      docs = %w[gh repro fixwalk check].to_h { |collection| [collection, site.docs(key, collection).to_h { [it['id'], it['data']] }] }
+      docs = %w[gh fixwalk check].to_h { |collection| [collection, site.docs(key, collection).to_h { [it['id'], it['data']] }] }
       reproductions = site.docs(key, 'reproduction').map { it['data'] }
-      docs['repro'] = docs['repro'].merge(Reproduction.runner_records(reproductions))
+      docs['repro'] = Reproduction.runner_records(reproductions)
       docs['reproduction'] = reproductions.group_by { it['finding'] }
       viewer = site.doc(key, 'github', 'snapshot')&.dig('data', 'viewer')
       rows = site.docs(key, 'findings').select { listed?(it, docs, viewer) }.sort_by { order(it['id']) }.filter_map do |doc|

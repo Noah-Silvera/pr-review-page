@@ -228,18 +228,19 @@ class FixPlanTest < Minitest::Test
     assert_equal({ 'f1' => 'read' }, actions)
   end
 
-  def test_a_page_repro_doc_of_any_verdict_means_no_new_repro
+  def test_an_old_repro_doc_is_not_read
     seed('f1', tag: 'blocking')
-    @site.touch(KEY, 'repro/f1', { 'verdict' => 'not_attempted' })
-
-    assert_equal({ 'f1' => 'read' }, actions)
-  end
-
-  def test_a_page_only_reproduced_repro_is_spec_capable
-    seed('f1')
+    without = actions
     @site.touch(KEY, 'repro/f1', { 'verdict' => 'reproduced', 'expect' => { 'subject' => 'fail' } })
 
-    assert_equal({ 'f1' => 'spec' }, actions)
+    assert_equal without, actions
+  end
+
+  def test_a_not_attempted_runner_reproduction_means_no_new_repro
+    seed('f1', tag: 'blocking')
+    @site.touch(KEY, 'reproduction/f1-runner', { 'finding' => 'f1', 'name' => 'runner', 'title' => 'x', 'verdict' => 'not_attempted' })
+
+    assert_equal({ 'f1' => 'read' }, actions)
   end
 
   def test_a_reproduced_runner_reproduction_is_spec_capable_and_not_a_rerun

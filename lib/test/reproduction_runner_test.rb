@@ -119,7 +119,8 @@ class ReproductionRunnerTest < Minitest::Test
       end
       store = GenerateReviewArtifact::Store.load(dir)
 
-      assert_equal %w[reproduced not_attempted], store.repro.values_at('f1', 'f2').map { it['verdict'] }
+      assert_equal %w[f1], store.repro.keys
+      assert_equal 'reproduced', store.repro['f1']['verdict']
       assert_equal %w[f1], store.runner_docs.keys
       assert_equal %w[runner], store.reproductions['f1'].map { it['name'] }
     end

@@ -76,7 +76,7 @@ class ReproMigrateTest < Minitest::Test
     assert_includes out, "#{KEY}: 2 repro docs\n"
     assert_includes out, "  reproduction/f1-runner: reproduced, 1 fix result from this machine\n"
     assert_includes out, "  reproduction/f2-runner: not_attempted, no runner folder on this machine, so no fix results\n"
-    assert_includes out, "  findings check and fix plan: the same before and after\n"
+    refute_includes out, "findings check"
     assert_includes out, "  dry run: would re-render the page, write 2 reproduction docs and delete 2 repro docs\n"
     assert_includes out, "1 page to migrate, 0 refused, 2 records: 1 reproduced, 1 not_attempted; 1 with fix results\n"
   end
@@ -131,13 +131,13 @@ class ReproMigrateTest < Minitest::Test
     assert_includes out, "#{KEY}: refused: reproduction/f1-runner already exists and differs from repro/f1; compare them and delete the one that is wrong\n"
   end
 
-  def test_a_page_whose_findings_check_would_change_is_refused
+  def test_a_repro_doc_that_names_another_finding_is_refused
     @site.touch(KEY, 'repro/f1', reproduced('f2'))
     code, out = migrate('--key', KEY, '--apply')
 
     assert_equal 1, code
     assert_empty @site.writes
-    assert_match(/#{KEY}: refused: findings check would change/, out)
+    assert_includes out, "#{KEY}: refused: repro/f1 names finding f2; fix or delete the doc first\n"
   end
 
   def test_all_walks_every_local_review_with_a_page

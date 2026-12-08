@@ -662,9 +662,7 @@ module GenerateReviewArtifact
       @assess.each { |aid, a| out["assess/#{aid}"] = a unless @store.assess[aid] == a }
       @published.each do |fid, record|
         kept = @store.runner_docs[fid]
-        next out["repro/#{fid}"] = record unless kept
-
-        out["reproduction/#{Reproduction.doc_id(fid, Reproduction::RUNNER)}"] = Reproduction.runner_doc(fid, record, repo: pr['repo'], kept:, at: kept['at'] || @clock.call)
+        out["reproduction/#{Reproduction.doc_id(fid, Reproduction::RUNNER)}"] = Reproduction.runner_doc(fid, record, repo: pr['repo'], kept:, at: kept&.dig('at') || @clock.call)
       end
       if @submit_handled && @submit_handled != @store.snapshot&.dig('last_submit_handled')
         out['review/submit'] = @store.submit.merge('want' => 'none', 'event' => 'COMMENT', 'body' => '')

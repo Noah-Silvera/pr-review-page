@@ -90,7 +90,7 @@ module GenerateReviewArtifact
       local = ReproStore.load_record(@state, @id)
       return checkable(local) if local && local['verdict'] == 'reproduced'
 
-      page = @site&.doc(@state.key, 'repro', @id)&.dig('data')
+      page = Reproduction.runner_records(@site&.docs(@state.key, 'reproduction')&.map { it['data'] })[@id]
       raise Refused, "no reproduced record for #{@id} on #{@state.key}; run repro run --on <commit> first" unless page && page['verdict'] == 'reproduced'
 
       record = checkable(page.except('run_files'))

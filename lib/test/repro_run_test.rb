@@ -617,14 +617,17 @@ class ReproRunTest < Minitest::Test
     reproduce
     reproduced = record
     @site = FakeSite.new
-    @site.touch(KEY, 'repro/alpha', reproduced.merge('run_files' => { 'subject' => 'text' }))
+    doc = GenerateReviewArtifact::Reproduction.runner_doc('alpha', reproduced.merge('run_files' => { 'subject' => 'text' }), repo: 'acme/shop')
+    @site.touch(KEY, 'reproduction/alpha-runner', doc)
+    @site.touch(KEY, 'repro/alpha', reproduced.merge('verdict' => 'not_reproduced'))
     run_on('--on', @shas[0])
     assert_equal 'not_reproduced', record['verdict']
 
     out = run_on('--on', 'fix')
 
     assert_equal 'alpha: restored the reproduced record from the page', out.lines.first.chomp
-    assert_equal reproduced, record
+    assert_equal 'reproduced', record['verdict']
+    assert_equal reproduced['runs'].transform_values { it.except('json', 'tail') }, record['runs']
     assert_match(/not_fixed/, out.lines.last)
     assert_equal reproduced['subject'], fix_json['was']['sha']
   end

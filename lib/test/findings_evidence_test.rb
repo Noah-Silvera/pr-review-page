@@ -22,8 +22,15 @@ class FindingsEvidenceTest < Minitest::Test
     seed('f4')
     seed('f5', source: 'github')
     @site.touch(KEY, 'findings/f6', { 'source' => 'claude', 'file' => 'a.rb', 'line' => 6, 'subject' => 'Old page', 'decision' => 'open' })
-    @site.touch(KEY, 'repro/f2', { 'verdict' => 'reproduced' })
-    @site.touch(KEY, 'repro/f3', { 'verdict' => 'not_attempted', 'reason' => 'needs production data' })
+    runner('f2', 'verdict' => 'reproduced')
+    runner('f3', 'verdict' => 'not_attempted', 'reason' => 'needs production data')
+  end
+
+  def runner(id, data) = @site.touch(KEY, "reproduction/#{id}-runner", { 'finding' => id, 'name' => 'runner', 'title' => 'x' }.merge(data))
+
+  def test_an_old_repro_doc_does_not_take_a_finding_off_the_incomplete_list
+    @site.touch(KEY, 'repro/f4', { 'verdict' => 'reproduced' })
+    assert_includes JSON.parse(check('--json'))['incomplete'].map { it['id'] }, 'f4'
   end
 
   def test_a_reproduction_that_ran_takes_a_finding_off_the_incomplete_list
@@ -101,7 +108,7 @@ class FindingsEvidenceTest < Minitest::Test
     @site.touch(KEY, 'review/meta', { 'pr' => { 'review_app' => { 'url' => nil, 'sha' => 'h1', 'checked' => true, 'reason' => 'GitHub records no deployment for this PR' } } })
     edit('f3', '--behavior-claim', 'no')
     edit('f4', '--behavior-claim', 'no')
-    @site.touch(KEY, 'repro/f2', { 'verdict' => 'not_reproduced' })
+    runner('f2', 'verdict' => 'not_reproduced')
     out = check
 
     assert_equal 0, @code

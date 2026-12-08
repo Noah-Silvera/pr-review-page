@@ -106,10 +106,8 @@ module GenerateReviewArtifact
       doc_id = Reproduction.doc_id(id, Reproduction::RUNNER)
       Commands::MAX_TRIES.times do
         current = site.doc(key, 'reproduction', doc_id)
-        old = site.doc(key, 'repro', id)
         data = Reproduction.runner_doc(id, record, repo: key.split('/')[0, 2].join('/'), fix:, kept: current&.dig('data'), at: record['at'] || Time.now.utc.iso8601)
         ops = [{ 'op' => 'set', 'collection' => 'reproduction', 'id' => doc_id, 'data' => data, 'if_version' => current ? current['version'] : 0 }]
-        ops << { 'op' => 'delete', 'collection' => 'repro', 'id' => id, 'if_version' => old['version'] } if old
         begin
           return site.write(key, ops)
         rescue Site::Error => e

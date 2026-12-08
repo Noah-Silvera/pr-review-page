@@ -758,7 +758,7 @@ const S = {
   db: null, user: null, canEdit: false, threads: {}, rounds: {}, assess: {}, ghReply: {},
   sel: null, navOpen: false, leftFolded: false, rightFolded: false,
   diffOpen: {}, diffView: {}, ftab: 'file', fxTab: 'files', layout: 'split', splitFits: true, relGraph: false, rvScroll: {}, relBack: null, outsideText: {}, focusLine: null, composeOpening: '', composeTyped: false, composeFor: null, cfile: {}, widths: {}, flash: '', errors: [],
-  repro: {}, reproDocs: {}, reproduction: {}, place: {}, handledOpen: null, walk: {}, check: {}, prefill: {},
+  repro: {}, reproduction: {}, place: {}, handledOpen: null, walk: {}, check: {}, prefill: {},
   pushes: {}, pcommit: {}, askDraft: {},
 };
 const app = document.getElementById('app');
@@ -2312,7 +2312,7 @@ const NEEDS_COMMENT = 'Needs your comment';
 const WRITE_FIRST = 'Write the comment first';
 const needsComment = (f) => f.source !== 'github' && ['approved', 'post_now'].includes(f.decision) && ghState(f) !== 'posted' && !written(f.body);
 const runnerRecord = (r) => ({ ...(r.runner || {}), finding: r.finding, verdict: r.verdict, reason: r.reason, spec_text: r.files?.[0]?.text, display_command: r.command, at: r.at });
-const reproRecords = () => ({ ...S.reproDocs, ...Object.fromEntries(Object.values(S.reproduction).filter((r) => r.name === 'runner').map((r) => [r.finding, runnerRecord(r)])) });
+const reproRecords = () => Object.fromEntries(Object.values(S.reproduction).filter((r) => r.name === 'runner').map((r) => [r.finding, runnerRecord(r)]));
 const reproductionsOf = (f) => Object.values(S.reproduction).filter((r) => r.finding === f.id && r.name !== 'runner').sort((a, b) => String(a.name).localeCompare(String(b.name)));
 const provenOk = (f) => S.repro[f.id]?.verdict === 'reproduced' || f.steps_walk?.result === 'seen' || reproductionsOf(f).some((r) => r.verdict === 'reproduced');
 const ruleOn = () => S.meta?.pr?.reproductions !== false;
@@ -5343,7 +5343,6 @@ async function boot() {
   db.collection('walk').onSnapshot((snap) => { S.walk = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
   db.collection('place').onSnapshot((snap) => { S.place = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
   db.collection('check').onSnapshot((snap) => { S.check = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
-  db.collection('repro').onSnapshot((snap) => { S.reproDocs = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); S.repro = reproRecords(); soon(); }, onErr);
   db.collection('reproduction').onSnapshot((snap) => { S.reproduction = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); S.repro = reproRecords(); soon(); }, onErr);
   db.collection('viewed').onSnapshot((snap) => { S.viewed = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);
   db.collection('pushes').onSnapshot((snap) => { S.pushes = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])); soon(); }, onErr);

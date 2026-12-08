@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.0.0
+
+- Action needed: run `review-page repro migrate --all` (a dry run), then again with `--apply`, if any of your pages were built before 1.3.0. From 2.0.0 the page, `findings check`, `findings edit`, the fix plan, `repro run --on fix` and `sync` read the runner's record only from `reproduction/<id>-runner`; a page still holding `repro/<id>` docs stops showing its runner cards and loses that evidence. `sync` writes a published repro to the runner's reproduction doc, never to `repro/<id>`, and `repro upload` no longer deletes old docs. `repro migrate` stays, without its before/after comparison of `findings check` and the fix plan, which 2.0.0 cannot make; it now also refuses a `repro/<id>` record that names another finding.
+
 ## 1.13.6
 
 - The Related tab counts its rows as "n official · n interim", the feed's `source` values, instead of naming one team's analysers.

@@ -104,8 +104,7 @@ class ReproUploadTest < Minitest::Test
     assert_equal 2, @site.writes.size
   end
 
-  def test_upload_writes_a_general_reproduction_and_deletes_the_old_repro_doc
-    @site.touch(KEY, 'repro/alpha', { 'verdict' => 'not_attempted', 'reason' => 'old' })
+  def test_upload_writes_a_general_reproduction
     new_repro
     rcommand('run', KEY, 'alpha', '--on', @shas[1])
 
@@ -114,7 +113,6 @@ class ReproUploadTest < Minitest::Test
     data = @site.doc(KEY, 'reproduction', 'alpha-runner')['data']
     assert_empty GenerateReviewArtifact::Reproduction.entry_problems(data, 'alpha')
     assert_equal %w[alpha runner reproduced], data.values_at('finding', 'name', 'verdict')
-    assert_nil @site.doc(KEY, 'repro', 'alpha')
   end
 
   def test_upload_puts_the_fix_re_runs_in_the_fix_map_and_keeps_earlier_ones

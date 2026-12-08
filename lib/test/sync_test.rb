@@ -821,8 +821,11 @@ class SyncTest < Minitest::Test
                  "- [affected commit `cccccccccc`: failed](https://github.com/acme/shop/blob/#{FakePublisher::P}/repro-runs/subject.md?plain=1)\n<!-- repro:end f1 -->", body
     assert_equal %w[add_to_review], kinds(result)
     assert_equal body, result['plan']['actions'].first['body']
-    assert_equal FakePublisher::P, result['docs']['repro/f1']['published'].last['sha']
-    assert_equal %w[subject], result['docs']['repro/f1']['run_files'].keys
+    refute result['docs'].key?('repro/f1')
+    written = result['docs']['reproduction/f1-runner']
+    assert_equal %w[f1 runner], written.values_at('finding', 'name')
+    assert_equal FakePublisher::P, written.dig('runner', 'published').last['sha']
+    assert_equal %w[subject], written.dig('runner', 'run_files').keys
   end
 
   def test_publishing_a_runner_reproduction_writes_back_to_its_doc_and_keeps_its_fix_results
@@ -902,7 +905,7 @@ class SyncTest < Minitest::Test
     result = sync(findings: [repro_finding], repro: new_repro, apply: 'public', confirm: hash)
 
     assert_nil result['docs']['findings/f1']
-    assert_nil result['docs']['repro/f1']
+    assert_nil result['docs']['reproduction/f1-runner']
     assert_includes result['plan']['problems'], 'f1: publishing its repro failed, so its comment stays held: push of p to refs/heads/x failed'
   end
 
