@@ -205,6 +205,10 @@ class BuildTest < Minitest::Test
     assert_nil finding['claude_body']
   end
 
+  def test_the_finding_doc_records_the_head_it_was_raised_at
+    assert_equal 'c1', built(doc('c1'))['raised_at']
+  end
+
   def test_the_finding_doc_carries_a_fingerprint_of_its_file_and_subject_only
     first = built(doc('c1'))
     reworded = doc('c1')

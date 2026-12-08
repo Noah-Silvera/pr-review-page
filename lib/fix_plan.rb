@@ -21,12 +21,13 @@ module GenerateReviewArtifact
       docs['repro'] = Reproduction.runner_records(reproductions)
       docs['reproduction'] = reproductions.group_by { it['finding'] }
       viewer = site.doc(key, 'github', 'snapshot')&.dig('data', 'viewer')
-      rows = site.docs(key, 'findings').select { listed?(it, docs, viewer) }.sort_by { order(it['id']) }.filter_map do |doc|
+      raised_here, listed = site.docs(key, 'findings').select { listed?(it, docs, viewer) }.partition { it.dig('data', 'raised_at') == head }
+      rows = listed.sort_by { order(it['id']) }.filter_map do |doc|
         input = inputs(state, doc, docs, head, app)
         action = decide(input)
         action && row(doc, action, head, app, key, input[:rerun])
       end
-      { 'head' => head, 'review_app' => app, 'findings' => rows }
+      { 'head' => head, 'review_app' => app, 'findings' => rows, 'raised_at_head' => raised_here.size }
     end
 
     def review_app(site, key, head)
@@ -118,6 +119,7 @@ module GenerateReviewArtifact
         puts "  #{row['command']}#{"  (review app: #{row['url']})" if row['url']}"
       end
       puts "#{plan['findings'].size} to check"
+      puts "#{plan['raised_at_head']} raised at this head, nothing to check yet" if plan['raised_at_head'].positive?
     end
 
     def json(plan) = JSON.generate(plan.merge('review_app' => plan['review_app']['usable']))

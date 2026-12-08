@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.17
+
+- `fix plan` leaves out findings raised at the head it plans for, which have no fix to check yet, and says how many it left out (`raised_at_head` in `--json`). `build` and `round record` now stamp each new finding with the head it was raised at; findings on pages built before this are planned as before.
+
 ## 2.2.16
 
 - `review-page findings edit <key> <id> --subject <text>` changes a finding's subject.

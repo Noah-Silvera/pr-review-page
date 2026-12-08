@@ -52,7 +52,7 @@ module GenerateReviewArtifact
       verdicts = link_verdicts(verdicts, linker) if linker
       counts = counts_of(verdicts, new_findings)
       docs = verdicts.map { |v| ["assess/r#{number}-#{v['index']}", v.except('index').merge('round' => number)] } +
-             new_findings.map { ["findings/#{it['id']}", it] } + reproduction_docs.to_a
+             new_findings.map { ["findings/#{it['id']}", it.merge('raised_at' => head)] } + reproduction_docs.to_a
       docs.each { |path, data| create_once(site, key, path, data) }
       now = clock.call
       round_doc = { 'round' => number, 'specs' => specs, 'static' => specs == 'static', 'unchecked' => specs == 'unchecked',

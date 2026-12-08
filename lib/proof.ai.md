@@ -28,7 +28,7 @@
 
 ## What `fix plan` decides
 
-`FixPlan.plan` (`fix_plan.rb`) lists, for one head, the findings still to check and the one command to run for each, so the session never picks the order. It skips dropped findings, praise, `source: github` and Done findings (a thread resolved on GitHub is Done until someone else replies). The first match wins:
+`FixPlan.plan` (`fix_plan.rb`) lists, for one head, the findings still to check and the one command to run for each, so the session never picks the order. It skips dropped findings, praise, `source: github` and Done findings (a thread resolved on GitHub is Done until someone else replies), and findings raised at that head (`raised_at`, which `build` and `round record` stamp on a new finding doc): a round's findings are seeded before its fix check, and a check at the head they were raised at has no fix to see, so a no-claim reading would pass as `checked_in_diff`. It counts those in `raised_at_head`. The first match wins:
 
 1. **A `check/<id>` at the head exists:** done and not listed, except: a fix walk at the head that the check does not include (its walk rung is `none` or `not_needed`, so it was recorded before the walk) is `read` again; and a `conflict` decided by spec and reading with no fix walk at the head, steps present and the review app running the head: `walk`, because a walk is the only proof left that can settle it.
 2. **No behaviour claim (`behavior_claim == false`):** `read`. Nothing to run.

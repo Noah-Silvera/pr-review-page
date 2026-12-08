@@ -408,7 +408,7 @@ class FixPlanTest < Minitest::Test
     seed('f1', file: 'b.rb', line: 9, subject: 'Boom', reproduction_steps: STEPS)
 
     out = JSON.parse(plan('--json'))
-    assert_equal %w[findings head review_app], out.keys.sort
+    assert_equal %w[findings head raised_at_head review_app], out.keys.sort
     assert_equal %w[action command file id line subject url], out['findings'].first.keys.sort
     assert_equal ['f1', 'walk', 'b.rb', 9, 'Boom', URL], out['findings'].first.values_at('id', 'action', 'file', 'line', 'subject', 'url')
   end
@@ -424,6 +424,16 @@ class FixPlanTest < Minitest::Test
     assert_equal 'f2  read  a.rb:3  f2', lines[3]
     assert_match(/\A  review-page fix record #{KEY} f2 /, lines[4])
     assert_equal '2 to check', lines[5]
+  end
+
+  def test_a_finding_raised_at_the_plan_head_is_left_out_and_counted
+    seed('r2-f1', raised_at: HEAD)
+    seed('r1-f1', raised_at: SHAS[2])
+
+    out = JSON.parse(plan('--json'))
+    assert_equal ['r1-f1'], out['findings'].map { it['id'] }
+    assert_equal 1, out['raised_at_head']
+    assert_equal ['1 to check', '1 raised at this head, nothing to check yet'], plan.lines.map(&:chomp).last(2)
   end
 
   def test_an_empty_plan_says_so

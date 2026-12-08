@@ -285,6 +285,12 @@ class RoundTest < Minitest::Test
     assert_equal ['nil deref', 'it breaks', 'checkout 500s'], data.values_at('subject', 'explanation', 'impact')
   end
 
+  def test_a_new_round_finding_records_the_head_it_was_raised_at
+    record_round(findings: [finding], head: 'h2')
+
+    assert_equal 'h2', @site.doc(KEY, 'findings', 'r2-f1')['data']['raised_at']
+  end
+
   def test_a_round_finding_carries_its_root_cause_and_basis_and_reads_discussion_as_explanation
     record_round(findings: [finding(root_cause: 'stale flag', root_cause_basis: 'traced').except('explanation').merge('discussion' => 'old name')])
     data = @site.doc(KEY, 'findings', 'r2-f1')['data']
