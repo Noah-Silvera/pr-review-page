@@ -58,6 +58,7 @@
 - **Pending findings are linked on purpose.** The next private sync pushes the new `body` to GitHub (`update_comment`).
 - **Writes use `if_version` and never retry.** A conflict is reported and that doc is skipped. Re-reading and overwriting could clobber a reviewer's edit.
 - **`answer` and `round record` link their text through `FindingsLink.linker`.** Any failure prints `not linked: <reason>` and writes the text as it was. Linking must never block an answer or a round. Round links run after the local-terms check, so the terms are checked on the text before linking.
+- **The git directory** comes from the recorded checkout (`git rev-parse --git-common-dir`, or `jj git root` with `--ignore-working-copy` so a stale workspace still answers). When that folder is gone or has neither, the repository's `local_dir` (or the clone the command runs in) is used instead.
 
 ## The code behind a link (`build.rb` refs, the page's Code tab)
 

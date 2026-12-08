@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.5.1
+
+- Answers and round findings get their code links even when the review's checkout folder is gone or is a stale jj workspace: the linker falls back to the repository's `local_dir`.
+
 ## 1.5.0
 
 - `checkout up` stops a checkout or finish command that runs past `review.checkout_timeout` (default 1800 seconds), with its whole process group, and says so, instead of waiting in silence. When the recorded checkout folder is gone it says so before checking out again.

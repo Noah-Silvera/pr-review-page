@@ -178,8 +178,8 @@ module GenerateReviewArtifact
     def from_checkout(key, github_for)
       state = State.new(key)
       dir = state.checkout_dir || raise(Refused, "no checkout for #{key}; run checkout up #{key} first")
-      git_dir = git_dir(dir)
       owner, name, number = State.split(key)
+      git_dir = git_dir(dir) || git_dir(ReproVcs.locate("#{owner}/#{name}", start: Dir.pwd).root) || raise(Refused, "#{dir}: no git directory, and none in the repository's local_dir")
       github = github_for.call("#{owner}/#{name}")
       pr = github.rest("pulls/#{number}")
       head = pr['head']['sha']
@@ -195,10 +195,8 @@ module GenerateReviewArtifact
 
     def git_dir(dir)
       git = File.exist?(File.join(dir, '.git'))
-      out, err, status = ReproVcs.capture(*(git ? ['git', '-C', dir, 'rev-parse', '--path-format=absolute', '--git-common-dir'] : ['jj', '-R', dir, 'git', 'root']))
-      raise Refused, "#{dir}: no git directory: #{err.strip}" unless status.success? && !out.strip.empty?
-
-      File.expand_path(out.strip, dir)
+      out, _err, status = ReproVcs.capture(*(git ? ['git', '-C', dir, 'rev-parse', '--path-format=absolute', '--git-common-dir'] : ['jj', '-R', dir, '--ignore-working-copy', 'git', 'root']))
+      File.expand_path(out.strip, dir) if status.success? && !out.strip.empty?
     end
 
     def github_check(github_for)

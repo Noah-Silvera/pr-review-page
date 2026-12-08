@@ -272,6 +272,20 @@ class FindingsLinkTest < Minitest::Test
     assert_equal 'repro_total_spec.rb:2', result['findings'].first['explanation']
   end
 
+  def test_key_falls_back_to_the_local_dir_when_the_checkout_has_no_git_directory
+    checkout(File.join(@tmp, 'gone-workspace'))
+    config_home = ENV.fetch('XDG_CONFIG_HOME', nil)
+    ENV['XDG_CONFIG_HOME'] = File.join(@tmp, 'config')
+    FileUtils.mkdir_p(File.join(@tmp, 'config', 'pr-review-page'))
+    File.write(File.join(@tmp, 'config', 'pr-review-page', 'config.json'), JSON.generate('repos' => { 'acme/shop' => { 'local_dir' => repo.dir } }))
+
+    result = link_by_key([finding('f1', explanation: 'lib/tasks/validate.rake:2')])
+
+    assert_equal "[lib/tasks/validate.rake:2](#{main_blob('lib/tasks/validate.rake', '#L2')})", result['findings'].first['explanation']
+  ensure
+    config_home ? ENV['XDG_CONFIG_HOME'] = config_home : ENV.delete('XDG_CONFIG_HOME')
+  end
+
   def test_key_without_a_checkout_is_refused
     File.write(in_file, JSON.generate(doc([finding('f1')])))
     error = assert_raises(Refused) { FindingsLink.run(['--findings', in_file, '--out', out_file, '--key', 'acme/shop/7'], github_for: github) }
