@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.1.6
+
+- The page, `findings check` and sync say "reproduction" where they said "spec": the Incomplete reason, the proof ladder's first rung, the repro summaries and asks. A reproduction quoted in a comment is fenced with its file's extension instead of always `ruby`.
+
 ## 1.1.5
 
 - The skill's "Set up reproductions" and "Reproduce findings" no longer assume RSpec: they speak of a test or script in the repository's own style, and the RSpec advice (spec levels, the `rspec` classifier) sits under short "RSpec projects" notes.

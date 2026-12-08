@@ -2253,8 +2253,8 @@ function findingRows(f, r, skipped, reps = []) {
   const spec = r?.verdict === 'reproduced' || r?.verdict === 'not_reproduced';
   const ran = reps.filter((x) => x.verdict === 'reproduced' || x.verdict === 'not_reproduced');
   const hit = ran.find((x) => x.verdict === 'reproduced') || ran[0];
-  const repro = spec && isRemoval(r) ? `${r.verdict === 'reproduced' ? 'Passes' : 'Fails'} without the code · ${r.level} spec`
-    : spec ? `${r.verdict === 'reproduced' ? 'Reproduced' : 'Not reproduced'} · ${r.level} spec`
+  const repro = spec && isRemoval(r) ? `${r.verdict === 'reproduced' ? 'Passes' : 'Fails'} without the code · ${levelName(r)}`
+    : spec ? `${r.verdict === 'reproduced' ? 'Reproduced' : 'Not reproduced'} · ${levelName(r)}`
     : hit ? `${hit.verdict === 'reproduced' ? 'Reproduced' : 'Not reproduced'} · ${hit.title}${ran.length > 1 ? ` (+${ran.length - 1} more)` : ''}`
     : w ? `Walked on the review app · ${w.result === 'seen' ? 'seen' : 'not seen'}`
     : r?.verdict === 'not_attempted' ? `Not attempted · ${r.reason}`
@@ -2307,7 +2307,7 @@ const ICON = {
   bot: '<rect x="2.5" y="5" width="11" height="8.5" rx="2"/><path d="M8 5V2.5M6 8.8v1M10 8.8v1"/>',
 };
 const ICON_LABEL = { finalized: 'finalized', review: 'in your review', single: 'on its own', parked: 'parked', dropped: 'dropped', resolved: 'resolved', reply: 'new reply' };
-const INCOMPLETE_TIP = 'Claims behaviour: add reproduction steps or a spec repro that runs';
+const INCOMPLETE_TIP = 'Claims behaviour: add reproduction steps or a reproduction that runs';
 const NEEDS_COMMENT = 'Needs your comment';
 const WRITE_FIRST = 'Write the comment first';
 const needsComment = (f) => f.source !== 'github' && ['approved', 'post_now'].includes(f.decision) && ghState(f) !== 'posted' && !written(f.body);
@@ -2320,7 +2320,7 @@ function stepsProblem(f) {
   const steps = String(f.reproduction_steps || '').trim(), app = S.meta?.pr?.review_app, url = app?.url;
   if (!steps) {
     if (S.repro[f.id]?.verdict !== 'reproduced') return null;
-    return { reason: url ? `reproduced by a spec only: add manual steps on the review app ${url}` : `reproduced by a spec only: add manual steps on the review app (none found: ${app ? app.reason : 'not looked up'}; say so in the steps)`, fixable: true };
+    return { reason: url ? `reproduced with no steps: add manual steps on the review app ${url}` : `reproduced with no steps: add manual steps on the review app (none found: ${app ? app.reason : 'not looked up'}; say so in the steps)`, fixable: true };
   }
   if (/https?:\/\/[^\s/@]+@/.test(steps)) return { reason: 'steps put credentials in a URL; never write them', fixable: true };
   if (!app) return { reason: 'review app not looked up: rebuild the review data', fixable: false };
@@ -2785,33 +2785,34 @@ function reproBadge(f) {
   const qual = !r.runs?.subject ? (REPRO_QUAL[r.qualifier] || REPRO_QUAL.unknown)
     : !control ? 'no control run'
     : (PARENT_QUAL[r.runs[control[0]].status] || `${control[1]}: ${r.runs[control[0]].status}`);
-  const [cls, text, title] = isRemoval(r) && r.verdict === 'reproduced' ? [r.sensitivity === 'shown' ? 'ok' : '', `Passes without the code at ${x} · ${r.level} spec · ${SENSITIVITY[r.sensitivity] || SENSITIVITY.none}`]
-    : isRemoval(r) && r.verdict === 'not_reproduced' ? ['del', `Fails without the code at ${x} · ${r.level} spec · the code is needed`]
-    : r.verdict === 'reproduced' ? ['ok', r.runs?.subject ? `Reproduced at ${x} · ${r.level} spec · ${qual}` : `Reproduced · ${r.level} spec · ${qual} at ${x}`]
-    : r.verdict === 'not_reproduced' ? ['del', `Not reproduced · ${r.level} spec · passes at ${x}`]
+  const [cls, text, title] = isRemoval(r) && r.verdict === 'reproduced' ? [r.sensitivity === 'shown' ? 'ok' : '', `Passes without the code at ${x} · ${levelName(r)} · ${SENSITIVITY[r.sensitivity] || SENSITIVITY.none}`]
+    : isRemoval(r) && r.verdict === 'not_reproduced' ? ['del', `Fails without the code at ${x} · ${levelName(r)} · the code is needed`]
+    : r.verdict === 'reproduced' ? ['ok', r.runs?.subject ? `Reproduced at ${x} · ${levelName(r)} · ${qual}` : `Reproduced · ${levelName(r)} · ${qual} at ${x}`]
+    : r.verdict === 'not_reproduced' ? ['del', `Not reproduced · ${levelName(r)} · passes at ${x}`]
     : ['', `Repro could not run: ${reproWhy(r)}`, reproWhy(r)];
   return h('span', { class: `pill ${cls}`, style: 'white-space: normal', title }, text + old);
 }
 function reproWhy(r) { return r.runs?.x?.reason || r.runs?.x?.failures?.[0]?.class || 'no reason recorded'; }
 function reproNote(r) {
-  if (r.verdict === 'not_attempted') return `No spec was written to check this. ${r.reason[0].toUpperCase()}${r.reason.slice(1)}.`;
-  if (r.verdict === 'could_not_check') return `The spec could not run: ${reproWhy(r)}. No evidence either way.`;
+  if (r.verdict === 'not_attempted') return `No reproduction was written to check this. ${r.reason[0].toUpperCase()}${r.reason.slice(1)}.`;
+  if (r.verdict === 'could_not_check') return `The reproduction could not run: ${reproWhy(r)}. No evidence either way.`;
   if (isRemoval(r) && r.verdict === 'reproduced') return r.sensitivity === 'shown'
-    ? 'The spec passes without the code and fails when the mechanism is also removed, so it can tell the difference.'
-    : 'The spec passes without the code, but it was not shown able to fail: this is weak evidence that the code is unneeded.';
-  if (isRemoval(r)) return 'The spec fails without the code, so the code is needed. The finding may be wrong as described: check the reasoning before posting.';
+    ? 'The reproduction passes without the code and fails when the mechanism is also removed, so it can tell the difference.'
+    : 'The reproduction passes without the code, but it was not shown able to fail: this is weak evidence that the code is unneeded.';
+  if (isRemoval(r)) return 'The reproduction fails without the code, so the code is needed. The finding may be wrong as described: check the reasoning before posting.';
   const passed = runRows(r).filter(([k]) => r.runs?.[k]?.status === 'passed').map(([, label]) => (label === 'X' ? `X (${short(r.commit_x)})` : label));
-  return `The spec written to show this passed at ${passed.join(', ') || short(r.commit_x)}. The finding may be wrong as described: check the reasoning before posting.`;
+  return `The reproduction written to show this passed at ${passed.join(', ') || short(r.commit_x)}. The finding may be wrong as described: check the reasoning before posting.`;
 }
 function reproDefaultOn(f, r) {
   return Boolean(S.meta?.repro_publish && r.subject && r.verdict === 'reproduced' && (!isRemoval(r) || r.sensitivity === 'shown')
     && ['approved', 'post_now'].includes(f.parked ? 'open' : f.decision) && f.repro_include !== false && ghState(f) !== 'posted');
 }
+const levelName = (r) => (r.level === 'unit' ? 'unit test' : `${r.level} spec`);
 function reproBody(f, r, on) {
   const start = `<!-- repro:start ${f.id} -->`, end = `<!-- repro:end ${f.id} -->`;
   const body = String(f.body || '');
   const pub = r.subject && publishedFor(r);
-  if (on) return `${body.trimEnd()}\n\n${start}\n${pub ? reproLinks(r, pub) : `<details><summary>Spec that reproduces this</summary>\n\n\`\`\`ruby\n${String(r.spec_text || '').replace(/\n+$/, '')}\n\`\`\`\n\n</details>`}\n${end}`;
+  if (on) return `${body.trimEnd()}\n\n${start}\n${pub ? reproLinks(r, pub) : `<details><summary>Reproduction</summary>\n\n\`\`\`${String((r.spec_paths || [])[0] || '').split('/').pop().split('.').slice(1).pop() || ''}\n${String(r.spec_text || '').replace(/\n+$/, '')}\n\`\`\`\n\n</details>`}\n${end}`;
   return dropBlock(body, start, end);
 }
 function dropBlock(body, start, end) {
@@ -2883,7 +2884,7 @@ function reproCard(f, locked) {
     catch { flash('Could not copy to the clipboard.'); }
   };
   const card = h('details', { class: 'card pad', open: isOpen('repro'), ontoggle: foldToggle('repro') },
-    h('summary', { style: 'overflow-wrap: anywhere' }, `Repro spec · ${r.level} · ${r.spec_paths?.[0] || ''}`),
+    h('summary', { style: 'overflow-wrap: anywhere' }, `Reproduction · ${levelName(r)} · ${r.spec_paths?.[0] || ''}`),
     h('div', { class: 'stack', style: 'margin-top: 12px' },
       h('div', { class: 'gh', style: 'gap: 0; padding: 8px 0' }, String(r.spec_text || '').replace(/\n+$/, '').split('\n').map((t) => h('div', { class: 'diffline a' }, `+${t}`))),
       h('div', { style: 'overflow-x: auto' }, h('table', { style: 'border-collapse: collapse; font-size: 12px; width: 100%' }, runs)),
@@ -2895,7 +2896,7 @@ function reproCard(f, locked) {
         h('button', { class: 'btn small', onclick: copy }, `Copy jj new ${short(r.change_id)}`)),
       h('label', { style: 'display: flex; gap: 10px; align-items: center; min-height: 32px' },
         h('input', { type: 'checkbox', id: 'f-repro', checked: on, disabled: locked, onchange: (e) => write(`findings/${f.id}`, { body: reproBody(f, r, e.target.checked), repro_include: e.target.checked }) }),
-        h('strong', {}, pub ? 'Link the reproduction spec in the comment' : isNew ? 'Publish the repro with this comment' : 'Include spec in comment')),
+        h('strong', {}, pub ? 'Link the reproduction in the comment' : isNew ? 'Publish the repro with this comment' : 'Include the reproduction in comment')),
       isNew ? h('p', { class: 'muted', style: 'margin: 0; font-size: 12px' }, pub
         ? 'Already published: the comment links to that commit and its runs, and sync does not push it again.'
         : 'Sync shows the commit, branch and comment links before anything is pushed; the comment waits for the publish.') : null));
@@ -3066,7 +3067,7 @@ function findingView(id) {
     !(f.behavior_claim === true || String(f.reproduction_steps || '').trim()) ? null : h('label', { class: 'field', for: 'f-steps' }, 'Reproduction steps',
       h('textarea', { class: 'input', id: 'f-steps', rows: '5', disabled: locked, placeholder: 'Not recorded', oninput: (e) => saveSoon(`findings/${id}`, { reproduction_steps: e.target.value }) }, f.reproduction_steps || ''),
       /\]\(/.test(f.reproduction_steps || '') ? h('div', { class: 'plain' }, mdLite(f.reproduction_steps)) : null,
-      h('span', { class: 'muted', style: 'font-size: 12px; font-weight: 400' }, 'A spec repro below counts too.'),
+      h('span', { class: 'muted', style: 'font-size: 12px; font-weight: 400' }, 'A reproduction below counts too.'),
       st.key !== 'posted' && incomplete(f) ? h('span', { style: 'font-size: 12px; font-weight: 400; color: var(--edit)' }, `${INCOMPLETE_TIP}. Posting stops until it has one.`) : null),
     walkView(f),
     reproductionsView(f),
@@ -3258,7 +3259,7 @@ function proofView(check) {
     checked_in_diff: ['Checked in the diff', 'chip-gone'], conflict: ['Conflict · needs you', 'chip-conflict'], cant_tell: ["Can't tell", 'chip-gone'],
     none: ['Not available', 'chip-gone'], not_needed: ['Not needed', 'chip-gone'],
   };
-  const NAMES = { spec: ['the spec', 'Spec'], walk: ['the walk', 'Walk'], reading: ["Claude's reading", 'Reading'] };
+  const NAMES = { spec: ['the reproduction', 'Reproduction'], walk: ['the walk', 'Walk'], reading: ["Claude's reading", 'Reading'] };
   const pick = (v) => VERDICTS[v] || [String(v), 'chip-gone'];
   const by = (check.decided_by || []).filter((k) => NAMES[k]);
   const decidedBy = !by.length ? 'Nothing could decide'
@@ -3272,7 +3273,7 @@ function proofView(check) {
   return { label, cls, decidedBy, rungs };
 }
 const PROOF_RUNGS = [
-  ['spec', 'Repro spec', 'strongest: runs the code, fails where the bug was'],
+  ['spec', 'Reproduction', 'strongest: runs the code, fails where the bug was'],
   ['walk', 'Manual reproduction', 'strong: Claude sees it in the product'],
   ['reading', "Claude's reading", 'weakest: nothing was run'],
 ];
@@ -3381,7 +3382,7 @@ function rootCauseField(f, locked) {
   const unproven = basis === 'proven' && !provenOk(f);
   return [
     h('div', { class: 'row', style: 'justify-content: space-between' },
-      basis ? h('span', { class: `pill ${unproven ? 'edit' : BASIS_CLS[basis] || ''}`, id: 'f-basis-pill', style: 'white-space: normal', title: unproven ? 'No reproduced spec and no seen walk on this page backs this' : null },
+      basis ? h('span', { class: `pill ${unproven ? 'edit' : BASIS_CLS[basis] || ''}`, id: 'f-basis-pill', style: 'white-space: normal', title: unproven ? 'No reproduction that reproduced it and no seen walk on this page backs this' : null },
         unproven ? 'proven (no evidence on this page)' : basis) : null,
       h('span', { class: 'muted', style: 'font-size: 12px' }, "Claude's reading; may be wrong")),
     h('label', { class: 'sr', for: 'f-root-cause' }, 'Root cause'),
@@ -3537,15 +3538,15 @@ async function sendQuestion(current, anchor, text, onSaved, mode = 'ask') {
   return true;
 }
 const findingAnchor = (f) => ({ kind: 'finding', finding_id: f.id, commit: f.commit, path: f.file, start: f.start_line || f.line, end: f.line });
-const WALK_ASK = 'Walk the reproduction steps on the review app at the new head, even though the spec decided.';
-const SPEC_ASK = 'Try writing a reproduction spec for this finding.';
+const WALK_ASK = 'Walk the reproduction steps on the review app at the new head, even though the reproduction decided.';
+const SPEC_ASK = 'Try writing a reproduction for this finding.';
 const RUNG_ASK_TEXT = { walk: WALK_ASK, spec: SPEC_ASK };
-const REPRO_ASK = 'Write a reproduction spec that proves this problem. Be creative about what makes it show: the data, the order of steps, or the level (request, system or unit) at which the claim becomes a failing assertion.';
+const REPRO_ASK = 'Write a reproduction that proves this problem. Be creative about what makes it show: the data, the order of steps, or the level (end to end, integration or unit) at which the claim becomes a failing assertion.';
 function stepsAsk() {
   const app = S.meta?.pr?.review_app, url = app?.url;
   const rest = 'Link every page you visit in full' + (url ? ` on ${url}` : '') + ', never "open the configurator". Hardcode the exact product, option labels and button text. '
     + `Do any setup through the ${url ? 'review app\'s ' : ''}admin with full admin links; use a console snippet only for one-time setup the admin cannot reach. `
-    + `If a spec reproduced this with setup ${url ? 'the review app' : 'a real environment'} cannot do (synthetic media, factories, time travel), describe the closest real setup${url ? ' on the review app' : ''} and say what differs from the spec. `
+    + `If a test reproduced this with setup ${url ? 'the review app' : 'a real environment'} cannot do (synthetic media, factories, time travel), describe the closest real setup${url ? ' on the review app' : ''} and say what differs from the test. `
     + (url ? 'The review app may ask for a password: never write credentials into the steps. ' : 'Never write credentials into the steps. ')
     + 'End with what you see and what you should see.';
   return url ? `Write manual steps a reviewer can follow on this PR's review app, ${url}. ${rest}`
@@ -3560,11 +3561,11 @@ function reproAsks(f) {
   const hold = 'Holds a question for Claude; it goes with your next “Copy prompt”';
   const buttons = h('div', { class: 'row', style: 'justify-content: flex-end; gap: 8px' },
     hasSteps && !fix ? null : h('button', { class: 'btn ask small', title: hold, onclick: () => startThread(findingAnchor(f), stepsAsk()) }, 'Ask for reproduction steps'),
-    hasSpec ? null : h('button', { class: 'btn ask small', title: hold, onclick: () => startThread(findingAnchor(f), REPRO_ASK) }, 'Ask for reproduction spec'));
+    hasSpec ? null : h('button', { class: 'btn ask small', title: hold, onclick: () => startThread(findingAnchor(f), REPRO_ASK) }, 'Ask for a reproduction'));
   if (!incomplete(f)) return buttons;
-  const why = r?.verdict === 'could_not_check' ? 'Claude’s spec could not run, and there are no reproduction steps.'
-    : r?.verdict === 'not_attempted' ? 'Claude did not attempt a spec, and there are no reproduction steps.'
-    : 'Nothing has reproduced it yet: no reproduction steps and no spec.';
+  const why = r?.verdict === 'could_not_check' ? 'Claude’s reproduction could not run, and there are no reproduction steps.'
+    : r?.verdict === 'not_attempted' ? 'Claude did not attempt a reproduction, and there are no reproduction steps.'
+    : 'Nothing has reproduced it yet: no reproduction steps and no reproduction.';
   return h('div', { class: 'card pad row', style: 'justify-content: space-between; background: var(--edit-soft); border-color: var(--edit)' },
     h('span', { style: 'color: var(--edit); font-size: 13px; font-weight: 600' }, `Incomplete: ${why}`),
     buttons);
@@ -4765,7 +4766,7 @@ function evidenceChips(check) {
   if (!check) return [];
   const rungs = check.rungs || {};
   const chips = [];
-  const spec = { fixed: 'spec red→green', partly: 'spec partly green', not_fixed: 'spec still red', cant_tell: 'spec could not tell' }[rungs.spec?.status];
+  const spec = { fixed: 'repro red→green', partly: 'repro partly green', not_fixed: 'repro still red', cant_tell: 'repro could not tell' }[rungs.spec?.status];
   if (spec) chips.push(spec);
   if (rungs.walk?.status && !['none', 'not_needed'].includes(rungs.walk.status)) chips.push('walked');
   if (rungs.reading?.status === 'checked_in_diff') chips.push('diff only');

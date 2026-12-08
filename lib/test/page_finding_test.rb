@@ -9,7 +9,7 @@ class PageFindingTest < Minitest::Test
     functions = %w[kindIcon findingChips plainLine firstSentence findingRows reproWhy].map do |name|
       PAGE[/^function #{name}\(.*?^}$/m] or flunk "function #{name}( not found at the start of a line"
     end
-    consts = %w[LABEL_CLS CONFIDENCE isRemoval].map { |name| PAGE[/^const #{name} = .*$/] or flunk "const #{name} not found" }
+    consts = %w[LABEL_CLS CONFIDENCE isRemoval levelName].map { |name| PAGE[/^const #{name} = .*$/] or flunk "const #{name} not found" }
     [*consts, *functions].join("\n")
   end
 

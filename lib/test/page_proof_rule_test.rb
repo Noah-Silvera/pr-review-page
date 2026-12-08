@@ -44,15 +44,15 @@ class PageProofRuleTest < Minitest::Test
       { verdict: 'conflict', decided_by: %w[spec walk] },
       { verdict: 'cant_tell', decided_by: [] }
     ])
-    assert_equal ['Decided by the spec', "Decided by Claude's reading", 'Decided by the spec and the walk',
-                  'Spec and Walk disagree', 'Nothing could decide'], views.map { |v| v['decidedBy'] }
+    assert_equal ['Decided by the reproduction', "Decided by Claude's reading", 'Decided by the reproduction and the walk',
+                  'Reproduction and Walk disagree', 'Nothing could decide'], views.map { |v| v['decidedBy'] }
   end
 
   def test_rung_labels_for_none_not_needed_and_unknown
     rungs = view([{ verdict: 'fixed', decided_by: ['spec'], rungs: {
       spec: { status: 'fixed' }, walk: { status: 'not_needed' }, reading: { status: 'skipped' }
     } }, { verdict: 'cant_tell', decided_by: [], rungs: { spec: { status: 'none' } } }]).map { |v| v['rungs'] }
-    assert_equal [%w[Spec Walk Reading], ['Fixed', 'Not needed', 'skipped']],
+    assert_equal [%w[Reproduction Walk Reading], ['Fixed', 'Not needed', 'skipped']],
                  [rungs[0].map { |r| r['name'] }, rungs[0].map { |r| r['label'] }]
     assert_equal ['Not available'] * 3, rungs[1].map { |r| r['label'] }
   end

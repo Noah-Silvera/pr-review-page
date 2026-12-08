@@ -44,10 +44,10 @@ class PageProofLadderTest < Minitest::Test
   def test_a_spec_decided_partly_marks_the_spec_and_offers_to_walk_it_anyway
     m = model(finding('tag' => 'blocking'), spec_decides_partly)
     assert_equal({ 'label' => 'Partly fixed', 'cls' => 'chip-partly' }, m['verdict'])
-    assert_equal 'Decided by the spec', m['decidedBy']
+    assert_equal 'Decided by the reproduction', m['decidedBy']
     assert_equal [1, 2, 3], m['rungs'].map { |r| r['n'] }
     assert_equal [%w[spec walk reading], [true, false, false]], [m['rungs'].map { |r| r['key'] }, m['rungs'].map { |r| r['decides'] }]
-    assert_equal ['Repro spec', 'Manual reproduction', "Claude's reading"], m['rungs'].map { |r| r['name'] }
+    assert_equal ['Reproduction', 'Manual reproduction', "Claude's reading"], m['rungs'].map { |r| r['name'] }
     assert_equal 'Walk it anyway', rung(m, 'walk')['ask']
     assert_nil rung(m, 'spec')['ask']
     assert_nil rung(m, 'reading')['ask']
@@ -67,7 +67,7 @@ class PageProofLadderTest < Minitest::Test
     } }
     m = model(finding('tag' => 'blocking'), check)
     assert_equal [true, true, false], m['rungs'].map { |r| r['decides'] }
-    assert_equal 'Spec and Walk disagree', m['decidedBy']
+    assert_equal 'Reproduction and Walk disagree', m['decidedBy']
     assert_nil rung(m, 'walk')['ask']
   end
 

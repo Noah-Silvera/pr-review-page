@@ -91,9 +91,9 @@ class PageToCheckTest < Minitest::Test
   def test_chips_name_the_evidence_the_check_holds
     cases = [
       [{ 'verdict' => 'fixed', 'rungs' => { 'spec' => { 'status' => 'fixed' }, 'walk' => { 'status' => 'fixed' }, 'reading' => { 'status' => 'looks_fixed' } } },
-       ['spec red→green', 'walked', 'reading']],
+       ['repro red→green', 'walked', 'reading']],
       [{ 'verdict' => 'checked_in_diff', 'rungs' => { 'spec' => { 'status' => 'none' }, 'walk' => { 'status' => 'none' }, 'reading' => { 'status' => 'checked_in_diff' } } }, ['diff only']],
-      [{ 'verdict' => 'partly', 'rungs' => { 'spec' => { 'status' => 'partly' }, 'walk' => { 'status' => 'not_needed' } } }, ['spec partly green']],
+      [{ 'verdict' => 'partly', 'rungs' => { 'spec' => { 'status' => 'partly' }, 'walk' => { 'status' => 'not_needed' } } }, ['repro partly green']],
       [{ 'verdict' => 'checked_in_diff' }, ['diff only']],
       [{ 'verdict' => 'cant_tell', 'rungs' => {} }, []]
     ]

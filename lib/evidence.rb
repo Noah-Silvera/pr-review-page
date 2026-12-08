@@ -2,8 +2,8 @@ require 'uri'
 
 module GenerateReviewArtifact
   module Evidence
-    REASON = 'claims behaviour: add reproduction steps or a spec repro that runs'.freeze
-    SPEC_ONLY = 'reproduced by a spec only: add manual steps on the review app'.freeze
+    REASON = 'claims behaviour: add reproduction steps or a reproduction that runs'.freeze
+    SPEC_ONLY = 'reproduced with no steps: add manual steps on the review app'.freeze
     CREDENTIALS = 'steps put credentials in a URL; never write them'.freeze
     NOT_LOOKED_UP = 'review app not looked up: rebuild the review data'.freeze
     NO_APP = 'no review app for the PR head'.freeze
@@ -30,7 +30,7 @@ module GenerateReviewArtifact
       case verdict
       when 'not_attempted' then "#{REASON} (the repro was skipped: #{record['reason'].to_s.strip})"
       when nil then REASON
-      else "#{REASON} (the spec repro could not run)"
+      else "#{REASON} (the reproduction could not run)"
       end
     end
 

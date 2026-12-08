@@ -186,7 +186,7 @@ class SyncTest < Minitest::Test
     assert_equal 'edited', result['docs']['gh/f1']['body_synced']
   end
 
-  def repro_block(spec) = "<!-- repro:start f1 -->\n<details><summary>Spec that reproduces this</summary>\n\n```ruby\n#{spec}\n```\n\n</details>\n<!-- repro:end f1 -->"
+  def repro_block(spec) = "<!-- repro:start f1 -->\n<details><summary>Reproduction</summary>\n\n```rb\n#{spec}\n```\n\n</details>\n<!-- repro:end f1 -->"
 
   def test_a_repro_block_appended_on_the_page_is_pushed
     gh = { 'f1' => { 'state' => 'pending', 'comment_id' => 1, 'node_id' => 'N1', 'body_synced' => 'my text' } }
@@ -973,7 +973,7 @@ class SyncTest < Minitest::Test
 
     assert_equal %w[add_to_review], kinds(result)
     assert_includes body, "Reproduced by Show the total is off\n"
-    refute_includes body, 'Spec that reproduces this'
+    refute_includes body, 'Reproduction'
     assert_empty @publisher.calls
   end
 
@@ -998,8 +998,8 @@ class SyncTest < Minitest::Test
   def claim_submit = { 'want' => 'submitted', 'event' => 'COMMENT', 'body' => '', 'requested_at' => 't1' }
   def claim_gh = { 'f1' => { 'state' => 'pending', 'comment_id' => 1, 'node_id' => 'N1', 'body_synced' => 'claude text' } }
   def claim_comments = [pending_comment('body' => 'claude text')]
-  def incomplete_line = 'f1: claims behaviour: add reproduction steps or a spec repro that runs; sync --apply public refuses it unless --allow-unproven names it'
-  def refused_line = 'f1: claims behaviour: add reproduction steps or a spec repro that runs'
+  def incomplete_line = 'f1: claims behaviour: add reproduction steps or a reproduction that runs; sync --apply public refuses it unless --allow-unproven names it'
+  def refused_line = 'f1: claims behaviour: add reproduction steps or a reproduction that runs'
 
   def test_an_approved_claim_without_proof_is_previewed_as_a_problem_and_still_joins_the_review
     result = sync(findings: [claim], publisher: nil)

@@ -52,9 +52,9 @@ class FindingsEvidenceTest < Minitest::Test
     out = check
     assert_equal 1, @code
     assert_equal ["review app: #{APP}/",
-                  "f3  a.rb:3  Subject f3  — claims behaviour: add reproduction steps or a spec repro that runs (the repro was skipped: needs production data)",
-                  "f4  a.rb:4  Subject f4  — claims behaviour: add reproduction steps or a spec repro that runs",
-                  "f2  a.rb:2  Subject f2  — reproduced by a spec only: add manual steps on the review app #{APP}/",
+                  "f3  a.rb:3  Subject f3  — claims behaviour: add reproduction steps or a reproduction that runs (the repro was skipped: needs production data)",
+                  "f4  a.rb:4  Subject f4  — claims behaviour: add reproduction steps or a reproduction that runs",
+                  "f2  a.rb:2  Subject f2  — reproduced with no steps: add manual steps on the review app #{APP}/",
                   '2 incomplete',
                   '1 steps flagged'], out.lines.map(&:chomp)
   end

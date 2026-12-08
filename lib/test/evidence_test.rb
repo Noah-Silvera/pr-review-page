@@ -74,7 +74,7 @@ class EvidenceTest < Minitest::Test
   end
 
   def test_reason_without_a_record
-    assert_equal 'claims behaviour: add reproduction steps or a spec repro that runs', Evidence.reason(nil)
+    assert_equal 'claims behaviour: add reproduction steps or a reproduction that runs', Evidence.reason(nil)
   end
 
   def test_reason_for_a_skipped_repro_gives_why
@@ -82,7 +82,7 @@ class EvidenceTest < Minitest::Test
   end
 
   def test_reason_for_a_repro_that_could_not_run
-    assert_includes Evidence.reason({ 'verdict' => 'could_not_check' }), 'the spec repro could not run'
+    assert_includes Evidence.reason({ 'verdict' => 'could_not_check' }), 'the reproduction could not run'
   end
 
   APP = { 'url' => 'https://qa-pr-7.example.com/', 'environment' => 'qa-pr-7', 'sha' => 'c1', 'checked' => true }.freeze
@@ -103,11 +103,11 @@ class EvidenceTest < Minitest::Test
   end
 
   def test_a_reproduced_finding_without_steps_asks_for_steps_on_the_review_app
-    assert_equal({ 'reason' => 'reproduced by a spec only: add manual steps on the review app https://qa-pr-7.example.com/', 'fixable' => true }, problem(repro: REPRODUCED))
+    assert_equal({ 'reason' => 'reproduced with no steps: add manual steps on the review app https://qa-pr-7.example.com/', 'fixable' => true }, problem(repro: REPRODUCED))
   end
 
   def test_a_reproduced_finding_without_steps_and_without_a_review_app_says_why_none_was_found
-    assert_equal({ 'reason' => 'reproduced by a spec only: add manual steps on the review app (none found: GitHub records no deployment for this PR; say so in the steps)', 'fixable' => true },
+    assert_equal({ 'reason' => 'reproduced with no steps: add manual steps on the review app (none found: GitHub records no deployment for this PR; say so in the steps)', 'fixable' => true },
                  problem(repro: REPRODUCED, app: NO_APP))
   end
 

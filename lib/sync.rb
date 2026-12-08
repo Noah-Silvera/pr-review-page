@@ -13,7 +13,7 @@ module GenerateReviewArtifact
     class Refused < StandardError; end
 
     PRIVATE = %w[add_to_review update_comment remove_from_review add_reply update_reply remove_reply].freeze
-    REPRO_SPEC_SUMMARY = '<details><summary>Spec that reproduces this</summary>'.freeze
+    REPRO_SPEC_SUMMARY = '<details><summary>Reproduction</summary>'.freeze
     LABEL_PREFIX = /\A\s*\**([a-z-]+)(?: \(([a-z-]+)(?: to ((?:[^()]|\([^()]*\))+))?\))?(?::\**|\**:)\s*/i
 
     READ_QUERY = <<~GRAPHQL.freeze
@@ -403,7 +403,8 @@ module GenerateReviewArtifact
       return unless @publisher && default_repro?(fid, finding, record)
 
       spec = record['spec_text'].to_s.sub(/\n+\z/, '')
-      finding['body'] = "#{finding['body'].to_s.rstrip}\n\n<!-- repro:start #{fid} -->\n#{REPRO_SPEC_SUMMARY}\n\n```ruby\n#{spec}\n```\n\n</details>\n<!-- repro:end #{fid} -->"
+      fence = File.extname(Array(record['spec_paths']).first.to_s).delete_prefix('.')
+      finding['body'] = "#{finding['body'].to_s.rstrip}\n\n<!-- repro:start #{fid} -->\n#{REPRO_SPEC_SUMMARY}\n\n```#{fence}\n#{spec}\n```\n\n</details>\n<!-- repro:end #{fid} -->"
     end
 
     def default_repro?(fid, finding, record)
