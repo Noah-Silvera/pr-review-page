@@ -31,7 +31,7 @@ jobs:
         run: |
           set -euo pipefail
           runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$SHA&event=push&per_page=100" \
-            --jq '.workflow_runs[] | "\(.name)\t\(.conclusion)"')
+            --jq '.workflow_runs[] | "\(.name)\t\(.conclusion // "")"')
           IFS='|' read -ra names <<< "$REQUIRED"
           for name in "${names[@]}"; do
             conclusion=$(printf '%s\n' "$runs" | awk -F'\t' -v n="$name" '$1 == n { print $2; exit }')
