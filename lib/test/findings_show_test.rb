@@ -16,6 +16,13 @@ class FindingsShowTest < Minitest::Test
     @site.touch(KEY, 'findings/f1', F1)
   end
 
+  def seed_list
+    @site.touch(KEY, 'findings/f2', F1.merge('tag' => 'non-blocking', 'decision' => 'dropped', 'subject' => 'Name the step', 'line' => 1))
+    @site.touch(KEY, 'check/f1', { 'finding' => 'f1', 'head' => '2' * 40, 'at' => '2026-12-08T10:00:00Z', 'verdict' => 'fixed', 'decided_by' => ['spec'] })
+  end
+
+  def list(*args) = capture_io { Show.list([KEY, *args], site: @site) }.first
+
   def show(*args) = capture_io { Show.show([KEY, *args], site: @site) }.first
 
   def test_show_prints_the_finding_fields_a_reply_needs
@@ -47,5 +54,30 @@ class FindingsShowTest < Minitest::Test
 
     error = assert_raises(Refused) { capture_io { Show.show([KEY], site: @site) } }
     assert_equal Show::SHOW_USAGE, error.message
+  end
+
+  def test_list_prints_one_row_per_finding_with_its_tag_decision_and_latest_fix_check
+    seed_list
+
+    assert_equal <<~TEXT, list
+      f1  blocking  open  fixed at 2222222222  a.rb:3  Total counts twice
+      f2  non-blocking  dropped  not checked  a.rb:1  Name the step
+    TEXT
+  end
+
+  def test_list_json_gives_each_finding_with_its_check
+    seed_list
+
+    rows = JSON.parse(list('--json'))
+
+    assert_equal [{ 'id' => 'f1', 'tag' => 'blocking', 'decision' => 'open', 'file' => 'a.rb', 'line' => 3, 'subject' => 'Total counts twice',
+                    'check' => { 'verdict' => 'fixed', 'head' => '2' * 40, 'at' => '2026-12-08T10:00:00Z' } },
+                  { 'id' => 'f2', 'tag' => 'non-blocking', 'decision' => 'dropped', 'file' => 'a.rb', 'line' => 1, 'subject' => 'Name the step', 'check' => nil }], rows
+  end
+
+  def test_list_needs_exactly_the_key
+    error = assert_raises(Refused) { capture_io { Show.list([], site: @site) } }
+
+    assert_equal Show::LIST_USAGE, error.message
   end
 end

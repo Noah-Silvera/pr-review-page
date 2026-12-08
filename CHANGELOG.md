@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.14
+
+- `review-page findings list <key> [--json]` lists the page's findings with their tag, decision and latest fix check.
+
 ## 2.2.13
 
 - `review-page findings show <key> <id> [--json]` prints one finding of the page: subject, label, tag, decision, explanation, suggestion, impact, reproduction steps and root cause.
