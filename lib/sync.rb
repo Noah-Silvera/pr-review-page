@@ -19,10 +19,11 @@ module GenerateReviewArtifact
     READ_QUERY = <<~GRAPHQL.freeze
       query($owner:String!,$name:String!,$number:Int!){viewer{login}
         repository(owner:$owner,name:$name){pullRequest(number:$number){id state headRefOid
-          reviews(first:100){nodes{id databaseId state body url submittedAt author{login}
+          reviews(first:100){nodes{id databaseId state body url submittedAt author{login __typename}
             comments(first:100){nodes{id databaseId path line originalLine body url subjectType createdAt
               replyTo{databaseId} author{login __typename} commit{oid} originalCommit{oid}}}}}
-          reviewThreads(first:100){nodes{id isResolved diffSide comments(first:1){nodes{databaseId}}}}}}}
+          reviewThreads(first:100){nodes{id isResolved diffSide comments(first:1){nodes{databaseId}}}}
+          comments(first:100){nodes{id databaseId body url createdAt author{login __typename}}}}}}
     GRAPHQL
 
     def self.default_publisher(store)
@@ -100,20 +101,33 @@ module GenerateReviewArtifact
         end
       end
       pending = pull['reviews']['nodes'].find { it['state'] == 'PENDING' && it.dig('author', 'login') == viewer }
+      issue_comments = pull.dig('comments', 'nodes').to_a.map do |c|
+        { 'id' => c['databaseId'], 'node_id' => c['id'], 'body' => c['body'], 'url' => c['url'], 'created_at' => c['createdAt'], 'state' => 'posted',
+          'author' => c.dig('author', 'login'), 'bot' => c.dig('author', '__typename') == 'Bot' }
+      end
+      review_bodies = pull['reviews']['nodes'].select { it['state'] != 'PENDING' && Schema.written?(it['body']) }.map do |r|
+        { 'key' => "review-#{r['databaseId']}", 'author' => r.dig('author', 'login'), 'body' => r['body'], 'url' => r['url'], 'created_at' => r['submittedAt'],
+          'bot' => r.dig('author', '__typename') == 'Bot' }
+      end
+      top_level = [*issue_comments.map { it.slice('author', 'body', 'url', 'created_at', 'bot').merge('key' => "issue-#{it['id']}") }, *review_bodies]
       pull_files = @github.rest_all("pulls/#{pr['number']}/files")
       files = pull_files.to_h { [it['filename'], Anchor.right_lines(it['patch'])] }
       removed = pull_files.to_h { [it['filename'], Anchor.removed_lines(it['patch'])] }
       {
         'review_ids' => pull['reviews']['nodes'].map { it['id'] },
         'pr_id' => pull['id'], 'pr_state' => pull['state'], 'head_sha' => pull['headRefOid'], 'viewer' => viewer,
-        'comments' => comments, 'files' => files, 'removed' => removed,
+        'comments' => comments, 'files' => files, 'removed' => removed, 'issue_comments' => issue_comments,
+        'top_level' => top_level.reject { it['bot'] || it['author'].to_s.end_with?('[bot]') }.map { it.slice('key', 'author', 'body', 'url', 'created_at') },
         'thread_by_root' => pull['reviewThreads']['nodes'].to_h { [it.dig('comments', 'nodes', 0, 'databaseId'), it['id']] },
         'resolved_threads' => pull['reviewThreads']['nodes'].select { it['isResolved'] }.map { it['id'] },
         'pending_review' => pending && { 'id' => pending['id'], 'comment_count' => pending['comments']['nodes'].size },
         'reviews' => pull['reviews']['nodes'].reject { it['state'] == 'PENDING' }.map do
           { 'author' => it.dig('author', 'login'), 'state' => it['state'], 'submitted_at' => it['submittedAt'], 'url' => it['url'] }
         end
-      }.tap { reconcile(it) }
+      }.tap do
+        @top_level = it['top_level']
+        reconcile(it)
+      end
     end
 
     def record_pushes(state)
@@ -212,10 +226,12 @@ module GenerateReviewArtifact
     def reconcile_replies(by_id, state)
       @assess = @store.assess.transform_values(&:dup)
       @gh_reply = @store.gh_reply.transform_values(&:dup)
+      issues = state['issue_comments'].to_h { [it['id'], it] }
+      lookup = ->(aid) { @assess.dig(aid, 'comment') ? issues : by_id }
       @gh_reply.each do |aid, link|
         next if link['state'] == 'none'
 
-        comment = by_id[link['comment_id']]
+        comment = lookup.(aid)[link['comment_id']]
         if comment.nil? && @removed_replies.include?(aid)
           @gh_reply[aid] = { 'state' => 'none' }
         elsif comment.nil?
@@ -224,7 +240,7 @@ module GenerateReviewArtifact
           refresh_reply(aid, comment)
         end
       end
-      @linked_replies.each { |aid, comment_id| refresh_reply(aid, by_id[comment_id]) if by_id[comment_id] }
+      @linked_replies.each { |aid, comment_id| refresh_reply(aid, lookup.(aid)[comment_id]) if lookup.(aid)[comment_id] }
     end
 
     def reply_gone(aid, link, state)
@@ -473,6 +489,7 @@ module GenerateReviewArtifact
         when 'none'
           next unless approved
           next @problems << "#{aid}: the reply is empty; write it on the page" unless Schema.written?(body)
+          next actions << { 'kind' => 'post_comment', 'assess' => aid, 'body' => body } if a['comment']
 
           thread_id = reply_thread(aid, a, state)
           actions << { 'kind' => 'add_reply', 'assess' => aid, 'thread_id' => thread_id, 'body' => body } if thread_id
@@ -629,6 +646,8 @@ module GenerateReviewArtifact
       when 'remove_reply'
         @github.graphql('mutation($id:ID!){deletePullRequestReviewComment(input:{id:$id}){pullRequestReview{id}}}', id: action['node_id'])
         @removed_replies << action['assess']
+      when 'post_comment'
+        @linked_replies[action['assess']] = @github.rest("issues/#{pr['number']}/comments", method: 'POST', body: { body: action['body'] })['id']
       when 'post_single'
         body = { body: action['body'], commit_id: action['commit'], path: action['path'] }
         body.merge!(action['subject_type'] == 'LINE' ? { line: action['line'], side: action['side'] || 'RIGHT' } : { subject_type: 'file' })
@@ -652,7 +671,7 @@ module GenerateReviewArtifact
     def docs(state)
       snapshot = {
         'synced_at' => @clock.call, 'head_sha' => state['head_sha'], 'pr_state' => state['pr_state'], 'viewer' => state['viewer'],
-        'pending_review' => state['pending_review'], 'reviews' => state['reviews'], 'problems' => @problems.uniq,
+        'pending_review' => state['pending_review'], 'reviews' => state['reviews'], 'comments' => state['top_level'], 'problems' => @problems.uniq,
         'last_submit_handled' => @submit_handled || @store.snapshot&.dig('last_submit_handled')
       }
       out = { 'github/snapshot' => snapshot, **@push_docs }
@@ -706,8 +725,10 @@ module GenerateReviewArtifact
 
     def describe_reply(action)
       thread = @assess.dig(action['assess'], 'thread')
-      target = @findings.dig(thread, 'subject') || thread || action['assess']
+      comment = @assess.dig(action['assess'], 'comment')
+      target = comment ? "@#{@top_level.find { it['key'] == comment }&.dig('author') || comment}" : @findings.dig(thread, 'subject') || thread || action['assess']
       head = {
+        'post_comment' => "post a top-level comment on the pull request, replying to #{target}",
         'add_reply' => "reply in your review to #{target}",
         'update_reply' => "change your pending reply to #{target}",
         'remove_reply' => "take your pending reply to #{target} out of the review"

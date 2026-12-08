@@ -22,8 +22,8 @@ class PageSendPromptTest < Minitest::Test
     JSON.parse(out)
   end
 
-  def post(event: 'APPROVE', comments: 2, replies: 1, alone: 0, unproven: [], pr: PR)
-    node("postPrompt(#{JSON.generate(pr)}, #{JSON.generate(event)}, #{JSON.generate('comments' => comments, 'replies' => replies, 'alone' => alone)}, #{JSON.generate(unproven)})")
+  def post(event: 'APPROVE', comments: 2, replies: 1, alone: 0, unproven: [], pr: PR, top: 0)
+    node("postPrompt(#{JSON.generate(pr)}, #{JSON.generate(event)}, #{JSON.generate('comments' => comments, 'replies' => replies, 'alone' => alone, 'top' => top)}, #{JSON.generate(unproven)})")
   end
 
   def pending(pr: PR)
@@ -42,6 +42,14 @@ class PageSendPromptTest < Minitest::Test
 
   def test_post_prompt_mentions_findings_posted_on_their_own
     assert_includes post(alone: 2).lines.first, 'with 2 comments and 1 reply, plus 2 posted on their own.'
+  end
+
+  def test_post_prompt_names_top_level_replies_in_the_go_and_the_comparison
+    text = post(top: 2)
+
+    assert_includes text.lines.first, 'with 2 comments and 1 reply, and post 2 top-level replies on the pull request.'
+    assert_includes text.lines[4], '0 on their own, 2 top-level replies (post_comment), and the findings'
+    refute_includes post.lines.first, 'top-level'
   end
 
   def test_post_prompt_names_unproven_findings_and_allows_them_in_step_three

@@ -3,14 +3,15 @@ require_relative '../github'
 
 class FakeGitHub
   attr_reader :owner, :name, :calls, :requests
-  attr_accessor :comments, :texts, :patches, :empty_reviews, :hidden, :resolved, :force_pushes, :pr_commits, :commit_files, :compares, :forgotten
+  attr_accessor :comments, :issue_comments, :texts, :patches, :empty_reviews, :hidden, :resolved, :force_pushes, :pr_commits, :commit_files, :compares, :forgotten
 
-  def initialize(viewer: 'viewer', head: 'h1', comments: [], texts: {}, patches: {}, empty_reviews: [], hidden: [], resolved: [], force_pushes: [], pr_commits: [], commit_files: {}, compares: {}, forgotten: [])
+  def initialize(viewer: 'viewer', head: 'h1', comments: [], issue_comments: [], texts: {}, patches: {}, empty_reviews: [], hidden: [], resolved: [], force_pushes: [], pr_commits: [], commit_files: {}, compares: {}, forgotten: [])
     @owner = 'acme'
     @name = 'shop'
     @viewer = viewer
     @head = head
     @comments = comments
+    @issue_comments = issue_comments
     @texts = texts
     @patches = patches
     @empty_reviews = empty_reviews
@@ -77,6 +78,11 @@ class FakeGitHub
 
     @calls << ['rest', method, body]
     id = (@next_id += 1)
+    if path.match?(%r{\Aissues/\d+/comments\z})
+      @issue_comments << { 'databaseId' => id, 'body' => body[:body], 'author' => @viewer }
+      return { 'id' => id, 'html_url' => "iurl#{id}" }
+    end
+
     @comments << { 'id' => "N#{id}", 'databaseId' => id, 'path' => body[:path], 'line' => body[:line], 'body' => body[:body],
                    'review' => "R#{id}", 'state' => 'COMMENTED', 'author' => @viewer, 'commit' => @head, 'side' => body[:side] }
     { 'id' => id }
@@ -122,7 +128,10 @@ class FakeGitHub
       }
     end
     @empty_reviews.each do |review|
-      reviews << { 'id' => review['id'], 'state' => review['state'], 'author' => { 'login' => @viewer }, 'comments' => { 'nodes' => [] } } if reviews.none? { it['id'] == review['id'] }
+      next unless reviews.none? { it['id'] == review['id'] }
+
+      reviews << { 'id' => review['id'], 'databaseId' => review['databaseId'], 'state' => review['state'], 'body' => review['body'], 'url' => review['databaseId'] && "rurl#{review['databaseId']}",
+                   'submittedAt' => review['submitted_at'], 'author' => { 'login' => review['author'] || @viewer, '__typename' => review['bot'] ? 'Bot' : 'User' }, 'comments' => { 'nodes' => [] } }
     end
     if @pending_review && reviews.none? { it['id'] == @pending_review }
       reviews << { 'id' => @pending_review, 'state' => 'PENDING', 'author' => { 'login' => @viewer }, 'comments' => { 'nodes' => [] } }
@@ -132,6 +141,13 @@ class FakeGitHub
     end
     { 'viewer' => { 'login' => @viewer },
       'repository' => { 'pullRequest' => { 'id' => 'PR1', 'state' => 'OPEN', 'headRefOid' => @head, 'reviews' => { 'nodes' => reviews },
-                                                'reviewThreads' => { 'nodes' => threads } } } }
+                                                'reviewThreads' => { 'nodes' => threads }, 'comments' => { 'nodes' => issue_nodes } } } }
+  end
+
+  def issue_nodes
+    @issue_comments.map do |c|
+      { 'id' => "IC_#{c['databaseId']}", 'databaseId' => c['databaseId'], 'body' => c['body'], 'url' => "iurl#{c['databaseId']}", 'createdAt' => c['created_at'],
+        'author' => { 'login' => c['author'], '__typename' => c['bot'] ? 'Bot' : 'User' } }
+    end
   end
 end

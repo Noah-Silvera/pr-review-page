@@ -20,6 +20,10 @@ Replies have no match step (a reply is linked only when sync itself adds it), so
 
 A finding with `side: LEFT` is on a line the commit removed: its `line` is a line of the commit's parent version and `line_text` is the removed text. GitHub takes a comment on a removed line only as `side: LEFT` with a line of the pull request's base file that its net diff removes, so `anchor_for` finds that line in `state['removed']` (each file's `Anchor.removed_lines`): the finding's own number when that line has the same text, else the one removed line with that text. Several identical removed lines, or none (a later commit restored or changed it), is a problem and no action, never a guess. The action carries `side: 'LEFT'` (so it is part of the confirm hash), `add_to_review` and `post_single` send it, and the preview says "(removed line)". The thread's `diffSide` is read so a pending LEFT comment matches only a LEFT finding; imported GitHub comments are still read as new-file lines.
 
+## Top-level replies
+
+A reply to a top-level comment (an issue comment, or the body of a submitted review) is an `assess` doc with `comment: issue-<id>` or `review-<id>` instead of `thread`; the page writes it from the "Reviews on GitHub" card. GitHub has no pending-review slot for it, so an approved one plans `post_comment`, a public action: it posts at `--apply public` with the confirm hash, never at `--apply private` and never by itself. `post_comment` sends the body to the issue comments endpoint, links the new comment in `gh_reply/<id>`, and from then on sync looks the link up among the pull request's issue comments; a deleted one sets the reply back to open, as a deleted line reply does. The snapshot's `comments` lists the top-level comments the card shows: humans only (no `Bot` author, no `[bot]` login), with `key`, `author`, `body`, `url` and `created_at`; reviews with an empty body are left out of it but stay in `reviews`.
+
 ## Why
 
 - The reviewer decides whether a finding without a reproduction posts: the page's Post review prompt names those ids and is the reviewer's go. The exact-set rule keeps that decision tied to the findings she saw.

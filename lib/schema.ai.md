@@ -27,6 +27,7 @@ The findings file schema, the `discussion` alias, and the written-comment rule.
 | `suggestion`, `suggestion_code` | the review | `findings.json` | only `suggestion_code`, when the reviewer ticks the fix toggle |
 | `body` | the reviewer, on the page | any time | yes: the comment |
 | `reply_body` (assess docs) | the reviewer, on the page | after a round | yes: the reply |
+| `comment` (assess docs) | the reviewer, on the page | a reply to a top-level comment: `issue-<id>` or `review-<id>` in place of `thread`; sync posts it as its own comment at `--apply public` (`sync.ai.md`, "Top-level replies") | no |
 | `reply_finalized`, `reply_finalized_at` (assess docs) | the reviewer (Finalize, Unfinalize, Drop) and `sync` | any time | no: the lock; sync only clears it when the reply leaves the pending review |
 
 `build` and `round` write `body: ''` and `claude_body: nil`; nothing drafts a comment or reply. Docs built before 0.7.0 keep their drafted `body`, `claude_body` and `discussion`, and the page and `findings link --page` still handle them (`body` is linked only while it equals `claude_body`).

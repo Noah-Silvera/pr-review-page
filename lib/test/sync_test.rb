@@ -67,8 +67,8 @@ class SyncTest < Minitest::Test
       'state' => 'PENDING', 'author' => 'viewer', 'commit' => 'h1' }.merge(overrides)
   end
 
-  def sync(findings:, gh: {}, assess: {}, gh_reply: {}, comments: [], submit: nil, snapshot: nil, texts: { 'app.rb' => FILE }, apply: nil, confirm: nil, terms: [], repro: {}, reproductions: {}, empty_reviews: [], hidden: [], resolved: [], review_app: { 'url' => "#{APP}/" }, publisher: (@publisher ||= FakePublisher.new), allow_unproven: [], patch: PATCH, rule: nil, runner_docs: {})
-    @github = FakeGitHub.new(comments:, texts:, patches: { 'app.rb' => patch }, empty_reviews:, hidden:, resolved:)
+  def sync(findings:, gh: {}, assess: {}, gh_reply: {}, comments: [], submit: nil, snapshot: nil, texts: { 'app.rb' => FILE }, apply: nil, confirm: nil, terms: [], repro: {}, reproductions: {}, empty_reviews: [], hidden: [], resolved: [], review_app: { 'url' => "#{APP}/" }, publisher: (@publisher ||= FakePublisher.new), allow_unproven: [], patch: PATCH, rule: nil, runner_docs: {}, issue_comments: [])
+    @github = FakeGitHub.new(comments:, issue_comments:, texts:, patches: { 'app.rb' => patch }, empty_reviews:, hidden:, resolved:)
     store = GenerateReviewArtifact::Store.new(meta: { 'pr' => { 'number' => 7, 'repo' => 'acme/shop', 'head_sha' => 'h1', 'review_app' => review_app, 'reproductions' => rule }.compact },
                                        findings: findings.to_h { [it['id'], it] }, gh:, assess:, gh_reply:, submit:, snapshot:, repro:, reproductions:, runner_docs:)
     GenerateReviewArtifact::Sync.new(store, @github, clock: -> { 'now' }, terms:, publisher:).run(apply:, confirm:, allow_unproven:)
@@ -732,6 +732,72 @@ class SyncTest < Minitest::Test
                   submit: { 'want' => 'submitted', 'requested_at' => 't1' }, apply: 'private')
     assert_equal %w[addPullRequestReviewThreadReply], @github.mutations
     assert_equal %w[submit_review], kinds(result)
+  end
+
+  def their_issue_comment = { 'databaseId' => 11, 'author' => 'alex', 'body' => 'The QA steps skip the cart', 'created_at' => 't1' }
+  def top_reply(**overrides) = { 'comment' => 'issue-11', 'reply_body' => 'Added a cart step', 'reply_decision' => 'approved' }.merge(overrides)
+
+  def test_human_top_level_comments_and_review_bodies_reach_the_snapshot_and_bots_do_not
+    issue_comments = [their_issue_comment, { 'databaseId' => 12, 'author' => 'coderabbitai', 'bot' => true, 'body' => 'Walkthrough' },
+                      { 'databaseId' => 13, 'author' => 'ci[bot]', 'body' => 'Deployed' }]
+    empty_reviews = [{ 'id' => 'R5', 'databaseId' => 55, 'state' => 'COMMENTED', 'author' => 'sam', 'body' => 'Fine overall', 'submitted_at' => 't2' },
+                     { 'id' => 'R6', 'databaseId' => 56, 'state' => 'APPROVED', 'author' => 'sam', 'body' => '' },
+                     { 'id' => 'R7', 'databaseId' => 57, 'state' => 'COMMENTED', 'author' => 'copilot', 'bot' => true, 'body' => 'Overview' }]
+
+    comments = sync(findings: [], issue_comments:, empty_reviews:)['docs']['github/snapshot']['comments']
+
+    assert_equal [{ 'key' => 'issue-11', 'author' => 'alex', 'body' => 'The QA steps skip the cart', 'url' => 'iurl11', 'created_at' => 't1' },
+                  { 'key' => 'review-55', 'author' => 'sam', 'body' => 'Fine overall', 'url' => 'rurl55', 'created_at' => 't2' }], comments
+  end
+
+  def test_an_approved_top_level_reply_is_a_public_post_comment
+    result = sync(findings: [], issue_comments: [their_issue_comment], assess: { 'reply-issue-11-1' => top_reply })
+
+    assert_equal %w[post_comment], kinds(result)
+    assert_equal ['reply-issue-11-1', 'Added a cart step'], result['plan']['actions'].first.values_at('assess', 'body')
+    assert_empty result['plan']['problems']
+    assert_match(/PUBLIC  post a top-level comment on the pull request, replying to @alex\n    Added a cart step/, result['report'])
+    refute_nil result['plan']['public_hash']
+  end
+
+  def test_an_open_or_empty_top_level_reply_posts_nothing
+    assert_empty kinds(sync(findings: [], issue_comments: [their_issue_comment], assess: { 'reply-issue-11-1' => top_reply('reply_decision' => 'open') }))
+
+    result = sync(findings: [], issue_comments: [their_issue_comment], assess: { 'reply-issue-11-1' => top_reply('reply_body' => ' ') })
+    assert_empty kinds(result)
+    assert_includes result['plan']['problems'], 'reply-issue-11-1: the reply is empty; write it on the page'
+  end
+
+  def test_apply_private_leaves_a_top_level_reply_alone
+    result = sync(findings: [], issue_comments: [their_issue_comment], assess: { 'reply-issue-11-1' => top_reply }, apply: 'private')
+
+    assert_empty @github.mutations
+    assert_equal %w[post_comment], kinds(result)
+  end
+
+  def test_apply_public_posts_the_top_level_reply_and_links_it
+    args = { findings: [], issue_comments: [their_issue_comment], assess: { 'reply-issue-11-1' => top_reply } }
+    hash = sync(**args)['plan']['public_hash']
+
+    result = sync(**args, apply: 'public', confirm: hash)
+
+    assert_equal [['POST', 'issues/7/comments']], @github.requests.select { it.first == 'POST' }
+    assert_equal({ body: 'Added a cart step' }, @github.calls.find { it.first == 'rest' }.last)
+    assert_empty kinds(result)
+    assert_equal ['posted', 901, 'iurl901'], result['docs']['gh_reply/reply-issue-11-1'].values_at('state', 'comment_id', 'url')
+  end
+
+  def test_a_posted_top_level_reply_stays_posted_and_a_deleted_one_reopens
+    mine = { 'databaseId' => 20, 'author' => 'viewer', 'body' => 'Added a cart step' }
+    link = { 'state' => 'posted', 'comment_id' => 20, 'body_synced' => 'Added a cart step' }
+
+    kept = sync(findings: [], issue_comments: [their_issue_comment, mine], assess: { 'reply-issue-11-1' => top_reply }, gh_reply: { 'reply-issue-11-1' => link })
+    assert_empty kinds(kept)
+    assert_empty kept['plan']['problems']
+
+    gone = sync(findings: [], issue_comments: [their_issue_comment], assess: { 'reply-issue-11-1' => top_reply }, gh_reply: { 'reply-issue-11-1' => link })
+    assert_equal 'open', gone['docs']['assess/reply-issue-11-1']['reply_decision']
+    assert_equal({ 'state' => 'none' }, gone['docs']['gh_reply/reply-issue-11-1'])
   end
 
   def self.repro_record

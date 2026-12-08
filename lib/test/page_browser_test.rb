@@ -682,6 +682,26 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_top_level_comments_hold_reply_drafts_that_post_on_their_own_and_count_as_drafts
+    result = run_scenario('topLevelReplies')
+
+    assert_equal %w[@alex @sam], result['order']
+    assert_equal 'cart', result['bold']
+    assert result['draftBox']
+    assert_equal 'Post on sync', result['approveLabel']
+    refute result['samBoxVisible']
+    assert_equal 'rep-reply-review-55-1', result['focus']
+    assert_equal({ 'op' => 'set', 'data' => { 'comment' => 'review-55', 'reply_body' => 'Thanks', 'reply_decision' => 'open' } }, result['newWrite'])
+    assert_equal 'Posts on sync, after you confirm', result['approvedPill']
+    assert_equal({ 'reply_decision' => 'approved' }, result['approveWrite'])
+    assert_includes result['blocks'], 'Top-level replies · 1'
+    refute(result['blocks'].any? { it.start_with?('Replies') })
+    assert_equal ['Reply to @alex · Added a cart step'], result['topRow']
+    assert_equal ['Drafts · 3'], result['drafts']
+    assert_equal ['Reply to @alex top-level reply · Posts on sync, after you confirm · Added a cart step', 'Reply to @sam top-level reply · Draft · Thanks'], result['draftRows']
+    assert_empty result['errors']
+  end
+
   def test_a_reply_written_on_the_page_links_to_its_finding_in_your_review
     result = run_scenario('reviewReplies')
 

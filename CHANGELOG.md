@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.27
+
+- Top-level comments on the pull request (issue comments and the bodies of submitted reviews, from people, not bots) now show in full in the "Reviews on GitHub" card, each with a Reply that holds a draft like a line-thread reply does: saved as you type, and listed under To check's Drafts until it is posted. GitHub has no pending-review slot for a top-level reply, so "Post on sync" sends it as its own comment on the pull request, only when you give the Post review go: the prompt names how many, and sync shows each as a `post_comment` public action behind the confirm hash.
+
 ## 2.2.26
 
 - Pins the review page server 0.5.0 release, which adds the dashboard's Repositories filter (2.2.25). A server installed as a service restarts at the first session after this update and fetches 0.5.0; one started by hand keeps its old version until it restarts.

@@ -975,22 +975,23 @@ function replyStatus(id, a) {
   const g = S.ghReply[id]?.state || 'none';
   const d = a.reply_decision || 'open';
   if (g === 'posted') return { key: 'posted', text: 'Replied on GitHub', cls: 'ok' };
-  if (a.reply_finalized && d !== 'dropped') return { key: 'finalized', text: 'Finalized · in your review', cls: 'ok' };
+  if (a.reply_finalized && d !== 'dropped') return { key: 'finalized', text: a.comment ? 'Finalized · posts on sync' : 'Finalized · in your review', cls: 'ok' };
   if (d === 'approved' && !written(a.reply_body)) return { key: 'held', text: `${WRITE_REPLY_FIRST}: sync holds it`, cls: 'edit' };
   if (g === 'pending') {
     if (d !== 'approved') return { key: 'leaving', text: 'Leaves your review on sync', cls: 'edit' };
     if (replyText(a) !== S.ghReply[id].body_synced) return { key: 'pending', text: 'In your review · edit syncs', cls: 'edit' };
     return { key: 'pending', text: 'In your review', cls: 'accent' };
   }
-  if (d === 'approved') return { key: 'queued', text: 'Joins your review on sync', cls: 'accent' };
+  if (d === 'approved') return a.comment ? { key: 'queued', text: 'Posts on sync, after you confirm', cls: 'edit' } : { key: 'queued', text: 'Joins your review on sync', cls: 'accent' };
   if (d === 'dropped') return { key: 'dropped', text: a.deleted_on_github_at ? `Dropped · gone from your pending review ${fmtTime(a.deleted_on_github_at)}` : 'Dropped', cls: '' };
   return { key: 'open', text: 'Draft', cls: 'outline' };
 }
-const queuedReplies = () => Object.entries(S.assess).filter(([, a]) => a && written(a.reply_body) && a.reply_decision === 'approved')
+const queuedReplies = (top = false) => Object.entries(S.assess).filter(([, a]) => a && !!a.comment === top && written(a.reply_body) && a.reply_decision === 'approved')
   .map(([id, a]) => ({ id, ...a })).filter((a) => (S.ghReply[a.id]?.state || 'none') !== 'posted')
   .sort((x, y) => Number(x.round) - Number(y.round) || (parseInt(x.id.split('-').pop(), 10) || 0) - (parseInt(y.id.split('-').pop(), 10) || 0));
 const findingForThread = (thread) => (S.findings[thread] ? thread : Object.keys(S.gh).find((id) => S.findings[id] && S.gh[id]?.thread_id === thread) || null);
 function replyLink(a) {
+  if (a.comment) return h('a', { href: '#review' }, `Reply to @${(S.snapshot?.comments || []).find((c) => c.key === a.comment)?.author || 'them'}`);
   if (a.round != null) return h('a', { href: `#round-${a.round}` }, `Round ${a.round}`);
   const fid = findingForThread(a.thread);
   const who = fid && (S.gh[fid]?.author || S.findings[fid]?.author);
@@ -1002,6 +1003,9 @@ const repliesFor = (f) => Object.entries(S.assess).filter(([, a]) => a && findin
 const supersededDraft = (a, mine) => a.round != null && (S.ghReply[a.id]?.state || 'none') === 'none' && a.reply_decision !== 'approved'
   && (a.reply_decision === 'dropped' || a.reply_body == null || a.reply_body === a.draft_reply)
   && mine.some((b) => Number(b.round) > Number(a.round) && (replyText(b) || !replyText(a)));
+const topRepliesFor = (key) => Object.entries(S.assess).filter(([, a]) => a && a.comment === key).map(([id, a]) => ({ id, ...a })).sort((x, y) => x.id.localeCompare(y.id));
+const unpostedTopReplies = () => Object.entries(S.assess).filter(([, a]) => a && a.comment).map(([id, a]) => ({ id, ...a }))
+  .filter((a) => S.ghReply[a.id]?.state !== 'posted' && a.reply_decision !== 'dropped' && !!replyText(a).trim());
 const unpostedReplies = (f) => repliesFor(f).filter((a, _i, mine) => S.ghReply[a.id]?.state !== 'posted' && !a.reply_finalized && a.reply_decision !== 'dropped' && !supersededDraft(a, mine) && !!replyText(a).trim());
 const missingCommit = (sha) => !!sha && !allCommits().some((c) => c.sha === sha);
 const setReply = (a, reply_decision) => {
@@ -1035,8 +1039,8 @@ function replyEditor(a, opts = {}) {
     h('div', { class: 'row' },
       fin ? null : h('button', { class: 'btn quiet small', type: 'button', 'aria-pressed': String(view), onclick: () => { saveDrafts(); const ids = previewIds().filter((x) => x !== a.id); fxReplace({ preview: (view ? ids : [...ids, a.id]).join(',') || null }); } }, 'GitHub preview'),
       !locked ? [
-        fin ? null : opts.bar ? null : d === 'approved' ? h('button', { class: 'btn good', onclick: () => setReply(a, 'open') }, '✓ In review')
-          : h('button', { class: 'btn primary', id: `rep-approve-${a.id}`, disabled: !!writeFirst, title: writeFirst, onclick: () => setReply(a, 'approved') }, 'Add reply to review'),
+        fin ? null : opts.bar ? null : d === 'approved' ? h('button', { class: 'btn good', onclick: () => setReply(a, 'open') }, a.comment ? '✓ Posts on sync' : '✓ In review')
+          : h('button', { class: 'btn primary', id: `rep-approve-${a.id}`, disabled: !!writeFirst, title: writeFirst, onclick: () => setReply(a, 'approved') }, a.comment ? 'Post on sync' : 'Add reply to review'),
         fin ? h('button', { class: 'btn', id: `rep-unfinalize-${a.id}`, onclick: () => unfinalizeReply(a) }, 'Unfinalize')
           : h('button', { class: 'btn final', id: `rep-finalize-${a.id}`, disabled: !!writeFirst || d === 'dropped', title: d === 'dropped' ? 'Restore it first' : writeFirst, onclick: () => finalizeReply(a) }, 'Finalize'),
         d === 'dropped' ? h('button', { class: 'btn', onclick: () => write(`assess/${a.id}`, { reply_decision: 'open', deleted_on_github_at: null }) }, 'Restore')
@@ -1045,14 +1049,13 @@ function replyEditor(a, opts = {}) {
   return h('div', { class: 'stack', style: 'gap: 6px' }, ...body,
     h('p', { class: 'muted', style: 'margin: 0; font-size: 12px' }, 'Replies go into your pending review, never on their own; Claude shows them before anything is submitted.'));
 }
-function newReply(f) {
-  const n = repliesFor(f).length + 1;
-  const aid = `reply-${f.id}-${n}`;
+function newReply(id, n, link) {
+  const aid = `reply-${id}-${n}`;
   return myMessage(
     h('label', { class: 'msg-head', for: `rep-${aid}` }, h('strong', {}, 'You'), ' · reply, not posted yet'),
     h('textarea', { class: 'input code', id: `rep-${aid}`, rows: '4', maxlength: '60000', placeholder: 'Reply in this thread…',
-      oninput: (e) => saveSoon(`assess/${aid}`, { thread: f.id, reply_body: e.target.value, reply_decision: 'open' }, (p, data) => write(p, data, 'set')) }),
-    h('p', { class: 'muted', style: 'margin: 0; font-size: 12px' }, 'Saved as you type. Add it to your review once it reads right.'));
+      oninput: (e) => saveSoon(`assess/${aid}`, { ...link, reply_body: e.target.value, reply_decision: 'open' }, (p, data) => write(p, data, 'set')) }),
+    h('p', { class: 'muted', style: 'margin: 0; font-size: 12px' }, link.comment ? 'Saved as you type. Post it on sync once it reads right.' : 'Saved as you type. Add it to your review once it reads right.'));
 }
 const isBot = (author, bot) => !!bot || /\[bot\]$/.test(author || '');
 function humanHue(author) {
@@ -1082,7 +1085,7 @@ function postedThread(f) {
       threadMessage(gh.author || f.author, gh.body_synced ?? f.body, gh.url, gh.created_at, gh.author_bot),
       (gh.replies || []).map((r) => threadMessage(r.author, r.body, r.url, r.created_at, r.author_bot)),
       sent.map((a) => threadMessage(S.snapshot?.viewer, replyText(a), S.ghReply[a.id]?.url, S.ghReply[a.id]?.created_at)),
-      open.length ? open.map((a) => replyEditor(a, { inline: true, bar: S.canEdit && a === open.at(-1) })) : S.canEdit ? newReply(f) : null),
+      open.length ? open.map((a) => replyEditor(a, { inline: true, bar: S.canEdit && a === open.at(-1) })) : S.canEdit ? newReply(f.id, mine.length + 1, { thread: f.id }) : null),
     open.length || S.canEdit ? h('p', { class: 'muted', style: 'margin: 0; font-size: 12px' }, 'Nothing reaches GitHub until you post your review.') : null);
 }
 const LABEL_CLS = { issue: 'del', suggestion: 'accent', commit: 'purple', praise: 'ok', question: 'edit' };
@@ -4577,16 +4580,16 @@ function builtBy(plugin) {
 }
 function postPrompt(p, event, counts, unproven) {
   const { repo, number, url } = p;
-  const { comments, replies, alone } = counts;
+  const { comments, replies, alone, top } = counts;
   const key = `${repo}/${number}`;
   const noun = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-  const c = noun(comments, 'comment', 'comments'), r = noun(replies, 'reply', 'replies');
+  const c = noun(comments, 'comment', 'comments'), r = noun(replies, 'reply', 'replies'), t = top ? noun(top, 'top-level reply', 'top-level replies') : null;
   return [
-    `This is my go: post my review of ${repo} PR #${number}${url ? ` (${url})` : ''} on GitHub as ${EVENT_WORDS[event]} with ${c} and ${r}${alone ? `, plus ${alone} posted on their own` : ''}${unproven.length ? `, including these findings without a reproduction: ${unproven.join(', ')}` : ''}.`,
+    `This is my go: post my review of ${repo} PR #${number}${url ? ` (${url})` : ''} on GitHub as ${EVENT_WORDS[event]} with ${c} and ${r}${alone ? `, plus ${alone} posted on their own` : ''}${t ? `, and post ${t} on the pull request` : ''}${unproven.length ? `, including these findings without a reproduction: ${unproven.join(', ')}` : ''}.`,
     '',
     `It was built on the review page of ${builtBy(p.plugin)}. Load the plugin's review-page skill and follow its "Sync" section:`,
     `1. review-page sync --key ${key} --apply private`,
-    `2. review-page sync --key ${key}, then compare its public actions with this prompt: ${event}, ${c}, ${r}, ${alone} on their own, and the findings without a reproduction (${unproven.join(', ') || 'none'}).`,
+    `2. review-page sync --key ${key}, then compare its public actions with this prompt: ${event}, ${c}, ${r}, ${alone} on their own, ${t ? `${t} (post_comment), ` : ''}and the findings without a reproduction (${unproven.join(', ') || 'none'}).`,
     `3. If they match, post without asking me again: review-page sync --key ${key} --apply public --confirm <hash>${unproven.length ? ` --allow-unproven ${unproven.join(',')}` : ''}`,
     '4. If anything differs, post nothing: show me the preview, name the difference and wait for my go.',
   ].join('\n');
@@ -4637,6 +4640,7 @@ function reviewView() {
     if (ready.length < parked.length) flash(`Included ${ready.length}; skipped ${parked.length - ready.length} with no comment. ${WRITE_FIRST}.`);
   };
   const replies = queuedReplies();
+  const topReplies = queuedReplies(true);
   const sub = overlay('review/submit', S.submit || {});
   const pending = S.snapshot?.pending_review;
   const copiedPost = sub.want === 'submitted' && sub.requested_at && sub.requested_at !== S.snapshot?.last_submit_handled;
@@ -4652,7 +4656,7 @@ function reviewView() {
     await wrote;
     render();
   };
-  const postIt = () => copyThen(postPrompt(p, ev, { comments: inReview.length, replies: replies.length, alone: postNow.length }, unproven.map((f) => f.id)), () => {
+  const postIt = () => copyThen(postPrompt(p, ev, { comments: inReview.length, replies: replies.length, alone: postNow.length, top: topReplies.length }, unproven.map((f) => f.id)), () => {
     S.copiedPending = false;
     return writeSubmit('review/submit', { want: 'submitted', event: ev, body: summary.value, requested_at: new Date().toISOString(), finding_ids: inReview.map((f) => f.id) });
   });
@@ -4680,6 +4684,7 @@ function reviewView() {
   const countLine = h('p', { class: 'pr-count' }, [
     `Posts ${plural(inReview.length, 'comment', 'comments')} and ${plural(replies.length, 'reply', 'replies')}.`,
     postNow.length ? `${postNow.length} ${postNow.length === 1 ? 'posts on its own' : 'post on their own'}.` : null,
+    topReplies.length ? `${plural(topReplies.length, 'top-level reply', 'top-level replies')} ${topReplies.length === 1 ? 'posts' : 'post'} on the pull request.` : null,
     parkedCount ? `${parkedCount} ${parkedCount === 1 ? 'parked stays' : 'parked stay'} here.` : null,
     toDecide ? `${toDecide} still to decide.` : null,
   ].filter(Boolean).join(' '), unproven.length ? [' ', h('span', { class: 'warn' }, `${unproven.length} ${unproven.length === 1 ? 'finding has' : 'findings have'} no reproduction.`)] : null);
@@ -4728,6 +4733,9 @@ function reviewView() {
     block('Replies', replies, h('div', { class: 'card pad' },
       h('ul', { style: 'margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px' }, replies.map((a) => h('li', {},
         replyLink(a), ' · ', String(replyText(a)).split('\n')[0].slice(0, 120)))))),
+    block('Top-level replies', topReplies, [h('p', { class: 'muted', style: 'margin: 0' }, 'These post as comments on the pull request, not in the review. Claude shows each in chat before posting.'),
+      h('div', { class: 'card pad' }, h('ul', { style: 'margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px' }, topReplies.map((a) => h('li', {},
+        replyLink(a), ' · ', String(replyText(a)).split('\n')[0].slice(0, 120)))))]),
     block('Parked', parked, [h('p', { class: 'muted', style: 'margin: 0' }, 'Kept with your edits. They stay out of the review you submit now until you include them.',
       parked.some((f) => !written(f.body)) ? ` ${parked.filter((f) => !written(f.body)).length} of them have no comment yet: ${WRITE_FIRST}.` : null),
     h('div', { class: 'card pad' }, h('ul', { style: 'margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px' }, parked.map((f) => h('li', {},
@@ -4759,10 +4767,27 @@ function reviewView() {
 }
 function reviewsCard() {
   const reviews = S.snapshot?.reviews || [];
-  if (!reviews.length) return null;
-  return h('section', { class: 'card pad stack', style: 'gap: 8px' }, h('p', { class: 'eyebrow' }, 'Reviews on GitHub'),
-    reviews.map((r) => h('div', { class: 'row', style: 'font-size: 13px' }, h('strong', {}, `@${r.author}`), h('span', { class: 'pill' }, r.state.toLowerCase().replace('_', ' ')),
-      r.url ? h('a', { href: r.url, target: '_blank', rel: 'noopener' }, fmtTime(r.submitted_at)) : null)));
+  const mine = new Set(Object.values(S.ghReply).map((g) => g?.url).filter(Boolean));
+  const comments = (S.snapshot?.comments || []).filter((c) => !mine.has(c.url));
+  const loose = comments.filter((c) => !reviews.some((r) => r.url && r.url === c.url));
+  if (!reviews.length && !loose.length) return null;
+  const items = [...reviews.map((r) => ({ at: r.submitted_at, r, c: comments.find((c) => r.url && c.url === r.url) })), ...loose.map((c) => ({ at: c.created_at, c }))]
+    .sort((x, y) => (Date.parse(x.at) || 0) - (Date.parse(y.at) || 0));
+  return h('section', { class: 'card pad stack', id: 'gh-reviews', style: 'gap: 8px' }, h('p', { class: 'eyebrow' }, 'Reviews on GitHub'),
+    items.map(({ at, r, c }) => {
+      const head = h('div', { class: 'row', style: 'font-size: 13px' }, h('strong', {}, `@${(r || c).author}`), h('span', { class: 'pill' }, r ? r.state.toLowerCase().replace('_', ' ') : 'commented'),
+        (r || c).url ? h('a', { href: (r || c).url, target: '_blank', rel: 'noopener' }, fmtTime(at)) : null);
+      if (!c) return head;
+      const ours = topRepliesFor(c.key);
+      const sent = ours.filter((a) => replyStatus(a.id, a).key === 'posted');
+      const open = ours.filter((a) => replyStatus(a.id, a).key !== 'posted');
+      const fold = `tl-${c.key}`;
+      return h('div', { class: 'stack', id: fold, style: 'gap: 6px' }, head, h('div', { class: 'ctext' }, mdLite(c.body)),
+        h('div', { class: 'msgs' }, sent.map((a) => threadMessage(S.snapshot?.viewer, replyText(a), S.ghReply[a.id]?.url, S.ghReply[a.id]?.created_at)),
+          open.map((a) => replyEditor(a, { inline: true }))),
+        !open.length && S.canEdit && c.author !== S.snapshot?.viewer ? h('details', { open: isOpen(fold), ontoggle: foldToggle(fold) },
+          h('summary', { class: 'btn quiet small', id: `${fold}-reply` }, 'Reply'), newReply(c.key, ours.length + 1, { comment: c.key })) : null);
+    }));
 }
 
 function evidenceChips(check) {
@@ -4834,6 +4859,7 @@ function outdatedRow({ item, collection, w }) {
 }
 function toCheckView() {
   const g = toCheckSplit();
+  const tops = unpostedTopReplies();
   const lost = outdatedItems();
   const button = (label, cls, fn) => (S.canEdit ? h('button', { class: `btn ${cls}`.trim(), onclick: fn }, label) : null);
   return [pageBar({ title: 'To check', sub: `#${pr().number}`, back: REVIEW_BACK }), ...banners(), pushesCard(),
@@ -4844,8 +4870,10 @@ function toCheckView() {
       g.others.length ? [h('h2', { style: 'margin-top: 10px' }, `Comments from others · ${g.others.length}`), toCheckTable(g.others, true)] : null,
       h('h2', { style: 'margin-top: 10px' }, `Waiting on @${pr().author || 'the author'} · ${g.waiting.length}`),
       g.waiting.map((f) => toCheckCard(f, dotted(f.id, `posted ${fmtTime(S.gh[f.id]?.created_at)}`), button('Mark done', '', () => markDone(f)))),
-      h('h2', { style: 'margin-top: 10px' }, `Drafts · ${g.draft.length}`),
+      h('h2', { style: 'margin-top: 10px' }, `Drafts · ${g.draft.length + tops.length}`),
       g.draft.map((f) => toCheckCard(f, dotted(f.id, f.label))),
+      tops.map((a) => h('div', { class: 'card tc-card', id: `tc-${a.id}` }, h('div', { class: 'stack' }, h('span', { class: 'tc-title' }, replyLink(a)),
+        h('span', { class: 'tc-sub' }, dotted('top-level reply', replyStatus(a.id, a).text, String(replyText(a)).split('\n')[0].slice(0, 80)))))),
       lost.length ? [h('h2', { style: 'margin-top: 10px' }, `Outdated · ${lost.length}`),
         h('p', { class: 'muted', style: 'margin: 0; font-size: 13px' }, 'The code these were on is gone and nothing in the pull request matches it.'), lost.map(outdatedRow)] : null,
       h('details', { style: 'margin-top: 10px' }, h('summary', { class: 'tc-done' }, `Done · ${g.done.length}`),
