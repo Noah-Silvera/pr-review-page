@@ -53,6 +53,10 @@ a line starting "Action needed:" is something users must do after updating).
 release is cut by pushing a `review-page-server-v<version>` tag, which builds the executables
 that `server.json` pins by checksum.
 
+Users install from the `stable` branch. When all three checks pass on a push to `main`,
+`.github/workflows/promote-stable.yml` fast-forwards `stable` to that commit; nobody pushes
+`stable` by hand, so a red `main` never reaches users.
+
 ## Changes that need a step on users' machines
 
 A change to how pages, docs or local state are stored ships, in the same commit, with a once-only

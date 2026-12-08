@@ -1,0 +1,58 @@
+name: Promote stable
+
+on:
+  workflow_run:
+    workflows: [Review page tests, Plugin validate, Plugin version bump]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: promote-stable
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    name: Fast-forward stable to a green main commit
+    if: github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Move stable when all three checks passed on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          REQUIRED: "Review page tests|Plugin validate|Plugin version bump"
+        run: |
+          set -euo pipefail
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$SHA&event=push&per_page=100" \
+            --jq '.workflow_runs[] | "\(.name)\t\(.conclusion)"')
+          IFS='|' read -ra names <<< "$REQUIRED"
+          for name in "${names[@]}"; do
+            conclusion=$(printf '%s\n' "$runs" | awk -F'\t' -v n="$name" '$1 == n { print $2; exit }')
+            if [ "$conclusion" != success ]; then
+              echo "$name on $SHA: ${conclusion:-not finished}; stable stays where it is."
+              exit 0
+            fi
+          done
+          if ! git merge-base --is-ancestor "$SHA" origin/main; then
+            echo "$SHA is no longer on main; stable stays where it is."
+            exit 0
+          fi
+          if git rev-parse -q --verify refs/remotes/origin/stable >/dev/null; then
+            if git merge-base --is-ancestor "$SHA" origin/stable; then
+              echo "stable is already at or past $SHA."
+              exit 0
+            fi
+            if ! git merge-base --is-ancestor origin/stable "$SHA"; then
+              echo "::error::stable ($(git rev-parse origin/stable)) is not an ancestor of $SHA, so it cannot fast-forward."
+              exit 1
+            fi
+          fi
+          git push origin "$SHA:refs/heads/stable"
+          echo "stable is now $SHA."
