@@ -3,6 +3,11 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.6.0
+
+- `repro run` and `round specs` run only in the review's own checkout (`checkout up`). Without one, or when its folder is gone, they refuse before the attempt and record nothing; they no longer fall back to the clone around the working directory.
+- A command runner that exits 3 is quoted: the reason reads "runner could not run: " and the last line it printed.
+
 ## 1.5.2
 
 - `threads` says on stderr when the review's checkout is at another head than the page, so answers are not written against code the page does not show.

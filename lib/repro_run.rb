@@ -56,7 +56,7 @@ module GenerateReviewArtifact
       @mode = self.class.mode_of(on, @without)
       @expect = self.class.expectations(@without ? 'removal' : @mode, on, Array(@options[:expect]))
       ReproStore.check_id!(@id)
-      @vcs = ReproVcs.locate(@repo, start: @start, state_checkout: @state.checkout_dir)
+      @vcs = ReproVcs.locate(@repo, start: @start, state_checkout: ReproVcs.review_checkout(@state))
       @settings = ReproConfig.new(@repo, checkout: @vcs.root).ready!
       @meta = ReproStore.meta(@state, @id) || raise(Refused, "no reproduction #{@id} on #{@state.key}; create it with repro new")
       @patches = ReproStore::PATCHES.keys.to_h { [it, ReproStore.patch_file(@state, @id, it)] }
@@ -75,7 +75,7 @@ module GenerateReviewArtifact
       ReproStore.check_id!(@id)
       @meta = ReproStore.meta(@state, @id) || raise(Refused, "no reproduction #{@id} on #{@state.key}; create it with repro new")
       old = reproducing_record
-      @vcs = ReproVcs.locate(@repo, start: @start, state_checkout: @state.checkout_dir)
+      @vcs = ReproVcs.locate(@repo, start: @start, state_checkout: ReproVcs.review_checkout(@state))
       @settings = ReproConfig.new(@repo, checkout: @vcs.root).ready!
       @review = review_data
       head = @options[:head] || need_review('the head').dig('pr', 'head_sha') || raise(Refused, 'review-data has no pr.head_sha')

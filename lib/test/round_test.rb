@@ -627,6 +627,17 @@ class RoundTest < Minitest::Test
     assert_equal 'no repro runner configured: set repro.runner (config show --repo)', error.message
   end
 
+  def test_specs_whose_checkout_is_gone_are_refused_before_running
+    specs_repo
+    auto_config
+    gone = File.join(@tmp, 'gone')
+    File.write(File.join(@state.dir, 'checkout.json'), JSON.generate('dir' => gone))
+    error = assert_raises(Refused) { round_cli('specs', KEY, '--spec-path', 'spec/a_spec.rb') }
+
+    assert_equal "the checkout for #{KEY} at #{gone} is gone: run review-page checkout up #{KEY}", error.message
+    refute Dir.exist?(File.join(@state.dir, 'round-specs'))
+  end
+
   def test_specs_for_a_file_missing_at_the_head_are_refused
     specs_repo
     auto_config

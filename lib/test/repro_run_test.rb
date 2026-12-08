@@ -289,12 +289,34 @@ class ReproRunTest < Minitest::Test
     assert_match(/other\/thing/, assert_raises(Refused) { run_on('--on', @shas[1]) }.message)
   end
 
-  def test_the_checkout_defaults_to_the_repository_around_the_working_directory
+  def test_a_run_without_a_checkout_is_refused_and_records_nothing
     File.delete(File.join(@state.dir, 'checkout.json'))
     new_repro
-    Dir.chdir(File.join(@root, '.git', '..')) { run_on('--on', @shas[1]) }
+    error = assert_raises(Refused) { Dir.chdir(@root) { run_on('--on', @shas[1]) } }
 
-    assert_equal 'reproduced', record['verdict']
+    assert_equal "no checkout for #{KEY}: run review-page checkout up #{KEY} first", error.message
+    refute File.exist?(File.join(@state.dir, 'repro', 'alpha.json'))
+  end
+
+  def test_a_run_whose_checkout_is_gone_is_refused_and_records_nothing
+    gone = File.join(@tmp, 'gone')
+    File.write(File.join(@state.dir, 'checkout.json'), JSON.generate('dir' => gone))
+    new_repro
+    error = assert_raises(Refused) { Dir.chdir(@root) { run_on('--on', @shas[1]) } }
+
+    assert_equal "the checkout for #{KEY} at #{gone} is gone: run review-page checkout up #{KEY}", error.message
+    refute File.exist?(File.join(@state.dir, 'repro', 'alpha.json'))
+  end
+
+  def test_the_command_runner_exit_three_quotes_the_runner
+    script = File.join(@tmp, 'three.rb')
+    File.write(script, "warn 'starting'\nwarn 'the test environment for this checkout is not up'\nexit 3\n")
+    repo_config('runner' => 'command', 'classifier' => 'exit_code', 'command' => [RbConfig.ruby, script])
+    new_repro
+    run_on('--on', @shas[1])
+
+    assert_equal ['error', 'runner could not run: the test environment for this checkout is not up'], record['runs']['subject'].values_at('status', 'reason')
+    assert_equal 'could_not_check', record['verdict']
   end
 
   def test_an_unresolvable_commit_is_refused

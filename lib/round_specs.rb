@@ -24,7 +24,7 @@ module GenerateReviewArtifact
       raise ReproUsage, 'round specs needs at least one --spec-path' if @paths.empty?
 
       @paths.each { ReproStore.check_spec_path!(it) }
-      vcs = ReproVcs.locate(Round.repo_of(@state), start: @start, state_checkout: @state.checkout_dir)
+      vcs = ReproVcs.locate(Round.repo_of(@state), start: @start, state_checkout: ReproVcs.review_checkout(@state))
       settings = ReproConfig.new(Round.repo_of(@state), checkout: vcs.root).ready!
       review = Round.review_data(@state) || {}
       log = Round.rounds(@state)

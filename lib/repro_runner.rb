@@ -87,7 +87,7 @@ module GenerateReviewArtifact
 
     def finish(result, files, runner_exit: false)
       return failure(result, 'run failed') if result.error || result.timed_out
-      return error('runner could not run', result.exit) if runner_exit && result.exit == 3
+      return error(['runner could not run', last_line(files['log'])].compact.join(': '), result.exit) if runner_exit && result.exit == 3
 
       verdict = ReproJudge.classify(@settings.classifier, result.exit, files['json_out'], report: files['report'])
       verdict = verdict.merge('json' => files['json_out']) if @settings.classifier == 'rspec' && !verdict['reason'].to_s.start_with?('rspec JSON')
@@ -102,6 +102,8 @@ module GenerateReviewArtifact
     end
 
     def error(reason, code = nil) = { 'status' => 'error', 'exit' => code, 'examples' => 0, 'failures' => [], 'reason' => reason }
+
+    def last_line(log) = tail(log).lines.map(&:strip).reject(&:empty?).last
 
     def tail(log) = File.file?(log) ? File.binread(log).force_encoding('UTF-8').scrub.lines.last(20).join : ''
   end

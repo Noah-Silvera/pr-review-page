@@ -12,6 +12,13 @@ module GenerateReviewArtifact
 
     module_function
 
+    def review_checkout(state)
+      dir = state.checkout_dir || raise(Refused, "no checkout for #{state.key}: run review-page checkout up #{state.key} first")
+      raise Refused, "the checkout for #{state.key} at #{dir} is gone: run review-page checkout up #{state.key}" unless File.directory?(dir)
+
+      dir
+    end
+
     def locate(repo, start:, state_checkout: nil)
       root = RepoConfig.root_of(state_checkout) if state_checkout
       mismatch = root && RepoConfig.origin_mismatch(root, repo)
