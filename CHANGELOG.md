@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.13.0
+
+- A `repro run` that could not run (exit 3) no longer replaces a `reproduced` or `not_reproduced` record or its runs. The record keeps its verdict and notes the attempt in `failed_attempt`; the attempt's runner output goes to the repro's `failed-runs` directory, and the command says which record it kept.
+
 ## 1.12.0
 
 - `round specs` says why a side errored: a `since: <reason>; head: <reason>` line under the row, and `old_reason` / `new_reason` in `--json` and the round's `results.json`, only for a side that errored.

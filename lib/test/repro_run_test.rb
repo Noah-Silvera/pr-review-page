@@ -359,6 +359,7 @@ class ReproRunTest < Minitest::Test
     new_repro
     { 0 => ['passed', nil], 1 => ['failed', nil], 3 => ['error', 'runner could not run'], 2 => ['error', 'exit status 2'] }.each do |code, (status, reason)|
       ENV['WANT_EXIT'] = code.to_s
+      FileUtils.rm_f(record_file)
       run_on('--on', @shas[1], '--expect', 'subject=pass')
       run = record['runs']['subject']
 
@@ -455,6 +456,33 @@ class ReproRunTest < Minitest::Test
   def reproduce
     new_repro
     run_on('--on', @shas[1])
+  end
+
+  def runner_that_cannot_run = repo_config('runner' => 'command', 'classifier' => 'exit_code', 'command' => [RbConfig.ruby, '-e', 'warn "no database"; exit 3'])
+
+  def test_a_rerun_that_could_not_run_keeps_the_reproduced_record_and_its_runs
+    reproduce
+    kept = record
+    runner_that_cannot_run
+    out = run_on('--on', @shas[1])
+    failed = File.join(@state.dir, 'repro', 'alpha', 'failed-runs')
+
+    assert_equal 3, @exit
+    assert_match(/\Aalpha: could_not_check .*\nalpha: kept the reproduced record; this attempt's runs are in #{Regexp.escape(failed)}\n\z/, out)
+    assert_equal kept, record.except('failed_attempt')
+    assert_equal({ 'on' => @shas[1], 'subject' => @shas[1], 'reason' => 'runner could not run: no database', 'runs' => failed }, record['failed_attempt'].except('at'))
+    assert File.file?(kept['runs']['subject']['json'])
+    assert_includes Dir.children(failed), 'subject.log'
+  end
+
+  def test_a_rerun_that_could_not_run_replaces_a_record_that_could_not_check
+    runner_that_cannot_run
+    new_repro
+    run_on('--on', @shas[1])
+    run_on('--on', @shas[1])
+
+    assert_equal 'could_not_check', record['verdict']
+    refute record.key?('failed_attempt')
   end
 
   def test_fix_check_stores_the_answer_without_touching_the_record

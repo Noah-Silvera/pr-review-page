@@ -161,8 +161,25 @@ module GenerateReviewArtifact
     end
 
     def execute(on)
-      final = @write ? File.join(ReproStore.item(@state, @id), 'runs') : File.join(ReproStore.item(@state, @id), 'fix-runs', @subject_id)
-      record(on, stage(final) { @without ? removal_runs : plain_runs })
+      item = ReproStore.item(@state, @id)
+      return record(on, stage(File.join(item, 'fix-runs', @subject_id)) { mode_runs }) unless @write
+
+      earlier = ReproStore.load_record(@state, @id)
+      attempt = nil
+      stage(lambda { |runs|
+        attempt = record(on, runs)
+        File.join(item, keep?(earlier, attempt) ? 'failed-runs' : 'runs')
+      }) { mode_runs }
+      keep?(earlier, attempt) ? kept(earlier, attempt, File.join(item, 'failed-runs')) : attempt
+    end
+
+    def mode_runs = @without ? removal_runs : plain_runs
+
+    def keep?(earlier, attempt) = attempt['verdict'] == 'could_not_check' && %w[reproduced not_reproduced].include?(earlier&.dig('verdict'))
+
+    def kept(earlier, attempt, dir)
+      earlier.merge('failed_attempt' => { 'at' => attempt['at'], 'on' => attempt['on'], 'subject' => attempt['subject'],
+                                          'reason' => attempt.dig('runs', 'subject', 'reason'), 'runs' => dir })
     end
 
     def stage(final)
@@ -174,6 +191,7 @@ module GenerateReviewArtifact
       runner = ReproRunner.new(vcs: @vcs, settings: @settings, work_parent: work)
       @run_args = { spec_path: @meta['spec_path'], spec_file:, out_dir: runs_tmp, runner:, command: @settings.reproduction_command(@meta['command']) }
       runs = yield
+      final = final.call(runs) if final.respond_to?(:call)
       relocate(runs, runs_tmp, final)
       FileUtils.mkdir_p(File.dirname(final))
       FileUtils.rm_rf(final)

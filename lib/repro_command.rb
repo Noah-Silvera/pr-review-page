@@ -89,11 +89,18 @@ module GenerateReviewArtifact
       repo = state.key.split('/').first(2).join('/')
       record, path = ReproRun.new(state:, id:, repo:, options:, site:).call
       return fix_summary(id, record, path) if options[:on] == 'fix'
+      return kept_summary(id, record) if record['failed_attempt']
 
       detail = record['mode_kind'] ? "sanity #{record['sanity']} · sensitivity #{record['sensitivity']}" : record['qualifier']
       puts "#{id}: #{record['verdict']} (#{detail}, #{record['level']}) record #{path}"
       puts "#{id}: write manual steps on the review app: review-page findings edit #{state.key} #{id} --steps-file <file>" if record['verdict'] == 'reproduced'
       record['verdict'] == 'could_not_check' ? 3 : 0
+    end
+
+    def kept_summary(id, record)
+      puts "#{id}: could_not_check (#{record.dig('failed_attempt', 'reason')})"
+      puts "#{id}: kept the #{record['verdict']} record; this attempt's runs are in #{record.dig('failed_attempt', 'runs')}"
+      3
     end
 
     def fix_summary(id, check, path)
