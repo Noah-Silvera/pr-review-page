@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.4.2
+
+- Developer notes no longer name a particular team's relations feed; the feed is whatever `relations.cmd` points at.
+
 ## 1.4.1
 
 - `docs/relations.md` is the contract for a relations feed command, and `examples/relations-from-file` with `examples/relations.json` is a worked one. `config show --repo` names `--changed` in `relations.cmd`'s call, as the command has always passed it.
