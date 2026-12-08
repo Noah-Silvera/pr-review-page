@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.6
+
+- `findings from-code-review` warns on stderr with how many findings came without a `verdict`. They are still marked `plausible`, but the review now knows to check each against the code instead of leaving the confidence column meaningless.
+
 ## 2.2.5
 
 - `build` checks the findings file's top level before it uses it: a file without `pr`, `commits` that are not a list, and a `commits` entry that is not an object or has no `sha` are refused with the file, the field and the entry's index. Until now a missing `pr` failed with `"/" is not owner/repo/number` or no message at all, and a bad entry crashed the build. A file that built before and has none of these problems builds as before.

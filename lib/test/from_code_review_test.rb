@@ -85,4 +85,24 @@ class FromCodeReviewTest < Minitest::Test
       assert_equal 1, JSON.parse(File.read(out))['findings'].size
     end
   end
+
+  def test_run_warns_how_many_findings_came_without_a_verdict
+    item = report['findings'].first
+    Dir.mktmpdir do |dir|
+      File.write(File.join(dir, 'in.json'), JSON.generate([item, item.except('verdict'), item.merge('verdict' => '')]))
+      out, err = capture_io { GenerateReviewArtifact::FromCodeReview.run(%W[--input #{dir}/in.json --repo acme/shop --pr 7 --out #{dir}/f.json], github_for: ->(_) { Gh.new }) }
+
+      assert_equal "3 findings written to #{dir}/f.json\n", out
+      assert_equal "warning: 2 of 3 findings had no verdict and are marked plausible; check each against the code and set confidence to verified where it holds\n", err
+    end
+  end
+
+  def test_run_says_nothing_more_when_every_finding_has_a_verdict
+    Dir.mktmpdir do |dir|
+      File.write(File.join(dir, 'in.json'), JSON.generate(report))
+      _out, err = capture_io { GenerateReviewArtifact::FromCodeReview.run(%W[--input #{dir}/in.json --repo acme/shop --pr 7 --out #{dir}/f.json], github_for: ->(_) { Gh.new }) }
+
+      assert_empty err
+    end
+  end
 end

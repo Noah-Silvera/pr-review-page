@@ -13,6 +13,8 @@ module GenerateReviewArtifact
     USAGE = 'findings from-code-review --input <report.json> --repo <owner/name> --pr <number> --out <findings.json> [--tag blocking|non-blocking|if-minor|deferred]'.freeze
     CORRECTNESS = %w[correctness bug security].freeze
 
+    attr_reader :without_verdict
+
     def self.blame(head, file, line)
       out, _err, status = Open3.capture3('git', 'blame', '--porcelain', '-L', "#{line},#{line}", head, '--', file)
       status.success? ? out[/\A\h{40}/] : nil
@@ -37,6 +39,7 @@ module GenerateReviewArtifact
               elsif @report.is_a?(Hash) && @report['findings'].is_a?(Array) then @report['findings']
               else raise Refused, 'The report must be a JSON array of findings, or an object with a "findings" array.'
               end
+      @without_verdict = items.count { it.is_a?(Hash) && it['verdict'].to_s.strip.empty? }
       findings = items.each_with_index.map { |item, index| finding(item, index + 1) }
       doc = { 'pr' => { 'repo' => @repo, 'number' => @number },
               'commits' => [],
@@ -80,9 +83,14 @@ module GenerateReviewArtifact
       raise Refused, USAGE unless options.values_at(:input, :repo, :pr, :out).all?
 
       report = JSON.parse(File.read(options[:input]))
-      doc = new(github_for.call(options[:repo]), report, repo: options[:repo], number: options[:pr], tag: options[:tag]).run
+      converter = new(github_for.call(options[:repo]), report, repo: options[:repo], number: options[:pr], tag: options[:tag])
+      doc = converter.run
       File.write(options[:out], JSON.pretty_generate(doc))
       puts "#{doc['findings'].size} findings written to #{options[:out]}"
+      return if converter.without_verdict.zero?
+
+      warn "warning: #{converter.without_verdict} of #{doc['findings'].size} findings had no verdict and are marked plausible; " \
+           'check each against the code and set confidence to verified where it holds'
     rescue OptionParser::ParseError => e
       raise Refused, "#{e.message}. #{USAGE}"
     end
