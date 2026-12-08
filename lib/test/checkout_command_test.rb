@@ -219,6 +219,27 @@ class CheckoutCommandTest < Minitest::Test
     refute File.exist?(File.join(@state.dir, 'checkout.json'))
   end
 
+  def test_command_mode_shows_the_command_stderr_while_it_runs
+    target = made_directory
+    go = File.join(@tmp, 'go')
+    command_config(checkout_command: [script('up.sh', %(printf 'queued behind another checkout' >&2; for i in $(seq 100); do [ -e #{go} ] && echo #{target} && exit 0; sleep 0.1; done; exit 1))])
+
+    out, err = capture_io do
+      watcher = Thread.new do
+        100.times do
+          break FileUtils.touch(go) if $stderr.string.include?('queued')
+
+          sleep 0.05
+        end
+      end
+      Checkout.run(['up', KEY], github_for: ->(_repo) { StubGitHub.new(@head) }, start: @clone)
+      watcher.join
+    end
+
+    assert_equal "#{target}\n", out
+    assert_equal 'queued behind another checkout', err
+  end
+
   def test_up_uses_the_jj_git_store_of_a_non_colocated_repo
     skip 'jj is not installed' unless system('jj', '--version', out: File::NULL, err: File::NULL)
     root = make_jj_repo

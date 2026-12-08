@@ -126,7 +126,12 @@ module GenerateReviewArtifact
       Open3.popen3(*argv, chdir: start, pgroup: true) do |stdin, stdout, stderr, waiter|
         stdin.close
         out = Thread.new { stdout.read }
-        err = Thread.new { stderr.read }
+        sink = $stderr
+        err = Thread.new do
+          loop { sink.print(stderr.readpartial(4096)) }
+        rescue EOFError
+          nil
+        end
         unless waiter.join(timeout)
           [0, 0.2].each do |pause|
             sleep pause
@@ -134,10 +139,10 @@ module GenerateReviewArtifact
           rescue Errno::ESRCH
             nil
           end
-          $stderr.print err.value
+          err.join
           raise Refused, "#{name} timed out after #{timeout} s (review.checkout_timeout)"
         end
-        $stderr.print err.value
+        err.join
         status = waiter.value
         raise Refused, "#{name} exited #{status.exitstatus || status.termsig}" unless status.success?
 
