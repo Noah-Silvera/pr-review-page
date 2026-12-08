@@ -57,6 +57,8 @@ module GenerateReviewArtifact
 
     def checkout_head = json('checkout.json')&.dig('head_sha')
 
+    def checkout_files_only? = json('checkout.json')&.dig('files_only') == true
+
     def live_run
       run = json('live-run.json')
       run.is_a?(Hash) ? run.merge('alive' => alive?(run['pid'])) : nil

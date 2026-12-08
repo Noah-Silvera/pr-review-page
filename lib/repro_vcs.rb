@@ -15,6 +15,7 @@ module GenerateReviewArtifact
     def review_checkout(state)
       dir = state.checkout_dir || raise(Refused, "no checkout for #{state.key}: run review-page checkout up #{state.key} first")
       raise Refused, "the checkout for #{state.key} at #{dir} is gone: run review-page checkout up #{state.key}" unless File.directory?(dir)
+      raise Refused, "the checkout for #{state.key} has files only: run review-page checkout up #{state.key}" if state.checkout_files_only?
 
       dir
     end

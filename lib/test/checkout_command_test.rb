@@ -38,7 +38,7 @@ class CheckoutCommandTest < Minitest::Test
     sh('git', '-C', root, 'rev-parse', 'HEAD').strip
   end
 
-  def up(ref = KEY, sha: @head, start: @clone) = capture_io { Checkout.run(['up', ref], github_for: ->(_repo) { StubGitHub.new(sha) }, start:) }.first
+  def up(ref = KEY, *flags, sha: @head, start: @clone) = capture_io { Checkout.run(['up', ref, *flags], github_for: ->(_repo) { StubGitHub.new(sha) }, start:) }.first
 
   def finish(start: @clone) = capture_io { Checkout.run(['finish', KEY], start:) }
 
@@ -300,9 +300,65 @@ class CheckoutCommandTest < Minitest::Test
     assert_equal target, record['dir']
   end
 
+  def files_and_full_commands(target)
+    files = File.join(@tmp, 'files-runs')
+    full = File.join(@tmp, 'full-runs')
+    command_config(checkout_command: [script('up.sh', %(echo x >> #{full}; echo #{target}))],
+                   files_checkout_command: [script('files.sh', %(echo "$@" >> #{files}; echo #{target}))] + %w[{number} {head_sha}])
+    [files, full]
+  end
+
+  def test_files_only_up_runs_the_files_checkout_command
+    target = made_directory
+    files, full = files_and_full_commands(target)
+
+    assert_equal "#{target}\n", up(KEY, '--files-only')
+    assert_equal "7 #{@head}\n", File.read(files)
+    refute File.exist?(full)
+    assert_equal({ 'dir' => target, 'mode' => 'command', 'head_sha' => @head, 'head_ref' => 'feature', 'files_only' => true }, record)
+  end
+
+  def test_up_after_a_files_only_checkout_runs_the_checkout_command
+    target = made_directory
+    files, full = files_and_full_commands(target)
+    up(KEY, '--files-only')
+
+    assert_equal "#{target}\n", up
+    assert_equal "x\n", File.read(full)
+    assert_equal 1, File.read(files).lines.size
+    refute record.key?('files_only')
+  end
+
+  def test_files_only_up_after_a_full_checkout_prints_it_without_running_anything
+    target = made_directory
+    files, full = files_and_full_commands(target)
+    up
+
+    assert_equal "#{target}\n", up(KEY, '--files-only')
+    assert_equal "x\n", File.read(full)
+    refute File.exist?(files)
+  end
+
+  def test_files_only_up_without_a_files_command_makes_a_full_checkout
+    target = made_directory
+    runs = File.join(@tmp, 'runs')
+    command_config(checkout_command: [script('up.sh', %(echo x >> #{runs}; echo #{target}))])
+    up(KEY, '--files-only')
+
+    assert_equal "x\n", File.read(runs)
+    refute record.key?('files_only')
+  end
+
+  def test_files_only_in_auto_mode_is_a_full_worktree
+    assert_equal "#{@checkout}\n", up(KEY, '--files-only')
+    refute record.key?('files_only')
+  end
+
   def test_verbs_and_arity_are_usage_errors
     assert_raises(Usage) { Checkout.run(['frobnicate', KEY]) }
     assert_raises(Usage) { Checkout.run(['up']) }
     assert_raises(Usage) { Checkout.run(['finish', KEY, 'extra']) }
+    assert_raises(Usage) { Checkout.run(['up', KEY, '--fast']) }
+    assert_raises(Usage) { Checkout.run(['finish', KEY, '--files-only']) }
   end
 end

@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.7.0
+
+- `checkout up <ref> --files-only` runs a new optional per-repository command, `review.files_checkout_command`, for work that only reads files: `/review` uses it before relations. Without the key it is a normal checkout. A plain `checkout up` afterwards runs `review.checkout_command`, and `repro run` and `round specs` refuse a files-only checkout until it has.
+
 ## 1.6.0
 
 - `repro run` and `round specs` run only in the review's own checkout (`checkout up`). Without one, or when its folder is gone, they refuse before the attempt and record nothing; they no longer fall back to the clone around the working directory.

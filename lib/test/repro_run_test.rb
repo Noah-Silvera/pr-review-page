@@ -308,6 +308,15 @@ class ReproRunTest < Minitest::Test
     refute File.exist?(File.join(@state.dir, 'repro', 'alpha.json'))
   end
 
+  def test_a_run_on_a_files_only_checkout_is_refused_and_records_nothing
+    File.write(File.join(@state.dir, 'checkout.json'), JSON.generate('dir' => @root, 'files_only' => true))
+    new_repro
+    error = assert_raises(Refused) { Dir.chdir(@root) { run_on('--on', @shas[1]) } }
+
+    assert_equal "the checkout for #{KEY} has files only: run review-page checkout up #{KEY}", error.message
+    refute File.exist?(File.join(@state.dir, 'repro', 'alpha.json'))
+  end
+
   def test_the_command_runner_exit_three_quotes_the_runner
     script = File.join(@tmp, 'three.rb')
     File.write(script, "warn 'starting'\nwarn 'the test environment for this checkout is not up'\nexit 3\n")

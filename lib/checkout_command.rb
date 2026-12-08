@@ -18,14 +18,15 @@ module GenerateReviewArtifact
     def run(arguments, github_for: ->(repo) { GitHub.new(repo) }, start: Dir.pwd)
       verb, *rest = arguments
       raise ReproUsage, "checkout takes one of #{VERBS.join(' ')}" unless VERBS.include?(verb)
+      files_only = verb == 'up' && rest.delete('--files-only') ? true : false
       raise ReproUsage, "checkout #{verb} takes one <owner/repo/number | PR URL | number>" unless rest.size == 1
 
       state = State.new(State.parse_ref(rest.first))
-      verb == 'up' ? up(state, github_for, start) : finish(state, start)
+      verb == 'up' ? up(state, github_for, start, files_only:) : finish(state, start)
       0
     end
 
-    def up(state, github_for, start)
+    def up(state, github_for, start, files_only: false)
       repo = repo_of(state)
       config = RepoConfig.new(repo, checkout: start)
       mode = config.value('review.checkout')
@@ -36,13 +37,14 @@ module GenerateReviewArtifact
       existing = recorded(state)
       if existing && File.directory?(existing['dir'].to_s)
         raise Refused, "#{state.key} is already checked out at #{existing['head_sha']} in #{existing['dir']}: run checkout finish first" unless existing['head_sha'] == head['sha']
-
-        return puts(existing['dir'])
+        return puts(existing['dir']) if files_only || !existing['files_only']
+      elsif existing
+        warn "checkout missing: #{existing['dir']} is gone, checking out again"
       end
-      warn "checkout missing: #{existing['dir']} is gone, checking out again" if existing
 
-      dir = mode == 'auto' ? add_worktree(state, repo, head, start) : run_checkout_command(state, config, head, start)
-      write_record(state, 'dir' => dir, 'mode' => mode, 'head_sha' => head['sha'], 'head_ref' => head['ref'])
+      files_key = 'review.files_checkout_command' if files_only && mode == 'command' && config.value('review.files_checkout_command')
+      dir = mode == 'auto' ? add_worktree(state, repo, head, start) : run_checkout_command(state, config, head, start, files_key || 'review.checkout_command')
+      write_record(state, { 'dir' => dir, 'mode' => mode, 'head_sha' => head['sha'], 'head_ref' => head['ref'] }.merge(files_key ? { 'files_only' => true } : {}))
       puts dir
     end
 
@@ -101,12 +103,12 @@ module GenerateReviewArtifact
       out
     end
 
-    def run_checkout_command(state, config, head, start)
-      argv = config.value('review.checkout_command') || raise(Refused, 'review.checkout is command but review.checkout_command is not set (config show --repo)')
-      out = capture_command(fill(argv, values(state, head)), start, 'review.checkout_command', config.value('review.checkout_timeout'))
+    def run_checkout_command(state, config, head, start, key)
+      argv = config.value(key) || raise(Refused, 'review.checkout is command but review.checkout_command is not set (config show --repo)')
+      out = capture_command(fill(argv, values(state, head)), start, key, config.value('review.checkout_timeout'))
       line = out.lines.map(&:strip).reject(&:empty?).last
       dir = line && File.expand_path(line, start)
-      raise Refused, "review.checkout_command printed #{line.inspect} as its last line, which is not a directory" unless dir && File.directory?(dir)
+      raise Refused, "#{key} printed #{line.inspect} as its last line, which is not a directory" unless dir && File.directory?(dir)
 
       dir
     end
