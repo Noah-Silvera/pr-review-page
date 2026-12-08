@@ -205,6 +205,45 @@ class FindingsEditTest < Minitest::Test
     assert walk_doc('f1-walk-1-1')
   end
 
+  def test_a_transcript_walk_keeps_the_text_on_its_run_and_lets_proven_through
+    text = "$ curl -X PUT /api/states -d '{\"id\": 3}'\nHTTP/1.1 400 Bad Request"
+    out = edit('f1', '--root-cause-basis', 'proven', '--walked', 'seen', '--head', SHAS[1], '--transcript', text_file(text))
+    record = walked('f1')
+
+    assert_equal "f1: updated root_cause_basis, reproduction walk\n", out
+    assert_equal ['reproduced', 'proven'], [record['verdict'], finding('f1')['root_cause_basis']]
+    assert_equal [{ 'label' => 'review app', 'expected' => 'pass', 'result' => 'fail', 'log' => text }], record['runs']
+    assert_empty @site.docs(KEY, 'walk')
+  end
+
+  def test_a_transcript_walk_replaces_a_screenshot_walk_and_its_screenshots
+    walk('f1', '--screenshot', image)
+    walk('f1', '--transcript', text_file('HTTP/1.1 400'))
+
+    assert_equal [['HTTP/1.1 400', nil]], walked('f1')['runs'].map { it.values_at('log', 'screenshots') }
+    assert_empty @site.docs(KEY, 'walk')
+  end
+
+  def test_a_walk_with_both_screenshots_and_a_transcript_or_with_neither_is_refused
+    both = assert_raises(Refused) { walk('f1', '--screenshot', image, '--transcript', text_file('HTTP/1.1 400')) }
+    neither = assert_raises(Refused) { walk('f1') }
+
+    assert_includes both.message, 'either --screenshot or --transcript'
+    assert_includes neither.message, 'either --screenshot or --transcript'
+    assert_nil walked('f1')
+  end
+
+  def test_a_transcript_that_is_empty_over_the_limit_or_without_walked_is_refused
+    assert_raises(Refused) { walk('f1', '--transcript', text_file("  \n")) }
+    error = assert_raises(Refused) { walk('f1', '--transcript', text_file('x' * ((100 * 1024) + 1))) }
+    assert_includes error.message, '100 KB'
+    assert_raises(Refused) { edit('f1', '--transcript', text_file('HTTP/1.1 400')) }
+    assert_nil walked('f1')
+    walk('f1', '--transcript', text_file('x' * (100 * 1024)))
+
+    assert_equal 100 * 1024, walked('f1')['runs'].first['log'].size
+  end
+
   def test_subject_is_replaced_with_the_text_given
     out = edit('f2', '--subject', '  Her total counts the line twice ')
 

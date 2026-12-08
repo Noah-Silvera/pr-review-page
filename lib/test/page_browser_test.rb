@@ -1425,4 +1425,12 @@ class PageBrowserTest < Minitest::Test
     assert_includes result['direct'], 'gh-20 subject'
     assert_empty result['errors']
   end
+
+  def test_a_long_walk_transcript_scrolls_inside_its_box_on_a_phone
+    result = run_scenario('transcriptOnPhone')
+
+    assert_includes result['log'], 'HTTP/1.1 400 Bad Request'
+    assert result['fits'], 'the transcript widens the page past the screen'
+    assert_empty result['errors']
+  end
 end

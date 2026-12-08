@@ -80,7 +80,9 @@ have one, they all have to say `fixed` for the finding to count as fixed.
 A walk through the review app recorded with `review-page findings edit <owner/repo/n> <id>
 --walked seen|not_seen --head <sha> --screenshot <step 1> ...` is a reproduction too: it is
 named `walk`, is `reproduced` when the walk showed the problem, and has one run on the review
-app holding the screenshots. Recording a walk again replaces it.
+app holding the screenshots. A walk with no browser in it, such as requests to an API, gives
+`--transcript <file>` instead: the saved requests and responses (at most 100 KB) become the
+run's `log`. It takes one or the other, never both. Recording a walk again replaces it.
 
 `review-page review show <owner/repo/n> --json` prints what a producer needs to run its
 reproductions: the PR's head, base and merge base, its commits, each finding with its

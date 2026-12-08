@@ -3,6 +3,11 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.23
+
+- `findings edit --walked` takes `--transcript <file>` in place of screenshots, for a walk with no browser in it such as requests to an API: the saved requests and responses (at most 100 KB) become the walk's log on the page, a seen walk still lets the root cause be `proven`, and sync never posts it.
+- On a phone, a reproduction's long log or transcript scrolls inside its box instead of widening the finding page past the screen.
+
 ## 2.2.22
 
 - The page no longer lists someone else's comment once its thread is resolved on GitHub: not in the commit's lists, the left column, the walk or the diff beside a finding. Its own link still opens it, and a new reply from someone else brings it back.

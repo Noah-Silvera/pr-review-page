@@ -1082,6 +1082,19 @@ class SyncTest < Minitest::Test
     assert_includes @github.mutations, 'submitPullRequestReview'
   end
 
+  def test_a_walk_transcript_never_reaches_github
+    transcript = "$ curl https://shop-pr-7.internal.example/api/states\nHTTP/1.1 400 Bad Request"
+    walked = { 'f1' => [{ 'finding' => 'f1', 'name' => 'walk', 'verdict' => 'reproduced', 'runs' => [{ 'label' => 'review app', 'result' => 'fail', 'log' => transcript }] }] }
+    planned = sync(findings: [claim], reproductions: walked, publisher: nil)
+    sync(findings: [claim], reproductions: walked, apply: 'private', publisher: nil)
+    hash = sync(findings: [claim], gh: claim_gh, comments: claim_comments, submit: claim_submit, reproductions: walked, publisher: nil)['plan']['public_hash']
+    sync(findings: [claim], gh: claim_gh, comments: claim_comments, submit: claim_submit, reproductions: walked, apply: 'public', confirm: hash, publisher: nil)
+
+    assert_equal %w[add_to_review], kinds(planned)
+    assert_includes @github.mutations, 'submitPullRequestReview'
+    refute_includes JSON.generate([planned['plan'], @github.calls, @github.requests]), 'internal.example'
+  end
+
   def claim_reproductions = { 'f1' => [{ 'finding' => 'f1', 'name' => 'script', 'verdict' => 'not_reproduced', 'runs' => [{ 'label' => 'head', 'result' => 'pass' }] }] }
 
   def test_with_the_rule_off_an_unproven_claim_posts_and_no_problem_names_it

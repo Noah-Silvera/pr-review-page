@@ -16,7 +16,8 @@ module GenerateReviewArtifact
     WALKS = %w[seen not_seen].freeze
     IMAGE_TYPES = { '.jpg' => 'jpeg', '.jpeg' => 'jpeg', '.webp' => 'webp', '.png' => 'png' }.freeze
     MAX_IMAGE = 800 * 1024
-    USAGE = 'findings edit <owner/repo/n> <finding-id> [--subject <text>] [--explanation-file <file>] [--impact-file <file>] [--steps-file <file>] [--root-cause-file <file>] [--root-cause-basis proven|traced|hypothesis] [--behavior-claim yes|no] [--line <head line>] [--walked seen|not_seen --head <sha> --screenshot <image>...]'.freeze
+    MAX_TRANSCRIPT = 100 * 1024
+    USAGE = 'findings edit <owner/repo/n> <finding-id> [--subject <text>] [--explanation-file <file>] [--impact-file <file>] [--steps-file <file>] [--root-cause-file <file>] [--root-cause-basis proven|traced|hypothesis] [--behavior-claim yes|no] [--line <head line>] [--walked seen|not_seen --head <sha> --screenshot <image>...|--transcript <file>]'.freeze
 
     DROP_USAGE = 'findings drop <owner/repo/n> <finding-id>'.freeze
 
@@ -31,6 +32,7 @@ module GenerateReviewArtifact
       walked = nil
       head = nil
       shots = []
+      transcript = nil
       OptionParser.new do |o|
         o.on('--subject TEXT') { subject = it.strip }
         o.on('--explanation-file FILE') { files['explanation'] = it }
@@ -43,14 +45,15 @@ module GenerateReviewArtifact
         o.on('--walked VALUE', WALKS) { walked = it }
         o.on('--head SHA') { head = it }
         o.on('--screenshot FILE') { shots << it }
+        o.on('--transcript FILE') { transcript = it }
       end.parse!(arguments)
       raise Refused, USAGE unless arguments.size == 2
-      raise Refused, "--head and --screenshot need --walked seen|not_seen. #{USAGE}" if walked.nil? && (head || shots.any?)
+      raise Refused, "--head, --screenshot and --transcript need --walked seen|not_seen. #{USAGE}" if walked.nil? && (head || shots.any? || transcript)
       raise Refused, "nothing to change. #{USAGE}" if files.empty? && subject.nil? && claim.nil? && line.nil? && basis.nil? && walked.nil?
       raise Refused, 'the subject is empty' if subject&.empty?
 
       key, id = arguments
-      walk = walked && walk_of(walked, head, shots)
+      walk = walked && walk_of(walked, head, shots, transcript)
       changes = files.sort_by { |field, _| FIELDS.index(field) }.to_h { |field, path| [field, read(path)] }
       changes = { 'subject' => subject }.merge(changes) if subject
       changes['behavior_claim'] = claim unless claim.nil?
@@ -76,11 +79,15 @@ module GenerateReviewArtifact
       text
     end
 
-    def walk_of(walked, head, shots)
+    def walk_of(walked, head, shots, transcript)
       raise Refused, "--walked needs --head <sha>. #{USAGE}" unless head
-      raise Refused, "--walked needs at least one --screenshot <image>. #{USAGE}" if shots.empty?
+      raise Refused, "--walked needs either --screenshot or --transcript (a saved request and response), not both. #{USAGE}" if shots.empty? == transcript.nil?
+      return { 'result' => walked, 'head' => head, 'shots' => shots } unless transcript
 
-      { 'result' => walked, 'head' => head, 'shots' => shots }
+      log = read(transcript)
+      raise Refused, "#{transcript} is #{log.bytesize / 1024} KB, over the #{MAX_TRANSCRIPT / 1024} KB limit; keep the requests and responses that show it" if log.bytesize > MAX_TRANSCRIPT
+
+      { 'result' => walked, 'head' => head, 'log' => log }
     end
 
     def image(path)
@@ -137,7 +144,7 @@ module GenerateReviewArtifact
     def walk_docs(site, key, id, walk, head)
       seen = walk['result'] == 'seen'
       app = site.doc(key, 'review', 'meta')&.dig('data', 'pr', 'review_app', 'url').to_s
-      run = { 'label' => 'review app', 'expected' => 'pass', 'result' => seen ? 'fail' : 'pass', 'screenshots' => walk['shots'] }
+      run = { 'label' => 'review app', 'expected' => 'pass', 'result' => seen ? 'fail' : 'pass' }.merge(walk['log'] ? { 'log' => walk['log'] } : { 'screenshots' => walk['shots'] })
       run['url'] = app if app.start_with?('https://')
       entry = { 'name' => Reproduction::WALK, 'title' => 'Walked the reproduction steps on the review app',
                 'verdict' => seen ? 'reproduced' : 'not_reproduced', 'head' => head, 'runs' => [run] }
