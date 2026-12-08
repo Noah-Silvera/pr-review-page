@@ -220,16 +220,6 @@ class CommandsTest < Minitest::Test
     Commands.write_docs(File.join(dir, 'build'), { 'review/meta' => meta, 'findings/f1' => finding, 'findings/f2' => finding.merge('id' => 'f2') })
   end
 
-  def with_state_home
-    Dir.mktmpdir do |home|
-      saved = ENV['XDG_STATE_HOME']
-      ENV['XDG_STATE_HOME'] = home
-      yield
-    ensure
-      saved ? ENV['XDG_STATE_HOME'] = saved : ENV.delete('XDG_STATE_HOME')
-    end
-  end
-
   def build_out(dir, head:)
     File.write(File.join(dir, 'index.html'), '<html>new</html>')
     File.write(File.join(dir, 'review-data.json'), JSON.generate(META.merge('head' => { 'sha' => head })))

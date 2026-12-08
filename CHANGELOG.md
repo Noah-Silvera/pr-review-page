@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.11
+
+- Tests only: a duplicate test helper is gone. Nothing changes for you.
+
 ## 2.2.10
 
 - `threads` prints the `sent` threads first, oldest last reviewer message first, and the skill answers them in that order, one finished answer at a time.
