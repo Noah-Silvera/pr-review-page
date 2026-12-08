@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.9.0
+
+- `round status --static` reports `specs: static` with the reason "the round was started without a stack", for a round its starter knows cannot run specs. `/pr-review-page:round` passes it when its prompt says the round is static.
+
 ## 1.8.0
 
 - `round status` counts only author replies on threads the reviewer started. Replies on bot threads or other people's reviews and top-level comments no longer make a round due, and with no new commits, no reviewer threads and no page findings it says "no page threads or findings". `author_activity` stays; the new `activity_on_reviewer_threads` holds what counted. The reviewer is the login from the page's last sync.

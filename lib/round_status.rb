@@ -6,10 +6,11 @@ module GenerateReviewArtifact
     Refused = Commands::Refused
     BUILT_FIELDS = %w[built_at generated_at created_at].freeze
 
-    def initialize(state:, github:, site:)
+    def initialize(state:, github:, site:, static: false)
       @state = state
       @github = github
       @site = site
+      @static = static
       @config = Round.config_of(state)
     end
 
@@ -71,6 +72,7 @@ module GenerateReviewArtifact
     def specs_for(new_commits)
       return ['static', 'specs are not run for this repository'] if @config.value('round.specs') == 'static'
       return ['static', 'no repro runner is configured'] if @config.value('repro.runner') == 'none'
+      return ['static', 'the round was started without a stack'] if @static
       return ['static', 'replies only, no new code'] unless new_commits
 
       ['ran', nil]

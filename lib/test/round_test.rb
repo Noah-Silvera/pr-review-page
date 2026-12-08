@@ -590,6 +590,13 @@ class RoundTest < Minitest::Test
     assert_equal ['static', 'specs are not run for this repository'], result.values_at('specs', 'static_reason')
   end
 
+  def test_status_static_says_the_round_was_started_without_a_stack
+    repo_repro_runner
+    result = status(StubGitHub.new(pr: pr(head: 'h9')), '--json', '--static')
+
+    assert_equal [true, 'static', 'the round was started without a stack'], result.values_at('due', 'specs', 'static_reason')
+  end
+
   def test_specs_are_static_without_a_repro_runner
     result = status(StubGitHub.new(pr: pr(head: 'h9')), '--json')
 
