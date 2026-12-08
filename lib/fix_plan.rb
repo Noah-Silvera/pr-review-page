@@ -17,7 +17,9 @@ module GenerateReviewArtifact
       state = State.new(key)
       app = review_app(site, key, head)
       docs = %w[gh repro fixwalk check].to_h { |collection| [collection, site.docs(key, collection).to_h { [it['id'], it['data']] }] }
-      docs['reproduction'] = site.docs(key, 'reproduction').map { it['data'] }.group_by { it['finding'] }
+      reproductions = site.docs(key, 'reproduction').map { it['data'] }
+      docs['repro'] = docs['repro'].merge(Reproduction.runner_records(reproductions))
+      docs['reproduction'] = reproductions.group_by { it['finding'] }
       viewer = site.doc(key, 'github', 'snapshot')&.dig('data', 'viewer')
       rows = site.docs(key, 'findings').select { listed?(it, docs, viewer) }.sort_by { order(it['id']) }.filter_map do |doc|
         input = inputs(state, doc, docs, head, app)
@@ -52,7 +54,7 @@ module GenerateReviewArtifact
       reproducing = [local, page].find { it.is_a?(Hash) && it['verdict'] == 'reproduced' }
       spec = reproducing && reproducing['mode_kind'] != 'removal' && reproducing.dig('expect', 'subject') == 'fail'
       reproductions = Array(docs['reproduction'][id])
-      rerun = reproductions.select { Reproduction.reproduced?(it) }.map { it['name'] }.sort
+      rerun = reproductions.select { Reproduction.reproduced?(it) && it['name'] != Reproduction::RUNNER }.map { it['name'] }.sort
       walk = docs['fixwalk'][id]
       check = docs['check'][id]
       fixed = Reproduction.fix_result(reproductions, head)

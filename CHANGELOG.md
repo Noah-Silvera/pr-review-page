@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.3.0
+
+- `repro upload` writes the runner's result as a general reproduction named `runner` (`reproduction/<id>-runner`) and deletes the finding's old `repro/<id>` doc. Its fix re-runs are the `fix` map, and sync writes a published branch back into it. The page, `findings check`, `findings edit --root-cause-basis proven` and the fix plan read both kinds, the new one first, so pages from before this keep working.
+
 ## 1.2.1
 
 - The reproduction format takes an optional `runner` object, and the plugin can turn a runner record into a general reproduction, with its fix re-runs as the `fix` map and its published branches as links. Nothing writes one yet: this is the first step of moving the runner onto the general format.

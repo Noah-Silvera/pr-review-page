@@ -1,5 +1,9 @@
 require 'minitest/autorun'
 require_relative '../reproduction'
+require_relative '../store'
+require 'json'
+require 'tmpdir'
+require 'fileutils'
 
 class ReproductionRunnerTest < Minitest::Test
   Reproduction = GenerateReviewArtifact::Reproduction
@@ -74,7 +78,7 @@ class ReproductionRunnerTest < Minitest::Test
     assert_empty Reproduction.entry_problems(entry, 'r')
     assert_equal ['Not attempted by the runner', 'not_attempted', 'question about intended scope'], entry.values_at('title', 'verdict', 'reason')
     refute entry.key?('runs')
-    refute entry.key?('runner')
+    assert_equal({}, entry['runner'])
   end
 
   def test_a_record_that_could_not_check_takes_the_reason_of_its_runs
@@ -97,9 +101,34 @@ class ReproductionRunnerTest < Minitest::Test
     assert_equal %w[removal shown], entry['runner'].values_at('mode_kind', 'sensitivity')
   end
 
+  def test_the_runner_record_of_a_doc_gives_back_the_record_the_card_and_sync_read
+    doc = Reproduction.runner_doc('f1', reproduced, repo: 'acme/shop', at: 'then')
+    record = Reproduction.runner_record(doc)
+
+    assert_equal reproduced.except('runs', 'at').merge('at' => 'then'), record.except('runs')
+    assert_equal reproduced['runs'].transform_values { it.except('json', 'tail') }, record['runs']
+    assert_nil Reproduction.runner_record(doc.merge('name' => 'walk'))
+  end
+
+  def test_the_sync_store_reads_a_runner_doc_as_the_finding_s_repro_record
+    Dir.mktmpdir do |dir|
+      { 'review/meta' => { 'pr' => {} }, 'repro/f2' => { 'finding' => 'f2', 'verdict' => 'not_attempted', 'reason' => 'old' },
+        'reproduction/f1-runner' => Reproduction.runner_doc('f1', reproduced, repo: 'acme/shop') }.each do |path, data|
+        FileUtils.mkdir_p(File.join(dir, File.dirname(path)))
+        File.write(File.join(dir, "#{path}.json"), JSON.generate(data))
+      end
+      store = GenerateReviewArtifact::Store.load(dir)
+
+      assert_equal %w[reproduced not_attempted], store.repro.values_at('f1', 'f2').map { it['verdict'] }
+      assert_equal %w[f1], store.runner_docs.keys
+      assert_equal %w[runner], store.reproductions['f1'].map { it['name'] }
+    end
+  end
+
   def test_the_format_refuses_a_runner_that_is_not_an_object
     entry = Reproduction.from_runner(reproduced).merge('runner' => 'command')
 
-    assert_equal ['r.runner must be an object'], Reproduction.entry_problems(entry, 'r')
+    assert_equal ['r.runner must be an object', "r.name runner is the built-in runner's; give the reproduction another name"], Reproduction.entry_problems(entry, 'r')
+    assert_equal ["r.name runner is the built-in runner's; give the reproduction another name"], Reproduction.entry_problems(entry.except('runner'), 'r')
   end
 end

@@ -45,6 +45,7 @@ module GenerateReviewArtifact
       errors.concat(files_problems(entry['files'], "#{where}.files")) if entry.key?('files')
       errors.concat(links_problems(entry['links'], "#{where}.links")) if entry.key?('links')
       errors << "#{where}.runner must be an object" if entry.key?('runner') && !entry['runner'].is_a?(Hash)
+      errors << "#{where}.name runner is the built-in runner's; give the reproduction another name" if entry['name'] == RUNNER && !entry['runner'].is_a?(Hash)
       runs = entry['runs']
       if entry.key?('runs') && !runs.is_a?(Array)
         errors << "#{where}.runs must be a list"
@@ -130,6 +131,21 @@ module GenerateReviewArtifact
         'links' => runner_links(record, repo), 'fix' => runner_fix(fix), 'runner' => runner_object(record) }.compact
     end
 
+    def runner_record(entry)
+      return nil unless entry.is_a?(Hash) && entry['name'] == RUNNER
+
+      (entry['runner'] || {}).merge({ 'finding' => entry['finding'], 'verdict' => entry['verdict'], 'reason' => entry['reason'],
+                                      'spec_text' => Array(entry['files']).first&.dig('text'), 'display_command' => entry['command'], 'at' => entry['at'] }.compact)
+    end
+
+    def runner_records(entries) = Array(entries).filter_map { runner_record(it) }.to_h { [it['finding'], it] }
+
+    def runner_doc(finding_id, record, repo:, fix: nil, kept: nil, at: Time.now.utc.iso8601)
+      entry = from_runner(record, fix:, repo:)
+      fixes = (kept&.dig('fix') || {}).merge(entry['fix'] || {})
+      docs(finding_id, fixes.empty? ? entry : entry.merge('fix' => fixes), at:).fetch("reproduction/#{doc_id(finding_id, RUNNER)}")
+    end
+
     def runner_run(run, label, expect)
       return nil unless run.is_a?(Hash) && RUNNER_STATUS.key?(run['status'])
 
@@ -167,7 +183,7 @@ module GenerateReviewArtifact
     def runner_object(record)
       rest = record.except(*RUNNER_MOVED)
       rest = rest.merge('runs' => rest['runs'].transform_values { it.is_a?(Hash) ? it.except('json', 'tail') : it }) if rest['runs'].is_a?(Hash)
-      rest unless rest.empty?
+      rest
     end
 
     def fix_result(list, head)

@@ -2,6 +2,7 @@ require 'json'
 require 'optparse'
 require_relative 'commands'
 require_relative 'evidence'
+require_relative 'reproduction'
 require_relative 'site'
 
 module GenerateReviewArtifact
@@ -18,8 +19,9 @@ module GenerateReviewArtifact
       raise Refused, USAGE unless arguments.size == 1
 
       key = arguments.first
-      repro = site.docs(key, 'repro').to_h { [it['id'], it['data']] }
-      reproductions = Evidence.by_finding(site.docs(key, 'reproduction').to_h { [it['id'], it['data']] })
+      reproduction_docs = site.docs(key, 'reproduction').to_h { [it['id'], it['data']] }
+      repro = site.docs(key, 'repro').to_h { [it['id'], it['data']] }.merge(Reproduction.runner_records(reproduction_docs.values))
+      reproductions = Evidence.by_finding(reproduction_docs)
       pr = site.doc(key, 'review', 'meta')&.dig('data', 'pr')
       review_app = pr&.dig('review_app')
       rule = Evidence.rule_on?(pr)

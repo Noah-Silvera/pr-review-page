@@ -67,10 +67,10 @@ class SyncTest < Minitest::Test
       'state' => 'PENDING', 'author' => 'viewer', 'commit' => 'h1' }.merge(overrides)
   end
 
-  def sync(findings:, gh: {}, assess: {}, gh_reply: {}, comments: [], submit: nil, snapshot: nil, texts: { 'app.rb' => FILE }, apply: nil, confirm: nil, terms: [], repro: {}, reproductions: {}, empty_reviews: [], hidden: [], resolved: [], review_app: { 'url' => "#{APP}/" }, publisher: (@publisher ||= FakePublisher.new), allow_unproven: [], patch: PATCH, rule: nil)
+  def sync(findings:, gh: {}, assess: {}, gh_reply: {}, comments: [], submit: nil, snapshot: nil, texts: { 'app.rb' => FILE }, apply: nil, confirm: nil, terms: [], repro: {}, reproductions: {}, empty_reviews: [], hidden: [], resolved: [], review_app: { 'url' => "#{APP}/" }, publisher: (@publisher ||= FakePublisher.new), allow_unproven: [], patch: PATCH, rule: nil, runner_docs: {})
     @github = FakeGitHub.new(comments:, texts:, patches: { 'app.rb' => patch }, empty_reviews:, hidden:, resolved:)
     store = GenerateReviewArtifact::Store.new(meta: { 'pr' => { 'number' => 7, 'repo' => 'acme/shop', 'head_sha' => 'h1', 'review_app' => review_app, 'reproductions' => rule }.compact },
-                                       findings: findings.to_h { [it['id'], it] }, gh:, assess:, gh_reply:, submit:, snapshot:, repro:, reproductions:)
+                                       findings: findings.to_h { [it['id'], it] }, gh:, assess:, gh_reply:, submit:, snapshot:, repro:, reproductions:, runner_docs:)
     GenerateReviewArtifact::Sync.new(store, @github, clock: -> { 'now' }, terms:, publisher:).run(apply:, confirm:, allow_unproven:)
   end
 
@@ -823,6 +823,18 @@ class SyncTest < Minitest::Test
     assert_equal body, result['plan']['actions'].first['body']
     assert_equal FakePublisher::P, result['docs']['repro/f1']['published'].last['sha']
     assert_equal %w[subject], result['docs']['repro/f1']['run_files'].keys
+  end
+
+  def test_publishing_a_runner_reproduction_writes_back_to_its_doc_and_keeps_its_fix_results
+    reproduction = GenerateReviewArtifact::Reproduction
+    doc = reproduction.runner_doc('f1', SyncTest.repro_record, repo: 'acme/shop', at: 'then').merge('fix' => { 'e' * 40 => { 'result' => 'fixed' } })
+    given = { repro: reproduction.runner_records([doc]), reproductions: { 'f1' => [doc] }, runner_docs: { 'f1' => doc } }
+    hash = sync(findings: [repro_finding], **given)['plan']['public_hash']
+    docs = sync(findings: [repro_finding], **given, apply: 'public', confirm: hash)['docs']
+
+    refute docs.key?('repro/f1')
+    written = docs['reproduction/f1-runner']
+    assert_equal [FakePublisher::P, 'then', { 'e' * 40 => { 'result' => 'fixed' } }], [written.dig('runner', 'published').last['sha'], written['at'], written['fix']]
   end
 
   def test_a_repro_published_already_swaps_the_spec_for_its_links_and_is_not_published_again

@@ -242,6 +242,22 @@ class FixPlanTest < Minitest::Test
     assert_equal({ 'f1' => 'spec' }, actions)
   end
 
+  def test_a_reproduced_runner_reproduction_is_spec_capable_and_not_a_rerun
+    seed('f1')
+    @site.touch(KEY, 'reproduction/f1-runner', { 'finding' => 'f1', 'name' => 'runner', 'title' => 'x', 'verdict' => 'reproduced',
+                                                 'runs' => [{ 'label' => 'x', 'result' => 'fail' }], 'runner' => { 'expect' => { 'subject' => 'fail' } } })
+
+    assert_equal({ 'f1' => 'spec' }, actions)
+  end
+
+  def test_the_fix_map_of_a_runner_reproduction_decides_like_a_fix_check
+    seed('f1')
+    @site.touch(KEY, 'reproduction/f1-runner', { 'finding' => 'f1', 'name' => 'runner', 'title' => 'x', 'verdict' => 'reproduced', 'fix' => { HEAD => { 'result' => 'fixed' } },
+                                                 'runs' => [{ 'label' => 'x', 'result' => 'fail' }], 'runner' => { 'expect' => { 'subject' => 'fail' } } })
+
+    assert_equal({ 'f1' => 'read' }, actions)
+  end
+
   def test_a_decisive_fix_check_goes_to_a_reading_even_with_steps_and_an_app
     %w[fixed partly not_fixed].each do |result|
       seed('f1', reproduction_steps: STEPS)

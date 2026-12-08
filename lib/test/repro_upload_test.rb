@@ -55,7 +55,10 @@ class ReproUploadTest < Minitest::Test
     rcommand('run', KEY, id, '--on', @shas[1])
   end
 
-  def stored(id) = @site.doc(KEY, 'repro', id)
+  def stored(id)
+    doc = @site.doc(KEY, 'reproduction', "#{id}-runner")
+    doc&.merge('data' => GenerateReviewArtifact::Reproduction.runner_record(doc['data']))
+  end
 
   def test_upload_writes_each_record_to_the_site_and_prints_the_link
     new_repro
@@ -64,7 +67,7 @@ class ReproUploadTest < Minitest::Test
 
     out = rcommand('upload', KEY)
 
-    assert_equal "repro/alpha: reproduced (introduced, unit)\nrepro/beta: not_attempted (needs production data)\nhttps://pages.fake/r/#{KEY}/\n", out
+    assert_equal "reproduction/alpha-runner: reproduced (introduced, unit)\nreproduction/beta-runner: not_attempted (needs production data)\nhttps://pages.fake/r/#{KEY}/\n", out
     assert_equal 'reproduced', stored('alpha')['data']['verdict']
     assert_equal %w[head parent subject], stored('alpha')['data']['run_files'].keys.sort
     assert_equal 'needs production data', stored('beta')['data']['reason']
@@ -93,12 +96,37 @@ class ReproUploadTest < Minitest::Test
 
   def test_upload_retries_when_the_doc_changes_underneath
     rcommand('skip', KEY, 'alpha', '--reason', 'mine')
-    @site.before_write = -> { @site.touch(KEY, 'repro/alpha', { 'verdict' => 'not_attempted', 'reason' => 'theirs' }) }
+    @site.before_write = -> { @site.touch(KEY, 'reproduction/alpha-runner', { 'name' => 'runner', 'verdict' => 'not_attempted', 'reason' => 'theirs' }) }
 
     rcommand('upload', KEY)
 
     assert_equal 'mine', stored('alpha')['data']['reason']
     assert_equal 2, @site.writes.size
+  end
+
+  def test_upload_writes_a_general_reproduction_and_deletes_the_old_repro_doc
+    @site.touch(KEY, 'repro/alpha', { 'verdict' => 'not_attempted', 'reason' => 'old' })
+    new_repro
+    rcommand('run', KEY, 'alpha', '--on', @shas[1])
+
+    rcommand('upload', KEY)
+
+    data = @site.doc(KEY, 'reproduction', 'alpha-runner')['data']
+    assert_empty GenerateReviewArtifact::Reproduction.entry_problems(data, 'alpha')
+    assert_equal %w[alpha runner reproduced], data.values_at('finding', 'name', 'verdict')
+    assert_nil @site.doc(KEY, 'repro', 'alpha')
+  end
+
+  def test_upload_puts_the_fix_re_runs_in_the_fix_map_and_keeps_earlier_ones
+    @site.touch(KEY, 'reproduction/alpha-runner', { 'name' => 'runner', 'finding' => 'alpha', 'fix' => { 'e' * 40 => { 'result' => 'not_fixed' } } })
+    rcommand('skip', KEY, 'alpha', '--reason', 'x')
+    File.write(File.join(@state.dir, 'repro', 'alpha', 'fix.json').tap { FileUtils.mkdir_p(File.dirname(it)) },
+               JSON.generate('checks' => { 'f' * 40 => { 'result' => 'fixed', 'at' => '2026-12-08T10:00:00Z' } }))
+
+    rcommand('upload', KEY)
+
+    assert_equal({ 'e' * 40 => { 'result' => 'not_fixed' }, 'f' * 40 => { 'result' => 'fixed', 'at' => '2026-12-08T10:00:00Z' } },
+                 @site.doc(KEY, 'reproduction', 'alpha-runner')['data']['fix'])
   end
 
   def test_upload_refuses_every_record_for_a_finding_the_page_lacks

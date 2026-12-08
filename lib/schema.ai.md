@@ -39,9 +39,13 @@ The findings file schema, the `discussion` alias, and the written-comment rule.
 
 `Schema.written?(text)`: text remains after removing every `<!-- repro:start ID -->…<!-- repro:end ID -->` and `<!-- fix:start ID -->…<!-- fix:end ID -->` block (IDs must match). Sync holds an approved or post-now finding, and an approved reply, that is not written, before it adds a repro block or publishes a repro. The page's `written()` must match it: `test/page_written_rule_test.rb` runs both over the same cases when `node` is available.
 
+## `reproduction/<id>-runner`
+
+The built-in runner's page record from 1.3.0: a general reproduction (`docs/reproductions.md`) named `runner`, made by `Reproduction.from_runner` from the local record and written by `repro upload`, which deletes the page's `repro/<id>` in the same write. What only the runner needs (published branches, removal fields, `run_files`, `spec_digest`, `change_id`, `expect`) sits in its `runner` object. Readers that still expect the old record shape (the card, sync, `findings check`, the fix plan) take `Reproduction.runner_record(doc)` (the page: `runnerRecord`), which rebuilds it, and a runner doc wins over a `repro/<id>` doc for the same finding. Sync writes a publish back to whichever of the two the finding had. The fix plan leaves the runner doc out of the "re-run reproduction" list, since its own rung re-runs it.
+
 ## `repro/<id>/fix.json`
 
-Written by `repro run --on fix` and by `ReproMoved` when a force-pushed repro no longer reproduces; never read by `ReproStore.list`, `published` or `ReproUpload` (they glob `repro/*.json`, this lives inside the item dir). `repro/<id>.json` is not touched by a fix check.
+Written by `repro run --on fix` and by `ReproMoved` when a force-pushed repro no longer reproduces; never read by `ReproStore.list` or `published` (they glob `repro/*.json`, this lives inside the item dir). `ReproUpload` reads it by path and puts its `checks` into the page doc's `fix` map (`Reproduction.from_runner`), keeping fix results the doc already had. `repro/<id>.json` is not touched by a fix check.
 
 ```
 { "was":    { "sha": <record subject>, "spec_digest": <sha256 of the record's spec_text>, "run": <record runs.subject> },

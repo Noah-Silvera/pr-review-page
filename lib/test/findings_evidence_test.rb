@@ -31,6 +31,13 @@ class FindingsEvidenceTest < Minitest::Test
     refute_includes JSON.parse(check('--json'))['incomplete'].map { it['id'] }, 'f4'
   end
 
+  def test_a_runner_reproduction_that_was_skipped_keeps_its_reason_on_the_incomplete_list
+    @site.touch(KEY, 'reproduction/f4-runner', { 'finding' => 'f4', 'name' => 'runner', 'title' => 'Not attempted by the runner', 'verdict' => 'not_attempted', 'reason' => 'needs a live card' })
+    reasons = JSON.parse(check('--json'))['incomplete'].to_h { [it['id'], it['reason']] }
+
+    assert_match(/the repro was skipped: needs a live card/, reasons['f4'])
+  end
+
   def teardown = FileUtils.remove_entry(@dir)
 
   def seed(id, **data)

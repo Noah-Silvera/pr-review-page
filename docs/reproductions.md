@@ -34,7 +34,7 @@ recorded there.
 
 | Field | Required | Meaning |
 |---|---|---|
-| `name` | yes | Unique within the finding: lowercase letters, digits and `-`, up to 40 characters. |
+| `name` | yes | Unique within the finding: lowercase letters, digits and `-`, up to 40 characters. `runner` is the built-in runner's. |
 | `title` | yes | What was run, in a few words. |
 | `verdict` | yes | `reproduced`, `not_reproduced`, `could_not_check` or `not_attempted`. |
 | `reason` | for `could_not_check` and `not_attempted` | Why it could not run or was not tried. |
@@ -121,8 +121,9 @@ file at its path in a checkout of each commit, runs the repository's test comman
 reproduction's own command, and judges the run from a JUnit report, the exit status or, for
 RSpec projects, RSpec's JSON report.
 
-The runner keeps its own record (`repro/<id>` on the page), because that record carries what
-only the runner knows: the control run, removal checks, fix re-runs at a new head, and the
-branch it can publish. The page shows it as its own card beside the finding's reproductions,
-and the reproduction rule, `proven` and the fix plan read it the same way as a reproduction
-that ran.
+`repro upload` writes each finding's result as a reproduction named `runner`
+(`reproduction/<id>-runner`): its runs, its fix re-runs as the `fix` map and its published
+branches as links. What only the runner needs (the control run, removal checks, the branch it
+can publish) sits in the entry's `runner` object. The page shows it as its own card beside the
+finding's other reproductions. Pages from before 1.3.0 hold the runner's record as
+`repro/<id>`; the page and the rules still read it.

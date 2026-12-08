@@ -5,6 +5,7 @@ require_relative 'repo_config'
 require_relative 'repro_moved'
 require_relative 'repro_publisher'
 require_relative 'repro_store'
+require_relative 'reproduction'
 require_relative 'run_file'
 require_relative 'site'
 require_relative 'state'
@@ -29,9 +30,11 @@ module GenerateReviewArtifact
 
       unpublished = auto_publish(site, key, records, publisher)
       records.each do |id, record|
-        write(site, key, id, RunFile.site_record(record, repo_url: "https://github.com/#{key.split('/')[0, 2].join('/')}"))
+        fix_file = File.join(dir, 'repro', id, 'fix.json')
+        fix = File.file?(fix_file) ? JSON.parse(File.read(fix_file)) : nil
+        write(site, key, id, RunFile.site_record(record, repo_url: "https://github.com/#{key.split('/')[0, 2].join('/')}"), fix)
         detail = record['verdict'] == 'not_attempted' ? record['reason'] : "#{record['qualifier']}, #{record['level']}"
-        puts "repro/#{id}: #{record['verdict']} (#{detail})"
+        puts "reproduction/#{Reproduction.doc_id(id, Reproduction::RUNNER)}: #{record['verdict']} (#{detail})"
       end
       puts "#{site.page_base}/r/#{key}/"
       raise Refused, unpublished.join("\n") if unpublished.any?
@@ -99,16 +102,21 @@ module GenerateReviewArtifact
       errors
     end
 
-    def write(site, key, id, record)
+    def write(site, key, id, record, fix)
+      doc_id = Reproduction.doc_id(id, Reproduction::RUNNER)
       Commands::MAX_TRIES.times do
-        current = site.doc(key, 'repro', id)
+        current = site.doc(key, 'reproduction', doc_id)
+        old = site.doc(key, 'repro', id)
+        data = Reproduction.runner_doc(id, record, repo: key.split('/')[0, 2].join('/'), fix:, kept: current&.dig('data'), at: record['at'] || Time.now.utc.iso8601)
+        ops = [{ 'op' => 'set', 'collection' => 'reproduction', 'id' => doc_id, 'data' => data, 'if_version' => current ? current['version'] : 0 }]
+        ops << { 'op' => 'delete', 'collection' => 'repro', 'id' => id, 'if_version' => old['version'] } if old
         begin
-          return site.write(key, [{ 'op' => 'set', 'collection' => 'repro', 'id' => id, 'data' => record, 'if_version' => current ? current['version'] : 0 }])
+          return site.write(key, ops)
         rescue Site::Error => e
           raise unless e.code == 'version_conflict'
         end
       end
-      raise Refused, "repro/#{id} kept changing (#{Commands::MAX_TRIES} tries); run it again"
+      raise Refused, "reproduction/#{doc_id} kept changing (#{Commands::MAX_TRIES} tries); run it again"
     end
   end
 end
