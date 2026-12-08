@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.22
+
+- The page no longer lists someone else's comment once its thread is resolved on GitHub: not in the commit's lists, the left column, the walk or the diff beside a finding. Its own link still opens it, and a new reply from someone else brings it back.
+
 ## 2.2.21
 
 - The page says "found by" under a finding that one review source raised, not only under one that several raised.

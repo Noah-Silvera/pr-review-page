@@ -33,7 +33,7 @@ class PageNavTest < Minitest::Test
   end
 
   def test_the_finding_on_screen_keeps_its_place_once_dismissed
-    assert_includes PAGE[/^function walkOf\(.*?^}$/m], "f.id === id || (f.file && f.decision !== 'dropped')"
+    assert_includes PAGE[/^function walkOf\(.*?^}$/m], "f.id === id || (f.file && f.decision !== 'dropped' && !resolvedOnGitHub(f))"
   end
 
   def test_the_last_commit_ends_the_walk_and_removed_or_unplaced_findings_walk_alone

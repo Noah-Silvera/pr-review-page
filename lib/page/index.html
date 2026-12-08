@@ -867,7 +867,7 @@ function commitWalk(items, id, order) {
     next: row[k + 1] ? { id: row[k + 1].id } : first ? { id: first.id } : after ? { slot: after } : null };
 }
 function walkOf(id) {
-  const items = list().filter((f) => f.id === id || (f.file && f.decision !== 'dropped'))
+  const items = list().filter((f) => f.id === id || (f.file && f.decision !== 'dropped' && !resolvedOnGitHub(f)))
     .map((f) => ({ id: f.id, slot: whereNow(f, 'findings').commit || (rewrittenOf(f.commit) ? f.commit : null), ext: f.source === 'github' }));
   const w = commitWalk(items, id, S.data.commits.map((c) => c.sha));
   const step = (x) => x && (x.id ? { href: `#finding-${x.id}`, label: 'Next finding' } : { href: commitHref(x.slot), label: 'Next commit' });
@@ -2382,6 +2382,7 @@ const mySettledReplies = (f) => repliesFor(f).map((a) => (S.ghReply[a.id]?.state
 function stateOf(f) {
   return lifecycle(f, S.gh[f.id] || {}, S.check[f.id] || null, S.snapshot?.viewer, mySettledReplies(f));
 }
+const resolvedOnGitHub = (f) => theirs(f) && !!S.gh[f.id]?.resolved && stateOf(f) === 'done';
 const TO_CHECK_SECTION = { to_check: 'mine', waiting: 'waiting', draft: 'draft', done: 'done' };
 function toCheckGroups(findings, gh, checks, viewer, myReplies) {
   const out = { mine: [], others: [], waiting: [], draft: [], done: [] };
@@ -2453,7 +2454,7 @@ function sideComments() {
   const pending = new Map();
   for (const t of threadList()) if (t.anchor?.kind === 'finding' && (t.status === 'held' || t.status === 'sent') && (pending.get(t.anchor.finding_id) || 'held') !== 'sent') pending.set(t.anchor.finding_id, t.status);
   for (const f of list()) {
-    if (ruledOut(f)) continue;
+    if (ruledOut(f) || resolvedOnGitHub(f)) continue;
     const m = mark(f);
     const unposted = unpostedReplies(f).length + (!theirs(f) && written(f.body) && ghState(f) !== 'posted' && f.decision !== 'dropped' && !f.parked && !f.finalized ? 1 : 0);
     add(whereNow(f, 'findings'), { href: `#finding-${f.id}`, id: f.id, todo: m.state === 'to_check', unposted, asking: pending.get(f.id) || null, kind: f.label, blocking: f.tag === 'blocking', parked: !!f.parked && ghState(f) !== 'posted', ...m, who: f.source === 'github' ? f.author : null, bot: isBot(f.author, S.gh[f.id]?.author_bot), text: subjectLine(f), title: `${f.label || 'comment'} · ${m.tip}` });
@@ -3094,7 +3095,7 @@ function findingView(id) {
   const at = moved ? placed.commit : f.commit, line = moved ? placed.line : f.line;
   const span = f.start_line ? f.line - f.start_line : 0;
   const lines = `${span ? `${line - span}–` : ''}${line}${f.side === 'LEFT' ? ' (removed)' : ''}`;
-  const onFile = () => [f, ...list().filter((x) => x.id !== id && x.file === f.file && x.decision !== 'dropped')].flatMap((x) => {
+  const onFile = () => [f, ...list().filter((x) => x.id !== id && x.file === f.file && x.decision !== 'dropped' && !resolvedOnGitHub(x))].flatMap((x) => {
     const w = x === f ? { commit: at, line } : whereNow(x, 'findings');
     return w.commit === at && !w.outdated ? [{ ...x, line: w.line ?? null }] : [];
   });
@@ -3714,7 +3715,7 @@ function commitView(i, sha, range, file = null, outside = null) {
         h('span', { class: 'ov-p' }, ext ? h('span', { style: 'flex: none' }, `@${f.author}`) : null, pathView(f.file, { line: lines, title: `${f.file}:${lines}` }))),
       ext && end ? h('span', { class: 'ov-end' }, end) : h('span', { class: 'ov-chev', 'aria-hidden': 'true' }, svgIcon('chevron', 16)));
   };
-  for (const f of list()) if (f.file && f.decision !== 'dropped') {
+  for (const f of list()) if (f.file && f.decision !== 'dropped' && !resolvedOnGitHub(f)) {
     const w = placedHere(f, 'findings');
     if (w) {
       if (w.outdated) push(outdated, f.file, { item: f, collection: 'findings', w });

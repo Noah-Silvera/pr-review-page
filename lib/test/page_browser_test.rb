@@ -1408,4 +1408,21 @@ class PageBrowserTest < Minitest::Test
     assert result['wideFits'] && result['phoneFits'] && result['phoneSideFits'], 'the page overflows sideways'
     assert_empty result['errors']
   end
+
+  def test_an_external_thread_resolved_on_github_is_hidden_until_someone_replies
+    result = run_scenario('resolvedOnGitHub')
+
+    commit, other = result.values_at('commit', 'other')
+    refute_includes commit['side'], '#finding-gh-20'
+    refute_includes commit['overview'], '#finding-gh-20'
+    refute_includes commit['sideText'], 'gh-20 subject'
+    assert_includes commit['side'], '#finding-gh-21'
+    assert_includes commit['overview'], '#finding-gh-22'
+    refute_includes other['panel'], 'gh-20 subject'
+    assert_includes other['panel'], 'gh-21 subject'
+    refute_includes result['toCheck'], 'gh-20'
+    assert_includes result['toCheck'], 'gh-21'
+    assert_includes result['direct'], 'gh-20 subject'
+    assert_empty result['errors']
+  end
 end
