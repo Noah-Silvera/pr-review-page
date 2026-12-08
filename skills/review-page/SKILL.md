@@ -238,6 +238,11 @@ Once the author pushes, `repro run <key> <id> --on fix` re-runs a reproduced fil
 - Make a patch that removes X (and only X: no new files, nothing that touches the reproduction file) and pass it as `repro new`/`repro edit --without-patch <file> --removal-title "<title>"`. Optionally a second patch with `--breaks-patch <file> --breaks-title "<title>"` that also removes the mechanism that would still do the job, so the test has to fail without both.
 - `repro run <key> <id> --on <mode> --without` runs the test on temporary checkouts: `subject` (X removed, expected pass), `unchanged` (X kept, expected pass), `sensitive` (X and the mechanism removed, expected fail; only with a breaks patch) and `head`. A pass with no `sensitive` run is weak: the test might pass for any reason, so make the breaks patch unless nothing else could do the job. `--on base` makes no run with `--without`.
 
+**A coverage gap** ("no test covers the partial-refund branch") is a claim about the PR's tests, not its code. A new test of the branch passes when the code is right, so it reads `not_reproduced` and shows nothing. Show the gap with `--without` instead: the file is the PR's own spec for that code, copied unchanged, and the without patch removes only the branch.
+
+- `repro new <key> f3 --path spec/models/refund_spec.rb --file <copy of that spec at the head> --claim-file <file> --without-patch remove-partial.patch --removal-title "Remove the partial-refund branch"`, then `repro run <key> f3 --on head --without`.
+- `reproduced` (the `subject` run passes with the branch gone, `unchanged` passes with it kept) is the gap: no example fails when the code is missing. `not_reproduced` means some example does fail without it, so the finding is wrong: drop it or reword it.
+
 A `not_reproduced` finding is not dropped: it shows red on the page and the reviewer decides. A repository without reproductions set up attempts none; the page says "Not attempted" with the recorded reason.
 
 ## Check fixes

@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.13.2
+
+- The review-page skill shows how to reproduce a coverage-gap finding: run the PR's own spec with `--without` and the code removed, instead of a new test that passes and reads `not_reproduced`.
+
 ## 1.13.1
 
 - `repro run --on fix` exits 3 when the run at the head did not run, as documented, and prints the runner's reason under the `cant_tell` line; it used to exit 0.
