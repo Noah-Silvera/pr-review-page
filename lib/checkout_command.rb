@@ -39,6 +39,7 @@ module GenerateReviewArtifact
 
         return puts(existing['dir'])
       end
+      warn "checkout missing: #{existing['dir']} is gone, checking out again" if existing
 
       dir = mode == 'auto' ? add_worktree(state, repo, head, start) : run_checkout_command(state, config, head, start)
       write_record(state, 'dir' => dir, 'mode' => mode, 'head_sha' => head['sha'], 'head_ref' => head['ref'])
@@ -102,7 +103,7 @@ module GenerateReviewArtifact
 
     def run_checkout_command(state, config, head, start)
       argv = config.value('review.checkout_command') || raise(Refused, 'review.checkout is command but review.checkout_command is not set (config show --repo)')
-      out = capture_command(fill(argv, values(state, head)), start, 'review.checkout_command')
+      out = capture_command(fill(argv, values(state, head)), start, 'review.checkout_command', config.value('review.checkout_timeout'))
       line = out.lines.map(&:strip).reject(&:empty?).last
       dir = line && File.expand_path(line, start)
       raise Refused, "review.checkout_command printed #{line.inspect} as its last line, which is not a directory" unless dir && File.directory?(dir)
@@ -111,19 +112,35 @@ module GenerateReviewArtifact
     end
 
     def run_finish_command(state, existing, start)
-      argv = RepoConfig.new(repo_of(state), checkout: start).value('review.finish_command')
+      config = RepoConfig.new(repo_of(state), checkout: start)
+      argv = config.value('review.finish_command')
       return unless argv
 
       head = { 'ref' => existing['head_ref'], 'sha' => existing['head_sha'] }
-      capture_command(fill(argv, values(state, head).merge('dir' => existing['dir'].to_s)), start, 'review.finish_command')
+      capture_command(fill(argv, values(state, head).merge('dir' => existing['dir'].to_s)), start, 'review.finish_command', config.value('review.checkout_timeout'))
     end
 
-    def capture_command(argv, start, name)
-      out, err, status = Open3.capture3(*argv, chdir: start, stdin_data: '')
-      $stderr.print err
-      raise Refused, "#{name} exited #{status.exitstatus || status.termsig}" unless status.success?
+    def capture_command(argv, start, name, timeout)
+      Open3.popen3(*argv, chdir: start, pgroup: true) do |stdin, stdout, stderr, waiter|
+        stdin.close
+        out = Thread.new { stdout.read }
+        err = Thread.new { stderr.read }
+        unless waiter.join(timeout)
+          [0, 0.2].each do |pause|
+            sleep pause
+            Process.kill(pause.zero? ? 'TERM' : 'KILL', -waiter.pid)
+          rescue Errno::ESRCH
+            nil
+          end
+          $stderr.print err.value
+          raise Refused, "#{name} timed out after #{timeout} s (review.checkout_timeout)"
+        end
+        $stderr.print err.value
+        status = waiter.value
+        raise Refused, "#{name} exited #{status.exitstatus || status.termsig}" unless status.success?
 
-      out
+        out.value
+      end
     rescue SystemCallError => e
       raise Refused, "#{name} could not start: #{e.message}"
     end

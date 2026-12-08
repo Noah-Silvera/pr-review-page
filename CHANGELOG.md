@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.5.0
+
+- `checkout up` stops a checkout or finish command that runs past `review.checkout_timeout` (default 1800 seconds), with its whole process group, and says so, instead of waiting in silence. When the recorded checkout folder is gone it says so before checking out again.
+
 ## 1.4.3
 
 - Guided setup asks for your own relations feed command (`docs/relations.md`) instead of walking through one team's.

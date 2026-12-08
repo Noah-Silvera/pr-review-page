@@ -28,6 +28,7 @@ module GenerateReviewArtifact
       'review.skills' => { kind: :strings, default: ['code-review'], about: 'skills a review runs against the pull request, in order; each result is merged into one page' },
       'review.checkout' => { kind: :string, default: 'auto', about: 'auto = a detached worktree of the pull request head from your local checkout; command = review.checkout_command makes it' },
       'review.checkout_command' => { kind: :command, default: nil, about: 'command checkout: prints the checkout directory as its last stdout line; {key} {owner} {repo} {number} {head_ref} {head_sha}' },
+      'review.checkout_timeout' => { kind: :int, default: 1800, about: 'seconds review.checkout_command or review.finish_command may take; the whole process group is stopped after that' },
       'review.finish_command' => { kind: :command, default: nil, about: 'command checkout: run by checkout finish; same placeholders plus {dir}' },
       'relations.cmd' => { kind: :strings, default: [], about: 'relations feed command (docs/relations.md); run as <command...> --identity and <command...> <checkout> --changed <file> --out <file>; empty = relations refuses' },
       'relations.gems_private' => { kind: :strings, default: %w[sidekiq-pro sidekiq-ent], about: "gems whose files are never put on the page; their Related rows still show; empty = every gem's file can open" },

@@ -196,6 +196,29 @@ class CheckoutCommandTest < Minitest::Test
     assert_equal @head, sh('git', '-C', @checkout, 'rev-parse', 'HEAD').strip
   end
 
+  def test_up_says_when_the_recorded_checkout_is_gone
+    up
+    FileUtils.rm_rf(@checkout)
+
+    _out, err = capture_io { Checkout.run(['up', KEY], github_for: ->(_repo) { StubGitHub.new(@head) }, start: @clone) }
+
+    assert_match(/checkout missing: #{Regexp.escape(@checkout)} is gone, checking out again/, err)
+  end
+
+  def test_command_mode_stops_a_command_that_runs_past_the_timeout
+    pids = File.join(@tmp, 'pids')
+    command_config(checkout_command: [script('up.sh', "sleep 30 & echo $! > #{pids}; wait")], checkout_timeout: 1)
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+    error = assert_raises(Refused) { capture_io { up } }
+
+    assert_match(/review.checkout_command timed out after 1 s \(review.checkout_timeout\)/, error.message)
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 10
+    child = File.read(pids).to_i
+    assert_raises(Errno::ESRCH) { Process.kill(0, child) }
+    refute File.exist?(File.join(@state.dir, 'checkout.json'))
+  end
+
   def test_up_uses_the_jj_git_store_of_a_non_colocated_repo
     skip 'jj is not installed' unless system('jj', '--version', out: File::NULL, err: File::NULL)
     root = make_jj_repo
