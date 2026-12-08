@@ -106,6 +106,15 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_a_finding_says_who_found_it_for_one_source_too
+    result = run_scenario('provenance')
+
+    assert_equal ['found by security'], result['single']
+    assert_equal ['found by security + tests'], result['several']
+    assert_empty result['none']
+    assert_empty result['errors']
+  end
+
   def test_warnings_about_findings_collapse_into_one_row_per_reason_on_the_overview_only
     result = run_scenario('problems')
     reason = 'steps do not link the review app https://qa.example/'

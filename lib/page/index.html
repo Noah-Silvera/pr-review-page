@@ -1089,9 +1089,9 @@ const LABEL_CLS = { issue: 'del', suggestion: 'accent', commit: 'purple', praise
 const provenance = (f) => {
   const by = Array.isArray(f.found_by) ? f.found_by : [];
   const also = Array.isArray(f.merged_from) ? f.merged_from : [];
-  if (by.length < 2 && !also.length) return null;
+  if (!by.length && !also.length) return null;
   return h('div', { class: 'stack muted', style: 'gap: 2px; font-size: 13px' },
-    by.length > 1 ? h('div', {}, `found by ${by.join(' + ')}`) : null,
+    by.length ? h('div', {}, `found by ${by.join(' + ')}`) : null,
     also.map((m) => h('div', {}, `also reported by ${(m.found_by || []).join(' + ')}: ${m.subject}`)));
 };
 const CONFIDENCE = { verified: 'Verified', plausible: 'Plausible', reproduced: 'Reproduced', not_reproduced: 'Not reproduced' };

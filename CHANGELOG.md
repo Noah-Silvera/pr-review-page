@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.21
+
+- The page says "found by" under a finding that one review source raised, not only under one that several raised.
+
 ## 2.2.20
 
 - `threads` marks a thread on a commit a force-push removed as `moved`, with the commit and line that hold it now, or `outdated` when none does, and `answer` warns about such a thread. The skill says to read the code there.
