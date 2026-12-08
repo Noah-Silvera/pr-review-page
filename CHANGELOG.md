@@ -3,6 +3,11 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.10
+
+- `threads` prints the `sent` threads first, oldest last reviewer message first, and the skill answers them in that order, one finished answer at a time.
+- An answer to a plain question that asks for a change now says the change was not made and that the **Change** button beside Ask sends it as a change request.
+
 ## 2.2.9
 
 - A round now reads what changed since the last round with `git range-diff` (or the page's "Changes in this range" view) and reviews only the commits it marks changed or new, instead of `git log`, which after a rebase lists every commit again.

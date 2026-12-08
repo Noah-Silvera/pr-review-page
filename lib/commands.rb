@@ -306,7 +306,10 @@ module GenerateReviewArtifact
       if built && checked && built != checked && File.directory?(state.checkout_dir.to_s)
         warn "checkout is at #{checked[0, 8]}, the page at #{built[0, 8]}: answers read code the page does not show; run checkout finish #{key}, then checkout up #{key}"
       end
-      puts JSON.pretty_generate(site.docs(key, 'threads').map { it.slice('id', 'version', 'data') })
+      sent, rest = site.docs(key, 'threads').partition { it.dig('data', 'status') == 'sent' }
+      asked = ->(doc) { Array(doc.dig('data', 'messages')).select { it['who'] == 'reviewer' }.map { it['at'].to_s }.max.to_s }
+      ordered = sent.each_with_index.sort_by { |doc, index| [asked.call(doc), index] }.map(&:first) + rest
+      puts JSON.pretty_generate(ordered.map { it.slice('id', 'version', 'data') })
     end
 
     def answer(site, key, thread_id, text, clock: -> { Time.now.utc.iso8601 })

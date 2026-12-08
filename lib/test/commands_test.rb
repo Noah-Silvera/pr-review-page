@@ -755,6 +755,19 @@ class CommandsTest < Minitest::Test
     assert_equal [{ 'id' => 't1', 'version' => 1, 'data' => { 'id' => 't1' } }], JSON.parse(out)
   end
 
+  def test_threads_lists_sent_threads_first_by_their_last_reviewer_message_oldest_first
+    site = seeded_site
+    said = ->(*ats) { ats.map { |who, at| { 'who' => who, 'text' => 'x', 'at' => "2026-01-0#{at}T00:00:00Z" } } }
+    site.touch(KEY, 'threads/t1', { 'id' => 't1', 'status' => 'answered', 'messages' => said.call(['reviewer', 1], ['claude', 2]) })
+    site.touch(KEY, 'threads/t2', { 'id' => 't2', 'status' => 'sent', 'messages' => said.call(['reviewer', 4]) })
+    site.touch(KEY, 'threads/t3', { 'id' => 't3', 'status' => 'sent', 'messages' => said.call(['reviewer', 1], ['claude', 2], ['reviewer', 3]) })
+    site.touch(KEY, 'threads/t4', { 'id' => 't4', 'status' => 'held', 'messages' => said.call(['reviewer', 1]) })
+    site.touch(KEY, 'threads/t5', { 'id' => 't5', 'status' => 'sent', 'messages' => said.call(['reviewer', 2], ['claude', 5]) })
+    out, = capture_io { Commands.threads(site, KEY) }
+
+    assert_equal %w[t5 t3 t2 t1 t4], JSON.parse(out).map { it['id'] }
+  end
+
   def test_threads_says_when_the_checkout_is_at_another_head_than_the_page
     with_state_home do
       state = GenerateReviewArtifact::State.new(KEY)
