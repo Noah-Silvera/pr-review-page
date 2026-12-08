@@ -15,7 +15,7 @@ module GenerateReviewArtifact
 
     USAGE = 'reproduction put <owner/repo/n> <finding id> --file <reproduction.json> | ' \
             'reproduction fix <owner/repo/n> <finding id> --head <sha> --result fixed|partly|not_fixed|cant_tell [--name <name>] [--note <text>]'.freeze
-    FIX_RESULTS = %w[fixed partly not_fixed cant_tell].freeze
+    FIX_RESULTS = Reproduction::FIX_RESULTS
 
     module_function
 

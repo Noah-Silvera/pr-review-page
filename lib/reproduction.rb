@@ -12,6 +12,12 @@ module GenerateReviewArtifact
     IMAGE_TYPES = { '.jpg' => 'jpeg', '.jpeg' => 'jpeg', '.webp' => 'webp', '.png' => 'png' }.freeze
     MAX_IMAGE = 800 * 1024
     WALK = 'walk'.freeze
+    RUNNER = 'runner'.freeze
+    FIX_RESULTS = %w[fixed partly not_fixed cant_tell].freeze
+    RUNNER_RUNS = { 'subject' => 'the commit under test', 'parent' => 'its parent', 'base' => 'the PR base', 'head' => 'the PR head',
+                    'unchanged' => 'with the code kept', 'sensitive' => 'with the mechanism removed too' }.freeze
+    RUNNER_STATUS = { 'passed' => 'pass', 'failed' => 'fail', 'error' => 'error' }.freeze
+    RUNNER_MOVED = %w[finding verdict reason spec_text display_command at].freeze
 
     class Invalid < StandardError; end
 
@@ -38,6 +44,7 @@ module GenerateReviewArtifact
       errors << "#{where}.head must be a commit sha" if entry.key?('head') && !entry['head'].to_s.match?(SHA)
       errors.concat(files_problems(entry['files'], "#{where}.files")) if entry.key?('files')
       errors.concat(links_problems(entry['links'], "#{where}.links")) if entry.key?('links')
+      errors << "#{where}.runner must be an object" if entry.key?('runner') && !entry['runner'].is_a?(Hash)
       runs = entry['runs']
       if entry.key?('runs') && !runs.is_a?(Array)
         errors << "#{where}.runs must be a list"
@@ -109,6 +116,59 @@ module GenerateReviewArtifact
     end
 
     def doc_id(finding_id, name) = "#{finding_id}-#{name}"
+
+    def from_runner(record, fix: nil, repo: nil)
+      path = Array(record['spec_paths']).first
+      removal = record['mode_kind'] == 'removal'
+      runs = RUNNER_RUNS.filter_map do |key, label|
+        runner_run(record.dig('runs', key), removal && key == 'subject' ? 'with the code removed' : label, removal ? nil : record.dig('expect', key))
+      end
+      { 'name' => RUNNER, 'title' => Array(record['published']).last&.dig('title') || path || 'Not attempted by the runner',
+        'verdict' => record['verdict'], 'reason' => runner_reason(record), 'command' => record['display_command'],
+        'files' => (path && record['spec_text'].is_a?(String) ? [{ 'path' => path, 'text' => record['spec_text'] }] : nil),
+        'head' => (record['pr_head'] if record['pr_head'].to_s.match?(SHA)), 'runs' => (runs unless runs.empty?),
+        'links' => runner_links(record, repo), 'fix' => runner_fix(fix), 'runner' => runner_object(record) }.compact
+    end
+
+    def runner_run(run, label, expect)
+      return nil unless run.is_a?(Hash) && RUNNER_STATUS.key?(run['status'])
+
+      note = run['reason'] || Array(run['failures']).filter_map { it['message'].to_s.strip if it.is_a?(Hash) }.reject(&:empty?).first(3).join("\n\n")
+      { 'label' => label, 'commit' => (run['commit'] if run['commit'].to_s.match?(SHA)), 'expected' => ('pass' if EXPECTED.include?(expect)),
+        'result' => RUNNER_STATUS[run['status']], 'note' => (note unless note.to_s.empty?), 'log' => (run['tail'] unless run['tail'].to_s.empty?) }.compact
+    end
+
+    def runner_reason(record)
+      case record['verdict']
+      when 'not_attempted' then record['reason'].to_s.strip.empty? ? 'no reason recorded' : record['reason']
+      when 'could_not_check'
+        [record['reason'], *Array(record['runs']&.values).filter_map { it['reason'] if it.is_a?(Hash) }].find { text?(it) } || 'the runner could not run'
+      end
+    end
+
+    def runner_links(record, repo)
+      return nil unless repo
+
+      links = Array(record['published']).filter_map do |entry|
+        next unless entry.is_a?(Hash) && entry['sha'].to_s.match?(SHA)
+
+        { 'label' => "Published on #{entry['branch'] || 'a branch'}", 'url' => "https://github.com/#{repo}/commit/#{entry['sha']}" }
+      end
+      links unless links.empty?
+    end
+
+    def runner_fix(fix)
+      checks = fix.is_a?(Hash) && fix['checks'].is_a?(Hash) ? fix['checks'] : {}
+      results = checks.select { |head, check| head.match?(SHA) && check.is_a?(Hash) && FIX_RESULTS.include?(check['result']) }
+                      .transform_values { { 'result' => it['result'], 'at' => it['at'], 'note' => it['reason'] }.compact }
+      results unless results.empty?
+    end
+
+    def runner_object(record)
+      rest = record.except(*RUNNER_MOVED)
+      rest = rest.merge('runs' => rest['runs'].transform_values { it.is_a?(Hash) ? it.except('json', 'tail') : it }) if rest['runs'].is_a?(Hash)
+      rest unless rest.empty?
+    end
 
     def fix_result(list, head)
       results = Array(list).filter_map { it.is_a?(Hash) ? it.dig('fix', head, 'result') : nil }

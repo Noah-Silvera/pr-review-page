@@ -43,6 +43,7 @@ recorded there.
 | `head` | no | The commit sha the reproduction was written against. |
 | `runs` | at least one for `reproduced` and `not_reproduced` | Each run of the reproduction. |
 | `links` | no | `[{label, url}]`, `https://` only. |
+| `runner` | no | An object the built-in runner keeps for itself (its control run, removal checks, published branches). Other readers ignore it. |
 
 A run has a `label`, a `result` (`pass`, `fail` or `error`, where `error` means it crashed
 before it could pass or fail), and optionally:

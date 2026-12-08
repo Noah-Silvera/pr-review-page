@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.2.1
+
+- The reproduction format takes an optional `runner` object, and the plugin can turn a runner record into a general reproduction, with its fix re-runs as the `fix` map and its published branches as links. Nothing writes one yet: this is the first step of moving the runner onto the general format.
+
 ## 1.2.0
 
 - The built-in reproduction runner no longer assumes RSpec. A reproduction is a file plus a command, judged from a JUnit report, the exit status or, for RSpec projects, RSpec's JSON report; the skill and the page speak of reproductions, not specs (1.1.3 to 1.1.6). The runner keeps its own record beside the general reproductions, as `docs/reproductions.md` now says.
