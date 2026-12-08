@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.20
+
+- `threads` marks a thread on a commit a force-push removed as `moved`, with the commit and line that hold it now, or `outdated` when none does, and `answer` warns about such a thread. The skill says to read the code there.
+
 ## 2.2.19
 
 - `fix plan`, `fix record` and `fix walk` given a head the page was not built at now say which head the page has and print the commands that rebuild it at the PR's head. The skill says to rebuild the page every round, also after a rebase-only push with no new findings.

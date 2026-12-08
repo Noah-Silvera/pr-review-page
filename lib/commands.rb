@@ -309,11 +309,26 @@ module GenerateReviewArtifact
       sent, rest = site.docs(key, 'threads').partition { it.dig('data', 'status') == 'sent' }
       asked = ->(doc) { Array(doc.dig('data', 'messages')).select { it['who'] == 'reviewer' }.map { it['at'].to_s }.max.to_s }
       ordered = sent.each_with_index.sort_by { |doc, index| [asked.call(doc), index] }.map(&:first) + rest
-      puts JSON.pretty_generate(ordered.map { it.slice('id', 'version', 'data') })
+      places = moved(site, key, ordered)
+      puts JSON.pretty_generate(ordered.map { |doc| doc.slice('id', 'version', 'data').merge(places.key?(doc['id']) ? { 'moved' => places[doc['id']] } : {}) })
+    end
+
+    def moved(site, key, threads)
+      data = site.file(key, 'review-data.json')
+      return {} unless data
+
+      Placement.compute(JSON.parse(data), threads.map { it.merge('collection' => 'threads') }).first.to_h do |_path, place|
+        [place['item'].split('/', 2).last, place.slice('from', 'commit', 'line', 'outdated')]
+      end
     end
 
     def answer(site, key, thread_id, text, clock: -> { Time.now.utc.iso8601 })
       doc = site.doc(key, 'threads', thread_id) || raise(Refused, "no thread #{thread_id} on #{key}")
+      place = moved(site, key, [doc])[thread_id]
+      if place
+        on = "thread #{thread_id} is on #{place['from'][0, 10]}, which the PR no longer has"
+        warn place['outdated'] ? "warning: #{on}, and no current commit holds its line; say so in the answer" : "warning: #{on}; its line is now #{place['commit'][0, 10]} #{doc.dig('data', 'anchor', 'path')}:#{place['line']}, so read the code there"
+      end
       data = doc['data'].merge(
         'messages' => Array(doc['data']['messages']) + [{ 'who' => 'claude', 'text' => text, 'at' => clock.call }],
         'status' => 'answered'

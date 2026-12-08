@@ -1,6 +1,6 @@
 # placement.rb
 
-Says where the code of an item left on a force-pushed-away commit lives now, as display-only `place/<collection>_<id>` docs. `findings place` (`FindingsPlace`) writes them; `publish --replace` runs it after the page is replaced and before the sync unless `--no-place`.
+Says where the code of an item left on a force-pushed-away commit lives now, as display-only `place/<collection>_<id>` docs. `findings place` (`FindingsPlace`) writes them; `publish --replace` runs it after the page is replaced and before the sync unless `--no-place`. `threads` and `answer` (`Commands.moved`) compute the same placement live for the threads they print or answer, so a session reads the code where the line is now even when no place doc was written yet.
 
 ## The rule
 
