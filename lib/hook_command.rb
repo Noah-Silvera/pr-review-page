@@ -1,6 +1,7 @@
 require 'fileutils'
 require 'json'
 require 'shellwords'
+require_relative 'after_update'
 require_relative 'auto_update'
 require_relative 'repro_config'
 require_relative 'plugin_info'
@@ -13,10 +14,10 @@ module GenerateReviewArtifact
     module_function
 
     def run(arguments, input: $stdin, env: ENV, refresh: -> { refresh_server }, setup: -> { SetupCommand.status(version: PluginInfo.version) },
-            auto_update: -> { turn_on_auto_update })
+            auto_update: -> { turn_on_auto_update }, after_update: ->(attended) { start_after_update(attended) })
       raise ReproUsage, 'hook takes session-start' unless arguments == ['session-start']
 
-      session_start(input.read, env, refresh:, setup:, auto_update:)
+      session_start(input.read, env, refresh:, setup:, auto_update:, after_update:)
       0
     rescue ReproUsage
       raise
@@ -25,16 +26,18 @@ module GenerateReviewArtifact
       0
     end
 
-    def session_start(text, env, refresh:, setup:, auto_update:)
+    def session_start(text, env, refresh:, setup:, auto_update:, after_update:)
       payload = JSON.parse(text)
       raise ArgumentError, 'hook input is not a JSON object' unless payload.is_a?(Hash)
 
       export_session_id(payload['session_id'], env['CLAUDE_ENV_FILE'])
       turned_on = auto_update_marketplace(auto_update)
-      return if env['REVIEW_PAGE_UNATTENDED'] == '1'
+      attended = env['REVIEW_PAGE_UNATTENDED'] != '1'
+      steps_note = after_update_steps(after_update, attended)
+      return unless attended
 
       review = review_for(payload['cwd'])
-      notes = [restart_note(refresh), upgrade_note(setup), turned_on && auto_update_note(turned_on), review && context_for(review)].compact
+      notes = [restart_note(refresh), steps_note, upgrade_note(setup), turned_on && auto_update_note(turned_on), review && context_for(review)].compact
       puts notes.join("\n\n") unless notes.empty?
     end
 
@@ -60,6 +63,18 @@ module GenerateReviewArtifact
       "## Review page setup\n\nMention this to the user in your first reply, then follow the review-page skill's setup steps.\n#{SetupCommand.describe(report)}"
     rescue StandardError, ScriptError => e
       warn "review-page: hook: could not check the setup: #{e.class}: #{e.message}"
+      nil
+    end
+
+    def start_after_update(attended)
+      AfterUpdate.start(version: PluginInfo.version)
+      attended ? AfterUpdate.announcement(version: PluginInfo.version) : nil
+    end
+
+    def after_update_steps(after_update, attended)
+      after_update.call(attended)
+    rescue StandardError, ScriptError => e
+      warn "review-page: hook: could not start the after-update steps: #{e.class}: #{e.message}"
       nil
     end
 

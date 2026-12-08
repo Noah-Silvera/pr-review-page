@@ -21,9 +21,9 @@ class HookCommandTest < Minitest::Test
 
   NOTHING_DUE = { 'version' => '0.7.0', 'setup_due' => false, 'upgrade' => [] }.freeze
 
-  def hook(payload = {}, env: {}, raw: nil, refresh: -> { false }, setup: -> { NOTHING_DUE }, auto_update: -> { nil })
+  def hook(payload = {}, env: {}, raw: nil, refresh: -> { false }, setup: -> { NOTHING_DUE }, auto_update: -> { nil }, after_update: ->(_attended) {})
     input = StringIO.new(raw || JSON.generate({ 'session_id' => 'sess-1', 'cwd' => @checkout, 'source' => 'startup' }.merge(payload)))
-    capture_io { @code = Hook.run(['session-start'], input:, env:, refresh:, setup:, auto_update:) }
+    capture_io { @code = Hook.run(['session-start'], input:, env:, refresh:, setup:, auto_update:, after_update:) }
   end
 
   def upgrade_due(version) = { 'version' => version, 'set_up_at' => '0.6.0', 'setup_due' => false, 'upgrade' => [{ 'version' => version, 'keys' => ['dispatch.review_settle'], 'settings' => [], 'note' => 'wait before reviewing' }] }
@@ -59,6 +59,31 @@ class HookCommandTest < Minitest::Test
     hook(env: { 'CLAUDE_ENV_FILE' => @envfile })
 
     assert_equal "export A=1\nexport REVIEW_PAGE_SESSION_ID=sess-1\n", File.read(@envfile)
+  end
+
+  def test_the_after_update_steps_start_and_their_failures_are_told_in_an_attended_session
+    seen = []
+    out, = hook(after_update: ->(attended) { seen << attended; "## Review page update steps\n\n- page-code: failed (exit 1)" })
+
+    assert_equal [true], seen
+    assert_includes out, '- page-code: failed (exit 1)'
+  end
+
+  def test_the_after_update_steps_still_start_unattended_but_nothing_is_told
+    seen = []
+    out, = hook(env: { 'REVIEW_PAGE_UNATTENDED' => '1' }, after_update: ->(attended) { seen << attended; 'told' })
+
+    assert_equal [false], seen
+    assert_equal '', out
+  end
+
+  def test_a_failing_after_update_start_is_reported_on_stderr_and_the_session_still_starts
+    publish
+    out, err = hook(after_update: ->(_attended) { raise Errno::EACCES, 'state' })
+
+    assert_includes err, 'could not start the after-update steps'
+    assert_includes out, 'Published at'
+    assert_equal 0, @code
   end
 
   def test_the_session_id_is_exported_when_unattended_and_nothing_is_printed

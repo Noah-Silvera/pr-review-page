@@ -15,6 +15,7 @@ require_relative 'config_command'
 require_relative 'state'
 require_relative 'repro_command'
 require_relative 'pages_command'
+require_relative 'after_update'
 require_relative 'round_command'
 require_relative 'checkout_command'
 require_relative 'relations_command'
@@ -38,6 +39,7 @@ USAGE = <<~TEXT.freeze
          review-page publish --dir <dir> | --key <owner/repo/n> [--replace [--no-sync] [--no-place]]
          review-page publish --key <owner/repo/n> --replace --page-only
          review-page pages refresh [--dry-run]
+         review-page after-update
          review-page sync --key <owner/repo/n> [--out <dir>] [--apply private] [--apply public --confirm <hash> [--allow-unproven <ids>]]
          review-page findings from-code-review --input <report.json> --repo <owner/name> --pr <n> --out <findings.json> [--tag blocking|non-blocking|if-minor|deferred]
          review-page findings merge --out <findings.json> [--candidates <candidates.json>] [--source <skill>=<findings.json>]... [<findings.json>...]
@@ -92,6 +94,7 @@ USAGE = <<~TEXT.freeze
   publish --replace --page-only swaps only the page code: it renders this version's index.html around the page's live review-data.json
   and writes no doc, so a page built before a findings.json field became required gets the current page without a rebuild.
   pages refresh does that for every page whose page code is not this version's (--dry-run only names them); a key with no page is counted, not an error.
+  after-update runs the steps a new version needs (pages refresh on every update, data moves once), records each in <state>/after-update.json, and exits 1 when one failed; the SessionStart hook of an installed plugin starts it in the background when the version changed or a step failed.
   sync --key reads the site, compares it with GitHub, applies what --apply allows and writes the db updates back to the
   site (and <out>/plan.json). sync --dump is the legacy form for claude.ai pages: it reads a db dump and writes <out>/writes.json.
   --allow-unproven f3,f5 lets --apply public post findings without a reproduction when the page's reproduction rule is on; it must name exactly the ones sync would
@@ -249,6 +252,11 @@ begin
     exit code unless code.zero?
   when 'pages'
     code = GenerateReviewArtifact::PagesCommand.run(arguments, site:)
+    exit code unless code.zero?
+  when 'after-update'
+    usage! unless arguments.empty?
+    version = GenerateReviewArtifact::PluginInfo.version
+    code = GenerateReviewArtifact::AfterUpdate.run(version:, steps: GenerateReviewArtifact::AfterUpdate.steps(site), state_dir: GenerateReviewArtifact::PluginInfo.state_dir)
     exit code unless code.zero?
   when 'fix'
     code = GenerateReviewArtifact::FixCommand.run(arguments, site:, github_for:)

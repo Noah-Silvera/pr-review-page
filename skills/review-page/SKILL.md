@@ -18,6 +18,8 @@ Once per session, before any other `review-page` command, run `review-page setup
 - **upgrade due**: the plugin was set up at an older version, and later versions added the keys or settings it lists. Ask about only those, one at a time the way Guided setup does, write the answers, then run `review-page setup done`. Ask even about an item that looks irrelevant to how they work today: say why it may not matter and that its default stands if they skip it, and let them decide.
 - **update available**: a newer version of the plugin is published. Tell the user once, with the commands it prints, and carry on with the installed version.
 
+After a plugin update the session-start hook starts `review-page after-update` in the background: it puts the new page code on every page and runs any one-time data move the new version needs. When a step fails, the hook's "Review page update steps" note names it once; tell the user, and offer `review-page after-update` to run the steps again now (the log is `<state>/after-update.log`).
+
 Until setup or an upgrade is done, every other command except `setup`, `config`, `settings`, `serve`, `status` and `hook` exits 4 with `review-page: blocked:` and the same list. Stop the task, answer the list with the user, run `review-page setup done`, then start the task again. Never set `REVIEW_PAGE_UNATTENDED` yourself to get past it.
 
 In an unattended run (`REVIEW_PAGE_UNATTENDED=1`, such as a dispatched review) nothing is blocked and you never ask: say in the final output what is due and carry on. If `setup status` itself fails, say so and carry on.
