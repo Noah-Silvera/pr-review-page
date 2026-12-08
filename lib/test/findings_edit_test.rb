@@ -205,6 +205,20 @@ class FindingsEditTest < Minitest::Test
     assert walk_doc('f1-walk-1-1')
   end
 
+  def test_subject_is_replaced_with_the_text_given
+    out = edit('f2', '--subject', '  Her total counts the line twice ')
+
+    assert_equal "f2: updated subject\n", out
+    assert_equal 'Her total counts the line twice', finding('f2')['subject']
+  end
+
+  def test_an_empty_subject_is_refused
+    error = assert_raises(Refused) { edit('f2', '--subject', ' ') }
+
+    assert_equal 'the subject is empty', error.message
+    assert_equal 'f2', finding('f2')['subject']
+  end
+
   def test_drop_retires_a_finding_as_a_dismissal
     out = capture_io { Edit.drop([KEY, 'f2'], site: @site) }.first
 

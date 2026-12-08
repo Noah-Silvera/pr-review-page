@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.16
+
+- `review-page findings edit <key> <id> --subject <text>` changes a finding's subject.
+
 ## 2.2.15
 
 - `review-page findings drop <key> <id>` retires a superseded finding as the page's Dismiss does; it refuses one already posted to GitHub or finalized.
