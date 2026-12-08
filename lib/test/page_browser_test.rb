@@ -691,6 +691,15 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_a_ran_round_with_no_spec_says_none_applied_and_not_static
+    result = run_scenario('ranRoundNoSpec')
+
+    assert_equal 'Round 5 · no spec applied', result['title']
+    assert_includes result['banners'], 'Specs were ready, but no spec covers the new code, so none ran this round.'
+    refute(result['banners'].any? { it.start_with?('Static round') })
+    assert_empty result['errors']
+  end
+
   def test_the_related_tab_shows_only_when_the_analyser_ran_and_says_what_it_found
     result = run_scenario('relatedSource')
 

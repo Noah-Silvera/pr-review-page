@@ -331,6 +331,18 @@ class RoundTest < Minitest::Test
     assert_match(%r{\Around 2: 2 addressed.* \(specs ran\)\nhttps://pages.fake/r/acme/shop/7/\n\z}m, out)
   end
 
+  def test_a_ran_round_records_how_many_specs_ran
+    record_round(number: 2)
+    dir = File.join(@state.dir, 'round-specs', '3')
+    FileUtils.mkdir_p(dir)
+    File.write(File.join(dir, 'results.json'), JSON.generate([{ 'path' => 'a_spec.rb', 'result' => 'red→green' }, { 'path' => 'b_spec.rb', 'result' => 'still red' }]))
+    record_round(number: 3)
+    record_round(number: 4, specs: 'static')
+
+    assert_equal [0, 2, nil], [round_doc(2)['spec_count'], round_doc(3)['spec_count'], round_doc(4)['spec_count']]
+    refute round_doc(4).key?('spec_count')
+  end
+
   def test_round_doc_carries_the_head_it_checked
     record_round
     assert_equal 'h2', round_doc['head']

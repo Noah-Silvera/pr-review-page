@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.10.0
+
+- A round recorded `--specs ran` stores how many specs ran (`spec_count`). When none applied to the new code, the page says "no spec applied" and "Specs were ready, but no spec covers the new code, so none ran this round." instead of "Static round". Record such a round as `ran`, not `static`.
+
 ## 1.9.0
 
 - `round status --static` reports `specs: static` with the reason "the round was started without a stack", for a round its starter knows cannot run specs. `/pr-review-page:round` passes it when its prompt says the round is static.

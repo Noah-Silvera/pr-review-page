@@ -44,8 +44,8 @@ class PageNavTest < Minitest::Test
   end
 
   def test_rounds_and_questions_to_claude_are_rows_on_the_pr_page
-    assert_equal ['Round 2 · static', 'Round 1 · specs ran', 'Round 3', 'Round 4 · specs not checked'],
-                 run_page(%w[roundLabel], "[roundLabel({ round: 2, static: true }), roundLabel({ round: 1, specs: 'ran' }), roundLabel({ round: 3 }), roundLabel({ round: 4, specs: 'unchecked', unchecked: true, stack: 'up' })]")
+    assert_equal ['Round 2 · static', 'Round 1 · specs ran', 'Round 3', 'Round 4 · specs not checked', 'Round 5 · no spec applied'],
+                 run_page(%w[roundLabel], "[roundLabel({ round: 2, static: true }), roundLabel({ round: 1, specs: 'ran' }), roundLabel({ round: 3 }), roundLabel({ round: 4, specs: 'unchecked', unchecked: true, stack: 'up' }), roundLabel({ round: 5, specs: 'ran', spec_count: 0 })]")
     assert_equal ['Questions to Claude · 1 waiting', 'Questions to Claude', 'Questions to Claude'],
                  run_page(%w[questionsLabel], '[questionsLabel(2, 1), questionsLabel(0, 1), questionsLabel(2, 0)]')
     review = PAGE[/^function reviewView\(.*?^}$/m]

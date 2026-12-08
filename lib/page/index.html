@@ -2702,7 +2702,7 @@ function sidebar(active) {
       all.some((x) => x.amber) ? h('span', { style: 'color: var(--edit)' }, h('span', { class: 'sync-dot' }), 'changes on the next sync') : null) : null);
 }
 function roundLabel(r) {
-  return `Round ${r.round}${r.static ? ' · static' : r.unchecked ? ' · specs not checked' : r.specs === 'ran' || r.stack === 'up' ? ' · specs ran' : ''}`;
+  return `Round ${r.round}${r.static ? ' · static' : r.unchecked ? ' · specs not checked' : r.spec_count === 0 ? ' · no spec applied' : r.specs === 'ran' || r.stack === 'up' ? ' · specs ran' : ''}`;
 }
 function questionsLabel(held, sent) {
   return `Questions to Claude${held && sent ? ` · ${sent} waiting` : ''}`;
@@ -2746,7 +2746,7 @@ function roundView(n) {
   return [pageBar({ title: roundLabel(r), sub: `#${pr().number}`, back: REVIEW_BACK }),
     r.static ? h('div', { class: 'banner', role: 'alert' }, h('strong', {}, 'Static round: no specs were run.'), r.static_reason ? ` ${r.static_reason[0].toUpperCase()}${r.static_reason.slice(1)}.` : '') : null,
     r.unchecked ? h('div', { class: 'banner', role: 'alert' }, h('strong', {}, 'Specs were not checked for this round.'), r.static_reason ? ` ${r.static_reason[0].toUpperCase()}${r.static_reason.slice(1)}.` : '') : null,
-    !r.unchecked && (r.specs === 'ran' || r.stack === 'up') ? h('div', { class: 'banner info' }, 'Specs ran for this round.') : null,
+    !r.unchecked && (r.specs === 'ran' || r.stack === 'up') ? h('div', { class: 'banner info' }, r.spec_count === 0 ? 'Specs were ready, but no spec covers the new code, so none ran this round.' : 'Specs ran for this round.') : null,
     ...banners(),
     r.summary ? h('p', { style: 'margin: 0' }, r.summary) : null,
     parts.length ? h('p', { class: 'muted', style: 'margin: 0' }, parts.join(' · ')) : null,

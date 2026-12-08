@@ -55,6 +55,7 @@ module GenerateReviewArtifact
       round_doc = { 'round' => number, 'specs' => specs, 'static' => specs == 'static', 'unchecked' => specs == 'unchecked',
                     'static_reason' => reason_of(specs, static_reason),
                     'counts' => counts, 'summary' => summary, 'head' => head, 'created_at' => now }
+      round_doc['spec_count'] = spec_results(state, number).size if specs == 'ran'
       created = create_once(site, key, "round/#{number}", round_doc)
       update_rounds(state, number:, head:, session:, at: now)
       puts created ? "round #{number}: #{counts.map { |name, n| "#{n} #{name}" }.join(', ')} (specs #{specs})" : "round #{number} already recorded"
@@ -66,11 +67,13 @@ module GenerateReviewArtifact
       default && text.to_s.strip.then { it.empty? ? default : it }
     end
 
-    def refuse_unchecked!(state, number)
+    def spec_results(state, number)
       file = File.join(state.dir, 'round-specs', number.to_s, 'results.json')
-      return unless File.exist?(file)
+      File.exist?(file) ? JSON.parse(File.read(file)) : []
+    end
 
-      failed = JSON.parse(File.read(file)).select { it['result'] == 'error' }.map { it['path'] }
+    def refuse_unchecked!(state, number)
+      failed = spec_results(state, number).select { it['result'] == 'error' }.map { it['path'] }
       raise Refused, "round specs could not check #{failed.join(', ')} for round #{number}: record it with --specs unchecked" if failed.any?
     end
 
