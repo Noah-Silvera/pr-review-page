@@ -108,6 +108,11 @@ class ProofTest < Minitest::Test
     end
   end
 
+  def test_a_finding_without_a_behaviour_claim_read_as_not_fixed_stays_not_fixed
+    assert_equal({ 'verdict' => 'looks_not_fixed', 'decided_by' => ['reading'], 'walk' => 'none' }, combine(reading: 'looks_not_fixed', behavior_claim: false))
+    assert_equal 'looks_not_fixed', combine(spec: 'fixed', walk: 'fixed', reading: 'looks_not_fixed', behavior_claim: false)['verdict']
+  end
+
   def test_a_behaviour_claim_with_a_diff_check_reading_is_invalid
     assert_raises(ArgumentError) { combine(reading: 'checked_in_diff') }
     assert_raises(ArgumentError) { combine(spec: 'fixed', reading: 'checked_in_diff') }

@@ -178,7 +178,7 @@ module GenerateReviewArtifact
 
     def check_reading(finding, id, reading)
       raise Refused, "#{id} claims behaviour; give --reading looks_fixed, looks_not_fixed or cant_tell" if finding['behavior_claim'] == true && reading == 'checked_in_diff'
-      raise Refused, "#{id} makes no behaviour claim; give --reading checked_in_diff" if finding['behavior_claim'] == false && reading != 'checked_in_diff'
+      raise Refused, "#{id} makes no behaviour claim; give --reading checked_in_diff, or looks_not_fixed with the reason in the reading file" if finding['behavior_claim'] == false && !%w[checked_in_diff looks_not_fixed].include?(reading)
     end
 
     def behaviour?(finding, reading) = finding['behavior_claim'].nil? ? reading != 'checked_in_diff' : finding['behavior_claim']

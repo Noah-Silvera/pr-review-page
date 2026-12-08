@@ -7,7 +7,7 @@ module GenerateReviewArtifact
     module_function
 
     def combine(spec:, walk:, reading:, behavior_claim:)
-      return { 'verdict' => 'checked_in_diff', 'decided_by' => ['reading'], 'walk' => walk } unless behavior_claim
+      return { 'verdict' => reading == 'looks_not_fixed' ? reading : 'checked_in_diff', 'decided_by' => ['reading'], 'walk' => walk } unless behavior_claim
       raise ArgumentError, 'a behaviour finding cannot be checked_in_diff' if reading == 'checked_in_diff'
 
       walk_out = SPEC_DECISIVE.include?(spec) && walk == 'none' ? 'not_needed' : walk

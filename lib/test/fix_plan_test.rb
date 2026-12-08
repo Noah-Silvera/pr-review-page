@@ -436,6 +436,14 @@ class FixPlanTest < Minitest::Test
     assert_equal ['1 to check', '1 raised at this head, nothing to check yet'], plan.lines.map(&:chomp).last(2)
   end
 
+  def test_a_no_claim_finding_read_as_not_fixed_is_read_again_at_the_next_head
+    seed('f1', behavior_claim: false)
+    check(verdict: 'looks_not_fixed', decided_by: ['reading'], head: SHAS[2])
+
+    assert_equal({ 'f1' => 'read' }, actions)
+    assert_match(/ --reading checked_in_diff\|looks_not_fixed --reading-file /, rows.first['command'])
+  end
+
   def test_an_empty_plan_says_so
     assert_equal "0 to check\n", plan.lines.last
   end

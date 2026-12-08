@@ -355,6 +355,21 @@ class FixCommandTest < Minitest::Test
     assert_equal ['checked_in_diff', ['reading']], check.values_at('verdict', 'decided_by')
   end
 
+  def test_a_finding_without_a_behaviour_claim_can_be_recorded_looks_not_fixed_with_its_reason
+    seed_behaviour(false)
+
+    assert_equal "f1: looks_not_fixed at #{HEAD[0, 10]} (decided by reading)\n", record(reading: 'looks_not_fixed', text: 'The helper is still named x.')
+    assert_equal ['looks_not_fixed', ['reading']], check.values_at('verdict', 'decided_by')
+    assert_equal 'looks_not_fixed', check['rungs']['reading']['status']
+  end
+
+  def test_looks_not_fixed_without_a_reason_is_refused
+    seed_behaviour(false)
+
+    assert_raises(Refused) { record(reading: 'looks_not_fixed', text: " \n") }
+    assert_nil check
+  end
+
   def test_the_reading_text_is_stored_through_the_linker
     seed_behaviour
 
@@ -438,7 +453,7 @@ class FixCommandTest < Minitest::Test
     error = assert_raises(Refused) { record(reading: 'checked_in_diff') }
     assert_includes error.message, 'looks_fixed'
     seed_behaviour(false)
-    %w[looks_fixed looks_not_fixed cant_tell].each { |reading| assert_includes assert_raises(Refused) { record(reading:) }.message, 'checked_in_diff' }
+    %w[looks_fixed cant_tell].each { |reading| assert_includes assert_raises(Refused) { record(reading:) }.message, 'checked_in_diff' }
     assert_nil check
   end
 

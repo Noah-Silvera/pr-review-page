@@ -10,7 +10,7 @@
 
 ## Rules that look like bugs but are not
 
-- **A finding without a behaviour claim is `checked_in_diff`, decided by the reading, whatever the rungs hold.** There is nothing to run for a naming or structure finding, so the diff is the only proof there is. The reverse is invalid: a behaviour finding with reading `checked_in_diff` raises (`fix record` refuses it first).
+- **A finding without a behaviour claim is decided by the reading alone, whatever the rungs hold: `checked_in_diff`, or `looks_not_fixed` when the reader judged it unfixed.** There is nothing to run for a naming or structure finding, so the diff is the only proof there is. `looks_not_fixed` keeps the reading's rank (weakest, never `fixed`), so the ladder is unchanged; it only stops an unfixed one reading as handled on the page, and its reason is the reading text, which `fix record` requires. The reverse is invalid: a behaviour finding with reading `checked_in_diff` raises (`fix record` refuses it first).
 - **Decisive means a verdict-bearing result.** Spec: `fixed`, `partly`, `not_fixed`. Walk: `fixed`, `not_fixed`. `cant_tell` and `none` decide nothing.
 - **The decider is the spec if decisive, else the walk.** The verdict is its status and `decided_by` names it.
 - **The reading never says fixed on its own.** With no decider the verdict is `looks_fixed`, `looks_not_fixed` or `cant_tell` (`decided_by` `[]`), never `fixed`: a reading can be wrong in exactly the way the ladder exists to catch.

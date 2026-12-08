@@ -107,7 +107,7 @@ module GenerateReviewArtifact
       when 'spec' then "review-page repro run #{key} #{id} --on fix --head #{head}"
       when 'write-repro' then "write a repro spec, then: review-page repro new #{key} #{id} --spec-path <path> --spec-file <file> ; review-page repro run #{key} #{id} --on #{finding['commit'] || '<finding commit>'}"
       when 'walk' then "review-page fix walk #{key} #{id} --head #{head} --result seen|not_seen --screenshot <image>..."
-      else "review-page fix record #{key} #{id} --head #{head} --reading #{finding['behavior_claim'] == false ? 'checked_in_diff' : 'looks_fixed|looks_not_fixed|cant_tell'} --reading-file <file>"
+      else "review-page fix record #{key} #{id} --head #{head} --reading #{finding['behavior_claim'] == false ? 'checked_in_diff|looks_not_fixed' : 'looks_fixed|looks_not_fixed|cant_tell'} --reading-file <file>"
       end
     end
 
