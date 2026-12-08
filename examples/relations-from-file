@@ -1,0 +1,24 @@
+#!/usr/bin/env ruby
+require 'json'
+require 'digest'
+
+USAGE = 'usage: relations-from-file <relations.json> --identity | relations-from-file <relations.json> <checkout dir> --changed <file> --out <file>'.freeze
+ROOT = 'file:///checkout/'.freeze
+
+source, *rest = ARGV
+abort USAGE unless source && File.file?(source)
+
+if rest == ['--identity']
+  puts "relations-from-file #{Digest::SHA256.file(source).hexdigest[0, 16]}"
+  exit 0
+end
+
+dir = rest.first
+out = rest.index('--out') && rest[rest.index('--out') + 1]
+abort USAGE unless dir && out && File.directory?(dir)
+
+checkout = "file://#{File.expand_path(dir)}/"
+swap = ->(uri) { uri.is_a?(String) && uri.start_with?(ROOT) ? checkout + uri.delete_prefix(ROOT) : uri }
+data = JSON.parse(File.read(source))
+data['edges'] = Array(data['edges']).map { |edge| edge.merge('uri' => swap.call(edge['uri']), 'targetUri' => swap.call(edge['targetUri'])) }
+File.write(out, JSON.generate(data))

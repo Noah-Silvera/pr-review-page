@@ -1,0 +1,156 @@
+{
+  "edges": [
+    {
+      "uri": "file:///checkout/src/cart.js",
+      "originSelectionRange": {
+        "start": {
+          "line": 0,
+          "character": 9
+        },
+        "end": {
+          "line": 0,
+          "character": 14
+        }
+      },
+      "targetUri": "file:///checkout/src/total.js",
+      "targetRange": {
+        "start": {
+          "line": 0,
+          "character": 0
+        },
+        "end": {
+          "line": 0,
+          "character": 0
+        }
+      },
+      "targetSelectionRange": {
+        "start": {
+          "line": 0,
+          "character": 16
+        },
+        "end": {
+          "line": 0,
+          "character": 21
+        }
+      },
+      "rule": "js.import",
+      "basis": "index",
+      "source": "official"
+    },
+    {
+      "uri": "file:///checkout/src/cart.js",
+      "originSelectionRange": {
+        "start": {
+          "line": 4,
+          "character": 9
+        },
+        "end": {
+          "line": 4,
+          "character": 14
+        }
+      },
+      "targetUri": "file:///checkout/src/total.js",
+      "targetRange": {
+        "start": {
+          "line": 0,
+          "character": 0
+        },
+        "end": {
+          "line": 0,
+          "character": 0
+        }
+      },
+      "targetSelectionRange": {
+        "start": {
+          "line": 0,
+          "character": 16
+        },
+        "end": {
+          "line": 0,
+          "character": 21
+        }
+      },
+      "rule": "js.call",
+      "basis": "index",
+      "source": "official"
+    },
+    {
+      "uri": "file:///checkout/test/total.test.js",
+      "originSelectionRange": {
+        "start": {
+          "line": 0,
+          "character": 9
+        },
+        "end": {
+          "line": 0,
+          "character": 14
+        }
+      },
+      "targetUri": "file:///checkout/src/total.js",
+      "targetRange": {
+        "start": {
+          "line": 0,
+          "character": 0
+        },
+        "end": {
+          "line": 0,
+          "character": 0
+        }
+      },
+      "targetSelectionRange": {
+        "start": {
+          "line": 0,
+          "character": 16
+        },
+        "end": {
+          "line": 0,
+          "character": 21
+        }
+      },
+      "rule": "js.import",
+      "basis": "index",
+      "source": "official"
+    },
+    {
+      "uri": "file:///checkout/src/cart.js",
+      "originSelectionRange": {
+        "start": {
+          "line": 5,
+          "character": 9
+        },
+        "end": {
+          "line": 5,
+          "character": 17
+        }
+      },
+      "targetUri": "file:///checkout/src/shipping.js",
+      "targetRange": {
+        "start": {
+          "line": 2,
+          "character": 0
+        },
+        "end": {
+          "line": 2,
+          "character": 0
+        }
+      },
+      "targetSelectionRange": {
+        "start": {
+          "line": 2,
+          "character": 16
+        },
+        "end": {
+          "line": 2,
+          "character": 24
+        }
+      },
+      "rule": "js.call",
+      "basis": "guess",
+      "source": "interim"
+    }
+  ],
+  "stats": {
+    "walk_errors": 0,
+    "plugins": []
+  }
+}

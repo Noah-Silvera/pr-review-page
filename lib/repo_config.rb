@@ -29,7 +29,7 @@ module GenerateReviewArtifact
       'review.checkout' => { kind: :string, default: 'auto', about: 'auto = a detached worktree of the pull request head from your local checkout; command = review.checkout_command makes it' },
       'review.checkout_command' => { kind: :command, default: nil, about: 'command checkout: prints the checkout directory as its last stdout line; {key} {owner} {repo} {number} {head_ref} {head_sha}' },
       'review.finish_command' => { kind: :command, default: nil, about: 'command checkout: run by checkout finish; same placeholders plus {dir}' },
-      'relations.cmd' => { kind: :strings, default: [], about: 'relations feed command; run as <command...> --identity and <command...> <checkout> --out <file>; empty = relations refuses' },
+      'relations.cmd' => { kind: :strings, default: [], about: 'relations feed command (docs/relations.md); run as <command...> --identity and <command...> <checkout> --changed <file> --out <file>; empty = relations refuses' },
       'relations.gems_private' => { kind: :strings, default: %w[sidekiq-pro sidekiq-ent], about: "gems whose files are never put on the page; their Related rows still show; empty = every gem's file can open" },
       'relations.timeout' => { kind: :int, default: 900, about: 'seconds the relations feed command may take' }
     }.freeze
