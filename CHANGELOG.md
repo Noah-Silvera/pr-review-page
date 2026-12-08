@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.26
+
+- Pins the review page server 0.5.0 release, which adds the dashboard's Repositories filter (2.2.25). A server installed as a service restarts at the first session after this update and fetches 0.5.0; one started by hand keeps its old version until it restarts.
+
 ## 2.2.25
 
 - The review server's dashboard has a Repositories filter beside Search: tick repositories, or a whole organization, to see only their reviews. The choice lives in the address (`?repo=owner/name`, `?repo=owner/*`), so a link keeps it and nothing is stored; it combines with Search, and removable chips show what is applied. It reaches you with the next review server release.
