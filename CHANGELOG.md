@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.4.0
+
+- `review-page repro migrate --key <owner/repo/n> | --all [--apply]` moves a page's runner records from `repro/<id>` to `reproduction/<id>-runner`, with the fix results this machine holds. It is a dry run without `--apply`, re-renders the page before it writes, refuses a page where `findings check` or the fix plan would change, and changes nothing when run again.
+
 ## 1.3.0
 
 - `repro upload` writes the runner's result as a general reproduction named `runner` (`reproduction/<id>-runner`) and deletes the finding's old `repro/<id>` doc. Its fix re-runs are the `fix` map, and sync writes a published branch back into it. The page, `findings check`, `findings edit --root-cause-basis proven` and the fix plan read both kinds, the new one first, so pages from before this keep working.

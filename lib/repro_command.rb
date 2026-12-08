@@ -1,5 +1,6 @@
 require 'optparse'
 require_relative 'repro_check'
+require_relative 'repro_migrate'
 require_relative 'repro_publisher'
 require_relative 'repro_run'
 require_relative 'repro_store'
@@ -8,7 +9,7 @@ require_relative 'state'
 
 module GenerateReviewArtifact
   module ReproCommand
-    VERBS = %w[new edit list run check upload skip clean published].freeze
+    VERBS = %w[new edit list run check upload skip clean published migrate].freeze
     CONTENT = { '--path' => :spec_path, '--file' => :spec_file, '--command' => :command, '--spec-path' => :spec_path, '--spec-file' => :spec_file, '--claim-file' => :claim_file, '--without-patch' => :without_patch,
                 '--removal-title' => :removal_title, '--breaks-patch' => :breaks_patch, '--breaks-title' => :breaks_title, '--title' => :title }.freeze
     RUN = { '--on' => :on, '--base' => :base, '--head' => :head }.freeze
@@ -73,6 +74,8 @@ module GenerateReviewArtifact
       ReproUpload.call(site, review.key, review.dir)
       0
     end
+
+    def do_migrate(rest, site) = ReproMigrate.run(rest, site:)
 
     def do_check(rest, _site)
       options, = parse(rest, CHECK, arity: 0)

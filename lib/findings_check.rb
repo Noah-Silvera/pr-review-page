@@ -18,7 +18,23 @@ module GenerateReviewArtifact
       OptionParser.new { |o| o.on('--json') { json = true } }.parse!(arguments)
       raise Refused, USAGE unless arguments.size == 1
 
-      key = arguments.first
+      report = report(site, arguments.first)
+      rule, review_app, incomplete, steps = report.values_at('reproductions', 'review_app', 'incomplete', 'steps')
+      if json
+        puts JSON.generate(report)
+      else
+        puts 'reproduction rule: off (the repository\'s reproductions key was off when the page was built)' unless rule
+        puts review_app && review_app['url'] ? "review app: #{review_app['url']}" : "review app: none (#{review_app ? review_app['reason'] : 'not looked up'})"
+        (incomplete + steps).each { puts "#{it['id']}  #{it['file']}:#{it['line']}  #{it['subject']}  — #{it['reason']}" }
+        puts "#{incomplete.size} incomplete"
+        puts "#{steps.size} steps flagged"
+      end
+      incomplete.empty? && steps.none? { it['fixable'] } ? 0 : 1
+    rescue OptionParser::ParseError => e
+      raise Refused, "#{e.message}. #{USAGE}"
+    end
+
+    def report(site, key)
       reproduction_docs = site.docs(key, 'reproduction').to_h { [it['id'], it['data']] }
       repro = site.docs(key, 'repro').to_h { [it['id'], it['data']] }.merge(Reproduction.runner_records(reproduction_docs.values))
       reproductions = Evidence.by_finding(reproduction_docs)
@@ -36,18 +52,7 @@ module GenerateReviewArtifact
         problem = Evidence.steps_problem(doc['data'], repro[doc['id']], review_app)
         row(doc, problem['reason']).merge('fixable' => problem['fixable']) if problem
       end
-      if json
-        puts JSON.generate('reproductions' => rule, 'review_app' => review_app, 'incomplete' => incomplete, 'steps' => steps)
-      else
-        puts 'reproduction rule: off (the repository\'s reproductions key was off when the page was built)' unless rule
-        puts review_app && review_app['url'] ? "review app: #{review_app['url']}" : "review app: none (#{review_app ? review_app['reason'] : 'not looked up'})"
-        (incomplete + steps).each { puts "#{it['id']}  #{it['file']}:#{it['line']}  #{it['subject']}  — #{it['reason']}" }
-        puts "#{incomplete.size} incomplete"
-        puts "#{steps.size} steps flagged"
-      end
-      incomplete.empty? && steps.none? { it['fixable'] } ? 0 : 1
-    rescue OptionParser::ParseError => e
-      raise Refused, "#{e.message}. #{USAGE}"
+      { 'reproductions' => rule, 'review_app' => review_app, 'incomplete' => incomplete, 'steps' => steps }
     end
 
     def row(doc, reason)
