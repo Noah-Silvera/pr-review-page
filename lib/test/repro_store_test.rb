@@ -23,6 +23,22 @@ class ReproStoreTest < Minitest::Test
     assert_equal "want lib.txt=v1\n", File.read(File.join(dir, 'spec.rb'))
   end
 
+  def test_new_takes_a_path_file_and_command
+    out = rcommand('new', KEY, 'alpha', '--path', 'script/probe.sh', '--file', spec_file("echo hi\n"), '--command', '["sh", "{path}"]')
+
+    assert_match(%r{alpha: script/probe.sh saved}, out)
+    assert_equal [['sh', '{path}'], 'script/probe.sh'], meta.values_at('command', 'spec_path')
+    rcommand('edit', KEY, 'alpha', '--title', 'Probe')
+    assert_equal ['sh', '{path}'], meta['command']
+  end
+
+  def test_a_command_must_be_a_json_list_of_strings
+    ['sh {path}', '[]', '["sh", 1]', '"sh"'].each do |command|
+      error = assert_raises(Refused, command) { rcommand('new', KEY, 'alpha', '--path', 'a.sh', '--file', spec_file("x\n"), '--command', command) }
+      assert_match(/JSON list of strings/, error.message)
+    end
+  end
+
   def test_new_refuses_a_duplicate
     new_repro
 

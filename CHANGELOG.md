@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.1.4
+
+- A reproduction is a file plus a command: `repro new --path <repository path> --file <file>` (the old `--spec-path` and `--spec-file` still work), and `--command '["sh", "{path}"]'` gives one reproduction its own command in place of the repository's test command, for a script or a `curl` call. Publishing a branch still commits the file.
+
 ## 1.1.3
 
 - The built-in runner can judge a run from the JUnit XML report most test frameworks write: set `repro.classifier` to `junit` and put `{report}` in the test command. A failure fails the reproduction, an error is a crash, and per-test results let a fix count as partly fixed. The `rspec` reader stays, for RSpec projects only.

@@ -32,7 +32,7 @@ module GenerateReviewArtifact
       parts = path.to_s.split('/')
       return unless path.to_s.empty? || path.start_with?('/') || parts.include?('..') || parts.include?('.')
 
-      raise Refused, "--spec-path must be a path relative to the repository root without '..': #{path.inspect}"
+      raise Refused, "--path must be a path relative to the repository root without '..': #{path.inspect}"
     end
 
     def meta(state, id)
@@ -50,7 +50,7 @@ module GenerateReviewArtifact
     def create(state, id, options)
       check_id!(id)
       raise Refused, "reproduction #{id} exists; change it with repro edit" if meta(state, id)
-      raise ReproUsage, 'repro new needs --spec-path and --spec-file' unless options[:spec_path] && options[:spec_file]
+      raise ReproUsage, 'repro new needs --path and --file' unless options[:spec_path] && options[:spec_file]
 
       save(state, id, options, {})
     end
@@ -69,7 +69,8 @@ module GenerateReviewArtifact
       check_patch!(texts[:without_patch], spec_path, 'without') if texts[:without_patch]
       check_patch!(texts[:breaks_patch], spec_path, 'breaks') if texts[:breaks_patch]
       raise Refused, '--claim-file is empty' if texts.key?(:claim_file) && texts[:claim_file].strip.empty?
-      raise Refused, '--spec-file is empty' if texts.key?(:spec_file) && texts[:spec_file].strip.empty?
+      raise Refused, '--file is empty' if texts.key?(:spec_file) && texts[:spec_file].strip.empty?
+      command = options[:command] ? parse_command(options[:command]) : current['command']
       check_title!(options[:title]) if options[:title]
 
       FileUtils.mkdir_p(item(state, id))
@@ -79,6 +80,7 @@ module GenerateReviewArtifact
                'removal_title' => options[:removal_title] || current['removal_title'], 'breaks_title' => options[:breaks_title] || current['breaks_title'] }
       title = options[:title]&.strip || current['title']
       data['title'] = title if title
+      data['command'] = command if command
       File.write(File.join(item(state, id), 'meta.json'), JSON.pretty_generate(data))
       puts "#{id}: #{spec_path} saved under #{item(state, id)}"
     end
@@ -86,6 +88,17 @@ module GenerateReviewArtifact
     def write_title(state, id, title)
       current = meta(state, id) || raise(Refused, "no reproduction #{id} on #{state.key}; create it with repro new")
       File.write(File.join(item(state, id), 'meta.json'), JSON.pretty_generate(current.merge('title' => title)))
+    end
+
+    def parse_command(text)
+      argv = begin
+        JSON.parse(text)
+      rescue JSON::ParserError
+        nil
+      end
+      raise Refused, "--command must be a JSON list of strings, such as [\"sh\", \"{path}\"]: #{text}" unless argv.is_a?(Array) && argv.any? && argv.all?(String)
+
+      argv
     end
 
     def check_title!(title)

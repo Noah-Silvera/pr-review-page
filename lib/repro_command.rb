@@ -9,10 +9,10 @@ require_relative 'state'
 module GenerateReviewArtifact
   module ReproCommand
     VERBS = %w[new edit list run check upload skip clean published].freeze
-    CONTENT = { '--spec-path' => :spec_path, '--spec-file' => :spec_file, '--claim-file' => :claim_file, '--without-patch' => :without_patch,
+    CONTENT = { '--path' => :spec_path, '--file' => :spec_file, '--command' => :command, '--spec-path' => :spec_path, '--spec-file' => :spec_file, '--claim-file' => :claim_file, '--without-patch' => :without_patch,
                 '--removal-title' => :removal_title, '--breaks-patch' => :breaks_patch, '--breaks-title' => :breaks_title, '--title' => :title }.freeze
     RUN = { '--on' => :on, '--base' => :base, '--head' => :head }.freeze
-    CHECK = { '--repo' => :repo, '--spec-path' => :spec_path, '--pass-file' => :pass_file, '--fail-file' => :fail_file, '--patch' => :patch, '--config' => :config }.freeze
+    CHECK = { '--repo' => :repo, '--path' => :spec_path, '--spec-path' => :spec_path, '--pass-file' => :pass_file, '--fail-file' => :fail_file, '--patch' => :patch, '--config' => :config }.freeze
 
     module_function
 

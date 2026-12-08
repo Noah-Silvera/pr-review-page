@@ -25,7 +25,19 @@ module GenerateReviewArtifact
     def command = value('repro.command')
     def timeout = value('repro.timeout')
 
-    def display_command(spec_path) = value('repro.display_command')&.gsub('{spec_path}', spec_path)
+    def display_command(spec_path, argv = nil)
+      return value('repro.display_command')&.gsub(/\{(?:spec_)?path\}/, spec_path) unless argv
+
+      argv.map { it.gsub(/\{(?:spec_)?(?:path|file)\}/, spec_path) }.join(' ')
+    end
+
+    def reproduction_command(argv)
+      return nil unless argv
+      raise Refused, "this reproduction has its own command, which only repro.runner auto runs; #{@repo} uses #{runner}" unless runner == 'auto'
+      raise Refused, "repro.classifier junit reads the JUnit XML report written to {report}, but this reproduction's command has no {report}" if classifier == 'junit' && argv.none? { it.include?('{report}') }
+
+      argv
+    end
 
     def ready!
       raise Refused, "reproductions are not set up for #{@repo}: see config show --repo #{@repo}" if runner == 'none'

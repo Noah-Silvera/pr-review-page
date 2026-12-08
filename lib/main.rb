@@ -58,12 +58,12 @@ USAGE = <<~TEXT.freeze
          review-page serve start|stop|status|ensure|restart|install|uninstall
          review-page config show|set <key> <value>|unset <key>
          review-page config show|set <key> <value...>|unset <key> --repo <owner/name>
-         review-page repro new|edit <key> <id> --spec-path <path> --spec-file <file> [--claim-file F] [--title T] [--without-patch P [--removal-title T]] [--breaks-patch P [--breaks-title T]]
+         review-page repro new|edit <key> <id> --path <path> --file <file> [--command <JSON argv>] [--claim-file F] [--title T] [--without-patch P [--removal-title T]] [--breaks-patch P [--breaks-title T]]
          review-page repro run <key> <id> --on <rev|first|head|base|fix> [--base REV] [--head REV] [--expect label=pass|fail|error|any]... [--without]
          review-page repro list|upload|published <key>
          review-page repro clean <key> [--dry-run]
          review-page repro skip <key> <id> --reason <text>
-         review-page repro check [--repo <owner/name>] --spec-path <path> --pass-file <file> --fail-file <file> [--patch P] [--config F]
+         review-page repro check [--repo <owner/name>] --path <path> --pass-file <file> --fail-file <file> [--patch P] [--config F]
          review-page round record <key> --round N --specs ran|static [--static-reason TEXT] --head SHA --assess <assess.json> [--findings <findings.json>] [--session ID]
          review-page round status <key> [--json]
          review-page round specs <key> --spec-path <path>... [--since SHA] [--head SHA] [--json]

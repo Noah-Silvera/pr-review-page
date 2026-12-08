@@ -172,7 +172,7 @@ module GenerateReviewArtifact
       work = File.join(repro_dir, ".#{@id}.work")
       runs_tmp = Dir.mktmpdir(".#{@id}.runs.", repro_dir)
       runner = ReproRunner.new(vcs: @vcs, settings: @settings, work_parent: work)
-      @run_args = { spec_path: @meta['spec_path'], spec_file:, out_dir: runs_tmp, runner: }
+      @run_args = { spec_path: @meta['spec_path'], spec_file:, out_dir: runs_tmp, runner:, command: @settings.reproduction_command(@meta['command']) }
       runs = yield
       relocate(runs, runs_tmp, final)
       FileUtils.mkdir_p(File.dirname(final))
@@ -191,7 +191,7 @@ module GenerateReviewArtifact
 
     def one(label, rev, sha, patch = nil)
       args = @run_args
-      args[:runner].run(label:, rev:, sha:, spec_path: args[:spec_path], spec_file: args[:spec_file], patch:, out_dir: args[:out_dir])
+      args[:runner].run(label:, rev:, sha:, spec_path: args[:spec_path], spec_file: args[:spec_file], patch:, out_dir: args[:out_dir], command: args[:command])
     end
 
     def plain_runs
@@ -239,7 +239,7 @@ module GenerateReviewArtifact
         'base' => @base_id, 'change_id' => nil, 'commit_id' => nil, 'spec_paths' => [@meta['spec_path']],
         'spec_text' => File.read(ReproStore.spec_file(@state, @id)), 'level' => level, 'runs' => runs.merge('x' => runs['subject']), 'expect' => expect }
         .merge(judged).merge(@without ? removal_extra : {})
-        .merge('at' => Time.now.utc.iso8601, 'display_command' => @settings.display_command(@meta['spec_path']), 'runner' => @settings.runner)
+        .merge('at' => Time.now.utc.iso8601, 'display_command' => @settings.display_command(@meta['spec_path'], @meta['command']), 'runner' => @settings.runner)
     end
   end
 end

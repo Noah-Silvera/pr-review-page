@@ -13,8 +13,8 @@ module GenerateReviewArtifact
       @work_parent = work_parent
     end
 
-    def run(label:, rev:, sha:, spec_path:, spec_file:, patch:, out_dir:)
-      files = { 'spec_path' => spec_path, 'spec_file' => spec_file, 'patch' => patch.to_s,
+    def run(label:, rev:, sha:, spec_path:, spec_file:, patch:, out_dir:, command: nil)
+      files = { 'spec_path' => spec_path, 'spec_file' => spec_file, 'patch' => patch.to_s, 'command' => command,
                 'json_out' => File.join(out_dir, "#{label}.json"), 'report' => File.join(out_dir, "#{label}.xml"), 'log' => File.join(out_dir, "#{label}.log") }
       FileUtils.rm_f([files['json_out'], files['report'], files['log']])
       run = @settings.runner == 'auto' ? auto(sha, files) : command(sha, files)
@@ -35,7 +35,7 @@ module GenerateReviewArtifact
         failed = setup(dir, files, sha)
         next failed if failed
 
-        finish(execute(substitute(@settings.test_command, files, sha), dir, files['log']), files)
+        finish(execute(substitute(files['command'] || @settings.test_command, files, sha), dir, files['log']), files)
       end
     end
 
@@ -57,7 +57,7 @@ module GenerateReviewArtifact
     end
 
     def substitute(argv, files, sha)
-      values = { 'rev' => sha, 'spec_file' => files['spec_file'], 'spec_path' => files['spec_path'], 'patch' => files['patch'],
+      values = { 'rev' => sha, 'spec_file' => files['spec_file'], 'spec_path' => files['spec_path'], 'file' => files['spec_file'], 'path' => files['spec_path'], 'patch' => files['patch'],
                  'json_out' => files['json_out'], 'report' => files['report'], 'repo_dir' => @vcs.root }
       argv.map { |arg| arg.gsub(/\{(\w+)\}/) { values.fetch(Regexp.last_match(1)) { Regexp.last_match(0) } } }
     end

@@ -159,6 +159,25 @@ class ReproRunTest < Minitest::Test
     assert_equal ['unit', 'failed', 0], [record['level'], record['runs']['subject']['status'], record['runs']['subject']['examples']]
   end
 
+  def test_a_reproduction_with_its_own_command_runs_it_in_place_of_the_test_command
+    auto_config('classifier' => 'exit_code')
+    script = "exit(File.read('lib.txt').strip == 'v1' ? 0 : 1)\n"
+    rcommand('new', KEY, 'alpha', '--path', 'script/probe.rb', '--file', spec_file(script), '--command', JSON.generate([RbConfig.ruby, '{path}']))
+    run_on('--on', @shas[1])
+
+    assert_equal({ 'subject' => 'failed', 'parent' => 'passed', 'head' => 'failed' }, statuses(record))
+    assert_equal ['reproduced', "#{RbConfig.ruby} script/probe.rb"], record.values_at('verdict', 'display_command')
+  end
+
+  def test_a_reproduction_command_needs_the_auto_runner_and_a_report_for_junit
+    rcommand('new', KEY, 'alpha', '--path', 'script/probe.sh', '--file', spec_file("exit 0\n"), '--command', '["sh", "{path}"]')
+    auto_config('classifier' => 'junit', 'test_command' => ['sh', '{path}', '{report}'])
+
+    assert_match(/has no \{report\}/, assert_raises(Refused) { run_on('--on', @shas[1]) }.message)
+    repo_config('runner' => 'command', 'classifier' => 'exit_code', 'command' => ['sh', '-c', 'exit 0'])
+    assert_match(/only repro.runner auto runs/, assert_raises(Refused) { run_on('--on', @shas[1]) }.message)
+  end
+
   def test_run_outputs_are_kept_and_replaced_per_run
     new_repro
     run_on('--on', @shas[1])
