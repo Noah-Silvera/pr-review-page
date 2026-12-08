@@ -708,6 +708,24 @@ class CommandsTest < Minitest::Test
     assert_equal [{ 'id' => 't1', 'version' => 1, 'data' => { 'id' => 't1' } }], JSON.parse(out)
   end
 
+  def test_threads_says_when_the_checkout_is_at_another_head_than_the_page
+    with_state_home do
+      state = GenerateReviewArtifact::State.new(KEY)
+      FileUtils.mkdir_p(File.join(state.dir, 'build'))
+      File.write(File.join(state.dir, 'build', 'review-data.json'), JSON.generate('head' => { 'sha' => 'a' * 40 }))
+      File.write(File.join(state.dir, 'checkout.json'), JSON.generate('dir' => state.dir, 'head_sha' => 'b' * 40))
+      site = seeded_site
+      out, err = capture_io { Commands.threads(site, KEY) }
+
+      assert_equal [], JSON.parse(out)
+      assert_equal "checkout is at bbbbbbbb, the page at aaaaaaaa: answers read code the page does not show; run checkout finish #{KEY}, then checkout up #{KEY}\n", err
+      File.write(File.join(state.dir, 'checkout.json'), JSON.generate('dir' => state.dir, 'head_sha' => 'a' * 40))
+      _out, err = capture_io { Commands.threads(site, KEY) }
+
+      assert_equal '', err
+    end
+  end
+
   def test_write_docs_entries_carry_an_absolute_path_and_inline_data
     Dir.mktmpdir do |dir|
       Dir.chdir(dir) do

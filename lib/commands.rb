@@ -291,6 +291,11 @@ module GenerateReviewArtifact
     end
 
     def threads(site, key)
+      state = State.new(key)
+      built, checked = state.built_head, state.checkout_head
+      if built && checked && built != checked && File.directory?(state.checkout_dir.to_s)
+        warn "checkout is at #{checked[0, 8]}, the page at #{built[0, 8]}: answers read code the page does not show; run checkout finish #{key}, then checkout up #{key}"
+      end
       puts JSON.pretty_generate(site.docs(key, 'threads').map { it.slice('id', 'version', 'data') })
     end
 

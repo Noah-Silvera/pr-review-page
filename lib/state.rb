@@ -55,6 +55,8 @@ module GenerateReviewArtifact
 
     def checkout_dir = json('checkout.json')&.dig('dir')
 
+    def checkout_head = json('checkout.json')&.dig('head_sha')
+
     def live_run
       run = json('live-run.json')
       run.is_a?(Hash) ? run.merge('alive' => alive?(run['pid'])) : nil

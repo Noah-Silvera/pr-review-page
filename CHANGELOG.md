@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.5.2
+
+- `threads` says on stderr when the review's checkout is at another head than the page, so answers are not written against code the page does not show.
+
 ## 1.5.1
 
 - Answers and round findings get their code links even when the review's checkout folder is gone or is a stale jj workspace: the linker falls back to the repository's `local_dir`.
