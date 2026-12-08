@@ -271,6 +271,8 @@ By default nothing is pushed until `sync --apply public --confirm <hash>`, and t
 
 Per repository (`config set --repo owner/name <key> <value...>`): `repro.publish.auto` (default no; publish on `repro upload`), `repro.publish.branch_prefix` (default `<your GitHub login>/repro/`), `repro.publish.trailers` (lines added last), `repro.publish.skip_ci` (default yes), `repro.publish.run_hints` (`git`, `jj` or both; default `git`) and `repro.publish.check_command` (an argument list run with the message file and each published file appended). The test command shown to readers is `repro.display_command`.
 
+Once a repro is published, `sync` rebuilds its link block in the current format from the record whenever the block differs, as long as the comment is not yet posted (it is unsent or in the pending review) and the block holds only lines `sync` writes; a block with a line the reviewer wrote is left alone.
+
 `review-page repro published <key>` lists what was published. When the PR is merged or closed, offer `review-page repro clean <key> --dry-run`, and with the reviewer's go-ahead `repro clean <key>`, which deletes those branches from origin.
 
 ## Settings

@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.13.5
+
+- `sync` rebuilds a published repro's link block from its record when the block is in an older format, so a format change reaches every comment that is not posted yet. A block holding a line the reviewer wrote, and the comment of a posted finding, are left alone.
+
 ## 1.13.4
 
 - `repro new` refuses a finding id the published page does not have, instead of leaving a repro that `repro upload` later refuses. Before the page is published it takes any id, and when the page cannot be reached it saves the repro and warns.

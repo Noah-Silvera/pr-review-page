@@ -851,6 +851,44 @@ class SyncTest < Minitest::Test
     assert_nil result['plan']['public_hash']
   end
 
+  def published_entry = { 'sha' => FakePublisher::P, 'branch' => 'alice/repro/7/f1-1', 'subject' => FakePublisher::C, 'title' => 'Show the total is off',
+                          'files' => %w[spec/x_spec.rb repro-runs/subject.md] }
+
+  def old_block(extra = '') = "claude text\n\n<!-- repro:start f1 -->\nReproduced by [Show the total is off](https://github.com/acme/shop/commit/#{FakePublisher::P})\n#{extra}<!-- repro:end f1 -->"
+
+  def current_block = "claude text\n\n<!-- repro:start f1 -->\nReproduced by Show the total is off\n\n" \
+                      "- [affected commit `cccccccccc`: failed](https://github.com/acme/shop/blob/#{FakePublisher::P}/repro-runs/subject.md)\n<!-- repro:end f1 -->"
+
+  def test_a_published_repro_block_in_an_older_format_is_rebuilt_from_its_record
+    result = sync(findings: [repro_finding('body' => old_block)], repro: { 'f1' => SyncTest.repro_record.merge('published' => [published_entry]) })
+
+    assert_equal current_block, result['docs']['findings/f1']['body']
+    assert_equal current_block, result['plan']['actions'].first['body']
+    assert_empty @publisher.calls
+  end
+
+  def test_a_published_repro_block_already_current_is_not_rewritten
+    result = sync(findings: [repro_finding('body' => current_block)], repro: { 'f1' => SyncTest.repro_record.merge('published' => [published_entry]) })
+
+    assert_nil result['docs']['findings/f1']
+  end
+
+  def test_a_repro_block_with_lines_the_reviewer_wrote_is_left_alone
+    body = old_block("Also seen on the review app.\n")
+    result = sync(findings: [repro_finding('body' => body)], repro: { 'f1' => SyncTest.repro_record.merge('published' => [published_entry]) })
+
+    assert_equal body, result['plan']['actions'].first['body']
+  end
+
+  def test_the_repro_block_of_a_posted_comment_is_left_alone
+    gh = { 'f1' => { 'state' => 'posted', 'comment_id' => 1, 'node_id' => 'N1', 'body_synced' => old_block } }
+    comments = [pending_comment('body' => old_block, 'state' => 'SUBMITTED')]
+    result = sync(findings: [repro_finding('body' => old_block)], gh:, comments:, repro: { 'f1' => SyncTest.repro_record.merge('published' => [published_entry]) })
+
+    refute_equal current_block, result['docs'].dig('findings/f1', 'body')
+    assert_empty result['plan']['actions']
+  end
+
   def test_a_repro_published_on_another_subject_is_published_again
     entry = { 'sha' => 'o' * 40, 'branch' => 'alice/repro/7/f1-1', 'subject' => 'd' * 40, 'files' => %w[spec/x_spec.rb] }
     result = sync(findings: [repro_finding], repro: { 'f1' => SyncTest.repro_record.merge('published' => [entry]) })

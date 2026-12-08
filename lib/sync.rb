@@ -374,16 +374,12 @@ module GenerateReviewArtifact
 
         record = @repro[fid]
         add_default_repro_block(fid, f, record)
+        refresh_repro_block(fid, f, record)
         next unless record.is_a?(Hash) && record['subject'] && %w[approved post_now].include?(effective_decision(f)) && repro_pending?(fid, f['body'])
 
         require_relative 'repro_store'
         if (entry = ReproStore.published_for(record).last)
-          base = "https://github.com/#{pr['repo']}"
-          published = { 'verdict' => record['verdict'], 'title' => entry['title'] || 'this repro', 'runs' => record['runs'],
-                        'commit_url' => "#{base}/commit/#{entry['sha']}",
-                        'removal' => entry['removal']&.merge('commit_url' => "#{base}/commit/#{entry.dig('removal', 'sha')}"),
-                        'files' => Array(entry['files']).map { { 'path' => it, 'url' => "#{base}/blob/#{entry['sha']}/#{it}" } } }
-          @repro_bodies[fid] = f['body'] = f['body'].sub(repro_block(fid)) { repro_links(fid, published) }
+          @repro_bodies[fid] = f['body'] = f['body'].sub(repro_block(fid)) { repro_links(fid, published_links(record, entry)) }
           next
         end
 
@@ -397,6 +393,31 @@ module GenerateReviewArtifact
       rescue ReproPublisherError => e
         @problems << "#{fid}: its repro cannot be published, so its comment is held: #{e.message}"
       end
+    end
+
+    def published_links(record, entry)
+      base = "https://github.com/#{pr['repo']}"
+      { 'verdict' => record['verdict'], 'title' => entry['title'] || 'this repro', 'runs' => record['runs'],
+        'commit_url' => "#{base}/commit/#{entry['sha']}",
+        'removal' => entry['removal']&.merge('commit_url' => "#{base}/commit/#{entry.dig('removal', 'sha')}"),
+        'files' => Array(entry['files']).map { { 'path' => it, 'url' => "#{base}/blob/#{entry['sha']}/#{it}" } } }
+    end
+
+    def refresh_repro_block(fid, finding, record)
+      block = finding['body'].to_s[repro_block(fid)]
+      return unless block && record.is_a?(Hash) && record['subject'] && !block.include?(REPRO_SPEC_SUMMARY) && generated_block?(block)
+      return unless %w[none pending].include?(@gh.dig(fid, 'state') || 'none')
+
+      require_relative 'repro_store'
+      entry = ReproStore.published_for(record).last or return
+      fresh = repro_links(fid, published_links(record, entry))
+      @repro_bodies[fid] = finding['body'] = finding['body'].sub(repro_block(fid)) { fresh } unless fresh == block
+    end
+
+    def generated_block?(block)
+      inner = block.lines.map(&:chomp)[1..-2]
+      inner.first.to_s.match?(/\A(Reproduced by|Checked by|Tried without the code by) /) &&
+        inner.drop(1).all? { it.empty? || it.match?(%r{\A(- |What was removed: )\[[^\n]*\]\(https://\S+\)\z}) }
     end
 
     def add_default_repro_block(fid, finding, record)
