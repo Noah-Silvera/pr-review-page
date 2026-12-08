@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.15
+
+- `review-page findings drop <key> <id>` retires a superseded finding as the page's Dismiss does; it refuses one already posted to GitHub or finalized.
+
 ## 2.2.14
 
 - `review-page findings list <key> [--json]` lists the page's findings with their tag, decision and latest fix check.

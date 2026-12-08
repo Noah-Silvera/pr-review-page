@@ -18,6 +18,8 @@ module GenerateReviewArtifact
     MAX_IMAGE = 800 * 1024
     USAGE = 'findings edit <owner/repo/n> <finding-id> [--explanation-file <file>] [--impact-file <file>] [--steps-file <file>] [--root-cause-file <file>] [--root-cause-basis proven|traced|hypothesis] [--behavior-claim yes|no] [--line <head line>] [--walked seen|not_seen --head <sha> --screenshot <image>...]'.freeze
 
+    DROP_USAGE = 'findings drop <owner/repo/n> <finding-id>'.freeze
+
     module_function
 
     def run(arguments, site:)
@@ -53,6 +55,14 @@ module GenerateReviewArtifact
       puts "#{id}: updated #{[*changes.keys, *('reproduction walk' if walk), *('line' if line)].join(', ')}"
     rescue OptionParser::ParseError => e
       raise Refused, "#{e.message}. #{USAGE}"
+    end
+
+    def drop(arguments, site:)
+      raise Refused, DROP_USAGE unless arguments.size == 2
+
+      key, id = arguments
+      write(site, key, id, { 'decision' => 'dropped', 'dropped_at' => Time.now.utc.iso8601 }, nil, nil)
+      puts "#{id}: dropped"
     end
 
     def read(path)

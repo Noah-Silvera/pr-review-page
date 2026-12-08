@@ -205,6 +205,34 @@ class FindingsEditTest < Minitest::Test
     assert walk_doc('f1-walk-1-1')
   end
 
+  def test_drop_retires_a_finding_as_a_dismissal
+    out = capture_io { Edit.drop([KEY, 'f2'], site: @site) }.first
+
+    assert_equal "f2: dropped\n", out
+    assert_equal 'dropped', finding('f2')['decision']
+    assert_match(/\A\d{4}-\d\d-\d\dT/, finding('f2')['dropped_at'])
+  end
+
+  def test_drop_refuses_a_github_comment_a_finalized_or_posted_finding_and_an_unknown_one
+    seed('f3', source: 'github')
+    seed('f4', finalized: true)
+    @site.touch(KEY, 'gh/f1', { 'state' => 'posted' })
+
+    { 'f3' => 'f3 is a GitHub comment; its fields are not edited here', 'f4' => 'f4 is finalized',
+      'f1' => 'f1 is already posted on GitHub', 'f9' => 'no such finding f9 on acme/shop/7' }.each do |id, message|
+      error = assert_raises(Refused) { Edit.drop([KEY, id], site: @site) }
+
+      assert_equal message, error.message
+    end
+    assert_equal %w[open open open], %w[f1 f3 f4].map { finding(it)['decision'] }
+  end
+
+  def test_drop_needs_a_key_and_an_id
+    error = assert_raises(Refused) { Edit.drop([KEY], site: @site) }
+
+    assert_equal Edit::DROP_USAGE, error.message
+  end
+
   def test_the_fake_site_refuses_the_names_the_real_server_refuses
     assert_equal 'bad_key', assert_raises(GenerateReviewArtifact::Site::Error) { @site.write(KEY, [{ 'op' => 'create', 'collection' => 'walk', 'id' => 'f1/1', 'data' => {} }]) }.code
     assert_raises(GenerateReviewArtifact::Site::Error) { @site.doc(KEY, 'walk', 'a b') }
