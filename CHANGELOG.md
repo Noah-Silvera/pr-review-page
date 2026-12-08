@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.13.6
+
+- The Related tab counts its rows as "n official · n interim", the feed's `source` values, instead of naming one team's analysers.
+
 ## 1.13.5
 
 - `sync` rebuilds a published repro's link block from its record when the block is in an older format, so a format change reaches every comment that is not posted yet. A block holding a line the reviewer wrote, and the comment of a posted finding, are left alone.

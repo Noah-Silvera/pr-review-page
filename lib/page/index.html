@@ -3988,7 +3988,7 @@ function relatedRows(relations, path, commits) {
 function relSourceCount(rows) {
   if (!rows.some((r) => r.source)) return null;
   const n = (name) => rows.filter((r) => r.source === name).length;
-  return `${n('official')} from Ruby LSP · ${n('interim')} from our rules`;
+  return `${n('official')} official · ${n('interim')} interim`;
 }
 function relGapNotes(gaps, path) {
   const ref = (url) => { const m = url.match(/^https:\/\/github\.com\/[^/]+\/([^/]+)\/(?:pull|issues)\/(\d+)/); return m ? `${m[1]}#${m[2]}` : url.replace(/^https:\/\//, ''); };

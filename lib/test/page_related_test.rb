@@ -115,8 +115,8 @@ class PageRelatedTest < Minitest::Test
 
   def test_a_section_counts_its_rows_by_source
     rows = [{ 'source' => 'official' }] * 2 + [{ 'source' => 'interim' }] * 3 + [{}]
-    assert_equal '2 from Ruby LSP · 3 from our rules', source_text(rows)
-    assert_equal '0 from Ruby LSP · 1 from our rules', source_text([{ 'source' => 'interim' }])
+    assert_equal '2 official · 3 interim', source_text(rows)
+    assert_equal '0 official · 1 interim', source_text([{ 'source' => 'interim' }])
   end
 
   def test_no_count_is_shown_when_no_row_has_a_source
