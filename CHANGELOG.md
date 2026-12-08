@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.3
+
+- A fresh install whose settings were saved before guided setup ran (a repository's `local_dir`, say) now gets guided setup, not a stop listing every upgrade note since the first version. Without a setup record, setup is due.
+
 ## 2.2.2
 
 - A round's error for a verdict that still carries `draft_reply` now says the reviewer writes the reply, rather than naming one person.

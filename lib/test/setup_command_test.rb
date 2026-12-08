@@ -51,15 +51,17 @@ class SetupCommandTest < Minitest::Test
     assert_empty report['upgrade']
   end
 
-  def test_a_config_file_without_a_record_lists_every_entry_up_to_this_version
-    config('watch' => { 'repos' => ['acme/shop'] })
+  def test_a_config_file_set_before_setup_still_leaves_setup_due
+    config('repos' => { 'acme/shop' => { 'local_dir' => '/src/shop' } })
 
-    assert_equal(%w[0.2.0 0.3.0], report['upgrade'].map { it['version'] })
-    refute report['setup_due']
+    assert report['setup_due']
+    assert_empty report['upgrade']
+    assert_match(/\Asetup due: /, setup_cli('status').last)
   end
 
   def test_keys_the_user_already_set_are_not_asked_again
     config('watch' => { 'repos' => ['acme/shop'] }, 'dispatch' => { 'round_settle' => 0 })
+    setup_cli('done', version: '0.1.0')
 
     assert_equal(['0.3.0'], report['upgrade'].map { it['version'] })
   end

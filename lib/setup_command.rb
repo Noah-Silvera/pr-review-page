@@ -31,12 +31,12 @@ module GenerateReviewArtifact
 
     def status(version:, upgrades: UPGRADES)
       set_up_at = File.file?(record_path) ? JSON.parse(File.read(record_path))['version'] : nil
-      setup_due = set_up_at.nil? && !File.file?(Config.path)
+      setup_due = set_up_at.nil?
       {
         'version' => version,
         'set_up_at' => set_up_at,
         'setup_due' => setup_due,
-        'upgrade' => setup_due || version.nil? ? [] : pending(set_up_at || '0.0.0', version, upgrades)
+        'upgrade' => setup_due || version.nil? ? [] : pending(set_up_at, version, upgrades)
       }
     end
 
