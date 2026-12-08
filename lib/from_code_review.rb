@@ -17,7 +17,13 @@ module GenerateReviewArtifact
 
     def self.blame(head, file, line)
       out, _err, status = Open3.capture3('git', 'blame', '--porcelain', '-L', "#{line},#{line}", head, '--', file)
-      status.success? ? out[/\A\h{40}/] : nil
+      return out[/\A\h{40}/] if status.success?
+
+      out, _err, status = Open3.capture3('jj', '--ignore-working-copy', 'file', 'annotate', '-r', head,
+                                         '-T', 'commit.commit_id() ++ " " ++ line_number ++ "\n"', file)
+      status.success? ? out[/^(\h{40}) #{line}$/, 1] : nil
+    rescue Errno::ENOENT
+      nil
     end
 
     def initialize(github, report, repo:, number:, tag: 'non-blocking', blamer: self.class.method(:blame))

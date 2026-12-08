@@ -1,6 +1,8 @@
 require 'minitest/autorun'
 require 'tmpdir'
 require 'json'
+require 'open3'
+require 'rbconfig'
 require_relative '../from_code_review'
 require_relative '../github'
 
@@ -63,6 +65,51 @@ class FromCodeReviewTest < Minitest::Test
 
   def test_a_failed_blame_with_an_untouched_file_uses_the_last_commit
     assert_equal C2, build(report(file: 'z.rb'), blame: ->(*) { nil })['findings'].first['commit']
+  end
+
+  def run!(*command)
+    out, err, status = Open3.capture3(*command)
+    assert status.success?, err
+    out
+  end
+
+  def jj_workspace(root)
+    run!('jj', 'git', 'init', '--no-colocate', root)
+    ["a\nb\n", "a\nb\nc\n"].map do |text|
+      File.write(File.join(root, 'f.rb'), text)
+      run!('jj', '-R', root, 'commit', '-m', 'c')
+      run!('jj', '-R', root, 'log', '--no-graph', '-r', '@-', '-T', 'commit_id')
+    end
+  end
+
+  def blame_in(root, head, line, path: ENV.fetch('PATH'))
+    script = 'print GenerateReviewArtifact::FromCodeReview.blame(*ARGV.first(2), ARGV.last.to_i).inspect'
+    out, err, status = Open3.capture3({ 'PATH' => path }, RbConfig.ruby, '-r', File.expand_path('../from_code_review', __dir__), '-e', script,
+                                      head, 'f.rb', line.to_s, chdir: root)
+    assert status.success?, err
+    out
+  end
+
+  def test_blame_in_a_jj_workspace_without_git_reads_each_line_commit_from_jj
+    skip 'jj is not installed' unless system('jj', '--version', out: File::NULL, err: File::NULL)
+    Dir.mktmpdir do |dir|
+      first, second = jj_workspace(dir)
+
+      assert_equal [first.inspect, second.inspect], [blame_in(dir, second, 2), blame_in(dir, second, 3)]
+    end
+  end
+
+  def test_blame_without_git_or_jj_answering_is_nil
+    skip 'jj is not installed' unless system('jj', '--version', out: File::NULL, err: File::NULL)
+    Dir.mktmpdir do |dir|
+      _first, second = jj_workspace(dir)
+      bin = File.join(dir, 'bin')
+      Dir.mkdir(bin)
+      git = ENV.fetch('PATH').split(File::PATH_SEPARATOR).map { File.join(it, 'git') }.find { File.executable?(it) }
+      File.symlink(git, File.join(bin, 'git'))
+
+      assert_equal 'nil', blame_in(dir, second, 2, path: bin)
+    end
   end
 
   def test_a_missing_line_is_refused

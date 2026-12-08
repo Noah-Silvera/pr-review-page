@@ -90,4 +90,4 @@ them; items with `file`, `line`, `short_summary`, `summary`, `failure_scenario`,
 becomes `verified` and anything else `plausible`, with a warning that counts the findings that had no
 `verdict`; a `correctness`, `bug` or `security` category (or
 none) is an `issue` and the rest are `suggestion`s; each `commit` comes from `git blame` in the current
-checkout. Any other review tool can have its own adapter, or write the file directly.
+checkout, or from `jj file annotate` at the head in a jj workspace without git. Any other review tool can have its own adapter, or write the file directly.

@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.12
+
+- `findings from-code-review` run in a jj workspace without git now finds each finding's commit with `jj file annotate` at the PR head, instead of putting every finding on the newest PR commit that touched its file.
+
 ## 2.2.11
 
 - Tests only: a duplicate test helper is gone. Nothing changes for you.
