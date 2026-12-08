@@ -458,6 +458,38 @@ class ReproRunTest < Minitest::Test
     run_on('--on', @shas[1])
   end
 
+  def published_page(*finding_ids)
+    @site = FakeSite.new
+    @site.touch(KEY, 'review/meta', { 'pr' => { 'number' => 7 } })
+    finding_ids.each { @site.touch(KEY, "findings/#{it}", { 'subject' => it }) }
+  end
+
+  def test_repro_new_refuses_a_finding_the_published_page_does_not_have
+    published_page('beta')
+
+    error = assert_raises(Refused) { new_repro('alpha') }
+
+    assert_equal "no finding alpha on #{KEY}'s page; a repro belongs to one of its findings (repro upload refuses one without)", error.message
+    refute File.exist?(File.join(@state.dir, 'repro', 'alpha'))
+  end
+
+  def test_repro_new_takes_a_finding_the_published_page_has
+    published_page('alpha')
+    new_repro('alpha')
+
+    assert_equal 0, @exit
+  end
+
+  def test_repro_new_saves_the_repro_and_warns_when_the_page_cannot_be_reached
+    @site = Object.new
+    def @site.doc(*) = raise(GenerateReviewArtifact::Site::Unreachable, 'http://127.0.0.1:9: refused')
+    _out, err = capture_io { @exit = GenerateReviewArtifact::ReproCommand.run(['new', KEY, 'alpha', '--spec-path', 'spec/alpha_spec.rb', '--spec-file', spec_file("x\n")], site: @site) }
+
+    assert_equal 0, @exit
+    assert_equal "review-page: could not check that alpha is a finding on the page (http://127.0.0.1:9: refused); repro upload checks it\n", err
+    assert File.file?(File.join(@state.dir, 'repro', 'alpha', 'meta.json'))
+  end
+
   def runner_that_cannot_run = repo_config('runner' => 'command', 'classifier' => 'exit_code', 'command' => [RbConfig.ruby, '-e', 'warn "no database"; exit 3'])
 
   def test_a_rerun_that_could_not_run_keeps_the_reproduced_record_and_its_runs

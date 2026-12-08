@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.13.4
+
+- `repro new` refuses a finding id the published page does not have, instead of leaving a repro that `repro upload` later refuses. Before the page is published it takes any id, and when the page cannot be reached it saves the repro and warns.
+
 ## 1.13.3
 
 - `repro upload` re-runs a force-pushed repro even when the page no longer lists its old commit among the rewritten commits: it reads the old commit's title from the local repository and needs exactly one PR commit with that title. It used to refuse.

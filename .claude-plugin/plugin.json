@@ -1,7 +1,7 @@
 {
   "name": "pr-review-page",
   "description": "Publish a pull request review as an editable page, answer questions on it, and sync it with GitHub.",
-  "version": "1.13.3",
+  "version": "1.13.4",
   "author": { "name": "Noah Silvera" },
   "repository": "https://github.com/Noah-Silvera/pr-review-page"
 }

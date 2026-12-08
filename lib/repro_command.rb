@@ -24,10 +24,21 @@ module GenerateReviewArtifact
       send("do_#{verb}", rest, site)
     end
 
-    def do_new(rest, _site)
+    def do_new(rest, site)
       options, (key, id) = parse(rest, CONTENT, arity: 2)
-      ReproStore.create(state(key), id, options)
+      review = state(key)
+      ReproStore.check_id!(id)
+      check_finding!(site, review.key, id)
+      ReproStore.create(review, id, options)
       0
+    end
+
+    def check_finding!(site, key, id)
+      return unless site.doc(key, 'review', 'meta') && !site.doc(key, 'findings', id)
+
+      raise Commands::Refused, "no finding #{id} on #{key}'s page; a repro belongs to one of its findings (repro upload refuses one without)"
+    rescue Site::Unreachable => e
+      warn "review-page: could not check that #{id} is a finding on the page (#{e.message}); repro upload checks it"
     end
 
     def do_edit(rest, _site)
