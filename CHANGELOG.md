@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.12.0
+
+- `round specs` says why a side errored: a `since: <reason>; head: <reason>` line under the row, and `old_reason` / `new_reason` in `--json` and the round's `results.json`, only for a side that errored.
+
 ## 1.11.0
 
 - `round record ... --specs ran --replace` redoes a round that was recorded `static` or `unchecked`: it replaces the round's verdicts, its round doc and its `rounds.json` entry, and keeps the findings it recorded. It refuses a round that already ran, and any `--specs` other than `ran`.

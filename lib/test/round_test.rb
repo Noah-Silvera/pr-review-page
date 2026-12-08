@@ -739,6 +739,28 @@ class RoundTest < Minitest::Test
     assert_match(/error → error \(error\)/, out)
   end
 
+  def test_specs_say_why_a_side_errored
+    since, = specs_repo
+    script = File.join(@tmp, 'rev.rb')
+    File.write(script, "if ARGV[0] == #{since.inspect} then warn 'database is not ready'; exit 3 end\n")
+    repo_config('runner' => 'command', 'classifier' => 'exit_code', 'command' => [RbConfig.ruby, script, '{rev}'])
+    out = round_cli('specs', KEY, '--spec-path', 'spec/a_spec.rb')
+    stored = JSON.parse(File.read(File.join(@state.dir, 'round-specs', '2', 'results.json'))).first
+    json = JSON.parse(round_cli('specs', KEY, '--spec-path', 'spec/a_spec.rb', '--json')).first
+
+    assert_equal "spec/a_spec.rb: error → passed (error)\n  since: runner could not run: database is not ready\n", out
+    assert_equal ['runner could not run: database is not ready', false], [stored['old_reason'], stored.key?('new_reason')]
+    assert_equal stored, json
+  end
+
+  def test_specs_say_why_both_sides_errored
+    specs_repo
+    repo_config('runner' => 'command', 'classifier' => 'exit_code', 'command' => [RbConfig.ruby, '-e', 'warn "no stack"; exit 3'])
+    out = round_cli('specs', KEY, '--spec-path', 'spec/a_spec.rb')
+
+    assert_equal "spec/a_spec.rb: error → error (error)\n  since: runner could not run: no stack; head: runner could not run: no stack\n", out
+  end
+
   def test_specs_without_a_runner_are_refused
     specs_repo
     error = assert_raises(Refused) { round_cli('specs', KEY, '--spec-path', 'spec/a_spec.rb') }

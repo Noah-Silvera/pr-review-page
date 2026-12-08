@@ -48,7 +48,10 @@ module GenerateReviewArtifact
     def do_specs(rest, _site, _github_for)
       options, (ref,) = parse(rest, SPECS, arity: 1, flags: %w[--json], repeated: '--spec-path')
       rows = RoundSpecs.new(state: state(ref), paths: Array(options[:spec_path]), since: options[:since], head: options[:head]).call
-      puts options[:json] ? JSON.generate(rows) : rows.map { "#{it['path']}: #{it['old']} → #{it['new']} (#{it['result']})" }
+      puts options[:json] ? JSON.generate(rows) : rows.flat_map { |row|
+        why = { 'since' => row['old_reason'], 'head' => row['new_reason'] }.compact.map { |side, reason| "#{side}: #{reason}" }
+        ["#{row['path']}: #{row['old']} → #{row['new']} (#{row['result']})", *("  #{why.join('; ')}" if why.any?)]
+      }
       rows.any? { it['result'] == 'error' } ? 3 : 0
     end
 

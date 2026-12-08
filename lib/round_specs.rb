@@ -50,7 +50,8 @@ module GenerateReviewArtifact
       old = vcs.file_at(since, path) ? run.call('since', since) : nil
       new = run.call('head', head)
       statuses = [old ? old['status'] : 'absent', new['status']]
-      { 'path' => path, 'old' => statuses.first, 'new' => statuses.last, 'result' => RESULTS.fetch(statuses, 'error') }
+      reasons = { 'old_reason' => old, 'new_reason' => new }.filter_map { |field, side| [field, side['reason']] if side && side['status'] == 'error' }.to_h
+      { 'path' => path, 'old' => statuses.first, 'new' => statuses.last, 'result' => RESULTS.fetch(statuses, 'error') }.merge(reasons)
     end
   end
 end
