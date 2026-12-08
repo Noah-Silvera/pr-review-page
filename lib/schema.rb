@@ -17,9 +17,25 @@ module GenerateReviewArtifact
     def problems(doc, draft: false)
       errors = []
       doc = normalize(doc)
-      pr = doc['pr'] || {}
-      errors << 'pr.repo must be owner/name' unless pr['repo'].to_s.match?(%r{\A[\w.-]+/[\w.-]+\z})
-      errors << 'pr.number must be an integer' unless pr['number'].is_a?(Integer)
+      pr = doc['pr']
+      if pr.is_a?(Hash)
+        errors << 'pr.repo must be owner/name' unless pr['repo'].to_s.match?(%r{\A[\w.-]+/[\w.-]+\z})
+        errors << 'pr.number must be an integer' unless pr['number'].is_a?(Integer)
+      else
+        errors << 'pr is required: {"repo": "owner/name", "number": 123}'
+      end
+      commits = doc['commits'] || []
+      if commits.is_a?(Array)
+        commits.each_with_index do |entry, index|
+          if !entry.is_a?(Hash)
+            errors << "commits[#{index}] must be an object with a sha, not #{entry.inspect}"
+          elsif entry['sha'].to_s.strip.empty?
+            errors << "commits[#{index}].sha is required"
+          end
+        end
+      else
+        errors << 'commits must be a list'
+      end
       ids = []
       Array(doc['findings']).each_with_index do |finding, index|
         where = "findings[#{index}]"

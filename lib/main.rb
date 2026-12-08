@@ -207,6 +207,8 @@ begin
   when 'build'
     usage! unless options[:findings]
     doc = JSON.parse(File.read(options[:findings]))
+    problems = GenerateReviewArtifact::Schema.problems(doc)
+    raise GenerateReviewArtifact::Build::Refused, problems.map { "#{options[:findings]}: #{it}" }.join("\n") if problems.any?
     out = options[:out] || File.join(GenerateReviewArtifact::State.new("#{doc.dig('pr', 'repo')}/#{doc.dig('pr', 'number')}").dir, 'build')
     FileUtils.mkdir_p(out)
     result = GenerateReviewArtifact::Build.new(doc, GenerateReviewArtifact::GitHub.new(doc.dig('pr', 'repo').to_s),

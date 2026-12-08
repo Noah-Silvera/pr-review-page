@@ -3,6 +3,11 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.5
+
+- `build` checks the findings file's top level before it uses it: a file without `pr`, `commits` that are not a list, and a `commits` entry that is not an object or has no `sha` are refused with the file, the field and the entry's index. Until now a missing `pr` failed with `"/" is not owner/repo/number` or no message at all, and a bad entry crashed the build. A file that built before and has none of these problems builds as before.
+- The round instructions now say `build` takes the whole findings file the page was built from (with an example of its top level), and to read it before writing it.
+
 ## 2.2.4
 
 - `findings from-code-review` takes the report as code review prints it, a bare JSON array, as well as an object with a `findings` array. Until now a bare array crashed it with a TypeError. Any other shape is refused, naming both.

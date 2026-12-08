@@ -2,6 +2,10 @@
 
 The findings file schema, the `discussion` alias, and the written-comment rule.
 
+## Top level
+
+`problems` refuses a missing `pr` (the message shows its shape) and a `commits` entry that is not an object with a `sha`, by index; `commits: null` counts as empty. The `build` command runs it before anything else, so a file without `pr` never reaches the state-dir lookup, and prefixes each problem with the file's path.
+
 ## Finding fields: who writes them, when, and what is posted
 
 | Field | Written by | When | On GitHub |

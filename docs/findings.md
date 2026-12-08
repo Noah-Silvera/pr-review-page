@@ -34,9 +34,12 @@ a finding says.
 |---|---|---|
 | `pr.repo` | yes | `owner/name` |
 | `pr.number` | yes | an integer |
-| `commits` | no | one entry per PR commit the review has a word on: `sha` and a one-line `verdict` |
+| `commits` | no | one entry per PR commit the review has a word on: an object with `sha` and a one-line `verdict` |
 | `findings` | no | the list below; an empty list builds a page with no findings |
 | `dropped` | no | what the review considered and rejected, each with `subject` and `reason` |
+
+`build` refuses a file without `pr`, and a `commits` entry that is not an object or has no `sha`,
+naming the field, the entry's index and the file.
 
 ## A finding
 
