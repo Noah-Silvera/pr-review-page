@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.2.0
+
+- The built-in reproduction runner no longer assumes RSpec. A reproduction is a file plus a command, judged from a JUnit report, the exit status or, for RSpec projects, RSpec's JSON report; the skill and the page speak of reproductions, not specs (1.1.3 to 1.1.6). The runner keeps its own record beside the general reproductions, as `docs/reproductions.md` now says.
+
 ## 1.1.6
 
 - The page, `findings check` and sync say "reproduction" where they said "spec": the Incomplete reason, the proof ladder's first rung, the repro summaries and asks. A reproduction quoted in a comment is fenced with its file's extension instead of always `ruby`.

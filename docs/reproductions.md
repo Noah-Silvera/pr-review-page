@@ -1,8 +1,8 @@
 # Reproductions
 
 A reproduction is anything that was run to show a finding is real: a test on a branch, a
-script, a walk through a review app. The plugin does not run reproductions. Your agents
-do, the way your repository and your agent rules say, and record the result in the
+script, a walk through a review app. The plugin does not run reproductions unless you set
+up its built-in runner (below). Your agents do, the way your repository and your agent rules say, and record the result in the
 finding's `reproductions` list in `findings.json`. The review page only shows what is
 recorded there.
 
@@ -111,3 +111,17 @@ rule it had.
   embedded, and checks its text against your local terms like the rest of the finding.
 - The page shows each reproduction under the finding's Repro tab: the verdict, the
   command, the files, each run with its target and result, the screenshots and the links.
+
+## The built-in runner
+
+For a reproduction that is a file run at old commits, the plugin has an optional runner,
+`review-page repro`, set up per repository (the skill's "Set up reproductions"). It puts the
+file at its path in a checkout of each commit, runs the repository's test command or the
+reproduction's own command, and judges the run from a JUnit report, the exit status or, for
+RSpec projects, RSpec's JSON report.
+
+The runner keeps its own record (`repro/<id>` on the page), because that record carries what
+only the runner knows: the control run, removal checks, fix re-runs at a new head, and the
+branch it can publish. The page shows it as its own card beside the finding's reproductions,
+and the reproduction rule, `proven` and the fix plan read it the same way as a reproduction
+that ran.
