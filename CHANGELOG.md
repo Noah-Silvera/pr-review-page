@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.1.5
+
+- The skill's "Set up reproductions" and "Reproduce findings" no longer assume RSpec: they speak of a test or script in the repository's own style, and the RSpec advice (spec levels, the `rspec` classifier) sits under short "RSpec projects" notes.
+
 ## 1.1.4
 
 - A reproduction is a file plus a command: `repro new --path <repository path> --file <file>` (the old `--spec-path` and `--spec-file` still work), and `--command '["sh", "{path}"]'` gives one reproduction its own command in place of the repository's test command, for a script or a `curl` call. Publishing a branch still commits the file.
