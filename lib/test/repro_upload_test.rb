@@ -383,17 +383,49 @@ class ReproUploadTest < Minitest::Test
     assert_empty @publisher.calls
   end
 
-  def test_upload_refuses_a_force_pushed_record_whose_subject_is_not_among_the_rewritten_commits
+  def drop_rewritten_commits
+    file = File.join(@state.dir, 'build', 'review-data.json')
+    File.write(file, JSON.generate(JSON.parse(File.read(file)).merge('rewritten_commits' => [])))
+  end
+
+  def test_upload_maps_a_force_pushed_subject_through_its_local_commit_when_the_page_dropped_it
+    enable_auto
+    auto_publisher
+    titled_run
+    new_c2 = force_push
+    drop_rewritten_commits
+
+    out = rcommand('upload', KEY)
+
+    assert_includes out, "repro/alpha: #{@shas[1][0, 10]} is gone from the PR; re-ran on #{new_c2[0, 10]}: reproduced\n"
+    assert_equal new_c2, record['subject']
+  end
+
+  def test_upload_refuses_a_dropped_subject_whose_local_title_matches_no_commit
+    enable_auto
+    auto_publisher
+    titled_run
+    force_push(c2_title: 'c2 reworded')
+    drop_rewritten_commits
+
+    error = assert_raises(Refused) { rcommand('upload', KEY) }
+
+    assert_includes error.message, "#{@shas[1][0, 10]} was rewritten and no commit on the PR has its local title \"c2\""
+    assert_empty @publisher.calls
+  end
+
+  def test_upload_refuses_a_force_pushed_subject_that_is_nowhere_to_be_found
     enable_auto
     auto_publisher
     titled_run
     force_push
-    file = File.join(@state.dir, 'build', 'review-data.json')
-    File.write(file, JSON.generate(JSON.parse(File.read(file)).merge('rewritten_commits' => [])))
+    drop_rewritten_commits
+    path = File.join(@state.dir, 'repro', 'alpha.json')
+    File.write(path, JSON.generate(JSON.parse(File.read(path)).merge('subject' => 'e' * 40)))
 
     error = assert_raises(Refused) { rcommand('upload', KEY) }
 
-    assert_includes error.message, "not in the PR's commits or its rewritten commits"
+    assert_includes error.message, "eeeeeeeeee is not in the PR's commits, its rewritten commits or the local repository"
     assert_empty @publisher.calls
   end
 

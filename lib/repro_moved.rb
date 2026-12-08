@@ -13,7 +13,7 @@ module GenerateReviewArtifact
       review = review_data(state)
       return [record, true] unless moved?(record, review)
 
-      on = equivalent_on(record, review)
+      on = equivalent_on(record, review, -> { local_title(state, repo, record['subject']) })
       options = { on:, without: record['mode_kind'] == 'removal', expect: record['expect'].to_h.map { |label, value| "#{label}=#{value}" } }
       rerun, = ReproRun.new(state:, id:, repo:, options:, write: false).call
       return fix_only(state, id, record, rerun) if record['verdict'] == 'reproduced' && rerun['verdict'] != 'reproduced'
@@ -42,16 +42,30 @@ module GenerateReviewArtifact
       record['subject'] != review.dig('pr', 'head_sha') && Array(review['commits']).none? { it['sha'] == record['subject'] }
     end
 
-    def equivalent_on(record, review)
+    def equivalent_on(record, review, local_title)
       return record['on'] if %w[head first].include?(record['on'])
 
-      old = Array(review['rewritten_commits']).find { it['sha'] == record['subject'] } ||
-            raise(Refused, "#{record['subject'][0, 10]} is not in the PR's commits or its rewritten commits; re-run it with repro run --on <commit>")
-      matches = Array(review['commits']).select { it['title'] == old['title'] && it['author'] == old['author'] }
+      sha = record['subject'][0, 10]
+      old = Array(review['rewritten_commits']).find { it['sha'] == record['subject'] }
+      return same_commit(review, sha, old['title'], old['author']) if old
+
+      title = local_title.call
+      raise Refused, "#{sha} is not in the PR's commits, its rewritten commits or the local repository; re-run it with repro run --on <commit>" if title.to_s.empty?
+
+      same_commit(review, sha, title, nil)
+    end
+
+    def same_commit(review, sha, title, author)
+      matches = Array(review['commits']).select { it['title'] == title && (author.nil? || it['author'] == author) }
       return matches.first['sha'] if matches.size == 1
 
       found = matches.empty? ? 'no commit' : "#{matches.size} commits (#{matches.map { it['sha'][0, 10] }.join(', ')})"
-      raise Refused, "#{record['subject'][0, 10]} was rewritten and #{found} on the PR has its title #{old['title'].inspect} and author #{old['author'].inspect}; re-run it with repro run --on <commit>"
+      has = author ? "its title #{title.inspect} and author #{author.inspect}" : "its local title #{title.inspect}"
+      raise Refused, "#{sha} was rewritten and #{found} on the PR has #{has}; re-run it with repro run --on <commit>"
+    end
+
+    def local_title(state, repo, sha)
+      ReproVcs.locate(repo, start: Dir.pwd, state_checkout: ReproVcs.review_checkout(state)).title(sha)
     end
   end
 end

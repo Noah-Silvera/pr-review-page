@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.13.3
+
+- `repro upload` re-runs a force-pushed repro even when the page no longer lists its old commit among the rewritten commits: it reads the old commit's title from the local repository and needs exactly one PR commit with that title. It used to refuse.
+
 ## 1.13.2
 
 - The review-page skill shows how to reproduce a coverage-gap finding: run the PR's own spec with `--without` and the code removed, instead of a new test that passes and reads `not_reproduced`.

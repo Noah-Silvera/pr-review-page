@@ -49,6 +49,13 @@ class ReproJjTest < Minitest::Test
     refute_equal before, vcs.fingerprint
   end
 
+  def test_jj_reads_a_commit_title_and_nil_for_an_unknown_commit
+    vcs = GenerateReviewArtifact::ReproVcs.locate('acme/shop', start: @root)
+
+    assert_equal 'c2', vcs.title(@shas[1])
+    assert_nil vcs.title('e' * 40)
+  end
+
   def test_jj_resolves_parents_and_merge_bases
     vcs = GenerateReviewArtifact::ReproVcs.locate('acme/shop', start: @root)
 

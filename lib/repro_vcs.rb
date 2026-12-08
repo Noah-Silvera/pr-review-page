@@ -76,6 +76,11 @@ module GenerateReviewArtifact
 
       def merge_base(first, second) = lines('merge-base', first, second).first || raise(Refused, "no merge base between #{first} and #{second}")
 
+      def title(sha)
+        out, _err, status = ReproVcs.capture('git', '-C', root, 'log', '-1', '--format=%s', "#{sha}^{commit}", '--')
+        status.success? && !out.strip.empty? ? out.strip : nil
+      end
+
       def file_at(sha, path)
         out, err, status = ReproVcs.capture('git', '-C', root, 'show', "#{resolve(sha)}:#{path}")
         return out.dup.force_encoding('UTF-8') if status.success?
@@ -130,6 +135,11 @@ module GenerateReviewArtifact
       end
 
       def parents(sha) = lines('log', '--no-graph', '-r', "#{sha}-", '-T', 'commit_id ++ "\n"', '--ignore-working-copy')
+
+      def title(sha)
+        out, _err, status = ReproVcs.capture('jj', '-R', root, 'log', '--no-graph', '-r', "commit_id(#{sha})", '-T', 'description.first_line()', '--ignore-working-copy')
+        status.success? && !out.strip.empty? ? out.strip : nil
+      end
 
       def merge_base(first, second)
         found = lines('log', '--no-graph', '-r', "fork_point(#{first} | #{second})", '-T', 'commit_id ++ "\n"', '--ignore-working-copy')
