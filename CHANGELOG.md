@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.1.3
+
+- The built-in runner can judge a run from the JUnit XML report most test frameworks write: set `repro.classifier` to `junit` and put `{report}` in the test command. A failure fails the reproduction, an error is a crash, and per-test results let a fix count as partly fixed. The `rspec` reader stays, for RSpec projects only.
+
 ## 1.1.2
 
 - The review command makes reproductions only where the repository turned the rule on, and then the way your own review skill or agent rules say, recording them with `reproduction put`. It uses the built-in spec runner only when those rules name no other way and the runner is set up. The skill documents the format and the rule.

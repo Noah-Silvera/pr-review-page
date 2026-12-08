@@ -1,4 +1,5 @@
 require 'json'
+require 'rexml/document'
 
 module GenerateReviewArtifact
   module ReproJudge
@@ -9,8 +10,46 @@ module GenerateReviewArtifact
 
     module_function
 
-    def classify(classifier, exit_code, json_out)
-      classifier == 'rspec' ? rspec(json_out) : exit_status(exit_code)
+    def classify(classifier, exit_code, json_out, report: nil)
+      case classifier
+      when 'rspec' then rspec(json_out)
+      when 'junit' then junit(report)
+      else exit_status(exit_code)
+      end
+    end
+
+    def junit(path)
+      return rspec_error('JUnit report missing') unless path && File.size?(path)
+
+      doc = begin
+        REXML::Document.new(File.read(path))
+      rescue REXML::ParseException
+        nil
+      end
+      return rspec_error('JUnit report unparsable') unless doc&.root
+
+      cases = REXML::XPath.match(doc, '//testcase')
+      errored = cases.select { it.elements['error'] }
+      ran = cases.reject { it.elements['skipped'] }
+      failed = ran.select { it.elements['failure'] } - errored
+      suites = REXML::XPath.match(doc, '//testsuite').reject { it.elements['.//testsuite'] }
+      outside = suites.sum { it.attributes['errors'].to_i } - errored.size
+      verdict =
+        if errored.any? then { 'status' => 'error', 'reason' => "#{errored.size} test case(s) errored: #{case_name(errored.first)}" }
+        elsif outside.positive? then { 'status' => 'error', 'reason' => "#{outside} error(s) outside of test cases" }
+        elsif ran.empty? then { 'status' => 'error', 'reason' => 'no test cases ran' }
+        elsif failed.empty? then { 'status' => 'passed' }
+        else { 'status' => 'failed' }
+        end
+      verdict.merge('examples' => ran.size, 'failures' => failed.map { junit_failure(it) })
+    end
+
+    def case_name(test_case) = [test_case.attributes['classname'], test_case.attributes['name']].compact.reject(&:empty?).join(' ')
+
+    def junit_failure(test_case)
+      failure = test_case.elements['failure']
+      message = failure.attributes['message'] || failure.text
+      { 'description' => case_name(test_case), 'class' => failure.attributes['type'], 'message' => message.to_s[0, 600] }
     end
 
     def exit_status(code)

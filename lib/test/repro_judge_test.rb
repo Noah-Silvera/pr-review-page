@@ -23,6 +23,56 @@ class ReproJudgeTest < Minitest::Test
 
   def run_of(status) = { 'status' => status }
 
+  def junit_xml(body, errors: 0)
+    path = File.join(@dir, "j#{rand(1_000_000)}.xml")
+    File.write(path, %(<?xml version="1.0"?>\n<testsuites><testsuite name="s" errors="#{errors}">#{body}</testsuite></testsuites>))
+    path
+  end
+
+  def test_junit_with_every_case_passing_is_passed
+    result = J.classify('junit', 1, nil, report: junit_xml('<testcase classname="cart" name="a"/><testcase classname="cart" name="b"/>'))
+
+    assert_equal ['passed', 2, []], result.values_at('status', 'examples', 'failures')
+  end
+
+  def test_junit_failure_is_failed_with_each_failing_case_listed
+    body = %(<testcase classname="cart" name="charges once"><failure type="AssertionError" message="#{'x' * 700}">trace</failure></testcase>) +
+           '<testcase classname="cart" name="totals"/><testcase name="later"><skipped/></testcase><testcase name="bare"><failure>only text</failure></testcase>'
+    result = J.classify('junit', 0, nil, report: junit_xml(body))
+
+    assert_equal ['failed', 3], result.values_at('status', 'examples')
+    assert_equal [{ 'description' => 'cart charges once', 'class' => 'AssertionError', 'message' => 'x' * 600 },
+                  { 'description' => 'bare', 'class' => nil, 'message' => 'only text' }], result['failures']
+  end
+
+  def test_junit_error_element_is_a_crash_naming_the_case
+    body = '<testcase classname="cart" name="a"><failure/></testcase><testcase classname="cart" name="b"><error type="NoMethodError"/></testcase>'
+    result = J.classify('junit', 1, nil, report: junit_xml(body, errors: 1))
+
+    assert_equal ['error', '1 test case(s) errored: cart b'], result.values_at('status', 'reason')
+  end
+
+  def test_junit_errors_outside_of_test_cases_are_a_crash
+    result = J.classify('junit', 1, nil, report: junit_xml('<testcase name="a"/>', errors: 2))
+
+    assert_equal ['error', '2 error(s) outside of test cases'], result.values_at('status', 'reason')
+  end
+
+  def test_junit_with_no_case_run_missing_or_unparsable_is_an_error
+    assert_equal 'no test cases ran', J.classify('junit', 0, nil, report: junit_xml('<testcase name="a"><skipped/></testcase>'))['reason']
+    assert_equal 'JUnit report missing', J.classify('junit', 0, nil, report: File.join(@dir, 'none.xml'))['reason']
+    assert_equal 'JUnit report missing', J.classify('junit', 0, nil)['reason']
+    File.write(File.join(@dir, 'bad.xml'), '<testsuite><testcase')
+    assert_equal 'JUnit report unparsable', J.classify('junit', 0, nil, report: File.join(@dir, 'bad.xml'))['reason']
+  end
+
+  def test_junit_failures_let_a_fix_be_partly_fixed
+    was = J.classify('junit', 1, nil, report: junit_xml('<testcase name="a"><failure/></testcase><testcase name="b"><failure/></testcase>'))
+    now = J.classify('junit', 1, nil, report: junit_xml('<testcase name="a"/><testcase name="b"><failure/></testcase>'))
+
+    assert_equal 'partly', J.fix(was:, now:)['result']
+  end
+
   def test_exit_code_zero_is_passed
     assert_equal 'passed', J.classify('exit_code', 0, nil)['status']
   end

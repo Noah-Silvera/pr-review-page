@@ -15,8 +15,8 @@ module GenerateReviewArtifact
 
     def run(label:, rev:, sha:, spec_path:, spec_file:, patch:, out_dir:)
       files = { 'spec_path' => spec_path, 'spec_file' => spec_file, 'patch' => patch.to_s,
-                'json_out' => File.join(out_dir, "#{label}.json"), 'log' => File.join(out_dir, "#{label}.log") }
-      FileUtils.rm_f([files['json_out'], files['log']])
+                'json_out' => File.join(out_dir, "#{label}.json"), 'report' => File.join(out_dir, "#{label}.xml"), 'log' => File.join(out_dir, "#{label}.log") }
+      FileUtils.rm_f([files['json_out'], files['report'], files['log']])
       run = @settings.runner == 'auto' ? auto(sha, files) : command(sha, files)
       { 'rev' => rev, 'commit' => sha }.merge(run).tap { it['tail'] = tail(files['log']) }
     end
@@ -58,7 +58,7 @@ module GenerateReviewArtifact
 
     def substitute(argv, files, sha)
       values = { 'rev' => sha, 'spec_file' => files['spec_file'], 'spec_path' => files['spec_path'], 'patch' => files['patch'],
-                 'json_out' => files['json_out'], 'repo_dir' => @vcs.root }
+                 'json_out' => files['json_out'], 'report' => files['report'], 'repo_dir' => @vcs.root }
       argv.map { |arg| arg.gsub(/\{(\w+)\}/) { values.fetch(Regexp.last_match(1)) { Regexp.last_match(0) } } }
     end
 
@@ -89,7 +89,7 @@ module GenerateReviewArtifact
       return failure(result, 'run failed') if result.error || result.timed_out
       return error('runner could not run', result.exit) if runner_exit && result.exit == 3
 
-      verdict = ReproJudge.classify(@settings.classifier, result.exit, files['json_out'])
+      verdict = ReproJudge.classify(@settings.classifier, result.exit, files['json_out'], report: files['report'])
       verdict = verdict.merge('json' => files['json_out']) if @settings.classifier == 'rspec' && !verdict['reason'].to_s.start_with?('rspec JSON')
       verdict.merge('exit' => result.exit)
     end

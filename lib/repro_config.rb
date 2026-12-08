@@ -34,6 +34,7 @@ module GenerateReviewArtifact
       raise Refused, "repro.runner is #{runner} but #{key} is not set for #{@repo}" if value(key).nil?
 
       raise Refused, "#{key} must be a non-empty list of strings" unless string_list?(value(key)) && !value(key).empty?
+      raise Refused, "repro.classifier junit reads the JUnit XML report the command writes to {report}, but #{key} has no {report}" if classifier == 'junit' && value(key).none? { it.include?('{report}') }
       raise Refused, 'repro.setup must be a list of lists of strings' unless setup.is_a?(Array) && setup.all? { string_list?(it) && it.any? }
       raise Refused, 'repro.timeout must be a positive whole number' unless timeout.is_a?(Integer) && timeout.positive?
 

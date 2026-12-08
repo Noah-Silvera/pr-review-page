@@ -69,6 +69,25 @@ class ReproCheckTest < Minitest::Test
     assert_match(/check: ok pass=passed fail=failed/, check)
   end
 
+  def test_check_with_the_junit_classifier_reads_the_report
+    script = File.join(@tmp, 'junit.rb')
+    File.write(script, <<~'RUBY')
+      failed = !File.read(ARGV[0]).include?('v2')
+      File.write(ARGV[1], %(<testsuite errors="0"><testcase name="probe">#{failed ? '<failure type="Assertion"/>' : ''}</testcase></testsuite>))
+      exit 0
+    RUBY
+    repo_config('runner' => 'command', 'classifier' => 'junit', 'command' => [RbConfig.ruby, script, '{spec_file}', '{report}'])
+
+    assert_match(/check: ok pass=passed fail=failed/, check)
+  end
+
+  def test_check_refuses_the_junit_classifier_without_a_report_placeholder
+    repo_config('runner' => 'command', 'classifier' => 'junit', 'command' => [RbConfig.ruby, '-e', 'exit 0'])
+    error = assert_raises(Refused) { check }
+
+    assert_match(/has no \{report\}/, error.message)
+  end
+
   def test_check_takes_candidate_settings_from_a_config_file_without_saving_them
     repo_config('runner' => 'none')
     candidate = File.join(@tmp, 'candidate.json')
