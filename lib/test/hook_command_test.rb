@@ -21,10 +21,15 @@ class HookCommandTest < Minitest::Test
 
   NOTHING_DUE = { 'version' => '0.7.0', 'setup_due' => false, 'upgrade' => [] }.freeze
 
-  def hook(payload = {}, env: {}, raw: nil, refresh: -> { false }, setup: -> { NOTHING_DUE }, auto_update: -> { nil }, after_update: ->(_attended) {})
+  def hook(payload = {}, env: {}, raw: nil, refresh: -> { false }, setup: -> { NOTHING_DUE }, auto_update: -> { nil }, after_update: ->(_attended) {}, skill_version: -> { nil }, changelog: -> { CHANGELOG })
     input = StringIO.new(raw || JSON.generate({ 'session_id' => 'sess-1', 'cwd' => @checkout, 'source' => 'startup' }.merge(payload)))
-    capture_io { @code = Hook.run(['session-start'], input:, env:, refresh:, setup:, auto_update:, after_update:) }
+    capture_io { @code = Hook.run(['session-start'], input:, env:, refresh:, setup:, auto_update:, after_update:, skill_version:, changelog:) }
   end
+
+  VERSION = GenerateReviewArtifact::PluginInfo.version
+  CHANGELOG = "# Changelog\n\n## #{VERSION}\n\n- Pages hide resolved threads.\n- Another change.\n\n## 0.0.1\n\n- Old.\n".freeze
+
+  def announced_path = File.join(File.dirname(GenerateReviewArtifact::SetupCommand.record_path), 'changelog-announced')
 
   def upgrade_due(version) = { 'version' => version, 'set_up_at' => '0.6.0', 'setup_due' => false, 'upgrade' => [{ 'version' => version, 'keys' => ['dispatch.review_settle'], 'settings' => [], 'note' => 'wait before reviewing' }] }
 
@@ -59,6 +64,43 @@ class HookCommandTest < Minitest::Test
     hook(env: { 'CLAUDE_ENV_FILE' => @envfile })
 
     assert_equal "export A=1\nexport REVIEW_PAGE_SESSION_ID=sess-1\n", File.read(@envfile)
+  end
+
+  def test_the_loaded_skill_version_is_exported_when_the_hook_runs_from_an_installed_plugin
+    hook(env: { 'CLAUDE_ENV_FILE' => @envfile }, skill_version: -> { '2.0.0' })
+
+    assert_equal "export REVIEW_PAGE_SESSION_ID=sess-1\nexport REVIEW_PAGE_SKILL_VERSION=2.0.0\n", File.read(@envfile)
+  end
+
+  def test_the_cli_warns_when_its_version_differs_from_the_loaded_skill
+    _out, err, = Open3.capture3(cli_env(REVIEW_PAGE_SKILL_VERSION: '0.0.1'), RbConfig.ruby, MAIN, 'nope')
+    _out, same, = Open3.capture3(cli_env(REVIEW_PAGE_SKILL_VERSION: VERSION), RbConfig.ruby, MAIN, 'nope')
+
+    assert_includes err, "review-page: this CLI is #{VERSION} but the review-page skill loaded in this session is 0.0.1"
+    assert_includes err, '/plugin update'
+    refute_includes same, 'skill loaded'
+  end
+
+  def test_the_first_session_after_an_update_names_the_version_and_the_changelog_head_once
+    FileUtils.mkdir_p(File.dirname(announced_path))
+    File.write(announced_path, '0.0.1')
+    first, = hook
+    again, = hook
+
+    assert_equal "Review page updated from 0.0.1 to #{VERSION}: Pages hide resolved threads. (CHANGELOG.md has the rest.) Mention this to the user in one line.\n", first
+    assert_equal '', again
+  end
+
+  def test_a_first_install_or_an_unattended_session_says_nothing_about_an_update
+    out, = hook
+
+    assert_equal '', out
+    assert_equal VERSION, File.read(announced_path)
+    File.write(announced_path, '0.0.1')
+    unattended, = hook(env: { 'REVIEW_PAGE_UNATTENDED' => '1' })
+
+    assert_equal '', unattended
+    assert_equal '0.0.1', File.read(announced_path)
   end
 
   def test_the_after_update_steps_start_and_their_failures_are_told_in_an_attended_session

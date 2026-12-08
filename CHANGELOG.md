@@ -3,6 +3,11 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.24
+
+- The first session after an update says in one line which version it moved from and the first line of the new version's entry here; a first install and unattended sessions stay silent.
+- When the `review-page` CLI you run is not the version of the review-page skill loaded in the session, every command warns on stderr and says to run `/plugin update` and start a new session, or to run the CLI that came with the skill.
+
 ## 2.2.23
 
 - `findings edit --walked` takes `--transcript <file>` in place of screenshots, for a walk with no browser in it such as requests to an API: the saved requests and responses (at most 100 KB) become the walk's log on the page, a seen walk still lets the root cause be `proven`, and sync never posts it.

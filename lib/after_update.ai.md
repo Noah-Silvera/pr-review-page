@@ -20,6 +20,12 @@ code stored on existing pages and data in an older shape do not, and this is wha
   detached, output appended to `<state>/after-update.log`, only when the plugin runs from Claude
   Code's plugin cache (`PluginInfo.install`) and a run is due. A checkout never starts it. It
   starts in unattended sessions too; only attended sessions get the note.
+- **Beside it in the hook.** `HookCommand.changelog_note` records the version in
+  `<state>/changelog-announced` and, in an attended session whose record held an older version,
+  prints the first bullet of that version's CHANGELOG section (news; the after-update note reports
+  only failures). An unattended session leaves the record alone so the next attended one still
+  hears it. `REVIEW_PAGE_SKILL_VERSION` is exported only from the plugin cache, so a checkout's
+  CLI never warns about drift unless the session loaded an installed skill; `run_all.rb` unsets it.
 - **Concurrency.** `run` takes a non-blocking `flock` on `<state>/after-update.lock`; a second
   runner prints "already running" and exits 0.
 - **Reporting.** `announcement` returns one "Review page update steps" note listing failures not

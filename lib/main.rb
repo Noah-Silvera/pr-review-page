@@ -137,7 +137,7 @@ USAGE = <<~TEXT.freeze
   checkout up makes a checkout of the pull request head and prints its directory (checkout.json in the state dir records it): review.checkout auto adds a detached worktree from your local checkout of the repo (run it inside that checkout), command runs review.checkout_command and takes the last line of its stdout. Running it again at the same head prints the same directory. checkout finish removes the worktree (auto) or runs review.finish_command and forgets the checkout once its directory is gone (command). Keys: review.checkout, review.checkout_command, review.finish_command, review.skills (config show --repo).
   relations runs the relations feed command (relations.cmd, config show --repo) on the pull request's checkout (checkout up) and writes relations.json in the state dir for a later page build; it is skipped when head, merge base and the feed's identity are unchanged, unless --force. A failed run writes the reason to the file and exits 1.
   setup status says what this user still has to do before using the plugin: setup due (nothing set up yet: run the skill's Guided setup), or upgrade due (set up at an older version, and upgrades.json lists keys or settings added since that the user has not set), or nothing due. setup done records this version as set up. Run it first in a session that uses the plugin. While setup or an upgrade is due, every command except setup, config, settings, serve, status and hook exits 4 (blocked) and prints the same list, unless REVIEW_PAGE_UNATTENDED=1.
-  hook session-start is for the plugin's SessionStart hook: it reads the hook JSON on stdin, exports REVIEW_PAGE_SESSION_ID to CLAUDE_ENV_FILE and, unless REVIEW_PAGE_UNATTENDED=1, restarts an installed service that the plugin update left stale, announces a setup or upgrade that is due (once per plugin version) and prints what is known about the review whose checkout holds the working directory. It never fails: exit 0, with nothing printed on an error.
+  hook session-start is for the plugin's SessionStart hook: it reads the hook JSON on stdin, exports REVIEW_PAGE_SESSION_ID (and, from an installed plugin, REVIEW_PAGE_SKILL_VERSION, which makes every command warn when the CLI's version differs from it) to CLAUDE_ENV_FILE and, unless REVIEW_PAGE_UNATTENDED=1, names the version it was updated from and the first line of the new version's CHANGELOG entry once (silent on a first install), restarts an installed service that the plugin update left stale, announces a setup or upgrade that is due (once per plugin version) and prints what is known about the review whose checkout holds the working directory. It never fails: exit 0, with nothing printed on an error.
   threads prints the question threads, sent ones first by their last reviewer message, oldest first; a thread on a commit the PR no longer has gets moved: {from, commit, line, outdated}, where its line is now (placement.rb), outdated true when no current commit holds it. answer appends Claude's reply to one, and warns (without refusing) when the thread is moved, naming where to read. The site address, the address in printed links and the terms list come from site_url, page_url and terms_file in ~/.config/#{GenerateReviewArtifact::PluginInfo::NAME}/config.json ($XDG_CONFIG_HOME if set); REVIEW_SITE_URL, REVIEW_SITE_PAGE_URL and REVIEW_PAGE_TERMS_FILE (or the older GENERATE_REVIEW_ARTIFACT_LOCAL_TERMS) override them.
   Extensions (config file `extensions`, or REVIEW_PAGE_EXTENSIONS) can add verbs and a repro publisher; see registry.rb.
   Exit 0 ok, 1 refused, 2 usage, 3 could not check (gh failed or the site is unreachable).
@@ -163,6 +163,13 @@ if ARGV.first == 'hook'
     warn "review-page: #{e.message}"
     exit 2
   end
+end
+
+skill = ENV.fetch('REVIEW_PAGE_SKILL_VERSION', '')
+cli = GenerateReviewArtifact::PluginInfo.version
+unless skill.empty? || skill == cli
+  warn "review-page: this CLI is #{cli} but the review-page skill loaded in this session is #{skill}; run /plugin update #{GenerateReviewArtifact::PluginInfo::NAME} " \
+       'and start a new session, or run the CLI that came with the skill'
 end
 
 begin

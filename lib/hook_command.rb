@@ -14,10 +14,11 @@ module GenerateReviewArtifact
     module_function
 
     def run(arguments, input: $stdin, env: ENV, refresh: -> { refresh_server }, setup: -> { SetupCommand.status(version: PluginInfo.version) },
-            auto_update: -> { turn_on_auto_update }, after_update: ->(attended) { start_after_update(attended) })
+            auto_update: -> { turn_on_auto_update }, after_update: ->(attended) { start_after_update(attended) },
+            skill_version: -> { PluginInfo.install && PluginInfo.version }, changelog: -> { File.read(File.expand_path('../CHANGELOG.md', __dir__)) })
       raise ReproUsage, 'hook takes session-start' unless arguments == ['session-start']
 
-      session_start(input.read, env, refresh:, setup:, auto_update:, after_update:)
+      session_start(input.read, env, refresh:, setup:, auto_update:, after_update:, skill_version:, changelog:)
       0
     rescue ReproUsage
       raise
@@ -26,18 +27,18 @@ module GenerateReviewArtifact
       0
     end
 
-    def session_start(text, env, refresh:, setup:, auto_update:, after_update:)
+    def session_start(text, env, refresh:, setup:, auto_update:, after_update:, skill_version:, changelog:)
       payload = JSON.parse(text)
       raise ArgumentError, 'hook input is not a JSON object' unless payload.is_a?(Hash)
 
-      export_session_id(payload['session_id'], env['CLAUDE_ENV_FILE'])
+      export_env(env['CLAUDE_ENV_FILE'], 'REVIEW_PAGE_SESSION_ID' => payload['session_id'], 'REVIEW_PAGE_SKILL_VERSION' => skill_version.call)
       turned_on = auto_update_marketplace(auto_update)
       attended = env['REVIEW_PAGE_UNATTENDED'] != '1'
       steps_note = after_update_steps(after_update, attended)
       return unless attended
 
       review = review_for(payload['cwd'])
-      notes = [restart_note(refresh), steps_note, upgrade_note(setup), turned_on && auto_update_note(turned_on), review && context_for(review)].compact
+      notes = [changelog_note(changelog), restart_note(refresh), steps_note, upgrade_note(setup), turned_on && auto_update_note(turned_on), review && context_for(review)].compact
       puts notes.join("\n\n") unless notes.empty?
     end
 
@@ -100,10 +101,29 @@ module GenerateReviewArtifact
       true
     end
 
-    def export_session_id(id, file)
-      return if file.to_s.empty? || id.to_s.empty?
+    def changelog_note(changelog)
+      path = File.join(File.dirname(SetupCommand.record_path), 'changelog-announced')
+      before = File.file?(path) ? File.read(path).strip : nil
+      version = PluginInfo.version
+      return nil if before == version
 
-      File.open(file, 'a') { it.puts "export REVIEW_PAGE_SESSION_ID=#{Shellwords.escape(id.to_s)}" }
+      FileUtils.mkdir_p(File.dirname(path))
+      File.write(path, version)
+      section = changelog.call[/^## #{Regexp.escape(version)}\n(.*?)(?=^## |\z)/m, 1]
+      bullets = section.to_s.scan(/^- (.+)$/).flatten
+      return nil if before.nil? || bullets.empty?
+
+      "Review page updated from #{before} to #{version}: #{bullets.first}#{' (CHANGELOG.md has the rest.)' if bullets.size > 1} Mention this to the user in one line."
+    rescue StandardError, ScriptError => e
+      warn "review-page: hook: could not read the changelog: #{e.class}: #{e.message}"
+      nil
+    end
+
+    def export_env(file, values)
+      lines = values.reject { |_, value| value.to_s.empty? }.map { |name, value| "export #{name}=#{Shellwords.escape(value.to_s)}" }
+      return if file.to_s.empty? || lines.empty?
+
+      File.open(file, 'a') { it.puts lines }
     rescue SystemCallError => e
       warn "review-page: hook: could not write #{file}: #{e.message}"
     end
