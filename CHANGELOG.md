@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.4.3
+
+- Guided setup asks for your own relations feed command (`docs/relations.md`) instead of walking through one team's.
+
 ## 1.4.2
 
 - Developer notes no longer name a particular team's relations feed; the feed is whatever `relations.cmd` points at.
