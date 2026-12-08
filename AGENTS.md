@@ -53,6 +53,14 @@ a line starting "Action needed:" is something users must do after updating).
 release is cut by pushing a `review-page-server-v<version>` tag, which builds the executables
 that `server.json` pins by checksum.
 
+## Changes that need a step on users' machines
+
+A change to how pages, docs or local state are stored ships, in the same commit, with a once-only
+step in `AfterUpdate.steps` (`lib/after_update.ai.md`): a new id that is never reused, safe to run
+twice, and a success when there is nothing to move. `lib/test/after_update_steps_test.rb` runs
+every registered step twice over fixture data; give its fixture something for the new step to
+move. Page code needs no step of its own: `page-code` refreshes every page after each update.
+
 ## Style
 
 - No code comments; a file's `.ai.md` holds what a reader needs to know about it.

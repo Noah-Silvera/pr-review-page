@@ -11,6 +11,8 @@ code stored on existing pages and data in an older shape do not, and this is wha
 - **Adding one.** A change to how data is stored ships with a once-only step here, with an id that
   is never reused. It must be safe to run twice and must succeed when there is nothing to do,
   because a fresh install runs every once-only step it has never seen.
+  `test/after_update_steps_test.rb` runs every registered step twice over fixture data and fails
+  when the second run writes anything.
 - **Record.** `<state>/after-update.json`: the version it last ran for and, per step id, `ok`,
   `version`, `at`, `error` and `announced`. `due?` is true when the version differs or a step is
   not ok, so a failed step runs again at the next session start.

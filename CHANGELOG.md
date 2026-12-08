@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.1
+
+- Tests only: every after-update step now runs twice over fixture data in the suite, and its second run must change nothing. Nothing changes for you.
+
 ## 2.2.0
 
 - After an update, the plugin finishes the job by itself: the session-start hook starts `review-page after-update` in the background, which runs `pages refresh` once per version and each one-time data move once (the first is `repro migrate --all --apply`). A failed step runs again at the next session start and is reported once. `review-page after-update` runs the steps by hand. Nothing runs when the CLI is used from a checkout rather than an installed plugin.
