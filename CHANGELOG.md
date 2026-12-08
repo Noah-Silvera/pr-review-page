@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.25
+
+- The review server's dashboard has a Repositories filter beside Search: tick repositories, or a whole organization, to see only their reviews. The choice lives in the address (`?repo=owner/name`, `?repo=owner/*`), so a link keeps it and nothing is stored; it combines with Search, and removable chips show what is applied. It reaches you with the next review server release.
+
 ## 2.2.24
 
 - The first session after an update says in one line which version it moved from and the first line of the new version's entry here; a first install and unattended sessions stay silent.

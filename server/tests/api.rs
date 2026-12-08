@@ -584,7 +584,7 @@ fn dashboard_groups_reviews_by_what_they_need_from_me() {
     let mine = row("My open");
     assert!(mine.contains("<span>0 findings</span>") && !mine.contains("New push") && !mine.contains("class=\"segs\""), "{mine}");
     assert!(row("Closed clean").contains("<span>closed</span>"));
-    assert!(pos("<details class=\"archived\">") < pos("Closed clean") && pos("My merged parked") < pos("</details>"));
+    assert!(pos("<details class=\"archived\">") < pos("Closed clean") && pos("My merged parked") < pos("</ul></details>"));
 
     put_doc(&s, "octo/repo/7", "github", "snapshot", json!({ "viewer": "me", "pr_state": "CLOSED", "head_sha": "bbb" }));
     for n in [8, 9, 10, 11, 14] {
@@ -652,6 +652,26 @@ fn dashboard_lists_other_pages_below_the_reviews() {
     assert!(pos("Merged one") < pos("<summary>Stacks"));
     assert_eq!(get(&s, "/?x=1").status, 200);
     assert_eq!(raw(&s, "GET", "/", &[("Host", "evil.test")], "").status, 403);
+}
+
+#[test]
+fn dashboard_filters_by_the_repositories_in_the_address() {
+    let s = start();
+    review(&s, 7, "Fix the menu", "al", "2026-01-03T00:00:00Z", Some(("OPEN", "aaa")));
+    for (key, title) in [("acme/shop/3", "Fix the totals"), ("labs/sandbox/4", "Try rounding")] {
+        put_page(&s, key);
+        put_doc(&s, key, "review", "meta", json!({ "pr": { "title": title, "author": "bo" } }));
+    }
+    let shown = |path: &str| {
+        let body = get(&s, path).body;
+        ["octo/repo/7", "acme/shop/3", "labs/sandbox/4"].into_iter().filter(|k| body.contains(&format!("href=\"/r/{k}/\""))).collect::<Vec<_>>()
+    };
+    assert_eq!(shown("/?repo=acme/shop&repo=labs/*"), ["acme/shop/3", "labs/sandbox/4"]);
+    assert_eq!(shown("/?repo=OCTO%2F*&q=fix"), ["octo/repo/7"]);
+    assert_eq!(shown("/?repo=bad&repo="), ["octo/repo/7", "acme/shop/3", "labs/sandbox/4"]);
+    let body = get(&s, "/?repo=acme/*&q=fix").body;
+    assert!(body.contains("Showing 1 of 3") && body.contains("<input type=\"hidden\" name=\"repo\" value=\"acme/*\">"), "{body}");
+    assert!(get(&s, "/?repo=gone/x").body.contains("No reviews in the selected repositories."));
 }
 
 #[test]

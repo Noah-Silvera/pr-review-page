@@ -452,6 +452,16 @@ fn query_param(query: &str, name: &str) -> Option<String> {
     })
 }
 
+fn query_params(query: &str, name: &str) -> Vec<String> {
+    query
+        .split('&')
+        .filter_map(|kv| {
+            let (k, v) = kv.split_once('=').unwrap_or((kv, ""));
+            (k == name).then(|| v.to_string())
+        })
+        .collect()
+}
+
 fn route(req: &Request, conn: &Connection, body: &[u8]) -> Res {
     let url = req.url().to_string();
     let (path, query) = url.split_once('?').unwrap_or((&url, ""));
@@ -1129,7 +1139,50 @@ details summary{cursor:pointer;padding:18px 16px 8px;font-size:12px;font-weight:
 .other .m{color:var(--muted);font-size:13px}
 .other .m a{text-decoration:underline}
 .foot{padding:16px}
+.repos{position:relative;flex:none}
+.repos .rbtn{list-style:none;display:inline-flex;align-items:center;gap:6px;height:40px;box-sizing:border-box;padding:0 12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface);color:var(--fg);font-size:14px;font-weight:600;letter-spacing:0;text-transform:none}
+.rbtn::-webkit-details-marker{display:none}
+.rbtn::after{content:\"▾\";font-size:11px;color:var(--muted)}
+.repos[open] .rbtn{border-color:var(--accent)}
+.repos[open] .rbtn::before{content:\"\";position:fixed;inset:0;z-index:10;background:rgb(10 12 20/.45);cursor:default}
+.rn{display:inline-flex;align-items:center;height:18px;padding:0 7px;border-radius:9px;background:var(--write-bg);color:var(--write-ink);font-size:12px}
+.repos .pick{position:fixed;z-index:11;left:0;right:0;bottom:0;flex-direction:column;align-items:stretch;gap:0;max-height:80vh;padding:0;background:var(--surface);border-top:1px solid var(--line);border-radius:16px 16px 0 0;box-shadow:0 -10px 30px rgb(0 0 0/.25)}
+.ptop{padding:12px 12px 4px}
+.pick .pq{width:100%}
+.plist{flex:1;overflow-y:auto;padding:4px 0}
+.prow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;min-height:40px;padding:0 16px;font-size:14px}
+.prow[hidden]{display:none}
+.prow:not(.org){padding-left:42px}
+.prow label{display:flex;align-items:center;gap:10px;min-width:0;cursor:pointer}
+.prow input{flex:none;width:16px;height:16px;margin:0;accent-color:var(--accent)}
+.prow .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.org .nm{font-weight:700}
+.ct{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.only{font-size:12px}
+.pnone{margin:0;padding:10px 16px;color:var(--muted)}
+.pbot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 16px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+.pick button{height:40px;padding:0 18px;border:0;border-radius:8px;background:var(--accent);color:var(--surface);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.wide,.plive{display:none}
+.fchips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;box-sizing:border-box;max-width:1100px;margin:0 auto;padding:12px 16px 0;font-size:13px;color:var(--muted)}
+.fchips:empty{display:none}
+.fchip{display:inline-flex;align-items:center;gap:2px;height:26px;padding:0 3px 0 10px;border-radius:13px;background:var(--write-bg);color:var(--write-ink);font-weight:600}
+.fchip a{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;color:inherit;font-size:15px;text-decoration:none}
+.fchip a:hover{background:color-mix(in srgb,var(--write-ink) 15%,transparent)}
 @media(min-width:600px){
+.repos{order:1}
+.repos .rbtn{height:36px;font-size:13px}
+.repos[open] .rbtn::before{background:none}
+.repos .pick{position:absolute;left:auto;right:0;bottom:auto;top:calc(100% + 6px);width:320px;max-height:70vh;border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgb(20 24 40/.18)}
+.prow{min-height:32px;padding:0 12px}
+.prow:not(.org){padding-left:36px}
+.pbot{padding:8px 12px}
+.only{visibility:hidden}
+.prow:hover .only,.prow:focus-within .only{visibility:visible}
+.wide{display:inline}
+.narrow{display:none}
+.js .plive{display:inline}
+.js .pick button{display:none}
+.fchips{padding:14px 24px 0}
 h2,details summary{padding:22px 24px 8px}
 header{min-height:60px;padding:0 24px;flex-wrap:nowrap}
 form{flex:none;padding:0}
@@ -1143,6 +1196,54 @@ input[type=search]{flex:none;width:240px;height:36px;font-size:14px}
 .other h3,.foot,.empty{padding-left:24px}
 }
 ";
+
+const DASH_JS: &str = r#"(() => {
+document.documentElement.classList.add('js');
+const menu = document.getElementById('repos'), form = menu.querySelector('form'), filter = form.querySelector('.pq');
+const boxes = [...form.querySelectorAll('input[type=checkbox]')];
+const orgs = boxes.filter((b) => b.dataset.org);
+const reposOf = (org) => boxes.filter((b) => b.dataset.in === org.dataset.org);
+const sync = () => orgs.forEach((org) => { const on = reposOf(org).filter((b) => b.checked).length; org.checked = on === reposOf(org).length; org.indeterminate = on > 0 && !org.checked; });
+const address = () => {
+  const p = new URLSearchParams();
+  form.querySelectorAll('input[type=hidden]').forEach((h) => p.append(h.name, h.value));
+  orgs.forEach((org) => (org.checked ? [org] : reposOf(org).filter((b) => b.checked)).forEach((b) => p.append('repo', b.value)));
+  const s = p.toString().replaceAll('%2F', '/').replaceAll('%2A', '*');
+  return s ? '/?' + s : '/';
+};
+let seq = 0;
+const apply = async () => {
+  const url = address(), n = ++seq;
+  history.replaceState(null, '', url);
+  try {
+    const doc = new DOMParser().parseFromString(await (await fetch(url)).text(), 'text/html');
+    if (n !== seq) return;
+    for (const s of ['form[role=search]', '#chips', 'main', '#repos summary']) document.querySelector(s).replaceWith(doc.querySelector(s));
+  } catch { location.href = url; }
+};
+sync();
+form.addEventListener('change', (e) => {
+  const b = e.target;
+  if (b === filter) return;
+  if (b.dataset.org) reposOf(b).forEach((r) => (r.checked = b.checked));
+  sync();
+  apply();
+});
+form.addEventListener('submit', (e) => { e.preventDefault(); menu.open = false; });
+filter.hidden = false;
+filter.addEventListener('input', () => {
+  const t = filter.value.trim().toLowerCase();
+  let any = false;
+  for (const row of form.querySelectorAll('.prow')) {
+    const b = row.querySelector('input');
+    const hit = !t || b.value.toLowerCase().includes(t) || (!!b.dataset.org && reposOf(b).some((r) => r.value.toLowerCase().includes(t)));
+    row.hidden = !hit;
+    any ||= hit;
+  }
+  form.querySelector('.pnone').hidden = any;
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu.open) { menu.open = false; menu.querySelector('summary').focus(); } });
+})();"#;
 
 const ICON_PARKED: &str = "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z\"/></svg>";
 const ICON_PUSH: &str = "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M3 12h6m6 0h6\"/></svg>";
@@ -1305,16 +1406,125 @@ fn form_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+fn form_encode(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+            b' ' => "+".to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+fn repo_selection(query: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for raw in query_params(query, "repo") {
+        let value = form_decode(&raw).trim().to_lowercase();
+        let ok = value.split_once('/').is_some_and(|(org, repo)| repo_part_ok(org) && (repo == "*" || repo_part_ok(repo)));
+        if ok && !out.contains(&value) {
+            out.push(value);
+        }
+    }
+    out
+}
+
+fn in_selection(sel: &[String], repo: &str) -> bool {
+    let repo = repo.to_lowercase();
+    sel.is_empty() || sel.iter().any(|s| *s == repo || s.strip_suffix('*').is_some_and(|org| repo.starts_with(org)))
+}
+
+fn repo_of(key: &str) -> &str {
+    key.rsplit_once('/').map_or(key, |(repo, _)| repo)
+}
+
+fn repo_options<'a>(keys: impl Iterator<Item = &'a str>) -> Vec<(String, Vec<(String, usize)>)> {
+    let mut counts = std::collections::BTreeMap::<&str, usize>::new();
+    for key in keys {
+        *counts.entry(repo_of(key)).or_default() += 1;
+    }
+    let mut repos: Vec<(&str, usize)> = counts.into_iter().collect();
+    repos.sort_by_key(|(repo, _)| repo.to_lowercase());
+    let mut out: Vec<(String, Vec<(String, usize)>)> = Vec::new();
+    for (repo, n) in repos {
+        let org = repo.split('/').next().unwrap_or("");
+        match out.last_mut() {
+            Some((last, list)) if last.eq_ignore_ascii_case(org) => list.push((repo.to_string(), n)),
+            _ => out.push((org.to_string(), vec![(repo.to_string(), n)])),
+        }
+    }
+    out
+}
+
+fn dash_url(q: Option<&str>, repos: &[&str]) -> String {
+    let mut parts: Vec<String> = q.map(|q| format!("q={}", form_encode(q))).into_iter().collect();
+    parts.extend(repos.iter().map(|r| format!("repo={r}")));
+    if parts.is_empty() { "/".to_string() } else { format!("/?{}", parts.join("&")) }
+}
+
+fn repo_menu(options: &[(String, Vec<(String, usize)>)], sel: &[String], unmatched: &[&str], q: Option<&str>, picked: usize) -> String {
+    let only = |value: &str| html_escape(&dash_url(q, &[value]));
+    let mut rows = String::new();
+    for (org, repos) in options {
+        let on = repos.iter().filter(|(r, _)| !sel.is_empty() && in_selection(sel, r)).count();
+        let state = if on == repos.len() { " checked" } else if on > 0 { " data-some" } else { "" };
+        let all = format!("{org}/*");
+        rows.push_str(&format!(
+            "<div class=\"prow org\"><label><input type=\"checkbox\" name=\"repo\" value=\"{}\" data-org=\"{}\"{state}><span class=\"nm\">{}</span></label><span class=\"ct\">{}</span><a class=\"only\" href=\"{}\">only</a></div>",
+            html_escape(&all),
+            html_escape(org),
+            html_escape(org),
+            repos.iter().map(|(_, n)| n).sum::<usize>(),
+            only(&all)
+        ));
+        for (repo, n) in repos {
+            let checked = if !sel.is_empty() && in_selection(sel, repo) { " checked" } else { "" };
+            let name = repo.split_once('/').map_or(repo.as_str(), |(_, name)| name);
+            rows.push_str(&format!(
+                "<div class=\"prow\"><label><input type=\"checkbox\" name=\"repo\" value=\"{}\" data-in=\"{}\"{checked}><span class=\"nm\">{}</span></label><span class=\"ct\">{n}</span><a class=\"only\" href=\"{}\">only</a></div>",
+                html_escape(repo),
+                html_escape(org),
+                html_escape(name),
+                only(repo)
+            ));
+        }
+    }
+    let keep: String = unmatched.iter().map(|v| format!("<input type=\"hidden\" name=\"repo\" value=\"{}\">", html_escape(v))).collect();
+    let q_input = q.map(|q| format!("<input type=\"hidden\" name=\"q\" value=\"{}\">", html_escape(q))).unwrap_or_default();
+    let badge = if picked > 0 { format!("<span class=\"rn\">{picked}</span>") } else { String::new() };
+    format!(
+        "<details class=\"repos\" id=\"repos\"><summary class=\"rbtn\">Repositories{badge}</summary><form class=\"pick\" method=\"get\" action=\"/\">{q_input}{keep}<div class=\"ptop\"><input type=\"search\" class=\"pq\" placeholder=\"Filter repositories\" aria-label=\"Filter repositories\" hidden></div><div class=\"plist\">{rows}<p class=\"pnone\" hidden>No repository matches.</p></div><div class=\"pbot\"><a class=\"rclear\" href=\"{}\">Clear</a><span class=\"plive\">Applies as you tick</span><button type=\"submit\"><span class=\"wide\">Apply</span><span class=\"narrow\">Show reviews</span></button></div></form></details>",
+        html_escape(&dash_url(q, &[]))
+    )
+}
+
 fn dashboard(conn: &Connection, query: &str) -> Res {
     let q = query_param(query, "q").map(|v| form_decode(&v).trim().to_string()).filter(|v| !v.is_empty());
     let all = dash_rows(conn)?;
+    let sel = repo_selection(query);
+    let options = repo_options(all.iter().map(|r| r.key.as_str()));
+    let mut chips: Vec<(String, String)> = Vec::new();
+    for (org, repos) in &options {
+        let on: Vec<&String> = repos.iter().map(|(r, _)| r).filter(|r| !sel.is_empty() && in_selection(&sel, r)).collect();
+        if !on.is_empty() && on.len() == repos.len() {
+            chips.push((org.clone(), format!("{org}/*")));
+        } else {
+            chips.extend(on.into_iter().map(|r| (r.clone(), r.clone())));
+        }
+    }
+    let unmatched: Vec<&str> = sel.iter().filter(|s| !options.iter().any(|(_, repos)| repos.iter().any(|(r, _)| in_selection(std::slice::from_ref(*s), r)))).map(String::as_str).collect();
+    chips.extend(unmatched.iter().map(|s| (s.to_string(), s.to_string())));
+    let picked = options.iter().flat_map(|(_, repos)| repos).filter(|(r, _)| !sel.is_empty() && in_selection(&sel, r)).count() + unmatched.len();
+    let values: Vec<&str> = chips.iter().map(|(_, v)| v.as_str()).collect();
+    let filtered = !sel.is_empty();
     let mut authors: Vec<&str> = all.iter().map(|r| r.author.as_str()).filter(|a| !a.is_empty()).collect();
     authors.sort();
     authors.dedup();
     let hue = |r: &DashRow| (authors.iter().position(|a| *a == r.author).map_or(-1.0, |i| i as f64) * 137.508).rem_euclid(360.0);
     let needle = q.as_deref().map(str::to_lowercase);
-    let rows: Vec<&DashRow> = all
+    let in_repos: Vec<&DashRow> = all.iter().filter(|r| in_selection(&sel, repo_of(&r.key))).collect();
+    let rows: Vec<&DashRow> = in_repos
         .iter()
+        .copied()
         .filter(|r| needle.as_ref().is_none_or(|n| [&r.title, &r.author, &format!("#{}", r.number)].iter().any(|f| f.to_lowercase().contains(n.as_str()))))
         .collect();
     let mut lists = String::new();
@@ -1324,7 +1534,9 @@ fn dashboard(conn: &Connection, query: &str) -> Res {
             lists.push_str(&format!("<section><h2>{name} · {}</h2><ul class=\"dlist\">{}</ul></section>", items.len(), items.concat()));
         }
     }
-    if let (Some(q), true) = (&q, rows.is_empty()) {
+    if filtered && in_repos.is_empty() {
+        lists.push_str(&format!("<p class=\"empty\">No reviews in the selected repositories. <a href=\"{}\">Clear</a></p>", html_escape(&dash_url(q.as_deref(), &[]))));
+    } else if let (Some(q), true) = (&q, rows.is_empty()) {
         lists.push_str(&format!("<p class=\"empty\">No reviews match “{}”.</p>", html_escape(q)));
     } else if all.is_empty() {
         lists.push_str("<p class=\"empty\">No review pages yet.</p>");
@@ -1337,11 +1549,25 @@ fn dashboard(conn: &Connection, query: &str) -> Res {
     } else {
         format!("<details class=\"archived\"{}><summary>Archived · {}</summary><ul class=\"dlist\">{}</ul></details>", if q.is_some() { " open" } else { "" }, archived.len(), archived.concat())
     };
-    let commits = if q.is_some() { String::new() } else { format!("<div class=\"other\">{}</div>", entry_sections(conn)?) };
+    let commits = if q.is_some() || filtered { String::new() } else { format!("<div class=\"other\">{}</div>", entry_sections(conn)?) };
     let value = q.as_deref().map(html_escape).unwrap_or_default();
-    let clear = if q.is_some() { "<a class=\"clear\" href=\"/\">Clear</a>" } else { "" };
+    let keep: String = values.iter().map(|v| format!("<input type=\"hidden\" name=\"repo\" value=\"{}\">", html_escape(v))).collect();
+    let clear = if q.is_some() { format!("<a class=\"clear\" href=\"{}\">Clear</a>", html_escape(&dash_url(None, &values))) } else { String::new() };
+    let chips = if filtered {
+        let list: String = chips
+            .iter()
+            .map(|(label, value)| {
+                let rest: Vec<&str> = values.iter().copied().filter(|v| v != value).collect();
+                format!("<span class=\"fchip\">{}<a href=\"{}\" aria-label=\"Remove {}\">×</a></span>", html_escape(label), html_escape(&dash_url(q.as_deref(), &rest)), html_escape(label))
+            })
+            .collect();
+        format!("<span>Showing {} of {} ·</span>{list}<a class=\"rclear\" href=\"{}\">Clear</a>", rows.len(), all.len(), html_escape(&dash_url(q.as_deref(), &[])))
+    } else {
+        String::new()
+    };
+    let menu = repo_menu(&options, &sel, &unmatched, q.as_deref(), picked);
     let page = format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>PR Reviews</title><link rel=\"preconnect\" href=\"https://fonts.googleapis.com\"><link href=\"https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap\" rel=\"stylesheet\"><style>{DASH_CSS}</style></head><body><header><h1>Reviews</h1><form role=\"search\" method=\"get\" action=\"/\"><label class=\"sr\" for=\"q\">Search titles, authors and numbers</label><input type=\"search\" id=\"q\" name=\"q\" value=\"{value}\" placeholder=\"Search\">{clear}</form></header><main>{lists}{archived}{commits}<p class=\"foot\"><a href=\"/settings\">Settings</a></p></main></body></html>"
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>PR Reviews</title><link rel=\"preconnect\" href=\"https://fonts.googleapis.com\"><link href=\"https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap\" rel=\"stylesheet\"><style>{DASH_CSS}</style></head><body><header><h1>Reviews</h1>{menu}<form role=\"search\" method=\"get\" action=\"/\"><label class=\"sr\" for=\"q\">Search titles, authors and numbers</label><input type=\"search\" id=\"q\" name=\"q\" value=\"{value}\" placeholder=\"Search\">{keep}{clear}</form></header><div class=\"fchips\" id=\"chips\">{chips}</div><main>{lists}{archived}{commits}<p class=\"foot\"><a href=\"/settings\">Settings</a></p></main><script>{DASH_JS}</script></body></html>"
     );
     Ok(Out { status: 200, body: page.into_bytes(), ctype: "text/html; charset=utf-8".into(), location: None, immutable: false, gzip: false })
 }
@@ -1686,5 +1912,108 @@ mod tests {
     fn ages_read_in_the_largest_whole_unit() {
         let labels: Vec<String> = [None, Some(-5.0), Some(59.0), Some(60.0), Some(3599.0), Some(3600.0), Some(86399.0), Some(86400.0 * 3.5)].into_iter().map(age_label).collect();
         assert_eq!(labels, ["", "now", "now", "1m", "59m", "1h", "23h", "3d"]);
+    }
+
+    fn dash_conn(pages: &[(&str, &str)]) -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(SCHEMA).unwrap();
+        for (key, title) in pages {
+            conn.execute("INSERT INTO pages(key, created) VALUES (?1, 'now')", [key]).unwrap();
+            conn.execute("INSERT INTO docs(key, collection, id, data, version) VALUES (?1, 'review', 'meta', ?2, 1)", (key, json!({ "pr": { "title": title, "author": "al" } }).to_string())).unwrap();
+        }
+        conn
+    }
+
+    fn dash_html(conn: &Connection, query: &str) -> String {
+        let Ok(out) = dashboard(conn, query) else { panic!("dashboard failed") };
+        String::from_utf8(out.body).unwrap()
+    }
+
+    #[test]
+    fn repeated_query_params_are_all_read() {
+        assert_eq!(query_params("repo=a/b&q=x&repo=c%2Fd&repo", "repo"), ["a/b", "c%2Fd", ""]);
+        assert_eq!(query_param("repo=a/b&repo=c/d", "repo").as_deref(), Some("a/b"));
+    }
+
+    #[test]
+    fn a_repo_selection_reads_repositories_and_org_wildcards_and_ignores_malformed_values() {
+        let sel = repo_selection("repo=Acme/Shop&repo=labs%2F*&repo=acme/shop&q=x&repo=&repo=acme&repo=a/b/c&repo=*/x&repo=a/*b&repo=a/%3Cb%3E&repo=%2F&repo=a/..&repo=+other/site+");
+        assert_eq!(sel, ["acme/shop", "labs/*", "other/site"]);
+    }
+
+    #[test]
+    fn a_selection_matches_repositories_whatever_their_case() {
+        let sel = repo_selection("repo=acme/shop&repo=LABS/*");
+        assert!(in_selection(&sel, "Acme/Shop") && in_selection(&sel, "labs/sandbox") && in_selection(&sel, "Labs/Other"));
+        assert!(!in_selection(&sel, "acme/api") && !in_selection(&sel, "labsx/y") && !in_selection(&sel, "acme/shopping"));
+        assert!(in_selection(&[], "acme/api"));
+    }
+
+    #[test]
+    fn repo_options_group_repositories_by_organization_with_their_review_counts() {
+        let keys = ["acme/shop/1", "acme/shop/2", "acme/api/3", "Labs/sandbox/4", "acme/shop/5", "other/site/6"];
+        let want = [
+            ("acme".to_string(), vec![("acme/api".to_string(), 1), ("acme/shop".to_string(), 3)]),
+            ("Labs".to_string(), vec![("Labs/sandbox".to_string(), 1)]),
+            ("other".to_string(), vec![("other/site".to_string(), 1)]),
+        ];
+        assert_eq!(repo_options(keys.into_iter()), want);
+    }
+
+    #[test]
+    fn the_dashboard_shows_only_the_selected_repositories_and_search_narrows_within_them() {
+        let keys = ["acme/shop/1", "acme/api/2", "labs/sandbox/3", "other/site/4", "other/blog/5"];
+        let conn = dash_conn(&[(keys[0], "Fix totals"), (keys[1], "Fix pages"), (keys[2], "Fix rounding"), (keys[3], "Footer"), (keys[4], "Blog")]);
+        let shown = |query: &str| {
+            let html = dash_html(&conn, query);
+            keys.into_iter().filter(|k| html.contains(&format!("href=\"/r/{k}/\""))).collect::<Vec<_>>()
+        };
+        assert_eq!(shown(""), keys);
+        assert_eq!(shown("repo=acme/shop&repo=labs/*"), ["acme/shop/1", "labs/sandbox/3"]);
+        assert_eq!(shown("repo=ACME/*"), ["acme/shop/1", "acme/api/2"]);
+        assert_eq!(shown("repo=acme/*&q=pages"), ["acme/api/2"]);
+        assert_eq!(shown("repo=nope&repo=a/b/c"), keys);
+        let html = dash_html(&conn, "repo=acme/shop&repo=acme/api&repo=other/site&q=fix");
+        assert!(html.contains("Showing 2 of 5"), "{html}");
+        assert!(html.contains("<span class=\"fchip\">acme<a href=\"/?q=fix&amp;repo=other/site\" aria-label=\"Remove acme\">×</a></span>"), "{html}");
+        assert!(html.contains("<span class=\"fchip\">other/site<a href=\"/?q=fix&amp;repo=acme/*\" aria-label=\"Remove other/site\">×</a></span>"), "{html}");
+        assert!(!html.contains(">acme/shop<a"), "{html}");
+        assert!(html.contains("<input type=\"hidden\" name=\"repo\" value=\"acme/*\"><input type=\"hidden\" name=\"repo\" value=\"other/site\">"), "{html}");
+        assert!(html.contains("<a class=\"clear\" href=\"/?repo=acme/*&amp;repo=other/site\">Clear</a>"), "{html}");
+        assert!(html.contains("<a class=\"rclear\" href=\"/?q=fix\">Clear</a>"), "{html}");
+        assert!(html.contains("<summary class=\"rbtn\">Repositories<span class=\"rn\">3</span>"), "{html}");
+        let plain = dash_html(&conn, "");
+        assert!(plain.contains("<summary class=\"rbtn\">Repositories</summary>") && plain.contains("<div class=\"fchips\" id=\"chips\"></div>"), "{plain}");
+    }
+
+    #[test]
+    fn the_dashboard_hides_other_pages_while_filtered() {
+        let conn = dash_conn(&[("acme/shop/1", "Fix totals")]);
+        conn.execute("INSERT INTO pages(key, created) VALUES ('team/x/1', 'now')", []).unwrap();
+        conn.execute("INSERT INTO docs(key, collection, id, data, version) VALUES ('team/x/1', 'dashboard', 'entry', ?1, 1)", [json!({ "section": "Stacks", "title": "A stack" }).to_string()]).unwrap();
+        assert!(dash_html(&conn, "").contains("A stack"));
+        assert!(!dash_html(&conn, "repo=acme/shop").contains("A stack"));
+    }
+
+    #[test]
+    fn an_empty_selection_says_so_and_clears_back_to_the_search() {
+        let conn = dash_conn(&[("acme/shop/1", "Fix totals")]);
+        let html = dash_html(&conn, "repo=gone/repo&q=x");
+        assert!(html.contains("<p class=\"empty\">No reviews in the selected repositories. <a href=\"/?q=x\">Clear</a></p>"), "{html}");
+        assert!(!html.contains("No reviews match"), "{html}");
+        assert!(html.contains("<span class=\"fchip\">gone/repo<a href=\"/?q=x\" aria-label=\"Remove gone/repo\">×</a></span>"), "{html}");
+    }
+
+    #[test]
+    fn the_repository_menu_lists_every_repository_with_its_count_and_ticks_the_selection() {
+        let conn = dash_conn(&[("acme/shop/1", "a"), ("acme/shop/2", "b"), ("acme/api/3", "c"), ("labs/sandbox/4", "d")]);
+        let html = dash_html(&conn, "repo=acme/shop&q=fix");
+        assert!(html.contains("<input type=\"hidden\" name=\"q\" value=\"fix\">"), "{html}");
+        assert!(html.contains("<div class=\"prow org\"><label><input type=\"checkbox\" name=\"repo\" value=\"acme/*\" data-org=\"acme\" data-some><span class=\"nm\">acme</span></label><span class=\"ct\">3</span><a class=\"only\" href=\"/?q=fix&amp;repo=acme/*\">only</a></div>"), "{html}");
+        assert!(html.contains("<div class=\"prow\"><label><input type=\"checkbox\" name=\"repo\" value=\"acme/shop\" data-in=\"acme\" checked><span class=\"nm\">shop</span></label><span class=\"ct\">2</span><a class=\"only\" href=\"/?q=fix&amp;repo=acme/shop\">only</a></div>"), "{html}");
+        assert!(html.contains("value=\"acme/api\" data-in=\"acme\"><span class=\"nm\">api</span>"), "{html}");
+        assert!(html.contains("value=\"labs/*\" data-org=\"labs\"><span class=\"nm\">labs</span></label><span class=\"ct\">1</span>"), "{html}");
+        let full = dash_html(&conn, "repo=acme/shop&repo=acme/api");
+        assert!(full.contains("value=\"acme/*\" data-org=\"acme\" checked>") && full.contains("value=\"acme/api\" data-in=\"acme\" checked>"), "{full}");
     }
 }
