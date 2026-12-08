@@ -3,56 +3,16 @@ require 'json'
 require 'tmpdir'
 require 'fileutils'
 require_relative '../build'
+require_relative 'sample_review'
 
 class BuildTest < Minitest::Test
   Build = GenerateReviewArtifact::Build
-  FILE = "a\nb\ntarget\nc\n".freeze
+  FILE = SampleReview::FILE
   NEW_FILE = "a\nb\nretargeted\nc\n".freeze
 
-  class PrGitHub
-    attr_reader :compared, :owner, :name, :graphql_calls
+  PrGitHub = SampleReview::PrGitHub
 
-    def initialize(sha:, text:, base_ref: 'main', base_sha: 'b0')
-      @sha = sha
-      @text = text
-      @base_ref = base_ref
-      @base_sha = base_sha
-      @owner = 'acme'
-      @name = 'shop'
-    end
-
-    def graphql(_query, **_variables)
-      (@graphql_calls ||= []) << 1
-      { 'repository' => { 'pullRequest' => { 'headRefOid' => @sha, 'timelineItems' => { 'nodes' => [
-        { 'deployment' => { 'environment' => 'qa-pr-7', 'commitOid' => @sha, 'latestStatus' => { 'state' => 'SUCCESS', 'environmentUrl' => 'https://qa-pr-7.example.com/' } } }
-      ] } } } }
-    end
-
-    def rest(path)
-      case path
-      when 'pulls/7' then { 'title' => 't', 'body' => '', 'html_url' => 'u', 'user' => { 'login' => 'me' }, 'base' => { 'sha' => @base_sha, 'ref' => @base_ref }, 'head' => { 'sha' => @sha, 'ref' => 'topic' } }
-      when %r{\Acompare/} then (@compared = path) && { 'merge_base_commit' => { 'sha' => 'b0' } }
-      when %r{\Acommits/} then { 'files' => [file_json] }
-      end
-    end
-
-    def rest_all(path)
-      path.end_with?('/commits') ? [{ 'sha' => @sha, 'commit' => { 'message' => "title #{@sha}\n\nbody" }, 'author' => { 'login' => 'me' } }] : [file_json]
-    end
-
-    def text_at(_path, _ref) = @text
-
-    private
-
-    def file_json = { 'filename' => 'app.rb', 'status' => 'modified', 'patch' => '@@ -1 +1 @@', 'sha' => "blob-#{@sha}" }
-  end
-
-  def doc(commit)
-    { 'pr' => { 'repo' => 'acme/shop', 'number' => 7 }, 'commits' => [],
-      'findings' => [{ 'id' => 'f1', 'commit' => commit, 'label' => 'issue', 'tag' => 'blocking', 'confidence' => 'verified',
-                       'file' => 'app.rb', 'line' => 3, 'subject' => 's', 'explanation' => 'd', 'impact' => 'charges twice', 'behavior_claim' => true,
-                       'reproduction_steps' => '1. add two items' }] }
-  end
+  def doc(commit) = SampleReview.doc(commit)
 
   def test_a_pull_request_stacked_on_another_branch_is_diffed_against_that_base
     github = PrGitHub.new(sha: 'c1', text: FILE, base_ref: 'layer-1', base_sha: 'stacked-base')

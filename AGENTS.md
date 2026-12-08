@@ -31,7 +31,7 @@ server/           the review site (Rust): pages, docs, backups, watch and dispat
 skills/, commands/, hooks/   what Claude Code loads
 docs/             the contracts: findings, reproductions, relations
 examples/         worked examples of those contracts
-scripts/          the version-bump check CI runs
+scripts/          the version-bump check CI runs, and the sample-page seed
 ```
 
 ## Tests
@@ -40,6 +40,11 @@ scripts/          the version-bump check CI runs
   (a Chromium executable) and `PLAYWRIGHT_CORE` (a `playwright-core` directory) are set, and are
   skipped otherwise. One file: `ruby -Ilib lib/test/<name>_test.rb`.
 - Rust: `cargo test --locked` in `server/`.
+- A sample page to look at (screenshots, page checks): start a throwaway local server, then
+  `ruby scripts/seed-sample-page.rb --site http://127.0.0.1:<port>`. It builds and publishes one
+  page with three findings from `lib/test/sample_review.rb` (the fake GitHub and sample data the
+  build tests use), prints its URL, runs no tests, and refuses any site that is not localhost,
+  127.0.0.1 or ::1.
 
 CI runs both, plus `claude plugin validate`, on every push to `main` and every pull request.
 Write the test first, and keep `main` green.

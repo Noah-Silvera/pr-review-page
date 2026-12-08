@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.8
+
+- Tests only: the build tests' fake GitHub and sample findings moved to a support file, and `scripts/seed-sample-page.rb --site <local url>` publishes a sample page from them to a throwaway local server. It refuses any site that is not local. Nothing changes for you.
+
 ## 2.2.7
 
 - `publish --dir` takes the directory `build --out` wrote as well as one holding a `build/`, so the documented "build into `build2/`, then `publish --dir build2/ --replace`" works instead of failing with ENOENT.
