@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.13
+
+- `review-page findings show <key> <id> [--json]` prints one finding of the page: subject, label, tag, decision, explanation, suggestion, impact, reproduction steps and root cause.
+
 ## 2.2.12
 
 - `findings from-code-review` run in a jj workspace without git now finds each finding's commit with `jj file annotate` at the PR head, instead of putting every finding on the newest PR commit that touched its file.
