@@ -81,8 +81,9 @@ neither reproduction steps nor a reproduction that ran is listed by `review-page
 ## Adapters
 
 `review-page findings from-code-review --input report.json --repo owner/name --pr 123 --out
-findings.json` is one adapter: it turns a code review report (items with `file`, `line`,
-`short_summary`, `summary`, `failure_scenario`, `category`, `verdict`) into this file. `CONFIRMED`
+findings.json` is one adapter: it turns a code review report (a JSON array of items, or an object with a `findings` array of
+them; items with `file`, `line`, `short_summary`, `summary`, `failure_scenario`, `category`,
+`verdict`) into this file. `CONFIRMED`
 becomes `verified` and anything else `plausible`; a `correctness`, `bug` or `security` category (or
 none) is an `issue` and the rest are `suggestion`s; each `commit` comes from `git blame` in the current
 checkout. Any other review tool can have its own adapter, or write the file directly.

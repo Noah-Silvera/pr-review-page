@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.4
+
+- `findings from-code-review` takes the report as code review prints it, a bare JSON array, as well as an object with a `findings` array. Until now a bare array crashed it with a TypeError. Any other shape is refused, naming both.
+
 ## 2.2.3
 
 - A fresh install whose settings were saved before guided setup ran (a repository's `local_dir`, say) now gets guided setup, not a stop listing every upgrade note since the first version. Without a setup record, setup is due.

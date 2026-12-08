@@ -38,6 +38,18 @@ class FromCodeReviewTest < Minitest::Test
     assert_equal({ 'repo' => 'acme/shop', 'number' => 7 }, build['pr'])
   end
 
+  def test_a_bare_array_report_converts_like_the_same_items_wrapped
+    assert_equal build, build(report['findings'])
+  end
+
+  def test_a_report_of_another_shape_is_refused_naming_both_accepted_shapes
+    ['a string', 3, { 'items' => [] }, { 'findings' => 'f1' }].each do |shape|
+      error = assert_raises(GenerateReviewArtifact::FromCodeReview::Refused) { build(shape) }
+
+      assert_match(/a JSON array of findings, or an object with a "findings" array/, error.message, shape.inspect)
+    end
+  end
+
   def test_unconfirmed_is_plausible_and_other_categories_are_suggestions
     f = build(report(verdict: 'PLAUSIBLE', category: 'simplification'))['findings'].first
 

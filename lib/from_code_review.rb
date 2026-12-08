@@ -4,9 +4,9 @@ require 'optparse'
 require_relative 'schema'
 
 module GenerateReviewArtifact
-  # Turns the findings a code review reports (a JSON object with a `findings` list of
-  # file, line, short_summary, summary, failure_scenario, category and verdict) into a
-  # findings.json that `build` accepts.
+  # Turns the findings a code review reports (a JSON array, or an object with a `findings`
+  # array, of file, line, short_summary, summary, failure_scenario, category and verdict)
+  # into a findings.json that `build` accepts.
   class FromCodeReview
     class Refused < StandardError; end
 
@@ -33,7 +33,11 @@ module GenerateReviewArtifact
       raise Refused, "PR #{@number} has no commits" if @shas.empty?
 
       @head = head
-      findings = Array(@report['findings']).each_with_index.map { |item, index| finding(item, index + 1) }
+      items = if @report.is_a?(Array) then @report
+              elsif @report.is_a?(Hash) && @report['findings'].is_a?(Array) then @report['findings']
+              else raise Refused, 'The report must be a JSON array of findings, or an object with a "findings" array.'
+              end
+      findings = items.each_with_index.map { |item, index| finding(item, index + 1) }
       doc = { 'pr' => { 'repo' => @repo, 'number' => @number },
               'commits' => [],
               'findings' => findings, 'dropped' => [] }
