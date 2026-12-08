@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.9
+
+- A round now reads what changed since the last round with `git range-diff` (or the page's "Changes in this range" view) and reviews only the commits it marks changed or new, instead of `git log`, which after a rebase lists every commit again.
+
 ## 2.2.8
 
 - Tests only: the build tests' fake GitHub and sample findings moved to a support file, and `scripts/seed-sample-page.rb --site <local url>` publishes a sample page from them to a throwaway local server. It refuses any site that is not local. Nothing changes for you.
