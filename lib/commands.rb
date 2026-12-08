@@ -116,6 +116,8 @@ module GenerateReviewArtifact
       puts "#{site.page_base}/r/#{key}/"
     end
 
+    def page_current?(site, key) = site.file(key, 'index.html') == render_page('pr' => { 'number' => key.split('/').last.to_i })
+
     def meta?(doc) = doc['collection'] == 'review' && doc['id'] == 'meta'
 
     def carry_referenced(build, files, existing, ops)
