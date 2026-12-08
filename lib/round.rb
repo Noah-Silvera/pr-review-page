@@ -23,7 +23,9 @@ module GenerateReviewArtifact
 
     module_function
 
-    def record(site, state, number:, specs:, head:, assess:, static_reason: nil, findings: nil, session: nil, linker: nil, terms: LocalTerms.load, clock: -> { Time.now.utc.iso8601 })
+    def record(site, state, number:, specs:, head:, assess:, static_reason: nil, findings: nil, session: nil, linker: nil, terms: LocalTerms.load, clock: -> { Time.now.utc.iso8601 }, replace: false)
+      raise Refused, '--replace records a ran round: pass --specs ran' if replace && specs != 'ran'
+
       review = review_data(state) || raise(Refused, "no built review for #{state.key}: run build first")
       refuse_unchecked!(state, number) if specs == 'ran'
       key = Commands.key_for(review)
@@ -41,6 +43,7 @@ module GenerateReviewArtifact
 
       session = session.to_s.strip.empty? ? nil : session.strip
       existing = site.doc(key, 'round', number.to_s)
+      existing = drop_round(site, key, number, existing) if existing && replace
       if existing
         update_rounds(state, number:, head:, session:, at: existing.dig('data', 'created_at') || clock.call)
         puts "round #{number} already recorded"
@@ -57,9 +60,18 @@ module GenerateReviewArtifact
                     'counts' => counts, 'summary' => summary, 'head' => head, 'created_at' => now }
       round_doc['spec_count'] = spec_results(state, number).size if specs == 'ran'
       created = create_once(site, key, "round/#{number}", round_doc)
-      update_rounds(state, number:, head:, session:, at: now)
+      update_rounds(state, number:, head:, session:, at: now, replace:)
       puts created ? "round #{number}: #{counts.map { |name, n| "#{n} #{name}" }.join(', ')} (specs #{specs})" : "round #{number} already recorded"
       puts "#{site.page_base}/r/#{key}/"
+    end
+
+    def drop_round(site, key, number, existing)
+      raise Refused, "round #{number} already ran: --replace replaces only a static or unchecked round" unless existing.dig('data', 'static') || existing.dig('data', 'unchecked')
+
+      assess = site.docs(key, 'assess').select { it['id'].start_with?("r#{number}-") }
+      ops = assess.map { { 'op' => 'delete', 'collection' => 'assess', 'id' => it['id'], 'if_version' => it['version'] } }
+      site.write(key, ops + [{ 'op' => 'delete', 'collection' => 'round', 'id' => number.to_s, 'if_version' => existing['version'] }])
+      nil
     end
 
     def reason_of(specs, text)
@@ -164,8 +176,9 @@ module GenerateReviewArtifact
 
     def next_round(log) = [log['round'], *Array(log['rounds']).map { it['round'] }].compact.max.to_i + 1
 
-    def update_rounds(state, number:, head:, session:, at:)
+    def update_rounds(state, number:, head:, session:, at:, replace: false)
       list = Array(rounds(state)['rounds'])
+      list = list.reject { it['round'] == number } if replace
       return if list.any? { it['round'] == number }
 
       data = { 'round' => number, 'reviewed_head' => head, 'claude_session_id' => session,

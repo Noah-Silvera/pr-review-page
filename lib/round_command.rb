@@ -25,7 +25,7 @@ module GenerateReviewArtifact
     end
 
     def do_record(rest, site, github_for)
-      options, (ref,) = parse(rest, RECORD, arity: 1)
+      options, (ref,) = parse(rest, RECORD, arity: 1, flags: %w[--replace])
       raise ReproUsage, 'round record needs --round, --specs, --head and --assess' unless options.values_at(:round, :specs, :head, :assess).none?(&:nil?)
       raise ReproUsage, "--specs takes #{Round::MODES.join(' or ')}" unless Round::MODES.include?(options[:specs])
       raise ReproUsage, '--round takes a positive whole number' unless options[:round].match?(/\A[1-9]\d*\z/)
@@ -33,7 +33,7 @@ module GenerateReviewArtifact
       review = state(ref)
       Round.record(site, review, linker: FindingsLink.linker(review.key, github_for:), number: options[:round].to_i, specs: options[:specs], static_reason: options[:static_reason], head: options[:head],
                                      assess: read_json(options[:assess]), findings: options[:findings] && FindingsMerge.read(options[:findings]),
-                                     session: options[:session] || ENV['REVIEW_PAGE_SESSION_ID'])
+                                     session: options[:session] || ENV['REVIEW_PAGE_SESSION_ID'], replace: options[:replace] || false)
       0
     end
 

@@ -60,9 +60,9 @@ class RoundTest < Minitest::Test
       'subject' => 'nil deref', 'explanation' => 'it breaks', 'impact' => 'checkout 500s', 'behavior_claim' => true, 'reproduction_steps' => '1. check out', 'line' => 3 }.merge(overrides.transform_keys(&:to_s))
   end
 
-  def record_round(verdicts: [verdict], findings: nil, specs: 'ran', terms: [], summary: 'sum', session: nil, number: 2, static_reason: nil, head: 'h2')
+  def record_round(verdicts: [verdict], findings: nil, specs: 'ran', terms: [], summary: 'sum', session: nil, number: 2, static_reason: nil, head: 'h2', replace: false, clock: -> { 'now' })
     capture_io do
-      Round.record(@site, @state, number:, specs:, head:, static_reason:, session:, terms:, clock: -> { 'now' },
+      Round.record(@site, @state, number:, specs:, head:, static_reason:, session:, terms:, clock:, replace:,
                                   assess: { 'verdicts' => verdicts, 'summary' => summary }, findings: findings && { 'findings' => findings })
     end.first
   end
@@ -321,6 +321,47 @@ class RoundTest < Minitest::Test
 
     assert_equal "round 2 already recorded\n", out
     assert_empty @site.writes
+  end
+
+  def test_replace_turns_a_static_round_into_a_ran_one_and_keeps_its_findings
+    record_round(specs: 'static', verdicts: [verdict, verdict(thread: 't2')], findings: [finding], session: 's1')
+    out = record_round(specs: 'ran', verdicts: [verdict(thread: 't9')], head: 'h3', session: 's2', replace: true, clock: -> { 'later' })
+
+    assert_equal ['ran', false, 'h3'], round_doc.values_at('specs', 'static', 'head')
+    assert_equal 't9', @site.doc(KEY, 'assess', 'r2-1')['data']['thread']
+    assert_nil @site.doc(KEY, 'assess', 'r2-2')
+    assert @site.doc(KEY, 'findings', 'r2-f1')
+    assert_equal [{ 'round' => 2, 'head' => 'h3', 'session' => 's2', 'at' => 'later' }], rounds_file['rounds']
+    assert_match(/\Around 2:/, out)
+  end
+
+  def test_replace_turns_an_unchecked_round_into_a_ran_one
+    record_round(specs: 'unchecked')
+    record_round(replace: true)
+
+    assert_equal 'ran', round_doc['specs']
+  end
+
+  def test_replace_refuses_a_round_that_already_ran
+    record_round
+    writes = @site.writes.size
+    error = assert_raises(Refused) { record_round(replace: true) }
+
+    assert_equal 'round 2 already ran: --replace replaces only a static or unchecked round', error.message
+    assert_equal writes, @site.writes.size
+  end
+
+  def test_replace_records_only_a_ran_round
+    record_round(specs: 'static')
+
+    assert_equal '--replace records a ran round: pass --specs ran', assert_raises(Refused) { record_round(specs: 'static', replace: true) }.message
+  end
+
+  def test_record_verb_takes_replace
+    record_round(specs: 'static')
+    round_cli('record', KEY, '--round', '2', '--specs', 'ran', '--head', 'h2', '--assess', write_json('a.json', 'verdicts' => [verdict]), '--replace')
+
+    assert_equal 'ran', round_doc['specs']
   end
 
   def test_counts

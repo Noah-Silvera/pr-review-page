@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.11.0
+
+- `round record ... --specs ran --replace` redoes a round that was recorded `static` or `unchecked`: it replaces the round's verdicts, its round doc and its `rounds.json` entry, and keeps the findings it recorded. It refuses a round that already ran, and any `--specs` other than `ran`.
+
 ## 1.10.0
 
 - A round recorded `--specs ran` stores how many specs ran (`spec_count`). When none applied to the new code, the page says "no spec applied" and "Specs were ready, but no spec covers the new code, so none ran this round." instead of "Static round". Record such a round as `ran`, not `static`.
