@@ -105,7 +105,10 @@ module GenerateReviewArtifact
 
     def fix_summary(id, check, path)
       puts "#{id}: fix check at #{check['head'][0, 10]}: #{check['result']} (was #{check['was'][0, 10]}) record #{path}"
-      0
+      return 0 if check['ran']
+
+      puts "#{id}: the run at the head did not run: #{check['reason']}"
+      3
     end
 
     def state(ref) = State.new(State.parse_ref(ref))

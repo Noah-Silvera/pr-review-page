@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.13.1
+
+- `repro run --on fix` exits 3 when the run at the head did not run, as documented, and prints the runner's reason under the `cant_tell` line; it used to exit 0.
+
 ## 1.13.0
 
 - A `repro run` that could not run (exit 3) no longer replaces a `reproduced` or `not_reproduced` record or its runs. The record keeps its verdict and notes the attempt in `failed_attempt`; the attempt's runner output goes to the repro's `failed-runs` directory, and the command says which record it kept.

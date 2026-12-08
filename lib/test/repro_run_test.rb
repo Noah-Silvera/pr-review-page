@@ -485,6 +485,15 @@ class ReproRunTest < Minitest::Test
     refute record.key?('failed_attempt')
   end
 
+  def test_a_fix_check_whose_run_could_not_run_exits_three
+    reproduce
+    runner_that_cannot_run
+    out = run_on('--on', 'fix')
+
+    assert_equal 3, @exit
+    assert_match(/\Aalpha: fix check at #{@shas[2][0, 10]}: cant_tell \(was .*\nalpha: the run at the head did not run: runner could not run: no database\n\z/, out)
+  end
+
   def test_fix_check_stores_the_answer_without_touching_the_record
     reproduce
     before = File.binread(record_file)

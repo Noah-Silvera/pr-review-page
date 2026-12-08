@@ -83,7 +83,7 @@ module GenerateReviewArtifact
       head_rev = @options[:head] || 'head'
       now = stage(File.join(ReproStore.item(@state, @id), 'fix-runs', head_id)) { { 'now' => one('now', head_rev, head_id) } }['now']
       check, path = ReproStore.add_fix_check(@state, @id, old, head_id, now)
-      [{ 'head' => head_id, 'was' => old['subject'], 'result' => check['result'] }, path]
+      [{ 'head' => head_id, 'was' => old['subject'], 'result' => check['result'], 'ran' => %w[passed failed].include?(now['status']), 'reason' => check['reason'] }, path]
     end
 
     def reproducing_record
