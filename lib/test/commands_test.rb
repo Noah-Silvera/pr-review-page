@@ -220,6 +220,53 @@ class CommandsTest < Minitest::Test
     Commands.write_docs(File.join(dir, 'build'), { 'review/meta' => meta, 'findings/f1' => finding, 'findings/f2' => finding.merge('id' => 'f2') })
   end
 
+  def with_state_home
+    Dir.mktmpdir do |home|
+      saved = ENV['XDG_STATE_HOME']
+      ENV['XDG_STATE_HOME'] = home
+      yield
+    ensure
+      saved ? ENV['XDG_STATE_HOME'] = saved : ENV.delete('XDG_STATE_HOME')
+    end
+  end
+
+  def build_out(dir, head:)
+    File.write(File.join(dir, 'index.html'), '<html>new</html>')
+    File.write(File.join(dir, 'review-data.json'), JSON.generate(META.merge('head' => { 'sha' => head })))
+    Commands.write_docs(dir, { 'review/meta' => META, 'findings/f1' => finding })
+  end
+
+  def test_publish_takes_the_directory_build_out_wrote
+    with_state_home do
+      site = FakeSite.new
+      Dir.mktmpdir do |out|
+        build_out(out, head: 'h1')
+        capture_io { Commands.publish(site, out, github:, sync: false) }
+      end
+
+      assert site.page?(KEY)
+      assert_equal 'claude text', site.doc(KEY, 'findings', 'f1')['data']['body']
+    end
+  end
+
+  def test_replace_from_another_directory_refreshes_the_state_build_so_status_reports_the_new_head
+    with_state_home do
+      state = GenerateReviewArtifact::State.new(KEY)
+      FileUtils.mkdir_p(File.join(state.dir, 'build'))
+      File.write(File.join(state.dir, 'build', 'review-data.json'), JSON.generate(META.merge('head' => { 'sha' => 'old' })))
+      site = seeded_site
+      Dir.mktmpdir do |out|
+        build_out(out, head: 'new')
+        out_text, = capture_io { Commands.publish(site, out, github:, replace: true, sync: false) }
+
+        assert_equal 'new', state.built_head
+        assert_equal '<html>new</html>', File.read(File.join(state.dir, 'build', 'index.html'))
+        assert_equal "#{site.page_base}/r/#{KEY}/", File.read(File.join(state.dir, 'url'))
+        assert_match %r{/r/#{KEY}/}, out_text
+      end
+    end
+  end
+
   def test_replace_refuses_without_a_page
     site = FakeSite.new
     Dir.mktmpdir do |dir|

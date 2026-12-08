@@ -3,6 +3,11 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.7
+
+- `publish --dir` takes the directory `build --out` wrote as well as one holding a `build/`, so the documented "build into `build2/`, then `publish --dir build2/ --replace`" works instead of failing with ENOENT.
+- `publish --replace` from another directory copies that build over the state directory's `build/` and writes its `url`, so `review-page status` reports the new head and the next `--previous` reads the new build instead of a stale one.
+
 ## 2.2.6
 
 - `findings from-code-review` warns on stderr with how many findings came without a `verdict`. They are still marked `plausible`, but the review now knows to check each against the code instead of leaving the confidence column meaningless.

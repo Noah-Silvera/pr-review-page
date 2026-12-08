@@ -64,12 +64,13 @@ module GenerateReviewArtifact
     def key_for(data) = "#{data['pr']['repo']}/#{data['pr']['number']}"
 
     def publish(site, dir, github:, replace: false, sync: true, repro_publish: true, place: true)
-      build = File.join(dir, 'build')
+      build = File.file?(File.join(dir, 'build', 'review-data.json')) ? File.join(dir, 'build') : dir
       files = %w[index.html review-data.json].to_h { [it, File.read(File.join(build, it))] }
       files.merge!(built_highlighter(build, files['index.html']))
       parsed = JSON.parse(files['review-data.json'])
       key = key_for(parsed)
-      pruned, related = Relations.with_outside_files(parsed, dir)
+      state = State.new(key)
+      pruned, related = Relations.with_outside_files(parsed, build == dir ? state.dir : dir)
       files['review-data.json'] = JSON.generate(pruned) unless pruned.equal?(parsed)
       files.merge!(related)
       eager = site.settings.fetch('repro_eager')
@@ -97,6 +98,13 @@ module GenerateReviewArtifact
       FindingsPlace.apply(site, key, quiet_empty: true) if replace && place
       url = "#{site.page_base}/r/#{key}/"
       File.write(File.join(dir, 'url'), url)
+      state_build = File.join(state.dir, 'build')
+      if replace && File.expand_path(build) != File.expand_path(state_build)
+        FileUtils.mkdir_p(state.dir)
+        FileUtils.rm_rf(state_build)
+        FileUtils.cp_r(build, state_build)
+        File.write(File.join(state.dir, 'url'), url)
+      end
       begin
         site_sync(site, key, github:) if sync
       rescue GitHubError, Site::Unreachable => e

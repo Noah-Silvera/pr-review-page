@@ -84,9 +84,10 @@ USAGE = <<~TEXT.freeze
   commits the PR no longer has (and their findings) into rewritten_commits; the page lists the ones something still
   points at under "On rewritten commits", below the PR's own commits.
   Without --out, build writes to the review's state dir (<state home>/#{GenerateReviewArtifact::PluginInfo::NAME}/reviews/<owner>/<repo>/<n>/build); publish --key publishes from that dir.
-  publish puts <dir>/build on the review site (refuses when the page exists), seeds its docs, syncs once, writes <dir>/url.
+  publish puts <dir>/build, or <dir> itself when build --out wrote it, on the review site (refuses when the page exists), seeds its docs, syncs once, writes <dir>/url.
   publish --replace swaps the files of an existing page: only review/meta is rewritten, missing docs are created, the reviewer's docs stay;
-  it drops each rewritten commit (and its texts) whose sha no doc on the page or in the build mentions, in the published data and in <dir>/build/review-data.json;
+  it drops each rewritten commit (and its texts) whose sha no doc on the page or in the build mentions, in the published data and in the build's review-data.json;
+  from another directory it then copies the build to the state directory's build/ and writes its url, so status and the next --previous see the new head;
   it re-anchors a finding doc that an older plugin saved on the wrong line of its commit (same commit, other line or line text, no line_basis),
   from the build's line, unless the finding is dropped, finalized, a GitHub comment, edited with findings edit --line, or pending or posted on GitHub, and prints one line for each;
   --no-sync skips the sync.
