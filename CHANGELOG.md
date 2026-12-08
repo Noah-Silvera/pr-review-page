@@ -3,6 +3,11 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 1.8.0
+
+- `round status` counts only author replies on threads the reviewer started. Replies on bot threads or other people's reviews and top-level comments no longer make a round due, and with no new commits, no reviewer threads and no page findings it says "no page threads or findings". `author_activity` stays; the new `activity_on_reviewer_threads` holds what counted. The reviewer is the login from the page's last sync.
+- `round findings <ref> [--json]` lists the page's findings, pending ones included, without a sync or a GitHub call.
+
 ## 1.7.1
 
 - `checkout up` and `checkout finish` show what the checkout command writes to stderr as it writes it, so a command waiting in a queue says so instead of sitting silent until it ends or times out.

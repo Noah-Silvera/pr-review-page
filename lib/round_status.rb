@@ -6,9 +6,10 @@ module GenerateReviewArtifact
     Refused = Commands::Refused
     BUILT_FIELDS = %w[built_at generated_at created_at].freeze
 
-    def initialize(state:, github:)
+    def initialize(state:, github:, site:)
       @state = state
       @github = github
+      @site = site
       @config = Round.config_of(state)
     end
 
@@ -21,11 +22,17 @@ module GenerateReviewArtifact
       state = pr['merged'] || pr['merged_at'] ? 'merged' : pr['state']
       head = pr.dig('head', 'sha')
       new_commits = head != since
-      activity = state == 'open' ? author_activity(pr.dig('user', 'login'), after) : 0
+      author = pr.dig('user', 'login').to_s
+      reviewer = @site.doc(@state.key, 'github', 'snapshot')&.dig('data', 'viewer')
+      lists = state == 'open' ? activity_lists : {}
+      activity = author_activity(lists, author, after)
+      threads = Array(lists[:review_comments]).select { !it['in_reply_to_id'] && same?(it, reviewer) }
+      counted = replies_on(threads, lists[:review_comments], author, after)
       specs, static_reason = specs_for(new_commits)
       {
-        'due' => state == 'open' && (new_commits || activity.positive?), 'reason' => reason(state, new_commits, activity, since, head, after),
-        'state' => state, 'since' => since, 'head' => head, 'new_commits' => new_commits, 'author_activity' => activity,
+        'due' => state == 'open' && (new_commits || counted.positive?),
+        'reason' => reason(state, new_commits, counted, since, head, after, page_empty: threads.empty? && @site.docs(@state.key, 'findings').empty?, reviewer:),
+        'state' => state, 'since' => since, 'head' => head, 'new_commits' => new_commits, 'author_activity' => activity, 'activity_on_reviewer_threads' => counted,
         'next_round' => Round.next_round(log), 'specs' => specs, 'static_reason' => static_reason,
         'reviewer_model' => @config.value('round.reviewer_model')
       }
@@ -44,11 +51,22 @@ module GenerateReviewArtifact
       raise Refused, "no time to count author activity from for #{@state.key}: build the review or record a round first"
     end
 
-    def author_activity(author, after)
-      [["issues/#{number}/comments", 'created_at'], ["pulls/#{number}/comments", 'created_at'], ["pulls/#{number}/reviews", 'submitted_at']].sum do |path, field|
-        @github.rest_all(path).count { |item| item.dig('user', 'login').to_s.casecmp?(author.to_s) && item[field] && Time.parse(item[field]) > after }
+    def activity_lists
+      { comments: @github.rest_all("issues/#{number}/comments"), review_comments: @github.rest_all("pulls/#{number}/comments"), reviews: @github.rest_all("pulls/#{number}/reviews") }
+    end
+
+    def author_activity(lists, author, after)
+      { comments: 'created_at', review_comments: 'created_at', reviews: 'submitted_at' }.sum do |list, field|
+        Array(lists[list]).count { |item| same?(item, author) && item[field] && Time.parse(item[field]) > after }
       end
     end
+
+    def replies_on(threads, comments, author, after)
+      ids = threads.map { it['id'] }
+      Array(comments).count { ids.include?(it['in_reply_to_id']) && same?(it, author) && it['created_at'] && Time.parse(it['created_at']) > after }
+    end
+
+    def same?(item, login) = !login.nil? && item.dig('user', 'login').to_s.casecmp?(login)
 
     def specs_for(new_commits)
       return ['static', 'specs are not run for this repository'] if @config.value('round.specs') == 'static'
@@ -58,13 +76,16 @@ module GenerateReviewArtifact
       ['ran', nil]
     end
 
-    def reason(state, new_commits, activity, since, head, after)
+    def reason(state, new_commits, counted, since, head, after, page_empty:, reviewer:)
       return "the pull request is #{state}" unless state == 'open'
 
       found = []
       found << "new commits since #{since[0, 10]} (head #{head.to_s[0, 10]})" if new_commits
-      found << "#{activity} comment#{'s' unless activity == 1} or review#{'s' unless activity == 1} from the author since #{after.utc.iso8601}" if activity.positive?
-      found.empty? ? "no new commits and no author activity since #{after.utc.iso8601}" : found.join(' and ')
+      found << "#{counted} author repl#{counted == 1 ? 'y' : 'ies'} on the reviewer's threads since #{after.utc.iso8601}" if counted.positive?
+      return found.join(' and ') if found.any?
+
+      text = page_empty ? 'no new commits and no page threads or findings' : "no new commits and no author replies on the reviewer's threads since #{after.utc.iso8601}"
+      reviewer ? text : "#{text} (no sync snapshot names the reviewer)"
     end
   end
 end

@@ -9,10 +9,11 @@ require_relative 'round_status'
 
 module GenerateReviewArtifact
   module RoundCommand
-    VERBS = %w[record status specs].freeze
+    VERBS = %w[record status specs findings].freeze
     RECORD = { '--round' => :round, '--specs' => :specs, '--static-reason' => :static_reason, '--head' => :head, '--assess' => :assess,
                '--findings' => :findings, '--session' => :session }.freeze
     SPECS = { '--since' => :since, '--head' => :head }.freeze
+    FINDING_FIELDS = %w[subject label tag file line decision round].freeze
 
     module_function
 
@@ -36,10 +37,10 @@ module GenerateReviewArtifact
       0
     end
 
-    def do_status(rest, _site, github_for)
+    def do_status(rest, site, github_for)
       options, (ref,) = parse(rest, {}, arity: 1, flags: %w[--json])
       review = state(ref)
-      result = RoundStatus.new(state: review, github: github_for.call(Round.repo_of(review))).call
+      result = RoundStatus.new(state: review, github: github_for.call(Round.repo_of(review)), site:).call
       puts options[:json] ? JSON.generate(result) : "#{result['due'] ? 'due' : 'not due'}: #{result['reason']}"
       result['due'] ? 0 : 1
     end
@@ -49,6 +50,18 @@ module GenerateReviewArtifact
       rows = RoundSpecs.new(state: state(ref), paths: Array(options[:spec_path]), since: options[:since], head: options[:head]).call
       puts options[:json] ? JSON.generate(rows) : rows.map { "#{it['path']}: #{it['old']} → #{it['new']} (#{it['result']})" }
       rows.any? { it['result'] == 'error' } ? 3 : 0
+    end
+
+    def do_findings(rest, site, _github_for)
+      options, (ref,) = parse(rest, {}, arity: 1, flags: %w[--json])
+      key = state(ref).key
+      links = site.docs(key, 'gh').to_h { [it['id'], it['data']] }
+      rows = site.docs(key, 'findings').map do |doc|
+        { 'id' => doc['id'] }.merge(FINDING_FIELDS.to_h { [it, doc.dig('data', it)] })
+                             .merge('github' => links.dig(doc['id'], 'state') || 'none', 'thread' => links.dig(doc['id'], 'thread_id'))
+      end
+      puts options[:json] ? JSON.generate(rows) : rows.map { "#{it['id']} (github #{it['github']}): #{it['subject']}" }
+      0
     end
 
     def state(ref) = State.new(State.parse_ref(ref))

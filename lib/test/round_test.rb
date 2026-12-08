@@ -453,12 +453,71 @@ class RoundTest < Minitest::Test
 
   def repo_repro_runner = repo_config('runner' => 'command', 'classifier' => 'exit_code', 'command' => [RbConfig.ruby, '-e', 'exit 0'])
 
-  def test_replies_only_make_a_round_due_with_static_specs
+  def reviewer_snapshot(login = 'reviewer') = @site.touch(KEY, 'github/snapshot', { 'viewer' => login })
+
+  def thread(id, login, at = '2026-01-15T00:00:00Z') = { 'id' => id, 'user' => { 'login' => login }, 'created_at' => at }
+
+  def answer(id, to, at = '2026-02-01T00:00:00Z', login: 'Author') = thread(id, login, at).merge('in_reply_to_id' => to)
+
+  def test_replies_on_the_reviewers_threads_make_a_round_due_with_static_specs
     repo_repro_runner
-    result = status(StubGitHub.new(items: reply('issues/N/comments', '2026-02-01T00:00:00Z')), '--json')
+    reviewer_snapshot('Reviewer')
+    result = status(StubGitHub.new(items: { 'pulls/N/comments' => [thread(1, 'reviewer'), answer(2, 1)] }), '--json')
 
     assert_equal 0, @exit
-    assert_equal [true, false, 1, 'static', 'replies only, no new code'], result.values_at('due', 'new_commits', 'author_activity', 'specs', 'static_reason')
+    assert_equal [true, false, 1, 1, 'static', 'replies only, no new code'],
+                 result.values_at('due', 'new_commits', 'author_activity', 'activity_on_reviewer_threads', 'specs', 'static_reason')
+    assert_equal "1 author reply on the reviewer's threads since 2026-01-01T00:00:00Z", result['reason']
+  end
+
+  def test_replies_on_bot_threads_other_reviews_and_top_level_comments_do_not_count
+    reviewer_snapshot
+    @site.touch(KEY, 'findings/f1', { 'subject' => 'nil deref' })
+    comments = [thread(1, 'reviewer'), thread(5, 'coderabbitai[bot]'), answer(6, 5), thread(7, 'someone'), answer(8, 7), answer(9, 1, '2025-12-31T00:00:00Z')]
+    items = { 'pulls/N/comments' => comments }.merge(reply('issues/N/comments', '2026-02-01T00:00:00Z')).merge(reply('pulls/N/reviews', '2026-02-03T00:00:00Z', field: 'submitted_at'))
+    result = status(StubGitHub.new(items:), '--json')
+
+    assert_equal [1, false, 4, 0], [@exit, result['due'], result['author_activity'], result['activity_on_reviewer_threads']]
+    assert_equal "no new commits and no author replies on the reviewer's threads since 2026-01-01T00:00:00Z", result['reason']
+  end
+
+  def test_no_page_threads_or_findings_is_not_due_whatever_the_author_said
+    reviewer_snapshot
+    items = { 'pulls/N/comments' => [thread(5, 'coderabbitai[bot]'), answer(6, 5)] }.merge(reply('issues/N/comments', '2026-02-01T00:00:00Z'))
+    result = status(StubGitHub.new(items:), '--json')
+
+    assert_equal [1, false, 2], [@exit, result['due'], result['author_activity']]
+    assert_equal 'no new commits and no page threads or findings', result['reason']
+  end
+
+  def test_new_commits_are_due_without_page_threads_or_findings
+    reviewer_snapshot
+
+    assert status(StubGitHub.new(pr: pr(head: 'h9')), '--json')['due']
+  end
+
+  def test_without_a_sync_snapshot_no_thread_is_the_reviewers
+    @site.touch(KEY, 'findings/f1', { 'subject' => 'nil deref' })
+    result = status(StubGitHub.new(items: { 'pulls/N/comments' => [thread(1, 'reviewer'), answer(2, 1)] }), '--json')
+
+    assert_equal [false, 1, 0], result.values_at('due', 'author_activity', 'activity_on_reviewer_threads')
+    assert_match(/\(no sync snapshot names the reviewer\)\z/, result['reason'])
+  end
+
+  def test_findings_lists_the_page_findings_without_sync_or_github
+    @site.touch(KEY, 'findings/f1', { 'subject' => 'nil deref', 'label' => 'issue', 'tag' => 'blocking', 'file' => 'a.rb', 'line' => 3, 'decision' => 'approved', 'body' => 'long' })
+    @site.touch(KEY, 'gh/f1', { 'state' => 'pending', 'thread_id' => 'PRRT_1', 'comment_id' => 11 })
+    @site.touch(KEY, 'findings/r2-f1', { 'subject' => 'race', 'round' => 2 })
+    github = StubGitHub.new
+    writes = @site.writes.size
+    rows = JSON.parse(round_cli('findings', KEY, '--json', github:))
+
+    assert_equal 0, @exit
+    assert_equal [{ 'id' => 'f1', 'subject' => 'nil deref', 'label' => 'issue', 'tag' => 'blocking', 'file' => 'a.rb', 'line' => 3, 'decision' => 'approved', 'round' => nil, 'github' => 'pending', 'thread' => 'PRRT_1' },
+                  { 'id' => 'r2-f1', 'subject' => 'race', 'label' => nil, 'tag' => nil, 'file' => nil, 'line' => nil, 'decision' => nil, 'round' => 2, 'github' => 'none', 'thread' => nil }], rows
+    assert_equal ["f1 (github pending): nil deref\nr2-f1 (github none): race\n"], [round_cli('findings', KEY, github:)]
+    assert_empty github.paths
+    assert_equal writes, @site.writes.size
   end
 
   def test_review_comments_and_reviews_by_the_author_count
@@ -471,7 +530,7 @@ class RoundTest < Minitest::Test
     out = status(StubGitHub.new)
 
     assert_equal 1, @exit
-    assert_match(/\Anot due: no new commits and no author activity since 2026-01-01T00:00:00Z\n\z/, out)
+    assert_equal "not due: no new commits and no page threads or findings (no sync snapshot names the reviewer)\n", out
   end
 
   def test_activity_by_others_or_before_the_build_does_not_count
