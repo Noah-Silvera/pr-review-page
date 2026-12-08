@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.2
+
+- A round's error for a verdict that still carries `draft_reply` now says the reviewer writes the reply, rather than naming one person.
+
 ## 2.2.1
 
 - Tests only: every after-update step now runs twice over fixture data in the suite, and its second run must change nothing. Nothing changes for you.

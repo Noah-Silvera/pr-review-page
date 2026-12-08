@@ -131,7 +131,7 @@ class RoundTest < Minitest::Test
   def test_a_verdict_with_a_draft_reply_is_refused_naming_the_field
     error = assert_raises(Refused) { record_round(verdicts: [verdict(draft_reply: 'Thanks')]) }
 
-    assert_match(/verdicts\[0\]\.draft_reply is no longer accepted; a round writes the verdict and evidence, and Noah writes the reply/, error.message)
+    assert_match(/verdicts\[0\]\.draft_reply is no longer accepted; a round writes the verdict and evidence, and the reviewer writes the reply/, error.message)
     assert_empty @site.writes
   end
 

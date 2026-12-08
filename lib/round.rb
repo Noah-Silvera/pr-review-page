@@ -93,7 +93,7 @@ module GenerateReviewArtifact
       errors = []
       list = Array(assess['verdicts']).each_with_index.map do |verdict, i|
         where = "verdicts[#{i}]"
-        errors << "#{where}.draft_reply is no longer accepted; a round writes the verdict and evidence, and Noah writes the reply" if verdict.key?('draft_reply')
+        errors << "#{where}.draft_reply is no longer accepted; a round writes the verdict and evidence, and the reviewer writes the reply" if verdict.key?('draft_reply')
         errors << "#{where}.thread is required" if verdict['thread'].to_s.strip.empty?
         errors << "#{where}.verdict #{verdict['verdict'].inspect} not in #{VERDICTS.join('|')}" unless VERDICTS.include?(verdict['verdict'])
         errors << "#{where}.specs #{verdict['specs'].inspect} not in #{SPECS.join('|')}" unless verdict['specs'].nil? || SPECS.include?(verdict['specs'])
