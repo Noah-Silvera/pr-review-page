@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.34
+
+- Pins the review page server 0.6.0 release, which adds the dashboard's Keep button (2.2.32). A server installed as a service restarts at the first session after this update and fetches 0.6.0; one started by hand keeps its old version until it restarts.
+
 ## 2.2.33
 
 - A finding's Impact, Reproduction steps and Root cause now read as rendered text, once, with their links working. Click the text or Edit to change it; the box grows to fit everything you wrote, and Done or Esc goes back to the text. The page address remembers which one you are editing.
