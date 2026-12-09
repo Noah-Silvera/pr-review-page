@@ -4689,7 +4689,7 @@ function reviewView() {
   const { own, buckets, decided } = outcomeSummary(all);
   const toDecide = buckets.open.length;
   const countLine = h('p', { class: 'pr-count' }, [
-    `Posts ${plural(inReview.length, 'comment', 'comments')} and ${plural(replies.length, 'reply', 'replies')}.`,
+    inReview.length || replies.length || !(postNow.length || topReplies.length) ? `Posts ${plural(inReview.length, 'comment', 'comments')} and ${plural(replies.length, 'reply', 'replies')}.` : null,
     postNow.length ? `${postNow.length} ${postNow.length === 1 ? 'posts on its own' : 'post on their own'}.` : null,
     topReplies.length ? `${plural(topReplies.length, 'top-level reply', 'top-level replies')} ${topReplies.length === 1 ? 'posts' : 'post'} on the pull request.` : null,
     parkedCount ? `${parkedCount} ${parkedCount === 1 ? 'parked stays' : 'parked stay'} here.` : null,

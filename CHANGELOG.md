@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.30
+
+- The count under Post review no longer starts with "Posts 0 comments and 0 replies" when only top-level replies or findings posting on their own go out.
+
 ## 2.2.29
 
 - A resolved thread that someone replies to again reads "New reply" in amber in the commit overview, not "Resolved on GitHub" or "Resolved here".

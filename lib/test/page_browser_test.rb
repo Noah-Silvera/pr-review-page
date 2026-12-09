@@ -695,6 +695,7 @@ class PageBrowserTest < Minitest::Test
     assert_equal 'Posts on sync, after you confirm', result['approvedPill']
     assert_equal [false], result['postEnabledBefore']
     assert_equal [true], result['postEnabled']
+    assert_match(/\A1 top-level reply posts on the pull request\./, result['countLine'])
     assert_equal({ 'reply_decision' => 'approved' }, result['approveWrite'])
     assert_includes result['blocks'], 'Top-level replies · 1'
     refute(result['blocks'].any? { it.start_with?('Replies') })
