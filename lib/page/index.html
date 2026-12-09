@@ -319,6 +319,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .ov-p .pathv { font-size: 12px; }
 .ov-p .pv-name { font-weight: 400; }
 .ov-end { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--ok); }
+.ov-end.new { color: var(--amber-ink); }
 .ov-chev { flex: none; display: inline-flex; color: var(--muted); }
 .ov-dots { flex: none; display: inline-flex; gap: 4px; }
 .ov-n { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -3712,11 +3713,13 @@ function commitView(i, sha, range, file = null, outside = null) {
   const findRow = (f, w) => {
     const ext = f.source === 'github';
     const lines = `${w.line ?? f.line}${f.side === 'LEFT' ? ' (removed)' : ''}`;
-    const end = f.resolved ? 'Resolved here' : S.gh[f.id]?.resolved ? 'Resolved on GitHub' : f.done_at ? 'handled' : null;
+    const resolved = f.resolved || S.gh[f.id]?.resolved;
+    const back = resolved && reopened(f);
+    const end = back ? 'New reply' : f.resolved ? 'Resolved here' : resolved ? 'Resolved on GitHub' : f.done_at ? 'handled' : null;
     return h('a', { class: 'ov-row', href: `#finding-${f.id}` }, kindMark(markOf(f)),
       h('span', { class: 'ov-main' }, h('span', { class: 'ov-t' }, subjectLine(f)),
         h('span', { class: 'ov-p' }, ext ? h('span', { style: 'flex: none' }, `@${f.author}`) : null, pathView(f.file, { line: lines, title: `${f.file}:${lines}` }))),
-      ext && end ? h('span', { class: 'ov-end' }, end) : h('span', { class: 'ov-chev', 'aria-hidden': 'true' }, svgIcon('chevron', 16)));
+      ext && end ? h('span', { class: back ? 'ov-end new' : 'ov-end' }, end) : h('span', { class: 'ov-chev', 'aria-hidden': 'true' }, svgIcon('chevron', 16)));
   };
   for (const f of list()) if (f.file && f.decision !== 'dropped' && !resolvedOnGitHub(f)) {
     const w = placedHere(f, 'findings');

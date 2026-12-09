@@ -1440,6 +1440,8 @@ class PageBrowserTest < Minitest::Test
     refute_includes commit['sideText'], 'gh-20 subject'
     assert_includes commit['side'], '#finding-gh-21'
     assert_includes commit['overview'], '#finding-gh-22'
+    assert_equal({ '#finding-gh-21' => 'New reply', '#finding-gh-22' => nil }, commit['ends'])
+    assert_equal ['#finding-gh-21'], commit['amberEnds']
     refute_includes other['panel'], 'gh-20 subject'
     assert_includes other['panel'], 'gh-21 subject'
     refute_includes result['toCheck'], 'gh-20'

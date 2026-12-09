@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.29
+
+- A resolved thread that someone replies to again reads "New reply" in amber in the commit overview, not "Resolved on GitHub" or "Resolved here".
+
 ## 2.2.28
 
 - Post review works when all you have queued is top-level replies or findings posting on their own: the button no longer waits for a comment, a reply or a summary, the prompt says there is no review to submit, and sync posts those without submitting an empty review (GitHub refuses one).
