@@ -458,6 +458,11 @@ h2 { margin: 0; font-size: 16px; font-weight: 600; text-wrap: balance; }
 label.field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; color: var(--fg-2); }
 .input { font: 400 14px var(--font-ui); color: var(--fg); border: 1px solid var(--line-strong); border-radius: 8px; padding: 9px 12px; background: var(--surface); min-height: 40px; box-sizing: border-box; width: 100%; }
 textarea.input { resize: vertical; line-height: 1.55; }
+.rf-head { justify-content: space-between; gap: 8px; min-height: 32px; }
+.rf-l { font-size: 13px; font-weight: 600; }
+.rf-head .btn { margin-left: auto; }
+.rf-on { cursor: text; border-radius: 6px; margin: -4px -6px; padding: 4px 6px; }
+.rf-on:hover { background: var(--chip); }
 textarea.code { font: 400 13px/1.6 var(--font-code); }
 .banner { padding: 10px 14px; border-radius: 8px; font-size: 13px; background: var(--edit-soft); color: var(--edit); }
 .banner.info { background: var(--accent-soft); color: var(--accent-ink); }
@@ -892,7 +897,7 @@ function routeOf(hash) {
   return { path: raw.slice(0, q), params: Object.fromEntries(new URLSearchParams(raw.slice(q + 1))) };
 }
 function withParams(path, params) {
-  const order = ['side', 'drawer', 'tab', 'view', 'scope', 'rel', 'push', 'panel', 'code', 'ask', 'compose', 'preview', 'sel', 'diff', 'layout', 'open', 'shut', 'main', 'q'], p = params || {};
+  const order = ['side', 'drawer', 'tab', 'view', 'scope', 'rel', 'push', 'panel', 'code', 'ask', 'compose', 'edit', 'preview', 'sel', 'diff', 'layout', 'open', 'shut', 'main', 'q'], p = params || {};
   const keys = [...order.filter((k) => k in p), ...Object.keys(p).filter((k) => !order.includes(k))];
   const q = new URLSearchParams();
   for (const k of keys) if (p[k] != null && p[k] !== '') q.append(k, p[k]);
@@ -3058,10 +3063,7 @@ function findingView(id) {
           oninput: (e) => saveSoon(`findings/${id}`, { subject: e.target.value }) })),
       provenance(f)));
   const impactShown = String(f.impact || '').trim() || !(locked || f.label === 'praise');
-  const impactField = () => [
-    h('label', { for: 'f-impact', style: 'font-size: 13px; font-weight: 600' }, 'Impact'),
-    h('textarea', { class: 'input', id: 'f-impact', rows: '2', disabled: locked, placeholder: 'Not recorded', oninput: (e) => saveSoon(`findings/${id}`, { impact: e.target.value }) }, f.impact || ''),
-    /\]\(/.test(f.impact || '') ? h('div', { class: 'plain' }, mdLite(f.impact)) : null];
+  const impactField = () => readFirst(f, locked, { key: 'impact', id: 'f-impact', field: 'impact', label: 'Impact' });
   const prose = restated && !impactShown ? null : h('section', { class: 'card pad stack', id: 'f-explanation', style: 'gap: 12px' },
     restated ? null : h('div', { class: 'plain' }, mdLite(explanation)),
     impactShown ? h('div', { class: 'stack', style: 'gap: 6px' }, impactField()) : null);
@@ -3071,9 +3073,8 @@ function findingView(id) {
       h('input', { type: 'checkbox', id: 'f-behavior', checked: f.behavior_claim === true, disabled: locked, onchange: (e) => write(`findings/${id}`, { behavior_claim: e.target.checked }) }),
       h('strong', {}, 'Claims behaviour'),
       h('span', { class: 'muted', style: 'font-size: 12px; font-weight: 400' }, 'It says what the code does when it runs.')),
-    !(f.behavior_claim === true || String(f.reproduction_steps || '').trim()) ? null : h('label', { class: 'field', for: 'f-steps' }, 'Reproduction steps',
-      h('textarea', { class: 'input', id: 'f-steps', rows: '5', disabled: locked, placeholder: 'Not recorded', oninput: (e) => saveSoon(`findings/${id}`, { reproduction_steps: e.target.value }) }, f.reproduction_steps || ''),
-      /\]\(/.test(f.reproduction_steps || '') ? h('div', { class: 'plain' }, mdLite(f.reproduction_steps)) : null,
+    !(f.behavior_claim === true || String(f.reproduction_steps || '').trim()) ? null : h('div', { class: 'stack', style: 'gap: 6px' },
+      readFirst(f, locked, { key: 'steps', id: 'f-steps', field: 'reproduction_steps', label: 'Reproduction steps' }),
       h('span', { class: 'muted', style: 'font-size: 12px; font-weight: 400' }, 'A reproduction below counts too.'),
       st.key !== 'posted' && incomplete(f) ? h('span', { style: 'font-size: 12px; font-weight: 400; color: var(--edit)' }, `${INCOMPLETE_TIP}. Posting stops until it has one.`) : null),
     walkView(f),
@@ -3383,6 +3384,33 @@ async function disagree(f, check) {
   S.prefill = { ...S.prefill, [f.id]: 'I disagree: ' };
   showAsk(f, 'new');
 }
+function grow(t) {
+  if (!t.scrollHeight) return;
+  t.style.height = 'auto';
+  t.style.height = `${t.scrollHeight + 2}px`;
+}
+function readFirst(f, locked, { key, id, field, label, hidden }) {
+  const path = `findings/${f.id}`, text = String(f[field] || ''), editing = !locked && routeOf(location.hash).params.edit === key;
+  const edit = () => {
+    fxReplace({ edit: key });
+    const t = document.getElementById(id);
+    if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); }
+  };
+  const done = () => {
+    saveDraft(path);
+    fxReplace({ edit: null });
+    document.getElementById(`${id}-edit`)?.focus();
+  };
+  const name = h(editing ? 'label' : 'span', { for: editing ? id : null, class: hidden ? 'sr' : 'rf-l' }, label);
+  if (editing) return [name,
+    h('textarea', { class: 'input grow', id, rows: '3', placeholder: 'Not recorded', oninput: (e) => { grow(e.target); saveSoon(path, { [field]: e.target.value }); },
+      onkeydown: (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); } } }, text),
+    h('div', { class: 'row' }, h('button', { class: 'btn primary small', type: 'button', onclick: done }, svgIcon('check', 14), 'Done'))];
+  return [h('div', { class: 'row rf-head' }, name,
+    locked ? null : h('button', { class: 'btn quiet small', id: `${id}-edit`, type: 'button', 'aria-label': `Edit ${label.toLowerCase()}`, onclick: edit }, svgIcon('pen', 14), 'Edit')),
+    h('div', { class: `plain rf${locked ? '' : ' rf-on'}`, id: `${id}-text`, onclick: locked ? null : (e) => { if (!e.target.closest('a') && !String(getSelection())) edit(); } },
+      text.trim() ? mdLite(text) : h('span', { class: 'muted' }, 'Not recorded'))];
+}
 const BASIS_CLS = { proven: 'ok', traced: 'accent', hypothesis: 'outline' };
 function rootCauseField(f, locked) {
   const basis = f.root_cause_basis;
@@ -3392,9 +3420,7 @@ function rootCauseField(f, locked) {
       basis ? h('span', { class: `pill ${unproven ? 'edit' : BASIS_CLS[basis] || ''}`, id: 'f-basis-pill', style: 'white-space: normal', title: unproven ? 'No reproduction that reproduced it and no seen walk on this page backs this' : null },
         unproven ? 'proven (no evidence on this page)' : basis) : null,
       h('span', { class: 'muted', style: 'font-size: 12px' }, "Claude's reading; may be wrong")),
-    h('label', { class: 'sr', for: 'f-root-cause' }, 'Root cause'),
-    h('textarea', { class: 'input', id: 'f-root-cause', rows: '3', disabled: locked, oninput: (e) => saveSoon(`findings/${f.id}`, { root_cause: e.target.value }) }, f.root_cause),
-    /\]\(/.test(f.root_cause) ? h('div', { class: 'plain' }, mdLite(f.root_cause)) : null,
+    readFirst(f, locked, { key: 'cause', id: 'f-root-cause', field: 'root_cause', label: 'Root cause', hidden: true }),
     basis ? select('Basis', 'f-basis', ['proven', 'traced', 'hypothesis'].filter((b) => b !== 'proven' || provenOk(f) || basis === 'proven'), basis, locked,
       (v) => write(`findings/${f.id}`, { root_cause_basis: v })) : null];
 }
@@ -5284,6 +5310,7 @@ function render() {
     el.focus({ preventScroll: true });
     if (typed && !el.disabled) { el.value = typed.value; try { el.setSelectionRange(typed.start, typed.end); } catch { /* not a text field */ } }
   }
+  document.querySelectorAll('textarea.grow').forEach(grow);
   applyWidths();
   window.scrollTo(0, scroll);
   centerThisCard();

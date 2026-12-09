@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.33
+
+- A finding's Impact, Reproduction steps and Root cause now read as rendered text, once, with their links working. Click the text or Edit to change it; the box grows to fit everything you wrote, and Done or Esc goes back to the text. The page address remembers which one you are editing.
+
 ## 2.2.32
 
 - The review server's dashboard has a Keep button on a review that was archived only because you are no longer asked to review it (say a teammate's review cleared a team request). Kept, it stays in Ready to review until the pull request closes; press Kept to let it archive again. It reaches you with the next review server release.

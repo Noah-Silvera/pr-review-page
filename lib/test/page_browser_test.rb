@@ -1035,6 +1035,25 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_impact_and_steps_read_as_text_until_clicked_and_the_address_holds_which_one_is_being_edited
+    result = run_scenario('readFirst')
+
+    assert_equal({ 'hash' => '#finding-f1', 'box' => false, 'text' => 'charges twice', 'link' => nil }, result['read'])
+    assert result['editButton'], 'Impact has no Edit button'
+    assert_equal({ 'hash' => '#finding-f1?edit=impact', 'box' => true, 'text' => nil, 'link' => nil }, result['editing'])
+    assert_equal 'f-impact', result['focused']
+    assert result['fits'], 'the Impact box scrolls instead of growing with its text'
+    assert result['impactWrite'], 'editing Impact did not save'
+    assert_equal '#finding-f1', result['afterEscape']['hash']
+    refute result['afterEscape']['box']
+    assert_equal 'charged twice', result['afterEscape']['link']
+    assert result['fromAddress']['box'], 'edit=impact in the address did not open the Impact box'
+    assert_equal({ 'hash' => '#finding-f1', 'box' => false }, result['afterDone'].slice('hash', 'box'))
+    assert_equal({ 'box' => false, 'text' => 'add two items' }, result['steps'])
+    assert_equal '#finding-f1?panel=repro&edit=steps', result['stepsHash']
+    assert_empty result['errors']
+  end
+
   def test_the_files_view_opens_a_file_across_the_page_changes_file_from_its_sidebar_and_esc_returns_to_the_commit_as_it_was
     result = run_scenario('filesView')
 
