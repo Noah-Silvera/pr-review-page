@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.28
+
+- Post review works when all you have queued is top-level replies or findings posting on their own: the button no longer waits for a comment, a reply or a summary, the prompt says there is no review to submit, and sync posts those without submitting an empty review (GitHub refuses one).
+
 ## 2.2.27
 
 - Top-level comments on the pull request (issue comments and the bodies of submitted reviews, from people, not bots) now show in full in the "Reviews on GitHub" card, each with a Reply that holds a draft like a line-thread reply does: saved as you type, and listed under To check's Drafts until it is posted. GitHub has no pending-review slot for a top-level reply, so "Post on sync" sends it as its own comment on the pull request, only when you give the Post review go: the prompt names how many, and sync shows each as a `post_comment` public action behind the confirm hash.

@@ -370,6 +370,9 @@ module GenerateReviewArtifact
           @problems << "the review is not submitted while a repro is unpublished: publish it, let its comment update, then sync again" if (held - @unwritten).any?
         elsif submitted_since?(state, submit['requested_at'])
           @submit_handled = submit['requested_at']
+        elsif (submit['event'] || 'COMMENT') == 'COMMENT' && !Schema.written?(submit['body']) && state.dig('pending_review', 'comment_count').to_i.zero? &&
+              actions.none? { PRIVATE.include?(it['kind']) }
+          @submit_handled = submit['requested_at'] if actions.empty?
         else
           actions << { 'kind' => 'submit_review', 'event' => submit['event'] || 'COMMENT', 'body' => submit['body'].to_s,
                        'requested_at' => submit['requested_at'], 'review_id' => state.dig('pending_review', 'id') }

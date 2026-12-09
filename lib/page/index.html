@@ -4580,16 +4580,19 @@ function builtBy(plugin) {
 }
 function postPrompt(p, event, counts, unproven) {
   const { repo, number, url } = p;
-  const { comments, replies, alone, top } = counts;
+  const { comments, replies, alone, top, empty } = counts;
   const key = `${repo}/${number}`;
   const noun = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const c = noun(comments, 'comment', 'comments'), r = noun(replies, 'reply', 'replies'), t = top ? noun(top, 'top-level reply', 'top-level replies') : null;
+  const own = [alone ? `${noun(alone, 'finding', 'findings')} on ${alone === 1 ? 'its' : 'their'} own` : null, t].filter(Boolean).join(' and ');
+  const go = empty ? `post ${own} on ${repo} PR #${number}${url ? ` (${url})` : ''} on GitHub; there is no review to submit`
+    : `post my review of ${repo} PR #${number}${url ? ` (${url})` : ''} on GitHub as ${EVENT_WORDS[event]} with ${c} and ${r}${alone ? `, plus ${alone} posted on their own` : ''}${t ? `, and post ${t} on the pull request` : ''}`;
   return [
-    `This is my go: post my review of ${repo} PR #${number}${url ? ` (${url})` : ''} on GitHub as ${EVENT_WORDS[event]} with ${c} and ${r}${alone ? `, plus ${alone} posted on their own` : ''}${t ? `, and post ${t} on the pull request` : ''}${unproven.length ? `, including these findings without a reproduction: ${unproven.join(', ')}` : ''}.`,
+    `This is my go: ${go}${unproven.length ? `, including these findings without a reproduction: ${unproven.join(', ')}` : ''}.`,
     '',
     `It was built on the review page of ${builtBy(p.plugin)}. Load the plugin's review-page skill and follow its "Sync" section:`,
     `1. review-page sync --key ${key} --apply private`,
-    `2. review-page sync --key ${key}, then compare its public actions with this prompt: ${event}, ${c}, ${r}, ${alone} on their own, ${t ? `${t} (post_comment), ` : ''}and the findings without a reproduction (${unproven.join(', ') || 'none'}).`,
+    `2. review-page sync --key ${key}, then compare its public actions with this prompt: ${empty ? 'no submit_review' : `${event}, ${c}, ${r}`}, ${alone} on their own, ${t ? `${t} (post_comment), ` : ''}and the findings without a reproduction (${unproven.join(', ') || 'none'}).`,
     `3. If they match, post without asking me again: review-page sync --key ${key} --apply public --confirm <hash>${unproven.length ? ` --allow-unproven ${unproven.join(',')}` : ''}`,
     '4. If anything differs, post nothing: show me the preview, name the difference and wait for my go.',
   ].join('\n');
@@ -4648,7 +4651,8 @@ function reviewView() {
   const ev = sub.event || 'COMMENT';
   const summary = h('textarea', { class: 'input', id: 'r-summary', rows: '5', disabled: !S.canEdit, maxlength: '60000', placeholder: 'Optional overall comment',
     oninput: (e) => saveSoon('review/submit', { body: e.target.value }, writeSubmit) }, sub.body || '');
-  const submitDisabled = !inReview.length && !replies.length && !(sub.body || '').trim() && ev === 'COMMENT';
+  const emptyReview = !inReview.length && !replies.length && !(sub.body || '').trim() && ev === 'COMMENT';
+  const submitDisabled = emptyReview && !postNow.length && !topReplies.length;
   const copyThen = async (prompt, act) => {
     const copied = navigator.clipboard ? navigator.clipboard.writeText(prompt).then(() => true, () => false) : Promise.resolve(false);
     const wrote = act();
@@ -4656,7 +4660,7 @@ function reviewView() {
     await wrote;
     render();
   };
-  const postIt = () => copyThen(postPrompt(p, ev, { comments: inReview.length, replies: replies.length, alone: postNow.length, top: topReplies.length }, unproven.map((f) => f.id)), () => {
+  const postIt = () => copyThen(postPrompt(p, ev, { comments: inReview.length, replies: replies.length, alone: postNow.length, top: topReplies.length, empty: emptyReview }, unproven.map((f) => f.id)), () => {
     S.copiedPending = false;
     return writeSubmit('review/submit', { want: 'submitted', event: ev, body: summary.value, requested_at: new Date().toISOString(), finding_ids: inReview.map((f) => f.id) });
   });

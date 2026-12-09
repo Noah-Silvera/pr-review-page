@@ -693,6 +693,8 @@ class PageBrowserTest < Minitest::Test
     assert_equal 'rep-reply-review-55-1', result['focus']
     assert_equal({ 'op' => 'set', 'data' => { 'comment' => 'review-55', 'reply_body' => 'Thanks', 'reply_decision' => 'open' } }, result['newWrite'])
     assert_equal 'Posts on sync, after you confirm', result['approvedPill']
+    assert_equal [false], result['postEnabledBefore']
+    assert_equal [true], result['postEnabled']
     assert_equal({ 'reply_decision' => 'approved' }, result['approveWrite'])
     assert_includes result['blocks'], 'Top-level replies · 1'
     refute(result['blocks'].any? { it.start_with?('Replies') })

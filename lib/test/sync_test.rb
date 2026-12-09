@@ -372,7 +372,7 @@ class SyncTest < Minitest::Test
   end
 
   def test_a_parked_finding_with_an_unpublished_repro_holds_nothing_back
-    submit = { 'want' => 'submitted', 'event' => 'COMMENT', 'body' => '', 'requested_at' => 't1' }
+    submit = { 'want' => 'submitted', 'event' => 'COMMENT', 'body' => 'Looks good', 'requested_at' => 't1' }
     result = sync(findings: [repro_finding('parked' => true)], repro: new_repro, submit:)
 
     assert_equal %w[submit_review], kinds(result)
@@ -785,6 +785,31 @@ class SyncTest < Minitest::Test
     assert_equal({ body: 'Added a cart step' }, @github.calls.find { it.first == 'rest' }.last)
     assert_empty kinds(result)
     assert_equal ['posted', 901, 'iurl901'], result['docs']['gh_reply/reply-issue-11-1'].values_at('state', 'comment_id', 'url')
+  end
+
+  def test_an_empty_comment_review_is_never_submitted_and_is_handled_once_the_replies_post
+    submit = { 'want' => 'submitted', 'event' => 'COMMENT', 'body' => ' ', 'requested_at' => 't1' }
+    args = { findings: [], issue_comments: [their_issue_comment], assess: { 'reply-issue-11-1' => top_reply }, submit: }
+    planned = sync(**args)
+
+    assert_equal %w[post_comment], kinds(planned)
+    assert_nil planned['docs']['review/submit']
+
+    result = sync(**args, apply: 'public', confirm: planned['plan']['public_hash'])
+
+    refute_includes @github.mutations, 'addPullRequestReview'
+    assert_equal 'posted', result['docs']['gh_reply/reply-issue-11-1']['state']
+    assert_equal 't1', result['docs']['github/snapshot']['last_submit_handled']
+    assert_equal 'none', result['docs']['review/submit']['want']
+  end
+
+  def test_an_approval_or_a_summary_with_only_top_level_replies_is_still_submitted
+    [{ 'event' => 'APPROVE', 'body' => '' }, { 'event' => 'COMMENT', 'body' => 'Thanks all' }].each do |review|
+      submit = { 'want' => 'submitted', 'requested_at' => 't1' }.merge(review)
+      result = sync(findings: [], issue_comments: [their_issue_comment], assess: { 'reply-issue-11-1' => top_reply }, submit:)
+
+      assert_equal %w[post_comment submit_review], kinds(result)
+    end
   end
 
   def test_a_posted_top_level_reply_stays_posted_and_a_deleted_one_reopens

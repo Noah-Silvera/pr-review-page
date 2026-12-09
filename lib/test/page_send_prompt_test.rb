@@ -22,8 +22,8 @@ class PageSendPromptTest < Minitest::Test
     JSON.parse(out)
   end
 
-  def post(event: 'APPROVE', comments: 2, replies: 1, alone: 0, unproven: [], pr: PR, top: 0)
-    node("postPrompt(#{JSON.generate(pr)}, #{JSON.generate(event)}, #{JSON.generate('comments' => comments, 'replies' => replies, 'alone' => alone, 'top' => top)}, #{JSON.generate(unproven)})")
+  def post(event: 'APPROVE', comments: 2, replies: 1, alone: 0, unproven: [], pr: PR, top: 0, empty: false)
+    node("postPrompt(#{JSON.generate(pr)}, #{JSON.generate(event)}, #{JSON.generate('comments' => comments, 'replies' => replies, 'alone' => alone, 'top' => top, 'empty' => empty)}, #{JSON.generate(unproven)})")
   end
 
   def pending(pr: PR)
@@ -50,6 +50,13 @@ class PageSendPromptTest < Minitest::Test
     assert_includes text.lines.first, 'with 2 comments and 1 reply, and post 2 top-level replies on the pull request.'
     assert_includes text.lines[4], '0 on their own, 2 top-level replies (post_comment), and the findings'
     refute_includes post.lines.first, 'top-level'
+  end
+
+  def test_post_prompt_with_no_review_names_only_what_posts_on_its_own
+    text = post(event: 'COMMENT', comments: 0, replies: 0, alone: 1, top: 2, empty: true, unproven: ['f4'])
+
+    assert_equal "This is my go: post 1 finding on its own and 2 top-level replies on acme/shop PR #11466 (#{PR['url']}) on GitHub; there is no review to submit, including these findings without a reproduction: f4.", text.lines.first.chomp
+    assert_includes text.lines[4], 'compare its public actions with this prompt: no submit_review, 1 on their own, 2 top-level replies (post_comment), and the findings'
   end
 
   def test_post_prompt_names_unproven_findings_and_allows_them_in_step_three
