@@ -925,6 +925,7 @@ struct DashRow {
     reviewed: bool,
     pr_closed: bool,
     requested: Option<Vec<String>>,
+    kept: bool,
 }
 
 impl DashRow {
@@ -934,7 +935,7 @@ impl DashRow {
 
     fn released(&self) -> bool {
         let (Some(viewer), Some(requested)) = (&self.viewer, &self.requested) else { return false };
-        !self.own && !self.reviewed && self.pending == 0 && !requested.contains(viewer)
+        !self.kept && !self.own && !self.reviewed && self.pending == 0 && !requested.contains(viewer)
     }
 
     fn parked(&self) -> i64 {
@@ -986,10 +987,11 @@ fn dash_rows(conn: &Connection) -> Result<Vec<DashRow>, ApiErr> {
     let mut st = conn.prepare(
         "SELECT p.key, m.data -> '$.pr.title', m.data -> '$.pr.author', m.data -> '$.pr.head_sha',
                 (julianday('now') - julianday(json_extract(m.data, '$.built_at'))) * 86400,
-                s.data -> '$.viewer', s.data -> '$.pr_state', s.data -> '$.head_sha', s.data -> '$.pending_review.comment_count', m.data -> '$.pr.url', s.data -> '$.reviews'
+                s.data -> '$.viewer', s.data -> '$.pr_state', s.data -> '$.head_sha', s.data -> '$.pending_review.comment_count', m.data -> '$.pr.url', s.data -> '$.reviews', k.data -> '$.keep'
          FROM pages p
          JOIN docs m ON m.key=p.key AND m.collection='review' AND m.id='meta'
          LEFT JOIN docs s ON s.key=p.key AND s.collection='github' AND s.id='snapshot'
+         LEFT JOIN docs k ON k.key=p.key AND k.collection='dashboard' AND k.id='keep'
          WHERE p.key LIKE '%/%/%'",
     )?;
     let watched = watch_info(conn)?;
@@ -1025,6 +1027,7 @@ fn dash_rows(conn: &Connection) -> Result<Vec<DashRow>, ApiErr> {
             reviewed,
             pr_closed,
             requested,
+            kept: json_at(r, 11)?.as_ref().and_then(Value::as_bool).unwrap_or(false),
             key,
         });
         viewers.push(viewer);
@@ -1101,6 +1104,10 @@ h2{margin:0;padding:18px 16px 8px;font-size:12px;font-weight:700;color:var(--mut
 .dlist li+li{border-top:1px solid var(--line-soft)}
 .ghl{flex:none;display:grid;place-items:center;width:40px;height:40px;margin-right:8px;border-radius:8px;color:var(--muted)}
 .ghl:hover{background:var(--line-soft);color:var(--fg)}
+.keep{flex:none;height:32px;margin-right:8px;padding:0 12px;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--fg);font:500 13px var(--font-ui);cursor:pointer}
+.keep:hover{background:var(--line-soft)}
+.keep[aria-pressed=true]{border-color:transparent;background:var(--write-bg);color:var(--write-ink)}
+html:not(.js) .keep{display:none}
 .pend{display:inline-flex;align-items:center;height:18px;padding:0 7px;border-radius:9px;background:var(--write-bg);color:var(--write-ink);font-weight:600}
 .drow{flex:1;min-width:0;display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:4px 12px;align-items:center;min-height:44px;padding:12px 16px;color:var(--fg);text-decoration:none}
 .drow:focus-visible{outline-offset:-2px}
@@ -1243,6 +1250,17 @@ filter.addEventListener('input', () => {
   form.querySelector('.pnone').hidden = any;
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu.open) { menu.open = false; menu.querySelector('summary').focus(); } });
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('button.keep');
+  if (!b) return;
+  b.disabled = true;
+  const op = b.getAttribute('aria-pressed') === 'true' ? { op: 'delete', collection: 'dashboard', id: 'keep' } : { op: 'set', collection: 'dashboard', id: 'keep', data: { keep: true, at: new Date().toISOString() } };
+  try {
+    const r = await fetch(`/api/${b.dataset.key}/write`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Review-Site': '1' }, body: JSON.stringify({ ops: [op] }) });
+    if (!r.ok) throw new Error(String(r.status));
+    await apply();
+  } catch { b.disabled = false; }
+});
 })();"#;
 
 const ICON_PARKED: &str = "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z\"/></svg>";
@@ -1302,8 +1320,13 @@ fn dash_item(r: &DashRow, hue: f64) -> String {
     } else {
         format!("<a class=\"ghl\" href=\"{}\" target=\"_blank\" rel=\"noopener\" aria-label=\"#{} on GitHub\" title=\"Open on GitHub\">{ICON_OUT}</a>", html_escape(&r.url), html_escape(&r.number))
     };
+    let keep = if r.closed() || !(r.kept || r.released()) {
+        String::new()
+    } else {
+        format!("<button class=\"keep\" type=\"button\" data-key=\"{}\" aria-pressed=\"{}\">{}</button>", html_escape(&r.key), r.kept, if r.kept { "Kept" } else { "Keep" })
+    };
     format!(
-        "<li><a class=\"drow\" href=\"/r/{}/\"><span class=\"av\" style=\"--hue: {}\" aria-hidden=\"true\">{initial}</span><span class=\"dmain\"><span class=\"t\">{title}{by}</span><span class=\"dmeta\">{meta}</span></span><span class=\"dprog\">{prog}</span><span class=\"dright\">{right}</span></a>{github}</li>",
+        "<li><a class=\"drow\" href=\"/r/{}/\"><span class=\"av\" style=\"--hue: {}\" aria-hidden=\"true\">{initial}</span><span class=\"dmain\"><span class=\"t\">{title}{by}</span><span class=\"dmeta\">{meta}</span></span><span class=\"dprog\">{prog}</span><span class=\"dright\">{right}</span></a>{keep}{github}</li>",
         html_escape(&r.key),
         hue.round(),
     )
@@ -1822,6 +1845,35 @@ mod tests {
         for (name, _, _, _, _, want) in cases {
             assert!(rows.iter().find(|r| r.title == name).unwrap().group() == want, "{name}");
         }
+    }
+
+    #[test]
+    fn a_kept_page_stays_on_the_dashboard_until_its_pull_request_closes() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(SCHEMA).unwrap();
+        conn.execute_batch("ALTER TABLE watch_seen ADD COLUMN state TEXT; ALTER TABLE watch_seen ADD COLUMN requested TEXT;").unwrap();
+        let cases = [("kept_no_longer_asked", "open", true, Group::Ready), ("released", "open", false, Group::Archived), ("kept_but_merged", "closed", true, Group::Archived)];
+        for (name, state, kept, _) in &cases {
+            let key = format!("o/r/{name}");
+            conn.execute("INSERT INTO pages(key, created) VALUES (?1, 'now')", [&key]).unwrap();
+            let mut docs = vec![("review", "meta", json!({ "pr": { "title": name, "author": "bob" } })), ("github", "snapshot", json!({ "viewer": "me", "pr_state": "OPEN" }))];
+            if *kept {
+                docs.push(("dashboard", "keep", json!({ "keep": true })));
+            }
+            for (collection, id, data) in docs {
+                conn.execute("INSERT INTO docs(key, collection, id, data, version) VALUES (?1, ?2, ?3, ?4, 1)", (&key, collection, id, data.to_string())).unwrap();
+            }
+            conn.execute("INSERT INTO watch_seen(key, updated_at, head_sha, state, requested) VALUES (?1, 't', 'h', ?2, '[\"alice\"]')", (&key, state)).unwrap();
+        }
+        let Ok(rows) = dash_rows(&conn) else { panic!("dash_rows failed") };
+        let row = |name: &str| rows.iter().find(|r| r.title == name).unwrap();
+        for (name, _, _, want) in cases {
+            assert!(row(name).group() == want, "{name}");
+        }
+        let html = |name: &str| dash_item(row(name), 0.0);
+        assert!(html("released").contains("</a><button class=\"keep\" type=\"button\" data-key=\"o/r/released\" aria-pressed=\"false\">Keep</button>"), "{}", html("released"));
+        assert!(html("kept_no_longer_asked").contains("<button class=\"keep\" type=\"button\" data-key=\"o/r/kept_no_longer_asked\" aria-pressed=\"true\">Kept</button>"), "{}", html("kept_no_longer_asked"));
+        assert!(!html("kept_but_merged").contains("class=\"keep\""));
     }
 
     #[test]

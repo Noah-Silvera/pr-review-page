@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.32
+
+- The review server's dashboard has a Keep button on a review that was archived only because you are no longer asked to review it (say a teammate's review cleared a team request). Kept, it stays in Ready to review until the pull request closes; press Kept to let it archive again. It reaches you with the next review server release.
+
 ## 2.2.31
 
 - The browser tests no longer reach the internet for the page's fonts, which made a full run fail now and then with a 30 s page load timeout. Nothing changes on the page.
