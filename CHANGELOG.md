@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.31
+
+- The browser tests no longer reach the internet for the page's fonts, which made a full run fail now and then with a 30 s page load timeout. Nothing changes on the page.
+
 ## 2.2.30
 
 - The count under Post review no longer starts with "Posts 0 comments and 0 replies" when only top-level replies or findings posting on their own go out.
