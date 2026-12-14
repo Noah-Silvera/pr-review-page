@@ -76,6 +76,14 @@ class PageNavTest < Minitest::Test
     assert_includes PAGE[/^function topBar\(.*?^}$/m], "progressSegments(mine.map((f) => outcomeBucket(f))).map((k) => h('span', { class: `pr-seg ${k}` }))"
   end
 
+  def test_outcome_colours_tell_posted_queued_dismissed_and_undecided_apart
+    colour = ->(bucket) { PAGE[/^\.pr-seg\.#{bucket}, \.pr-sq\.#{bucket} \{ background: (.*?); \}$/, 1] }
+    assert_equal 'var(--ok)', colour.('posted')
+    assert_equal 'color-mix(in srgb, var(--ok) 45%, var(--surface))', colour.('review')
+    assert_equal 'var(--accent)', colour.('dropped')
+    assert_equal 'var(--line)', colour.('open')
+  end
+
   def test_every_copy_prompt_button_shows_the_copy_icon_until_it_shows_the_check
     assert_equal 2, PAGE[/^function sendButton\(.*?^}$/m].scan("svgIcon('copy', 14)").size
     assert_includes PAGE, "svgIcon(copiedPost ? 'check' : 'copy', 16)"

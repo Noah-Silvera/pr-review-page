@@ -379,10 +379,10 @@ body.resizing { cursor: col-resize; user-select: none; }
 .pr-bar-row { display: flex; align-items: center; gap: 12px; }
 .pr-bar { flex: 1 1 0; min-width: 0; display: flex; gap: 3px; height: 6px; }
 .pr-seg { min-width: 6px; border-radius: 3px; }
-.pr-seg.review, .pr-sq.review { background: var(--final-ink); }
-.pr-seg.posted, .pr-sq.posted { background: var(--accent); }
+.pr-seg.review, .pr-sq.review { background: color-mix(in srgb, var(--ok) 45%, var(--surface)); }
+.pr-seg.posted, .pr-sq.posted { background: var(--ok); }
 .pr-seg.parked, .pr-sq.parked { background: var(--park-ink); }
-.pr-seg.dropped, .pr-sq.dropped { background: color-mix(in srgb, var(--dismiss-ink) 45%, var(--surface)); }
+.pr-seg.dropped, .pr-sq.dropped { background: var(--accent); }
 .pr-seg.open, .pr-sq.open { background: var(--line); }
 .pr-bar-n { flex: none; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .pr-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--fg-2); }

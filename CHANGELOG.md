@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.35
+
+- The outcome bar, its legend and the progress dots in the top bar now colour a posted finding green, one waiting in your review light green and a dismissed one blue, so grey only ever means a finding you have not decided yet.
+
 ## 2.2.34
 
 - Pins the review page server 0.6.0 release, which adds the dashboard's Keep button (2.2.32). A server installed as a service restarts at the first session after this update and fetches 0.6.0; one started by hand keeps its old version until it restarts.
