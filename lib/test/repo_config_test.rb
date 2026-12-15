@@ -102,6 +102,19 @@ class RepoConfigTest < Minitest::Test
     assert_equal 'team', config.value('a.b')
   end
 
+  def test_team_file_is_matched_against_the_configured_remote
+    git_root('git@github.com:Fork/Shop.git')
+    system('git', '-C', @root, 'remote', 'add', 'upstream', 'git@github.com:acme/shop.git', exception: true)
+    user('repos' => { 'acme/shop' => { 'remote' => 'upstream' } })
+    team('a' => { 'b' => 'team' })
+
+    assert_equal 'team', config.value('a.b')
+  end
+
+  def test_remote_defaults_to_origin
+    assert_equal 'origin', RC.new('acme/shop', checkout: @root).value('remote')
+  end
+
   def test_team_file_is_used_when_git_has_no_origin
     git_root
     team('a' => { 'b' => 'team' })

@@ -67,7 +67,7 @@ module GenerateReviewArtifact
       git = git_prefix(vcs)
       dir = File.join(state.dir, 'checkout')
       git!(git, 'worktree', 'prune')
-      git!(git, 'fetch', 'origin', "pull/#{number_of(state)}/head")
+      git!(git, 'fetch', RepoConfig.new(repo, checkout: start).remote, "pull/#{number_of(state)}/head")
       _out, _err, status = ReproVcs.capture(*git, 'cat-file', '-e', "#{head['sha']}^{commit}")
       raise Refused, "#{head['sha']} is not in #{vcs.root} after fetching pull/#{number_of(state)}/head: the pull request moved, run checkout up again" unless status.success?
 

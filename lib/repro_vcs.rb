@@ -42,7 +42,7 @@ module GenerateReviewArtifact
       raise Refused, "local_dir #{dir} is not a git or jj checkout" unless root && File.directory?(dir)
 
       mismatch = RepoConfig.origin_mismatch(root, repo)
-      raise Refused, "local_dir #{dir}: #{mismatch}, not #{repo}" if mismatch
+      raise Refused, "local_dir #{dir}: #{mismatch}, not #{repo}; if another remote names #{repo}: config set --repo #{repo} remote <name>" if mismatch
 
       root
     end

@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.36
+
+- A new per-repository `remote` setting names the git remote that points at the repository in your clones, for clones where `origin` is your fork and the repository itself is another remote such as `upstream`. A clone, its `local_dir` and its team file are matched against that remote, and `checkout up` fetches pull request heads from it. It defaults to `origin` and is read from your config file only, never from a team file. Publishing reproductions still pushes to `origin`.
+
 ## 2.2.35
 
 - The outcome bar, its legend and the progress dots in the top bar now colour a posted finding green, one waiting in your review light green and a dismissed one blue, so grey only ever means a finding you have not decided yet.

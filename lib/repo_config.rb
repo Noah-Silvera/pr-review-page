@@ -8,6 +8,7 @@ module GenerateReviewArtifact
 
     KEYS = {
       'local_dir' => { kind: :path, default: nil, about: 'your clone of this repository, used when a command does not run inside one' },
+      'remote' => { kind: :string, default: 'origin', about: 'the git remote that names this repository in your clones: a clone is matched against it and pull request heads are fetched from it; read from your user config only' },
       'reproductions' => { kind: :bool, default: false, about: 'the reproduction rule: a finding that claims behaviour needs reproduction steps or a reproduction that ran before it posts; taken when the page is built' },
       'repro.runner' => { kind: :enum, values: %w[auto command none], default: 'none', about: 'how reproductions run; none = off' },
       'repro.classifier' => { kind: :enum, values: %w[junit exit_code rspec], default: 'exit_code', about: 'how a reproduction run is judged: junit reads the JUnit XML report written to {report}, exit_code the exit status, rspec the RSpec JSON report written to {json_out} (RSpec projects only)' },
@@ -56,8 +57,8 @@ module GenerateReviewArtifact
       end
     end
 
-    def self.origin_repo(root)
-      out, status = Open3.capture2e('git', '-C', root, 'remote', 'get-url', 'origin')
+    def self.origin_repo(root, remote = 'origin')
+      out, status = Open3.capture2e('git', '-C', root, 'remote', 'get-url', remote)
       return nil unless status.success?
 
       match = out.strip.match(%r{github\.com[:/]([^/\s]+)/([^/\s]+?)(?:\.git)?/?\z})
@@ -66,8 +67,8 @@ module GenerateReviewArtifact
       nil
     end
 
-    def self.origin_mismatch(root, repo)
-      actual = origin_repo(root)
+    def self.origin_mismatch(root, repo, remote = new(repo, checkout: root).remote)
+      actual = origin_repo(root, remote)
       actual && !actual.casecmp?(repo) ? "checkout is #{actual}" : nil
     end
 
@@ -109,6 +110,8 @@ module GenerateReviewArtifact
 
       "no #{TEAM_FILE} found from #{@checkout}"
     end
+
+    def remote = self.class.dig(self.class.merge(default_layer[:values], user_layer[:values]), 'remote') || 'origin'
 
     private
 
@@ -158,6 +161,6 @@ module GenerateReviewArtifact
 
     def checkout_root = self.class.root_of(@checkout)
 
-    def origin_mismatch = self.class.origin_mismatch(checkout_root, repo)
+    def origin_mismatch = self.class.origin_mismatch(checkout_root, repo, remote)
   end
 end
