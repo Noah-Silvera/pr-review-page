@@ -143,6 +143,26 @@ class CheckoutCommandTest < Minitest::Test
     assert_match(/local_dir #{Regexp.escape(@clone)}: checkout is other\/thing, not acme\/shop/, error.message)
   end
 
+  def test_up_matches_and_fetches_from_the_configured_remote
+    sh('git', '-C', @clone, 'remote', 'rename', 'origin', 'upstream')
+    sh('git', '-C', @clone, 'remote', 'add', 'origin', 'https://github.com/fork/shop.git')
+    file = File.join(ENV['XDG_CONFIG_HOME'], 'pr-review-page', 'config.json')
+    FileUtils.mkdir_p(File.dirname(file))
+    File.write(file, JSON.generate('repos' => { 'acme/shop' => { 'local_dir' => @clone, 'remote' => 'upstream' } }))
+
+    assert_equal "#{@checkout}\n", up(start: @tmp)
+    assert_equal @head, sh('git', '-C', @checkout, 'rev-parse', 'HEAD').strip
+  end
+
+  def test_locate_names_the_remote_key_when_the_local_dir_is_another_repository
+    sh('git', '-C', @clone, 'remote', 'set-url', 'origin', 'https://github.com/fork/shop.git')
+    set_local_dir(@clone)
+
+    error = assert_raises(Refused) { GenerateReviewArtifact::ReproVcs.locate('acme/shop', start: @tmp) }
+
+    assert_match(/config set --repo acme\/shop remote <name>/, error.message)
+  end
+
   def test_locate_refuses_a_local_dir_that_is_not_a_checkout
     set_local_dir(@tmp)
 

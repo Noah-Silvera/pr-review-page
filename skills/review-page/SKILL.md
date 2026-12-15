@@ -322,7 +322,7 @@ The config file is `~/.config/pr-review-page/config.json` (`$XDG_CONFIG_HOME` if
 
 ### Per-repo settings
 
-Settings that differ per repository (`review-page config show --repo owner/name` lists them with what each does) come from three layers, lowest to highest: the built-in defaults, a team file `.review-page.json` in the repository root (the nearest ancestor of the working directory holding `.git` or `.jj`), and the config file's `repos` entry for `owner/name`. Objects merge key by key; lists and scalars are replaced. The team file is skipped when the checkout's `origin` names a different GitHub repository. Keys nobody knows are reported as ignored.
+Settings that differ per repository (`review-page config show --repo owner/name` lists them with what each does) come from three layers, lowest to highest: the built-in defaults, a team file `.review-page.json` in the repository root (the nearest ancestor of the working directory holding `.git` or `.jj`), and the config file's `repos` entry for `owner/name`. Objects merge key by key; lists and scalars are replaced. The team file is skipped when the checkout's `origin`, or the remote the repository's `remote` key names (config file only), names a different GitHub repository. Keys nobody knows are reported as ignored.
 
 - `review-page config show --repo owner/name` prints each key with its value and the layer it came from, then ignored keys and the team file that was read (or why not).
 - `review-page config set --repo owner/name <key> <value...>` writes into the config file's `repos.owner/name`; it checks the key and the value. `config unset --repo owner/name <key>` removes it.
