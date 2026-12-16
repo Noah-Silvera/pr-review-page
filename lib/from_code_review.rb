@@ -59,7 +59,7 @@ module GenerateReviewArtifact
     private
 
     def finding(item, number)
-      explanation = [item['summary'], item['failure_scenario'] && "Failure scenario: #{item['failure_scenario']}"].compact.join("\n\n")
+      explanation = [item['summary'], item['failure_scenario'] && "**Failure scenario:** #{item['failure_scenario']}"].compact.join("\n\n")
       behavior = CORRECTNESS.include?(item['category'].to_s) || item['category'].nil?
       { 'id' => "f#{number}", 'commit' => commit_for(item['file'], item['line']),
         'label' => behavior ? 'issue' : 'suggestion',

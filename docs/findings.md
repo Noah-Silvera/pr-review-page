@@ -67,6 +67,13 @@ naming the field, the entry's index and the file.
 
 A file that still says `discussion` instead of `explanation` is read as `explanation`.
 
+`explanation`, `impact`, `reproduction_steps` and `root_cause` are markdown, and the page renders
+them. Write them to be read at a glance: put every identifier, path, method and literal in
+backticks; put snippets in fenced blocks with a language; use bullets for several consequences,
+affected groups or steps (a numbered list for ordered steps); make the one thing the reader must
+not miss **bold** and use *italic* sparingly; leave a blank line between paragraphs; add a header
+only to a field long enough to need one.
+
 Nothing in a finding is posted to GitHub by itself. The comment is what the reviewer writes on
 the page; `suggestion_code` and a reproduction go into it only when the reviewer ticks them.
 
