@@ -17,7 +17,7 @@ module GenerateReviewArtifact
     IMAGE_TYPES = { '.jpg' => 'jpeg', '.jpeg' => 'jpeg', '.webp' => 'webp', '.png' => 'png' }.freeze
     MAX_IMAGE = 800 * 1024
     MAX_TRANSCRIPT = 100 * 1024
-    USAGE = 'findings edit <owner/repo/n> <finding-id> [--subject <text>] [--explanation-file <file>] [--impact-file <file>] [--steps-file <file>] [--root-cause-file <file>] [--root-cause-basis proven|traced|hypothesis] [--behavior-claim yes|no] [--line <head line>] [--walked seen|not_seen --head <sha> --screenshot <image>...|--transcript <file>]'.freeze
+    USAGE = 'findings edit <owner/repo/n> <finding-id> [--subject <text>] [--tag <tag>] [--explanation-file <file>] [--impact-file <file>] [--steps-file <file>] [--root-cause-file <file>] [--root-cause-basis proven|traced|hypothesis] [--behavior-claim yes|no] [--line <head line>] [--walked seen|not_seen --head <sha> --screenshot <image>...|--transcript <file>]'.freeze
 
     DROP_USAGE = 'findings drop <owner/repo/n> <finding-id>'.freeze
 
@@ -26,6 +26,7 @@ module GenerateReviewArtifact
     def run(arguments, site:)
       files = {}
       subject = nil
+      tag = nil
       claim = nil
       line = nil
       basis = nil
@@ -35,6 +36,7 @@ module GenerateReviewArtifact
       transcript = nil
       OptionParser.new do |o|
         o.on('--subject TEXT') { subject = it.strip }
+        o.on('--tag VALUE', Schema::TAGS) { tag = it }
         o.on('--explanation-file FILE') { files['explanation'] = it }
         o.on('--impact-file FILE') { files['impact'] = it }
         o.on('--steps-file FILE') { files['reproduction_steps'] = it }
@@ -49,13 +51,14 @@ module GenerateReviewArtifact
       end.parse!(arguments)
       raise Refused, USAGE unless arguments.size == 2
       raise Refused, "--head, --screenshot and --transcript need --walked seen|not_seen. #{USAGE}" if walked.nil? && (head || shots.any? || transcript)
-      raise Refused, "nothing to change. #{USAGE}" if files.empty? && subject.nil? && claim.nil? && line.nil? && basis.nil? && walked.nil?
+      raise Refused, "nothing to change. #{USAGE}" if files.empty? && subject.nil? && tag.nil? && claim.nil? && line.nil? && basis.nil? && walked.nil?
       raise Refused, 'the subject is empty' if subject&.empty?
 
       key, id = arguments
       walk = walked && walk_of(walked, head, shots, transcript)
       changes = files.sort_by { |field, _| FIELDS.index(field) }.to_h { |field, path| [field, read(path)] }
       changes = { 'subject' => subject }.merge(changes) if subject
+      changes['tag'] = tag if tag
       changes['behavior_claim'] = claim unless claim.nil?
       changes['root_cause_basis'] = basis if basis
       write(site, key, id, changes, line, walk)

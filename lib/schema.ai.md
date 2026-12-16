@@ -10,7 +10,7 @@ The findings file schema, the `discussion` alias, and the written-comment rule.
 
 | Field | Written by | When | On GitHub |
 |---|---|---|---|
-| `subject`, `label`, `tag`, `confidence`, `behavior_claim` | the review | `findings.json`, before `build`; `findings edit --subject` and `--behavior-claim` after (a replace keeps the live doc) | no |
+| `subject`, `label`, `tag`, `confidence`, `behavior_claim` | the review | `findings.json`, before `build`; `findings edit --subject`, `--tag` and `--behavior-claim` after (a replace keeps the live doc) | no |
 | `explanation` | the review | `findings.json`; `findings edit --explanation-file` after | no |
 | `impact` | the review | `findings.json` (required except praise); `findings edit --impact-file` | no |
 | `reproduction_steps` | the review | `findings.json` or `findings edit --steps-file` after walking them on the review app | no |

@@ -50,7 +50,7 @@ naming the field, the entry's index and the file.
 | `file` | yes | a path in the repository |
 | `line` | yes | a positive integer, a line of the PR's head; `build` maps it onto `commit`'s version of the file |
 | `label` | yes | `issue suggestion nitpick question thought praise chore commit` |
-| `tag` | yes | `blocking non-blocking if-minor deferred` |
+| `tag` | yes | `blocking non-blocking if-minor deferred pre-existing`; `pre-existing` marks a problem already on the base branch that the PR does not cause: its comment must say so with the `(pre-existing)` decoration (`**issue (pre-existing):**`), and nobody is asked to fix it in the PR |
 | `deferred_to` | no | a non-empty string, only with the `deferred` tag (for example `layer 3`) |
 | `confidence` | yes | `verified plausible reproduced not_reproduced`; `verified` only when checked against the code |
 | `subject` | yes | one line naming the problem |

@@ -24,6 +24,12 @@ A finding with `side: LEFT` is on a line the commit removed: its `line` is a lin
 
 A reply to a top-level comment (an issue comment, or the body of a submitted review) is an `assess` doc with `comment: issue-<id>` or `review-<id>` instead of `thread`; the page writes it from the "Reviews on GitHub" card. GitHub has no pending-review slot for it, so an approved one plans `post_comment`, a public action: it posts at `--apply public` with the confirm hash, never at `--apply private` and never by itself. `post_comment` sends the body to the issue comments endpoint, links the new comment in `gh_reply/<id>`, and from then on sync looks the link up among the pull request's issue comments; a deleted one sets the reply back to open, as a deleted line reply does. A Post review go with nothing in the review (event COMMENT, a blank summary, no pending comments and no private action left) plans no `submit_review`, since GitHub refuses an empty comment review; the request counts as handled once no public action is left, so the `post_comment` and `post_single` actions it came with post first. The snapshot's `comments` lists the top-level comments the card shows: humans only (no `Bot` author, no `[bot]` login), with `key`, `author`, `body`, `url` and `created_at`; reviews with an empty body are left out of it but stay in `reviews`.
 
+## Pre-existing findings
+
+A finding tagged `pre-existing` is a problem already on the base branch. `anchor_for` holds it with a problem, and plans no action, unless its body contains `(pre-existing)`, so the label on GitHub always says it is not the PR's to fix; the wording past the decoration is the review skill's, not the core's. Out of the diff, the decoration stays first and `Line N:` follows it (`**issue (pre-existing):** Line 12:`), where other findings start with `Line N:`. `fix plan` leaves these findings out, since no fix is expected.
+
+Any finding in a file the pull request does not change is a problem, not an action: GitHub takes no file comment there. The message says to write it into the review summary, as for a finding with no file and line.
+
 ## Why
 
 - The reviewer decides whether a finding without a reproduction posts: the page's Post review prompt names those ids and is the reviewer's go. The exact-set rule keeps that decision tied to the findings she saw.

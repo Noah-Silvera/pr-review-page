@@ -42,7 +42,7 @@ USAGE = <<~TEXT.freeze
          review-page pages refresh [--dry-run]
          review-page after-update
          review-page sync --key <owner/repo/n> [--out <dir>] [--apply private] [--apply public --confirm <hash> [--allow-unproven <ids>]]
-         review-page findings from-code-review --input <report.json> --repo <owner/name> --pr <n> --out <findings.json> [--tag blocking|non-blocking|if-minor|deferred]
+         review-page findings from-code-review --input <report.json> --repo <owner/name> --pr <n> --out <findings.json> [--tag blocking|non-blocking|if-minor|deferred|pre-existing]
          review-page findings merge --out <findings.json> [--candidates <candidates.json>] [--source <skill>=<findings.json>]... [<findings.json>...]
          review-page findings combine --findings <merged.json> --decisions <decisions.json> --out <findings.json>
          review-page findings link --findings <findings.json> --out <findings.json> (--key <owner/repo/n> | --git-dir <dir> --head <sha> --base <sha> [--main <sha>]) [--report <file>]

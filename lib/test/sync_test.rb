@@ -108,6 +108,28 @@ class SyncTest < Minitest::Test
     assert_match(/\ALine 5:\n\n/, action['body'])
   end
 
+  def test_a_pre_existing_finding_outside_the_diff_keeps_its_label_ahead_of_the_line
+    body = "**issue (pre-existing):** Already on main.\n\nMore."
+    result = sync(findings: [finding('decision' => 'approved', 'tag' => 'pre-existing', 'body' => body, 'line' => 5, 'line_text' => 'far')],
+                  texts: { 'app.rb' => "#{FILE}far\n" })
+
+    assert_equal "**issue (pre-existing):** Line 5:\n\nAlready on main.\n\nMore.", result['plan']['actions'].first['body']
+  end
+
+  def test_a_pre_existing_finding_whose_comment_does_not_say_so_is_held
+    result = sync(findings: [finding('decision' => 'approved', 'tag' => 'pre-existing')])
+
+    assert_empty kinds(result)
+    assert_match(/f1: is tagged pre-existing but its comment does not say so/, result['plan']['problems'].first)
+  end
+
+  def test_a_finding_in_a_file_the_pull_request_does_not_touch_is_a_problem_not_a_comment
+    result = sync(findings: [finding('decision' => 'approved', 'file' => 'other.rb')], texts: { 'app.rb' => FILE, 'other.rb' => FILE })
+
+    assert_empty kinds(result)
+    assert_match(/f1: other.rb is not part of this pull request.*review summary/, result['plan']['problems'].first)
+  end
+
   def test_a_line_inside_the_diff_stays_inline
     assert_equal 'LINE', sync(findings: [finding('decision' => 'approved')])['plan']['actions'].first['subject_type']
   end
@@ -497,6 +519,13 @@ class SyncTest < Minitest::Test
     imported = sync(findings: [], comments: [other])['docs']['findings/gh-1']
 
     assert_equal ['issue', 'deferred', 'layer 3 (S2)', 'hardcoded price'], imported.values_at('label', 'tag', 'deferred_to', 'subject')
+  end
+
+  def test_a_pre_existing_comment_imports_its_tag
+    other = pending_comment('state' => 'COMMENTED', 'author' => 'alex', 'body' => '**issue (pre-existing):** Already on main', 'review' => 'R9')
+    imported = sync(findings: [], comments: [other])['docs']['findings/gh-1']
+
+    assert_equal %w[issue pre-existing], imported.values_at('label', 'tag')
   end
 
   def test_a_local_term_in_a_comment_refuses_the_apply

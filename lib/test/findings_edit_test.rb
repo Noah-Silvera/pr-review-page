@@ -251,6 +251,17 @@ class FindingsEditTest < Minitest::Test
     assert_equal 'Her total counts the line twice', finding('f2')['subject']
   end
 
+  def test_tag_is_set
+    out = edit('f2', '--tag', 'pre-existing')
+
+    assert_equal "f2: updated tag\n", out
+    assert_equal 'pre-existing', finding('f2')['tag']
+  end
+
+  def test_an_unknown_tag_is_refused
+    assert_raises(Refused) { edit('f2', '--tag', 'urgent') }
+  end
+
   def test_an_empty_subject_is_refused
     error = assert_raises(Refused) { edit('f2', '--subject', ' ') }
 

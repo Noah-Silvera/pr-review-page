@@ -152,6 +152,10 @@ class SchemaTest < Minitest::Test
     assert_empty with_finding('tag' => 'blocking', 'deferred_to' => 'layer 3')
   end
 
+  def test_pre_existing_is_a_tag
+    assert_empty with_finding('tag' => 'pre-existing')
+  end
+
   def test_deferred_to_must_be_a_non_empty_string
     assert_equal ['findings[0].deferred_to must be a non-empty string'], with_finding('tag' => 'deferred', 'deferred_to' => 3)
     assert_equal ['findings[0].deferred_to must be a non-empty string'], with_finding('tag' => 'deferred', 'deferred_to' => ' ')

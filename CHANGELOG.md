@@ -3,6 +3,11 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.37
+
+- A new `pre-existing` tag marks a finding about a problem already on the base branch that the pull request does not cause. The page shows it like any other tag, `findings edit <key> <id> --tag <tag>` sets a tag after publish, and `fix plan` leaves these findings out. `sync` holds one whose comment does not carry the `(pre-existing)` decoration (`**issue (pre-existing):**`), and outside the diff it keeps that decoration ahead of `Line N:`.
+- `sync` no longer plans a comment on a file the pull request does not change, which GitHub refuses; it reports a problem asking you to put the finding in the review summary instead.
+
 ## 2.2.36
 
 - A new per-repository `remote` setting names the git remote that points at the repository in your clones, for clones where `origin` is your fork and the repository itself is another remote such as `upstream`. A clone, its `local_dir` and its team file are matched against that remote, and `checkout up` fetches pull request heads from it. It defaults to `origin` and is read from your config file only, never from a team file. Publishing reproductions still pushes to `origin`.

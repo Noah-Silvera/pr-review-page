@@ -365,6 +365,13 @@ class FixPlanTest < Minitest::Test
     assert_equal({ 'f5' => 'read' }, actions)
   end
 
+  def test_a_pre_existing_finding_is_skipped
+    seed('f1', tag: 'pre-existing')
+    seed('f2')
+
+    assert_equal({ 'f2' => 'read' }, actions)
+  end
+
   def test_a_done_finding_is_skipped_and_a_reopened_one_is_listed
     seed('f1', done_at: '2026-11-23T10:00:00Z')
     seed('f2', done_at: '2026-11-23T10:00:00Z', reopened_at: '2026-11-24T10:00:00Z')

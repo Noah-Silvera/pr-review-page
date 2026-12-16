@@ -1117,7 +1117,7 @@ function findingChips(f) {
 const chip = (c) => h('span', { class: `pill ${c.cls}` }, c.icon ? svgIcon(KIND_GLYPH[c.icon] || c.icon, 14) : null, c.text);
 const labelPill = (f) => h('span', { class: `pill mono ${LABEL_CLS[f.label] || ''}` }, f.label || 'comment');
 const LABELS = ['issue', 'suggestion', 'nitpick', 'question', 'thought', 'praise', 'chore', 'commit'];
-const TAGS = ['non-blocking', 'blocking', 'if-minor', 'deferred'];
+const TAGS = ['non-blocking', 'blocking', 'if-minor', 'deferred', 'pre-existing'];
 
 async function write(path, data, mode = 'update', opts) {
   if (!S.db || !S.canEdit) return flash('Saving is off in this view: you need edit access to this page.');
@@ -2764,6 +2764,7 @@ function roundView(n) {
     fresh.length ? h('section', { class: 'card pad stack', style: 'gap: 8px' }, h('h2', {}, 'New findings'),
       fresh.map((f) => h('div', { class: 'row', style: 'gap: 8px' }, labelPill(f), f.tag === 'blocking' ? h('span', { class: 'pill del' }, 'blocking') : null,
         f.tag === 'deferred' ? h('span', { class: 'pill muted' }, f.deferred_to ? `deferred to ${f.deferred_to}` : 'deferred') : null,
+        f.tag === 'pre-existing' ? h('span', { class: 'pill muted' }, 'pre-existing') : null,
         h('a', { href: `#finding-${f.id}` }, subjectLine(f))))) : null];
 }
 const REPRO_QUAL = { introduced: 'introduced', pre_existing: 'already failing before', unknown: 'parent unknown' };

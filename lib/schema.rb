@@ -3,7 +3,7 @@ require_relative 'reproduction'
 module GenerateReviewArtifact
   module Schema
     LABELS = %w[issue suggestion nitpick question thought praise chore commit].freeze
-    TAGS = %w[blocking non-blocking if-minor deferred].freeze
+    TAGS = %w[blocking non-blocking if-minor deferred pre-existing].freeze
     CONFIDENCE = %w[verified plausible reproduced not_reproduced].freeze
     DECISIONS = %w[open approved post_now dropped].freeze
     EVENTS = %w[COMMENT APPROVE REQUEST_CHANGES].freeze

@@ -529,8 +529,16 @@ module GenerateReviewArtifact
     end
 
     def anchor_for(fid, finding, state)
+      if finding['tag'] == 'pre-existing' && !finding['body'].to_s.include?('(pre-existing)')
+        @problems << "#{fid}: is tagged pre-existing but its comment does not say so; start it with `**#{finding['label']} (pre-existing):**`"
+        return nil
+      end
       if finding['file'].nil? || finding['line'].nil?
         @problems << "#{fid}: has no file and line, so it cannot go inline; write it into the review summary instead"
+        return nil
+      end
+      unless state['files'].key?(finding['file'])
+        @problems << "#{fid}: #{finding['file']} is not part of this pull request, so GitHub cannot take a comment on it; write it into the review summary instead"
         return nil
       end
       return left_anchor(fid, finding, state) if finding['side'] == 'LEFT'
@@ -547,7 +555,11 @@ module GenerateReviewArtifact
         return nil
       end
       in_diff = state['files'].fetch(finding['file'], Set.new).include?(line)
-      body = in_diff ? finding['body'] : "Line #{line}:\n\n#{finding['body']}"
+      label = finding['tag'] == 'pre-existing' && finding['body'][LABEL_PREFIX]
+      body = if in_diff then finding['body']
+             elsif label then "#{label}Line #{line}:\n\n#{finding['body'].delete_prefix(label)}"
+             else "Line #{line}:\n\n#{finding['body']}"
+             end
       { 'path' => finding['file'], 'line' => line, 'subject_type' => in_diff ? 'LINE' : 'FILE', 'body' => body, 'commit' => head }
     end
 

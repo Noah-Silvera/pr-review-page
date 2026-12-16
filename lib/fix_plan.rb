@@ -38,7 +38,7 @@ module GenerateReviewArtifact
 
     def listed?(doc, docs, viewer)
       finding = doc['data']
-      finding['source'] != 'github' && finding['decision'] != 'dropped' && finding['label'] != 'praise' &&
+      finding['source'] != 'github' && finding['decision'] != 'dropped' && finding['label'] != 'praise' && finding['tag'] != 'pre-existing' &&
         !Lifecycle.done?(finding:, gh: docs['gh'][doc['id']] || {}, viewer:)
     end
 
