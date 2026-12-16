@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.38
+
+- The review command and skill now tell Claude to write a finding's explanation, impact, reproduction steps and root cause as markdown (backticks around identifiers, fenced snippets, bullets, bold for the key point, blank lines between paragraphs), and `docs/findings.md` says the page renders them. Findings converted from a code-review report label the failure scenario in bold.
+
 ## 2.2.37
 
 - A new `pre-existing` tag marks a finding about a problem already on the base branch that the pull request does not cause. The page shows it like any other tag, `findings edit <key> <id> --tag <tag>` sets a tag after publish, and `fix plan` leaves these findings out. `sync` holds one whose comment does not carry the `(pre-existing)` decoration (`**issue (pre-existing):**`), and outside the diff it keeps that decoration ahead of `Line N:`.
