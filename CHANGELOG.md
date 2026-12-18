@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.39
+
+- The left column no longer lists a commit's files. Open a commit to reach its files: the commit page's Files list (with its Find a file box) and the Files view's sidebar are the file navigation now.
+
 ## 2.2.38
 
 - The review command and skill now tell Claude to write a finding's explanation, impact, reproduction steps and root cause as markdown (backticks around identifiers, fenced snippets, bullets, bold for the key point, blank lines between paragraphs), and `docs/findings.md` says the page renders them. Findings converted from a code-review report label the failure scenario in bold.

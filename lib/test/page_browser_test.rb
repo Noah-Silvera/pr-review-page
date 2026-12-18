@@ -191,10 +191,9 @@ class PageBrowserTest < Minitest::Test
       assert_equal ['ov-find-c1', true], step.values_at('focused', 'caretAtEnd')
     end
     assert_equal 1, result['hashes'].map { it['history'] }.uniq.size
-    assert_equal({ 'value' => 'ordsh', 'side' => 'ordsh', 'rows' => 1, 'sideRows' => 1 }, result['cold'])
+    assert_equal({ 'value' => 'ordsh', 'rows' => 1, 'side' => 0 }, result['cold'], 'the left column has no file list or file box')
     refute_includes result['cleared']['hash'], 'q='
     assert_equal 8, result['cleared']['rows']
-    assert_equal ['#finding-f1?q=ORDER+SPEC', 'side-find-1', true, 1], result['side'].values_at('hash', 'focused', 'caretAtEnd', 'rows')
     assert_empty result['errors']
   end
 
@@ -392,14 +391,6 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
-  def test_a_file_picked_beside_a_finding_opens_in_the_code_tab_without_leaving_it
-    result = run_scenario('sideFileCode')
-
-    assert_equal({ 'hash' => '#finding-f1?panel=code&code=c1/Gemfile.lock', 'tab' => 'Code', 'path' => 'Gemfile.lock', 'lines' => 5, 'github' => 'https://github.com/acme/shop/blob/c1/Gemfile.lock' }, result['wide'])
-    assert_equal '#commit-1/file-2', result['commit']['hash']
-    assert_empty result['errors']
-  end
-
   def test_the_finding_page_keeps_its_panel_tab_code_file_thread_and_composer_in_the_address
     result = run_scenario('findingAddress')
 
@@ -495,18 +486,6 @@ class PageBrowserTest < Minitest::Test
     assert_equal 1, %w[linked seeded dflt clicked back].map { result[it]['history'] }.uniq.size, 'seeding or a click added a history entry'
     assert_equal '#commit-1/file-1', result['docked']['hash']
     assert_equal '#commit-1/file-3/full?layout=unified', result['picked']['hash']
-    assert_empty result['errors']
-  end
-
-  def test_the_side_file_list_filters_by_a_fuzzy_match_on_the_path
-    result = run_scenario('fileSearch')
-
-    assert_equal 8, result['start']
-    assert_equal({ 'files' => ['app/views/orders/show.html.erb'], 'focused' => 'side-find-1', 'value' => 'ordsh' }, result['typed'])
-    assert_equal ['spec/models/order_spec.rb'], result['spaced']
-    assert_equal({ 'files' => [], 'note' => 'No file matches.' }, result['none'])
-    assert_equal 8, result['cleared']
-    refute result['fewFiles'], 'a commit with one file shows no search box'
     assert_empty result['errors']
   end
 

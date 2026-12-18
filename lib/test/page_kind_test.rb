@@ -40,6 +40,6 @@ class PageKindTest < Minitest::Test
   def test_the_lists_use_icons_and_avatars_not_dots
     refute_includes PAGE, 'kindDot'
     refute_includes PAGE, "class: `dot "
-    assert_includes PAGE, "'(generated)'"
+    assert_includes PAGE, '`${generatedReason(file.path)} · not counted`'
   end
 end
