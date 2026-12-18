@@ -1033,6 +1033,40 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_the_files_view_folds_comments_to_a_strip_or_hides_them_behind_a_line_badge_for_the_session
+    result = run_scenario('folds')
+
+    strips = result['start']['strips']
+    assert_equal [['fold-t-tq', 'true', 'Ask Claude', 'Is a still used?', 'Answered'],
+                  ['fold-f-gh-9', 'true', '@ann', 'why b?', nil],
+                  ['fold-f-f1', 'true', 'Finding', 'charges twice', 'blocking']], strips
+    assert_equal 'Hide 3 comments', result['start']['all']
+    assert result['start']['cardActs']
+
+    assert_equal %w[fold-f-f1 false], result['folded']['strips'].last.first(2)
+    refute result['folded']['cardActs'], 'a folded finding still draws its card'
+    assert_equal({ 'f-f1' => { 'n' => 0 } }, result['folded']['stored'])
+    assert_equal %w[fold-f-f1 false], result['reloaded']['strips'].last.first(2), 'the fold did not survive a reload'
+
+    assert_empty result['hidden']['strips']
+    assert_equal 'Show 3 comments', result['hidden']['all']
+    assert_equal [['1', 'Show 1 hidden comment on this line'], ['2', 'Show 1 hidden comment on this line'], ['3', 'Show 1 hidden comment on this line']], result['hidden']['guts']
+
+    assert_equal [%w[fold-f-gh-9 true]], result['oneLine']['strips'].map { it.first(2) }
+    assert_equal %w[1 3], result['oneLine']['guts'].map(&:first)
+
+    assert_equal %w[true true true], result['shown']['strips'].map { it[1] }
+    assert_equal 'Hide 3 comments', result['shown']['all']
+    assert_empty result['shown']['stored']
+
+    assert_equal({ 'strips' => 0, 'all' => false, 'cards' => 3 }, result['commitPage'])
+
+    replied = result['replied']['strips'].to_h { [it[0], it[1]] }
+    assert_equal({ 'fold-t-tq' => 'true', 'fold-f-gh-9' => 'true', 'fold-f-f1' => 'false' }, replied, 'a new reply does not reopen its card')
+    assert_equal({ 'f-f1' => { 'n' => 0 } }, result['replied']['stored'])
+    assert_empty result['errors']
+  end
+
   def test_the_files_view_opens_a_file_across_the_page_changes_file_from_its_sidebar_and_esc_returns_to_the_commit_as_it_was
     result = run_scenario('filesView')
 

@@ -629,6 +629,30 @@ tr.skip button:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .dcard-acts button + button { border-left: 1px solid var(--line); }
 .dcard-acts button:disabled { color: var(--muted); cursor: not-allowed; }
 .dcard-acts button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.fold { margin: 4px 0; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); overflow: hidden; }
+.code-scroll .fold { position: sticky; left: 16px; max-width: min(900px, calc(100vw - 96px)); box-sizing: border-box; }
+.code-scroll .fold-b > .dcard-w, .code-scroll .fold-b > .dcard, .code-scroll .fold-b > .thread { position: static; max-width: none; margin: 0; border: 0; border-radius: 0; }
+.fold-h { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 4px 10px 4px 6px; box-sizing: border-box; border: 0; background: var(--surface-2); color: var(--fg-2); font: 500 12.5px var(--font-ui); text-align: left; cursor: pointer; }
+.fold-h:hover { background: var(--chip); color: var(--fg); }
+.fold-h:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.fold.open > .fold-h { border-bottom: 1px solid var(--line); }
+.fold-chev { flex: none; color: var(--muted); transition: transform .15s; }
+.fold.open .fold-chev { transform: rotate(90deg); }
+.fold-mark { display: inline-flex; flex: none; align-items: center; }
+.fold-kind { flex: none; font-weight: 600; color: var(--fg); }
+.fold-t { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+.fold.open .fold-t { visibility: hidden; }
+.fold-st { flex: none; padding: 1px 8px; border-radius: 999px; background: var(--chip); color: var(--fg-2); font-size: 11.5px; }
+.fold-st.wait { background: var(--ask-bg); color: var(--ask-ink); }
+.fold-st.ans { background: var(--final-bg); color: var(--final-ink); }
+.fold-st.blk { background: var(--block-bg); color: var(--block-ink); }
+.fold-act { flex: none; color: var(--accent); font-size: 12px; font-weight: 600; }
+table td.src:has(> .fold-gut) { overflow: clip; }
+.fold-gut { position: sticky; right: 8px; float: right; margin-top: 2px; display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--fg-2); font: 600 10.5px var(--font-ui); cursor: pointer; }
+.fold-gut:hover { border-color: var(--accent); color: var(--accent); }
+.fold-gut:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.fold-all kbd { margin-left: 6px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); font: 500 11px var(--font-code); }
+@media (prefers-reduced-motion: reduce) { .fold-chev { transition: none; } }
 a.dcard:hover { border-color: var(--line-strong); }
 a.dcard:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .selbar { margin: 6px 16px 10px; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); display: flex; flex-direction: column; gap: 10px; font-family: var(--font-ui); white-space: normal; }
@@ -1496,11 +1520,11 @@ function codeTable(ctx, rows) {
         const leftCells = !left ? ['ln', 'mk', 'src'].map((c) => h('td', { class: lc(c) }))
           : [h('td', { class: lc('ln') }, left.type === '-' ? (ctx.still ? h('span', { id: `lo-${ctx.key}-${left.old}`, tabindex: '-1', style: 'display: block; padding: 0 10px 0 12px; min-width: 32px' }, left.old) : h('button', { id: `lo-${ctx.key}-${left.old}`, 'aria-label': `Select removed line ${left.old}`, title: 'Select to ask or comment on the removed line; shift-click for a range', 'data-line-sel': left.old, 'data-side': 'LEFT' }, left.old)) : left.old),
             h('td', { class: lc('mk') }, left.type === '-' ? '−' : ''),
-            h('td', { class: lc('src') + longCell(left), 'data-hl': hlMark(ctx, 'o', left.old) }, left.text)];
+            h('td', { class: lc('src') + longCell(left), 'data-hl': hlMark(ctx, 'o', left.old) }, left === right ? null : foldGut(left.badge), left.text)];
         const rightCells = !right ? ['ln', 'mk', 'src'].map((c) => h('td', { class: rc(c) }))
           : [h('td', { class: rc('ln') }, ctx.still ? h('span', { id: `ln-${ctx.key}-${right.n}`, tabindex: '-1', style: 'display: block; padding: 0 10px 0 12px; min-width: 32px' }, right.n) : h('button', { id: `ln-${ctx.key}-${right.n}`, 'aria-label': `Select line ${right.n}`, title: 'Select to ask or comment; shift-click for a range', 'data-line-sel': right.n }, right.n)),
             h('td', { class: rc('mk') }, right.type === '+' ? '+' : ''),
-            h('td', { class: rc('src') + longCell(right), 'data-hl': hlMark(ctx, 'n', right.n) }, right.text)];
+            h('td', { class: rc('src') + longCell(right), 'data-hl': hlMark(ctx, 'n', right.n) }, foldGut(right.badge), right.text)];
         const cls = [left?.type === '-' || right?.type === '+' ? 'chg' : '', left?.focus || right?.focus ? 'focus' : ''].join(' ');
         body.append(h('tr', { class: cls, 'data-line': right?.n || '' }, ...leftCells, ...rightCells));
         if ((lSel && left.old === S.sel.end) || (rSel && right.n === S.sel.end)) body.append(h('tr', {}, h('td', { colspan: '6', style: 'white-space: normal' }, selectionBar(ctx))));
@@ -1515,7 +1539,7 @@ function codeTable(ctx, rows) {
         h('td', { class: 'ln' }, gone ? (ctx.still ? h('span', { id: `lo-${ctx.key}-${r.old}`, tabindex: '-1', style: 'display: block; padding: 0 10px 0 12px; min-width: 32px' }, r.old) : h('button', { id: `lo-${ctx.key}-${r.old}`, 'aria-label': `Select removed line ${r.old}`, title: 'Select to ask or comment on the removed line; shift-click for a range', 'data-line-sel': r.old, 'data-side': 'LEFT' }, r.old)) : ''),
         h('td', { class: 'ln' }, n && ctx.still ? h('span', { id: `ln-${ctx.key}-${n}`, tabindex: '-1', style: 'display: block; padding: 0 10px 0 12px; min-width: 32px' }, n) : n ? h('button', { id: `ln-${ctx.key}-${n}`, 'aria-label': `Select line ${n}`, title: 'Select to ask or comment; shift-click for a range', 'data-line-sel': n }, n) : ''),
         h('td', { class: 'mk' }, r.type === '+' ? '+' : r.type === '-' ? '−' : ''),
-        h('td', { class: 'src', 'data-hl': mark(r) }, r.text)));
+        h('td', { class: 'src', 'data-hl': mark(r) }, foldGut(r.badge), r.text)));
       if (selected && num === S.sel.end) body.append(h('tr', {}, h('td', { colspan: '4', style: 'white-space: normal' }, selectionBar(ctx))));
     }
   };
@@ -1563,7 +1587,7 @@ function codeTable(ctx, rows) {
   };
   hlMark(ctx, 'n', 1);
   groups.forEach((g, i) => {
-    if (!g.rows.some((r) => r.note || r.focus || r.left?.focus || r.right?.focus || isSel(r))) g.key = blockKey(ctx, g.rows, ctx.hl ?? null);
+    if (!g.rows.some((r) => r.note || r.focus || r.left?.focus || r.right?.focus || r.badge || r.left?.badge || r.right?.badge || isSel(r))) g.key = blockKey(ctx, g.rows, ctx.hl ?? null);
     const hit = g.key && BLOCKS.get(g.key);
     if (ctx.predraw) { if (g.key && !hit) PREJOBS.push({ key: g.key, code: g.code, build: () => make(g) }); return; }
     if (hit) { BLOCKS.delete(g.key); BLOCKS.set(g.key, hit); wrap.append(hit); }
@@ -1624,9 +1648,11 @@ function hlColour(cell, wait) {
   const entry = HL[+id];
   const tokens = entry && hlTokens(entry, side === 'o' ? 'old' : 'new');
   if (tokens?.more && !tokens[+line - 1]) { if (wait) HL_WAIT.add(cell); return; }
-  const runs = tokens && colourCell(tokens[+line - 1], cell.textContent);
+  const gut = cell.querySelector(':scope > .fold-gut');
+  const runs = tokens && colourCell(tokens[+line - 1], cell.textContent.slice(gut?.textContent.length ?? 0));
   if (!runs) return;
   cell.replaceChildren(...runs.map(([content, light, dark]) => h('span', { style: [light && `--hl:${light}`, dark && `--hd:${dark}`].filter(Boolean).join(';') || null }, content)));
+  if (gut) cell.prepend(gut);
   cell.classList.add('hl');
 }
 function hlColourBlock(block) {
@@ -1759,16 +1785,25 @@ function fileDiff({ key, commit, path, items, thisId, hot, only, threads, split,
   for (const from of S.diffOpen[key] || []) open.add(from);
   let rows = diffRows(patch, text, open);
   if (only && hot) rows = rowsAround(rows, hot[0], hot[1], 4, hot[2]);
-  const card = (c) => ({ note: diffCard(byId.get(c.id), c, titleOnly) });
-  const out = only ? [] : (cards.get(null) || []).map(card);
+  const out = [], foldIds = [];
+  const note = (id, n, sum, make, row) => {
+    if (!fx) return out.push({ note: make() });
+    foldIds.push([id, n]);
+    const f = foldOf(id, n);
+    if (f?.h && row) (row.badge ||= []).push({ id, n, mark: sum.mark });
+    else out.push({ note: foldCard(id, n, sum, f ? null : make()) });
+  };
+  const card = (c, row) => { const x = byId.get(c.id); note(`f-${c.id}`, S.gh[c.id]?.replies?.length || 0, fx ? findingFold(x) : null, () => diffCard(x, c, titleOnly), row); };
+  if (!only) for (const c of cards.get(null) || []) card(c, null);
   for (const r of rows) {
     const gone = r.type === '-';
     const at = gone ? lineKey('LEFT', r.old) : r.n;
     const inHot = hot && (hot[2] === 'LEFT') === gone && (gone ? r.old : r.n) >= hot[0] && (gone ? r.old : r.n) <= hot[1];
-    out.push(at && hot ? { ...r, focus: !!inHot } : r);
+    const row = at && hot ? { ...r, focus: !!inHot } : r;
+    out.push(row);
     if (!at) continue;
-    for (const t of noThreads ? [] : threads ? threads.get(at) || [] : threadsAt(commit, path, at)) out.push({ note: threadView(t) });
-    for (const c of only ? [] : cards.get(at) || []) out.push(card(c));
+    for (const t of noThreads ? [] : threads ? threads.get(at) || [] : threadsAt(commit, path, at)) note(`t-${t.id}`, t.messages?.length || 0, fx ? threadFold(t) : null, () => threadView(t), row);
+    for (const c of only ? [] : cards.get(at) || []) card(c, row);
   }
   const pick = (v) => h('button', { type: 'button', id: `dv-${key}-${v}`, 'aria-pressed': String((v === 'whole') === whole), onclick: () => { if (main) fxReplace({ diff: v === 'whole' ? 'whole' : null }); else { S.diffView[key] = v; render(); } } }, v === 'whole' ? 'Whole file' : 'Changes');
   const head = only || changesOnly ? null : patch && text != null ? h('div', { class: 'tabs', role: 'group', 'aria-label': 'Diff view' }, pick('changes'), pick('whole'))
@@ -1776,7 +1811,7 @@ function fileDiff({ key, commit, path, items, thisId, hot, only, threads, split,
   const ctx = { key, path, commit, text, patch, fx, predraw, still, rowH, main, openSkip: text == null ? null : (from) => { S.diffOpen[key] = [...(S.diffOpen[key] || []), from]; render(); lineEl(`ln-${key}-${from}`)?.focus(); } };
   const canSplit = closed.some((r) => r.type === '-') && closed.some((r) => r.type === '+');
   const sideBySide = !!split && canSplit;
-  return { head, body: sideBySide ? codeTable({ ...ctx, split: true }, splitRows(out)) : codeTable(ctx, out), split: sideBySide, canSplit };
+  return { head, body: sideBySide ? codeTable({ ...ctx, split: true }, splitRows(out)) : codeTable(ctx, out), split: sideBySide, canSplit, folds: fx ? foldIds : null };
 }
 function diffCard(x, c, titleOnly) {
   if (c.kind === 'this') {
@@ -1790,6 +1825,56 @@ function diffCard(x, c, titleOnly) {
   return h('div', { class: 'dcard-w' }, link,
     h('div', { class: 'dcard-acts', role: 'group', 'aria-labelledby': `dct-${x.id}` }, acts.map((k) => h('button', { type: 'button', id: `dca-${x.id}-${k}`,
       disabled: k === 'unpark' && needsComment(x), title: k === 'unpark' && needsComment(x) ? WRITE_FIRST : null, onclick: () => cardAct(x, k) }, svgIcon(CARD_ACT[k][0], 14), CARD_ACT[k][1]))));
+}
+const foldKey = () => `review-page:folds:${pr().repo}#${pr().number}`;
+function folds() {
+  if (!S.folds) {
+    try { S.folds = JSON.parse(sessionStorage.getItem(foldKey()) || '{}') || {}; } catch { S.folds = {}; }
+  }
+  return S.folds;
+}
+function foldOf(id, n) {
+  const f = folds()[id];
+  if (!f || n <= f.n) return f || null;
+  foldSet([[id, n]], null, false);
+  return null;
+}
+function foldSet(ids, entry, draw = true) {
+  for (const [id, n] of ids) if (entry) folds()[id] = { n, ...entry }; else delete folds()[id];
+  saveSession(foldKey(), JSON.stringify(folds()));
+  if (draw) render();
+}
+function saveSession(key, value) {
+  try { sessionStorage.setItem(key, value); return true; } catch { return false; }
+}
+const FOLD_STATE = { held: ['To send', ''], sent: ['Waiting for Claude', 'wait'], answered: ['Answered', 'ans'], resolved: ['Resolved', ''] };
+function threadFold(t) {
+  const first = t.messages?.[0] || {};
+  const [state, cls] = FOLD_STATE[t.status] || ['', ''];
+  return { mark: svgIcon('ask', 14, 'kind ask'), kind: first.mode === 'change' ? 'Change for Claude' : 'Ask Claude', text: plainLine(first.text), state, cls };
+}
+function findingFold(x) {
+  const gh = x.source === 'github', blocking = x.tag === 'blocking';
+  return { mark: kindMark(markOf(x)), kind: gh ? `@${x.author}` : 'Finding', text: subjectLine(x), state: blocking ? 'blocking' : gh ? null : x.label, cls: blocking ? 'blk' : '' };
+}
+function foldCard(id, n, sum, body) {
+  const open = !!body;
+  return h('div', { class: `fold${open ? ' open' : ''}` },
+    h('button', { class: 'fold-h', type: 'button', id: `fold-${id}`, 'aria-expanded': String(open), onclick: () => foldSet([[id, n]], open ? {} : null) },
+      svgIcon('chevron', 14, 'fold-chev'), h('span', { class: 'fold-mark' }, sum.mark), h('span', { class: 'fold-kind' }, sum.kind), h('span', { class: 'fold-t' }, sum.text),
+      sum.state ? h('span', { class: `fold-st ${sum.cls}` }, sum.state) : null, h('span', { class: 'fold-act' }, open ? 'Hide' : 'Show')),
+    open ? h('div', { class: 'fold-b' }, body) : null);
+}
+function foldGut(list) {
+  if (!list?.length) return null;
+  const label = `Show ${list.length} hidden ${list.length === 1 ? 'comment' : 'comments'} on this line`;
+  return h('button', { class: 'fold-gut', type: 'button', title: label, 'aria-label': label, onclick: () => foldSet(list.map((x) => [x.id, x.n]), null) },
+    list.slice(0, 2).map((x) => h('span', { class: 'fold-mark' }, x.mark)), list.length > 1 ? String(list.length) : null);
+}
+function foldAll(ids) {
+  const hidden = ids.some(([id]) => folds()[id]?.h);
+  const label = `${hidden ? 'Show' : 'Hide'} ${ids.length} ${ids.length === 1 ? 'comment' : 'comments'}`;
+  return h('button', { class: 'btn small fold-all', type: 'button', id: 'fold-all', 'aria-pressed': String(hidden), title: `${label} (c)`, onclick: () => foldSet(ids, hidden ? null : { h: 1 }) }, label, h('kbd', { 'aria-hidden': 'true' }, 'c'));
 }
 function cardActions(x, stKey, ghResolved, others) {
   if (x.source !== 'github' && stKey !== 'posted') {
@@ -3784,7 +3869,8 @@ function commitView(i, sha, range, file = null, outside = null) {
               S.canEdit && !dock ? h('label', { style: 'display: flex; gap: 6px; align-items: center; min-height: 32px' },
                 h('input', { type: 'checkbox', checked: viewed, onchange: () => toggleViewed(open, c.sha) }), 'Viewed') : null,
               changedHere.has(open.path) && !o ? changedTag(dock) : null,
-              wrapToggle()),
+              wrapToggle(),
+              fx && !o && d.folds?.length ? foldAll(d.folds) : null),
             fx && !o && d.body.classList?.contains('code-scroll') ? h('div', { class: 'fx-steps' },
               h('button', { class: 'icbtn', type: 'button', id: 'fx-prev-change', title: 'Previous change', 'aria-label': 'Previous change', onclick: () => stepChange(-1) }, svgIcon('up', 16)),
               h('button', { class: 'icbtn', type: 'button', id: 'fx-next-change', title: 'Next change', 'aria-label': 'Next change', onclick: () => stepChange(1) }, svgIcon('down', 16))) : null),
@@ -5333,6 +5419,7 @@ window.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || inTextField(e.target)) return;
   const full = e.key === 'f' && document.querySelector('.pfull');
   if (full) { e.preventDefault(); location.hash = full.getAttribute('href'); }
+  else if (e.key === 'c' && document.getElementById('fold-all')) { e.preventDefault(); document.getElementById('fold-all').click(); }
   else if (e.key === 'Escape' && S.full && isFullHash(location.hash)) { e.preventDefault(); leaveFull(null, true); }
 });
 document.addEventListener('click', (e) => {
