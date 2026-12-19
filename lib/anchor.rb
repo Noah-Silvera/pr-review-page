@@ -104,6 +104,17 @@ module GenerateReviewArtifact
       follow(head_text, commit_text, line, wanted) || map_line(head_text, commit_text, line)
     end
 
+    def commit_line(head_text, commit_text, line, patch)
+      return line if commit_text == head_text
+
+      from_head = head_to_commit(head_text, commit_text, line)
+      as_commit = line_at(commit_text, line) && line
+      return from_head || as_commit if from_head.nil? || as_commit.nil? || from_head == as_commit
+
+      added = added_lines(patch)
+      added.include?(as_commit) && !added.include?(from_head) ? as_commit : from_head
+    end
+
     def commit_for(commits, path, line)
       touching = commits.select { |commit| commit['files'].any? { it['path'] == path } }
       cursor = line

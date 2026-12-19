@@ -4,7 +4,7 @@ Line arithmetic between versions of a file: `map_line` (diff-based), `relocate` 
 
 ## The doc-line invariant
 
-A finding doc's `line` is a line of its `commit`'s version of the file, and `line_text` is that line's text. Docs written under this rule carry `line_basis: 'commit'`. `findings.json` still gives `line` as a PR head line (the skill schema); `Build#finding_doc` converts it with `head_to_commit`, and when the head reading and a commit-line reading disagree it takes the commit-line one only if the commit's patch added that line and not the mapped one.
+A finding doc's `line` is a line of its `commit`'s version of the file, and `line_text` is that line's text. Docs written under this rule carry `line_basis: 'commit'`. `findings.json` still gives `line` as a PR head line (the skill schema); `Build#finding_doc` converts it with `commit_line(head_text, commit_text, line, patch)`: `head_to_commit`, and when the head reading and a commit-line reading disagree the commit-line one only if the commit's patch added that line and not the mapped one. `findings export` inverts it by trying head lines through the same `commit_line` (`findings_export.ai.md`), so both sides share one rule.
 
 A doc with `side: LEFT` is on a line the commit removed: `line` is a line of the commit's parent version and `line_text` is the removed text. `findings reanchor` and placement leave it alone, and `removed_lines(patch)` (old line → text of each `-` row) is how sync finds it in the pull request's net diff.
 

@@ -8,6 +8,8 @@ module GenerateReviewArtifact
 
     def fingerprint(finding) = Digest::SHA256.hexdigest("#{finding['file']}\0#{normalize(finding['subject'])}")[0, 16]
 
+    def carried(finding) = finding['fingerprint'].to_s.match?(/\A\h{16}\z/) ? finding['fingerprint'] : fingerprint(finding)
+
     def collisions(ops, existing)
       current = existing.select { it['collection'] == 'findings' }.to_h { [it['id'], it['data']] }
       ops.filter_map do |op|

@@ -64,6 +64,7 @@ naming the field, the entry's index and the file.
 | `suggestion` | no | the suggested fix, in prose |
 | `suggestion_code` | no | the full replacement line(s); the reviewer can add it to the comment as a suggestion block |
 | `ask_starters` | no | one to three questions of at most 140 characters each, shown as buttons that fill the Ask Claude box |
+| `fingerprint` | no | written by `review-page findings export`: the page doc's identity, kept so a replace accepts a subject the reviewer edited; a review never writes it |
 
 A file that still says `discussion` instead of `explanation` is read as `explanation`.
 
