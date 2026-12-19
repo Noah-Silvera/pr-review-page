@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.43
+
+- `review-page reproduction put` and `reproduction fix` take their options again: `--file`, `--head`, `--result`, `--name` and `--note` failed with "invalid option" in 2.2.42 because the command was missing from the list of commands that read their own options. Nothing needs doing; the `--` workaround is no longer needed.
+
 ## 2.2.42
 
 - `review-page findings export <owner/repo/n> --out <file>` rebuilds the findings file a page was built from out of the page itself: every finding Claude wrote (round findings too, whatever its decision), the ruled-out candidates and the commit verdicts, with lines written so `build` puts each finding back where the page has it. A round or a `publish --replace` no longer needs the session that wrote the original file, so any machine that reaches the page server can rebuild a page. `build` keeps a `fingerprint` the file carries, so a subject the reviewer edited no longer makes the replace refuse.

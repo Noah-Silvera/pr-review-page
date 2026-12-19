@@ -51,6 +51,23 @@ class ReproCliTest < Minitest::Test
     assert_includes err, 'review show <owner/repo/n> [--json]'
   end
 
+  def test_reproduction_put_options_reach_the_command
+    file = File.join(@tmp, 'f1.json')
+    File.write(file, JSON.generate({ 'name' => 'script', 'title' => 'Script', 'verdict' => 'reproduced', 'command' => './x.sh',
+                                     'runs' => [{ 'label' => 'head', 'commit' => 'abcdef1234567890', 'expected' => 'pass', 'result' => 'fail' }] }))
+    _out, err, code = cli('reproduction', 'put', KEY, 'f1', '--file', file)
+
+    refute_includes err, 'invalid option'
+    assert_equal 3, code
+  end
+
+  def test_reproduction_fix_options_reach_the_command
+    _out, err, code = cli('reproduction', 'fix', KEY, 'f1', '--head', 'abcdef1234567890', '--result', 'fixed')
+
+    refute_includes err, 'invalid option'
+    assert_equal 3, code
+  end
+
   def test_repro_option_errors_are_exit_two
     assert_equal 2, cli('repro', 'list', KEY, '--bogus')[2]
   end

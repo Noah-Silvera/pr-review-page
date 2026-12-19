@@ -208,7 +208,7 @@ parser = OptionParser.new do |o|
   o.on('--repo REPO') { options[:repo] = it }
 end
 extension_verb = GenerateReviewArtifact::Registry.verbs[command]
-own_parser = %w[findings config repro fix round checkout relations setup pages].include?(command)
+own_parser = %w[findings config repro reproduction fix round checkout relations setup pages].include?(command)
 begin
   parser.parse!(arguments) unless extension_verb || own_parser
 rescue OptionParser::ParseError => e
