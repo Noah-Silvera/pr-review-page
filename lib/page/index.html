@@ -2072,7 +2072,8 @@ function outdatedCard({ item, collection, w }) {
         h('td', { class: 'ln' }, r.n ? h('span', { style: 'padding: 0 10px 0 12px' }, r.n) : ''),
         h('td', { class: 'mk' }, r.type === '+' ? '+' : r.type === '-' ? '−' : ''),
         h('td', { class: 'src' }, r.text))))))
-        : h('p', { class: 'muted', style: 'margin: 6px 0 0' }, 'The old code is no longer stored.')));
+        : h('p', { class: 'muted', style: 'margin: 6px 0 0' }, 'The old code is no longer stored.')),
+    collection === 'threads' ? threadView(item, false) : null);
 }
 
 const PAIR_OVERLAP = 0.5;

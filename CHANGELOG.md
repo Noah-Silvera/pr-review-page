@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.41
+
+- A question to Claude whose line is no longer in the pull request can be opened from the left column again: it shows its conversation, with Resolve, in the commit's Outdated card. The commit keeps its "to check" until you resolve the question.
+
 ## 2.2.40
 
 - In the Files view, every finding, GitHub comment and question to Claude under a line has a header strip: click it to fold the card down to one line (kind, first line, state) and again to open it. "Hide n comments" in the code bar, or `c`, hides them all and leaves a small badge at the end of each line that had any; click a badge to show that line's. Folds last for the browser session, and a card reopens when it gets a new reply.

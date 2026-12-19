@@ -553,6 +553,15 @@ class PageBrowserTest < Minitest::Test
     assert_empty result['errors']
   end
 
+  def test_an_outdated_answered_question_opens_from_the_left_column_and_resolves
+    result = run_scenario('outdatedAsk')
+
+    assert result['sideBefore'].any? { it.include?('outdated') }, result['sideBefore'].inspect
+    assert_equal({ 'inOutdatedCard' => true, 'answer' => true }, result['card'])
+    assert_equal 'resolved', result['write']['data']['status']
+    assert_empty result['errors']
+  end
+
   def test_finding_row_in_the_side_list_shows_an_icon_while_a_question_waits_for_claude
     result = run_scenario('sideAsk')
 
