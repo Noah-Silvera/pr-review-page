@@ -172,7 +172,7 @@ module GenerateReviewArtifact
 
       finding.slice('id', 'label', 'tag', 'deferred_to', 'confidence', 'subject', 'explanation', 'impact', 'root_cause', 'root_cause_basis', 'behavior_claim', 'reproduction_steps', 'suggestion', 'suggestion_code', 'ask_starters', 'file', 'line', 'found_by', 'merged_from').merge(
         'commit' => commit['sha'], 'line_text' => line_text, 'source' => 'claude', 'author' => nil,
-        'decision' => 'open', 'body' => '', 'claude_body' => nil, 'reason' => nil, 'fingerprint' => FindingIdentity.fingerprint(finding), 'raised_at' => head_sha
+        'decision' => 'open', 'body' => '', 'claude_body' => nil, 'reason' => nil, 'fingerprint' => FindingIdentity.carried(finding), 'raised_at' => head_sha
       ).merge('line' => line).merge(old ? { 'rewritten' => true } : { 'line_basis' => 'commit' })
     end
 
@@ -180,16 +180,8 @@ module GenerateReviewArtifact
       line = finding['line']
       return line if commit['sha'] == head_sha || text.nil?
 
-      head = head_text(finding['file'], head_sha, head_files)
-      return line if text == head
-
-      from_head = Anchor.head_to_commit(head, text, line)
-      as_commit = Anchor.line_at(text, line) && line
-      raise Refused, "#{finding['id']}: #{finding['file']}:#{line} is not a line of the PR head #{head_sha[0, 10]} nor of #{commit['sha'][0, 10]}" if from_head.nil? && as_commit.nil?
-      return from_head || as_commit if from_head.nil? || as_commit.nil? || from_head == as_commit
-
-      added = Anchor.added_lines(file && file['patch'])
-      added.include?(as_commit) && !added.include?(from_head) ? as_commit : from_head
+      Anchor.commit_line(head_text(finding['file'], head_sha, head_files), text, line, file && file['patch']) ||
+        raise(Refused, "#{finding['id']}: #{finding['file']}:#{line} is not a line of the PR head #{head_sha[0, 10]} nor of #{commit['sha'][0, 10]}")
     end
 
     def code_refs(findings)
