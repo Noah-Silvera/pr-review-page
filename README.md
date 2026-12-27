@@ -1,5 +1,8 @@
 # pr-review-page
 
+**[See the walkthrough →](https://noah-silvera.github.io/pr-review-page/)** One finding on a real
+Solidus pull request, from opening the review to posting the comment.
+
 Check an AI code review before anyone else sees it.
 
 This is a Claude Code plugin. It takes the findings from a pull request review and puts them on a
