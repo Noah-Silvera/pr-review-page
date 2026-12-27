@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@600;700&display=swap">
 <style>
 /* desktop: each chapter pins its screenshot on one side while its lines scroll past on the other; chapters alternate sides. phone: one swipeable row of screenshot cards with the line under each */
-:root{--bg:#f3f5f8;--fg:#141821;--mute:#5a6477;--line:#d5dae3;--accent:#1f57d0;--card:#fff;--head:'Space Grotesk',system-ui,sans-serif;--body:Inter,system-ui,sans-serif;--fade:.55s;--slide:.7s;--text:clamp(18rem,28vw,33rem)}
+:root{--bg:#f3f5f8;--fg:#141821;--mute:#5a6477;--line:#d5dae3;--accent:#1f57d0;--card:#fff;--head:'Space Grotesk',system-ui,sans-serif;--body:Inter,system-ui,sans-serif;--fade:.55s;--slide:.7s;--text:clamp(18rem,28vw,33rem);--gap:3rem}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1218;--fg:#e8ebf1;--mute:#9aa3b5;--line:#2a303c;--accent:#8aadff;--card:#171b23;color-scheme:dark}}
 :root[data-theme="dark"]{--bg:#0f1218;--fg:#e8ebf1;--mute:#9aa3b5;--line:#2a303c;--accent:#8aadff;--card:#171b23;color-scheme:dark}
 @media (prefers-reduced-motion:reduce){:root{--fade:0s;--slide:0s}}
@@ -20,8 +20,8 @@ a{color:var(--accent)}
 h1{font:700 clamp(2rem,2.2vw + .8rem,3rem)/1.08 var(--head);margin:0;text-wrap:balance}
 .lede{font-size:clamp(1.05rem,.4vw + .8rem,1.25rem);color:var(--mute);margin:0}
 .hero{display:flex;flex-direction:column;gap:1rem}
-.chapter{display:grid;grid-template-columns:minmax(0,min(1500px,calc(100% - var(--text) - 3rem))) minmax(0,1fr);gap:3rem;align-items:start}
-.chapter.right{grid-template-columns:minmax(0,1fr) minmax(0,min(1500px,calc(100% - var(--text) - 3rem)))}
+.chapter{display:grid;grid-template-columns:minmax(0,min(1500px,calc(100% - var(--text) - var(--gap)))) minmax(0,1fr);gap:var(--gap);align-items:start}
+.chapter.right{grid-template-columns:minmax(0,1fr) minmax(0,min(1500px,calc(100% - var(--text) - var(--gap))))}
 .chapter.right .stage{order:2}
 .stage{position:sticky;top:0;height:100vh;display:flex;align-items:center}
 .frame{display:grid;width:100%;transition:transform var(--slide) cubic-bezier(.2,.7,.2,1)}
@@ -32,26 +32,27 @@ h1{font:700 clamp(2rem,2.2vw + .8rem,3rem)/1.08 var(--head);margin:0;text-wrap:b
 .steps{display:flex;flex-direction:column}
 .steps>.hero,.step{min-height:100vh;display:flex;flex-direction:column;justify-content:center;gap:.6rem}
 .steps>.step:only-child{min-height:170vh}
-.chapter.left .steps>*{padding-right:calc(3rem - 16px)}
-.chapter.right .steps>*{padding-left:calc(3rem - 16px)}
+.chapter.left .steps>*{padding-right:calc(var(--gap) - 16px)}
+.chapter.right .steps>*{padding-left:calc(var(--gap) - 16px)}
 .steps>.hero>*,.step .k,.step p{box-sizing:border-box;width:100%;max-width:min(100%,26rem);margin-inline:auto}
 .step .k{font:600 clamp(.85rem,.4vw + .55rem,1.1rem) var(--body);letter-spacing:.12em;text-transform:uppercase;color:var(--accent)}
 .step p{margin:0;font-size:clamp(1.35rem,1vw + .8rem,2.2rem);line-height:1.35;text-wrap:pretty}
 .step img{display:none}
-.hero-phone,.hint{display:none}
+.hero-phone{display:none}
 .closing{padding-block:6vh 14vh;max-width:44rem;margin:0 auto;color:var(--mute);font-size:.95rem;text-align:center}
 .closing p{margin:0}
 @media (max-width:999px){
+  :root{--text:clamp(14rem,30vw,18rem);--gap:2rem}
+}
+@media (max-width:719px){
   .steps>.hero,.stage{display:none}
-  .hero-phone{display:flex;padding-block:3rem 1.5rem}
-  .story{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;padding-bottom:.75rem;margin-inline:calc(-1 * max(16px,env(safe-area-inset-left,0px)));padding-inline:max(16px,env(safe-area-inset-left,0px));scroll-padding-inline:max(16px,env(safe-area-inset-left,0px))}
-  .chapter,.chapter.right,.steps{display:contents}
-  .step,.steps>.step:only-child{flex:0 0 min(86%,34rem);min-height:0;justify-content:flex-start;scroll-snap-align:start;padding:0!important}
-  .step img{display:block;order:-1;width:100%;height:auto;margin-bottom:.4rem;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+  .hero-phone{display:flex;padding-block:2.5rem 1rem}
+  .chapter,.chapter.right{display:block}
+  .step,.steps>.step:only-child{min-height:0;justify-content:flex-start;padding:1.25rem 0!important}
+  .step img{display:block;order:-1;width:100%;height:auto;margin-bottom:.5rem;border:1px solid var(--line);border-radius:10px;background:var(--card)}
   .step .k,.step p{max-width:none;margin-inline:0}
   .step p{font-size:1.1rem}
-  .hint{display:block;margin:.4rem 0 0;color:var(--mute);font-size:.85rem}
-  .closing{padding-block:2.5rem 4rem;text-align:left}
+  .closing{padding-block:2rem 4rem;text-align:left}
 }
 </style>
 </head>
@@ -107,7 +108,6 @@ h1{font:700 clamp(2rem,2.2vw + .8rem,3rem)/1.08 var(--head);margin:0;text-wrap:b
 </div>
 </section>
 </div>
-<p class="hint">Swipe for the next step.</p>
 
 <footer class="closing"><p>Screenshots of a demo copy of my review with its state reset to mid-review and GitHub cut off. Handles, replies and local addresses are hidden, and the reproduction's published branch is mocked.</p></footer>
 </div>
