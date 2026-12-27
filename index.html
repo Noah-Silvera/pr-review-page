@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>:root{color-scheme:light}body{margin:0}img{max-width:100%}</style>
+<title>Local AI PR Review</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@600;700&display=swap">
+<style>
+/* desktop: each chapter pins its screenshot on one side while its lines scroll past on the other; chapters alternate sides. phone: one swipeable row of screenshot cards with the line under each */
+:root{--bg:#f3f5f8;--fg:#141821;--mute:#5a6477;--line:#d5dae3;--accent:#1f57d0;--card:#fff;--head:'Space Grotesk',system-ui,sans-serif;--body:Inter,system-ui,sans-serif;--fade:.55s;--slide:.7s;--text:clamp(18rem,28vw,33rem)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1218;--fg:#e8ebf1;--mute:#9aa3b5;--line:#2a303c;--accent:#8aadff;--card:#171b23;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1218;--fg:#e8ebf1;--mute:#9aa3b5;--line:#2a303c;--accent:#8aadff;--card:#171b23;color-scheme:dark}
+@media (prefers-reduced-motion:reduce){:root{--fade:0s;--slide:0s}}
+body{background:var(--bg);color:var(--fg);font:17px/1.6 var(--body)}
+.wrap{box-sizing:border-box;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+a{color:var(--accent)}
+.kicker{font:600 clamp(.85rem,.4vw + .55rem,1.1rem) var(--body);letter-spacing:.12em;text-transform:uppercase;text-decoration:none}
+.kicker:hover,.kicker:focus-visible{text-decoration:underline}
+h1{font:700 clamp(2rem,2.2vw + .8rem,3rem)/1.08 var(--head);margin:0;text-wrap:balance}
+.lede{font-size:clamp(1.05rem,.4vw + .8rem,1.25rem);color:var(--mute);margin:0}
+.hero{display:flex;flex-direction:column;gap:1rem}
+.chapter{display:grid;grid-template-columns:minmax(0,min(1500px,calc(100% - var(--text) - 3rem))) minmax(0,1fr);gap:3rem;align-items:start}
+.chapter.right{grid-template-columns:minmax(0,1fr) minmax(0,min(1500px,calc(100% - var(--text) - 3rem)))}
+.chapter.right .stage{order:2}
+.stage{position:sticky;top:0;height:100vh;display:flex;align-items:center}
+.frame{display:grid;width:100%;transition:transform var(--slide) cubic-bezier(.2,.7,.2,1)}
+.js .chapter.left:not(.seen) .frame{transform:translateX(22%)}
+.js .chapter.right:not(.seen) .frame{transform:translateX(-22%)}
+.frame img{grid-area:1/1;width:100%;height:auto;max-height:92vh;object-fit:contain;object-position:center;border:1px solid var(--line);border-radius:12px;background:var(--card);box-shadow:0 18px 50px -30px rgba(20,30,60,.45);opacity:0;transition:opacity var(--fade) ease}
+.frame img.on{opacity:1}
+.steps{display:flex;flex-direction:column}
+.steps>.hero,.step{min-height:100vh;display:flex;flex-direction:column;justify-content:center;gap:.6rem}
+.steps>.step:only-child{min-height:170vh}
+.chapter.left .steps>*{padding-right:calc(3rem - 16px)}
+.chapter.right .steps>*{padding-left:calc(3rem - 16px)}
+.steps>.hero>*,.step .k,.step p{box-sizing:border-box;width:100%;max-width:min(100%,26rem);margin-inline:auto}
+.step .k{font:600 clamp(.85rem,.4vw + .55rem,1.1rem) var(--body);letter-spacing:.12em;text-transform:uppercase;color:var(--accent)}
+.step p{margin:0;font-size:clamp(1.35rem,1vw + .8rem,2.2rem);line-height:1.35;text-wrap:pretty}
+.step img{display:none}
+.hero-phone,.hint{display:none}
+.closing{padding-block:6vh 14vh;max-width:44rem;margin:0 auto;color:var(--mute);font-size:.95rem;text-align:center}
+.closing p{margin:0}
+@media (max-width:999px){
+  .steps>.hero,.stage{display:none}
+  .hero-phone{display:flex;padding-block:3rem 1.5rem}
+  .story{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;padding-bottom:.75rem;margin-inline:calc(-1 * max(16px,env(safe-area-inset-left,0px)));padding-inline:max(16px,env(safe-area-inset-left,0px));scroll-padding-inline:max(16px,env(safe-area-inset-left,0px))}
+  .chapter,.chapter.right,.steps{display:contents}
+  .step,.steps>.step:only-child{flex:0 0 min(86%,34rem);min-height:0;justify-content:flex-start;scroll-snap-align:start;padding:0!important}
+  .step img{display:block;order:-1;width:100%;height:auto;margin-bottom:.4rem;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+  .step .k,.step p{max-width:none;margin-inline:0}
+  .step p{font-size:1.1rem}
+  .hint{display:block;margin:.4rem 0 0;color:var(--mute);font-size:.85rem}
+  .closing{padding-block:2.5rem 4rem;text-align:left}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="hero hero-phone">
+<a class="kicker" href="https://github.com/Noah-Silvera/pr-review-page">Local AI PR Review</a>
+<h1>Check an AI review before anyone else sees it</h1>
+<p class="lede">One finding on a real Solidus pull request, <a href="https://github.com/solidusio/solidus/pull/6762">solidusio/solidus#6762</a>, from opening the review to ready to post.</p>
+</header>
+
+<div class="story">
+<section class="chapter left">
+<div class="stage"><div class="frame">
+<img class="on" data-s="1" src="shots/01-overview.png" alt="The review on commit 1: open findings listed in the sidebar and the diff marking where the first one sits." width="2880" height="2000">
+</div></div>
+<div class="steps">
+<div class="hero">
+<a class="kicker" href="https://github.com/Noah-Silvera/pr-review-page">Local AI PR Review</a>
+<h1>Check an AI review before anyone else sees it</h1>
+<p class="lede">One finding on a real Solidus pull request, <a href="https://github.com/solidusio/solidus/pull/6762">solidusio/solidus#6762</a>, from opening the review to ready to post.</p>
+</div>
+<article class="step" data-s="1"><span class="k">Open the review</span><p>Open findings wait in the sidebar, and the diff shows where each one sits.</p><img src="shots/01-overview.png" alt="The review on commit 1: open findings in the sidebar and the diff marking the first one." width="2880" height="2000" loading="lazy"></article>
+</div>
+</section>
+
+<section class="chapter right">
+<div class="stage"><div class="frame">
+<img class="on" data-s="2" src="shots/04-ask.png" alt="A finding open beside its diff, with my question to Claude and its answer in the side panel." width="2880" height="2000">
+<img data-s="3" src="shots/05-whole-file.png" alt="The whole file with the finding pinned under its line and the PR's files listed beside it." width="2880" height="2000">
+</div></div>
+<div class="steps">
+<article class="step" data-s="2"><span class="k">Question it</span><p>Ask Claude about any finding; it answers from the code at that commit.</p><img src="shots/04-ask.png" alt="A finding with my question to Claude and its answer." width="2880" height="2000" loading="lazy"></article>
+<article class="step" data-s="3"><span class="k">Read the whole file</span><p>Switch the diff to the whole file, with the finding pinned to its line.</p><img src="shots/05-whole-file.png" alt="The whole file with the finding pinned under its line." width="2880" height="2000" loading="lazy"></article>
+</div>
+</section>
+
+<section class="chapter left">
+<div class="stage"><div class="frame">
+<img class="on" data-s="4" src="shots/06-comment-repro.png" alt="My draft comment ending with Reproduced by and links to the spec's runs: failed on the PR's commit, passed on main and on the fixed tip." width="2880" height="2000">
+</div></div>
+<div class="steps">
+<article class="step" data-s="4"><span class="k">Write it yourself</span><p>Write the comment yourself, then link the spec that failed on this commit and passed on main.</p><img src="shots/06-comment-repro.png" alt="My draft comment with links to the reproduction's runs." width="2880" height="2000" loading="lazy"></article>
+</div>
+</section>
+
+<section class="chapter right">
+<div class="stage"><div class="frame">
+<img class="on" data-s="5" src="shots/09-your-review.png" alt="Your review: one comment ready, six findings still to decide, and the post prompt." width="2880" height="2000">
+</div></div>
+<div class="steps">
+<article class="step" data-s="5"><span class="k">Post when ready</span><p>See exactly what will post; nothing reaches GitHub until you confirm.</p><img src="shots/09-your-review.png" alt="Your review with one comment ready to post." width="2880" height="2000" loading="lazy"></article>
+</div>
+</section>
+</div>
+<p class="hint">Swipe for the next step.</p>
+
+<footer class="closing"><p>Screenshots of a demo copy of my review with its state reset to mid-review and GitHub cut off. Handles, replies and local addresses are hidden, and the reproduction's published branch is mocked.</p></footer>
+</div>
+<script>
+(function () {
+  document.documentElement.classList.add('js');
+  var chapters = document.querySelectorAll('.chapter');
+  var show = function (step) {
+    var chapter = step.closest('.chapter');
+    var s = step.getAttribute('data-s');
+    chapter.querySelectorAll('.frame img').forEach(function (img) { img.classList.toggle('on', img.getAttribute('data-s') === s); });
+  };
+  var update = function () {
+    chapters.forEach(function (chapter) {
+      var frame = chapter.querySelector('.frame');
+      if (!frame.offsetParent) return;
+      var edge = frame.getBoundingClientRect().bottom;
+      var steps = chapter.querySelectorAll('.step');
+      var active = steps[0];
+      steps.forEach(function (step) { if (step.querySelector('.k').getBoundingClientRect().top <= edge) active = step; });
+      show(active);
+    });
+  };
+  var queued = false;
+  var schedule = function () { if (queued) return; queued = true; requestAnimationFrame(function () { queued = false; update(); }); };
+  window.addEventListener('scroll', schedule, { passive: true });
+  window.addEventListener('resize', schedule);
+  update();
+  if (!('IntersectionObserver' in window)) { chapters.forEach(function (c) { c.classList.add('seen'); }); return; }
+  var seen = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('seen'); seen.unobserve(e.target); } });
+  }, { threshold: 0.08 });
+  chapters.forEach(function (c, i) { if (i === 0) c.classList.add('seen'); else seen.observe(c); });
+})();
+</script>
+</body>
+</html>
