@@ -3,6 +3,10 @@
 Newest first. A line starting with "Action needed:" is something you have to do after
 updating; entries without one need nothing from you.
 
+## 2.2.44
+
+- Adds a LICENSE file: all rights reserved. The skill's `license` field said MIT, which was never granted; it now points to LICENSE. Nothing changes in how the plugin works.
+
 ## 2.2.43
 
 - `review-page reproduction put` and `reproduction fix` take their options again: `--file`, `--head`, `--result`, `--name` and `--note` failed with "invalid option" in 2.2.42 because the command was missing from the list of commands that read their own options. Nothing needs doing; the `--` workaround is no longer needed.

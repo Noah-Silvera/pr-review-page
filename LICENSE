@@ -1,0 +1,16 @@
+Copyright (c) 2026 Noah Silvera. All rights reserved.
+
+This repository is public so its source can be read. No license is granted to
+use, copy, modify, distribute or sublicense this software or any part of it,
+in source or binary form, without the copyright holder's prior written
+permission.
+
+Third-party files vendored in this repository (for example under
+lib/page/vendor/ and lib/page/lazy/) remain under their own licenses, as
+stated in those files.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR ITS USE.

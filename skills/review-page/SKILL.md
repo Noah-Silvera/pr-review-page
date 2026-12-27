@@ -1,7 +1,7 @@
 ---
 name: review-page
 description: Publish the findings of a pull request review as a private page where the reviewer edits them, asks about any line and builds the GitHub review, then sync the page with GitHub. Use when asked to publish the review, open the review page, sync the review, post the review, or answer the questions asked on the review page.
-license: MIT
+license: Proprietary. See LICENSE at the repository root.
 ---
 
 # Review page
