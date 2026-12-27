@@ -1,72 +1,71 @@
 # pr-review-page
 
-A Claude Code plugin that turns a pull request review into a private, editable page. The
-reviewer reads each finding beside the code, edits the comment, asks Claude about any line, and
-decides what to post; the plugin then makes GitHub match those decisions, adding to the
-reviewer's pending review and posting only on an explicit go.
+Check an AI code review before anyone else sees it.
 
-## What you need
+This is a Claude Code plugin. It takes the findings from a pull request review and puts them on a
+private page, beside the code. I read each one, question it, write the comment and decide what to
+post. The plugin then makes GitHub match those decisions.
 
-- Claude Code, signed in.
-- Ruby 3.4 or newer as `ruby` on your `PATH` (`ruby -v`). The plugin uses only Ruby's standard
-  library, so there are no gems to install.
-- The GitHub CLI, signed in (`gh auth status`), with access to the repositories you review.
-- Read access to this repository. It is private, and Claude Code clones it with your git
-  credentials; `gh auth setup-git` lets git use your `gh` sign-in.
-- macOS or Linux, on Apple silicon, Intel or ARM. The review server ships as an executable for
-  each.
+![One finding on the review page, with the diff beside it](docs/images/finding.png)
+
+The screenshot uses an invented pull request.
+
+## Why
+
+An AI reviewer hands me a list of findings. I still have to check each one, say it in my own words
+and put it on the right line. I wanted one place to do that, where nothing reaches the author
+until I say so.
+
+## How a review goes
+
+1. Run `/pr-review-page:review <PR>` with a number, URL or `owner/repo/number`. It checks out the
+   pull request, runs Claude Code's `/code-review` on it and gives you a link.
+2. Read each finding beside its code, with the impact and the root cause.
+3. Ask Claude about any line or finding.
+4. Write the comment. The box starts empty, and Claude fills it only if you ask.
+5. Approve, dismiss or park the finding. Ask Claude to "sync the review" to add approved comments
+   to your pending GitHub review, which only you can see.
+6. Post. Claude shows the exact text and waits for your go in chat.
+
+After the author pushes or replies, run `/pr-review-page:round <PR>` to check each thread and fix.
 
 ## Install
 
-```
+You need Claude Code, Ruby 3.4 or newer on your `PATH`, and a signed-in GitHub CLI (`gh auth
+status`) with access to the repositories you review. It runs on macOS and Linux, Intel or ARM.
+There are no gems to install.
+
+```sh
 claude plugin marketplace add Noah-Silvera/pr-review-page#stable
 claude plugin install pr-review-page@pr-review-page
 ```
 
-`#stable` follows the `stable` branch, which moves only to commits that passed every check.
-Then start a new Claude Code session. The first command that needs the review server downloads
-its executable from this repository's releases and checks it against the checksum in
-`server.json`.
+Start a new session. Claude walks you through setup, and every option has a default you can keep.
+Say yes to auto-update, because Claude Code leaves it off for plugins from other marketplaces.
 
-## Set up
+## What it runs on your machine
 
-In that first session the plugin notices it has not been set up, and Claude walks you through
-the options one at a time: auto-update, where the server listens, a service so page links
-survive restarts, backups, and per-repository settings such as reproductions. Everything has a
-working default, so you can skip any of it. `review-page config show` lists every setting and
-where its value comes from.
-
-Say yes to auto-update. Claude Code leaves it off for plugins outside its own marketplace; with
-it on, a new version loads at the start of your next session. After an update the plugin brings
-your existing pages up to date by itself, and if that fails, your next session tells you.
-
-## Use
-
-- `/pr-review-page:review <PR>` takes a pull request number, URL or `owner/repo/number`. It
-  checks out the pull request's files, runs Claude Code's `/code-review` on them, and publishes
-  the findings as a page. Claude gives you the link.
-- The page is served by a small server on your own machine (`127.0.0.1` unless you chose
-  otherwise in setup), so the link opens in a browser on that machine.
-- Approving a finding on the page adds it to your pending review on GitHub, which only you can
-  see. Nothing is posted for others to read until you tell Claude to post.
-- `/pr-review-page:round <PR>` runs a follow-up round after the author pushes or replies.
-- Ask Claude to "sync the review" to bring GitHub and the page in line.
-- `review-page` is the plugin's command line. Claude runs it for you inside a session; ask for
-  what you want rather than typing it in your own terminal, where it is not on the `PATH`.
-
-To have a repository's reviews run other review skills as well as, or instead of,
-`/code-review`, change its `review.skills` setting; setup asks about it.
+- A session-start hook that runs `review-page hook session-start`.
+- A small server on `127.0.0.1` that holds your pages. The first command that needs it downloads
+  the executable from this repository's releases and checks it against the checksum in
+  `server.json`. Its source is in `server/`.
+- `git` and `gh` commands against the repositories you review.
+- A background sync for pages whose pull request changed. You can turn it off. Starting review
+  sessions automatically is off until you turn it on.
 
 ## Bring your own review
 
 The plugin does not decide what a review looks for. Whatever reviews the pull request writes a
-`findings.json`, and the plugin builds the page from it:
+`findings.json`, and the plugin builds the page from it. Set `review.skills` for a repository to
+run your own review skills as well as, or instead of, `/code-review`.
 
-- `docs/findings.md`: the findings file.
-- `docs/reproductions.md`: how a finding records what was run to show it is real.
-- `docs/relations.md`: the optional feed command behind the page's Related tab, with a worked
-  example in `examples/`.
+- [docs/findings.md](docs/findings.md) describes the file.
+- [docs/reproductions.md](docs/reproductions.md) describes how a finding records what was run to
+  show it is real.
+- [docs/relations.md](docs/relations.md) describes the optional feed behind the Related tab, with
+  an example in `examples/`.
 
 ## Develop
 
-See `AGENTS.md` for the layout, the two test suites, the version rule and how `stable` moves.
+[AGENTS.md](AGENTS.md) covers the layout, the Ruby and Rust test suites, the version rule and how
+the `stable` branch moves.
